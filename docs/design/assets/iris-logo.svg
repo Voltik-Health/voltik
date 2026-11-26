@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024" role="img" aria-labelledby="irisLogoTitle">
+  <title id="irisLogoTitle">Iris Assistant</title>
+  <defs>
+    <linearGradient id="irisAvatarGrad" x1="0" y1="1" x2="1" y2="0">
+      <stop offset="0%" stop-color="#4FCFB0"/>
+      <stop offset="100%" stop-color="#7DB9EC"/>
+    </linearGradient>
+  </defs>
+  <circle cx="512" cy="512" r="512" fill="url(#irisAvatarGrad)"/>
+  <path
+    d="M 619.0 274.9 A 260 260 0 1 0 741.6 390.2"
+    fill="none"
+    stroke="#FFFFFF"
+    stroke-width="46"
+    stroke-linecap="round"
+  />
+  <circle cx="691.5" cy="322.5" r="38" fill="#FFFFFF"/>
+</svg>
