@@ -24,26 +24,31 @@ venv/
 ml/models/*.pkl
 ml/data/
 
-# Android (Kotlin)
-android/.gradle/
-android/build/
-android/app/build/
-android/local.properties
-android/captures/
+# Android (Kotlin) · apps/android
+apps/android/.gradle/
+apps/android/.kotlin/
+apps/android/**/build/
+apps/android/local.properties
+apps/android/captures/
+apps/android/.idea/
 *.apk
 *.aab
 *.jks
 *.keystore
 
-# iOS (Swift)
-ios/**/xcuserdata/
-ios/DerivedData/
-ios/build/
+# iOS (Swift) · apps/ios
+apps/ios/**/xcuserdata/
+apps/ios/DerivedData/
+apps/ios/build/
 *.ipa
 
-# Web (Vue)
-web/node_modules/
-web/dist/
+# Web (React + Vite) · apps/web
+node_modules/
+apps/web/dist/
+apps/web/coverage/
+*.tsbuildinfo
+.env.local
+.env.*.local
 
 # Database backups
 *.dump
