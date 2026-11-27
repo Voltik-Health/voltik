@@ -1,4 +1,5 @@
 import { screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
 import { axeViolations } from '../test/axe';
@@ -29,11 +30,50 @@ describe('/empresas', () => {
   });
 });
 
-describe('header menu', () => {
-  it('links to the doctors and companies pages', () => {
+describe('/familias', () => {
+  it('explains how caregivers start, what to do on an alert and what they never see', async () => {
+    const { container } = renderRoute('/familias');
+    expect(screen.getByRole('heading', { level: 1, name: 'Saiba que está tudo bem, mesmo à distância' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 2, name: 'Recebeu um alerta. E agora?' })).toBeInTheDocument();
+    expect(screen.getByText(/Se a pessoa estiver confusa ou inconsciente, ligue 112/)).toBeInTheDocument();
+    for (const cta of screen.getAllByRole('link', { name: 'Criar conta de cuidador' })) {
+      expect(cta).toHaveAttribute('href', '/registar?perfil=cuidador');
+    }
+    expect(await axeViolations(container)).toEqual([]);
+  });
+
+  it('opens sign-up with the caregiver profile picked', () => {
+    renderRoute('/registar?perfil=cuidador');
+    expect(screen.getByLabelText(/Cuido de alguém/)).toBeChecked();
+  });
+});
+
+describe('header "Para quem" menu', () => {
+  it('opens a list of the four audiences and closes with Escape', async () => {
+    const user = userEvent.setup();
     renderRoute('/');
     const nav = screen.getByRole('navigation', { name: 'Principal' });
-    expect(within(nav).getByRole('link', { name: 'Para médicos' })).toHaveAttribute('href', '/medicos');
-    expect(within(nav).getByRole('link', { name: 'Para empresas' })).toHaveAttribute('href', '/empresas');
+    const button = within(nav).getByRole('button', { name: 'Para quem' });
+    expect(button).toHaveAttribute('aria-expanded', 'false');
+    await user.click(button);
+    expect(button).toHaveAttribute('aria-expanded', 'true');
+    for (const [name, href] of [
+      [/Pessoas com diabetes/, '/'],
+      [/Famílias e cuidadores/, '/familias'],
+      [/Médicos/, '/medicos'],
+      [/Empresas/, '/empresas'],
+    ] as const) {
+      expect(within(nav).getByRole('link', { name })).toHaveAttribute('href', href);
+    }
+    await user.keyboard('{Escape}');
+    expect(button).toHaveAttribute('aria-expanded', 'false');
+  });
+
+  it('lists the same four audiences in the mobile menu', async () => {
+    const user = userEvent.setup();
+    renderRoute('/');
+    await user.click(screen.getByRole('button', { name: 'Abrir menu' }));
+    const group = screen.getByRole('list', { name: 'Para quem' });
+    expect(within(group).getAllByRole('link')).toHaveLength(4);
   });
 });

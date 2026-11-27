@@ -30,7 +30,6 @@ describe('LandingPage', () => {
     for (const [label, id] of [
       ['Como funciona', 'como-funciona'],
       ['Iris', 'iris'],
-      ['Para quem', 'para-quem'],
       ['Perguntas frequentes', 'perguntas'],
     ]) {
       expect(within(nav).getByRole('link', { name: label })).toHaveAttribute('href', `/#${id}`);

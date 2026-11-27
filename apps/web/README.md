@@ -37,6 +37,7 @@ Docker build only sees `apps/web`; a unit test fails if the committed copy is st
 | `/`       | Landing page                                                |
 | `/registar` | Sign-up ("Começar agora"): profile choice (diabetes, caregiver, health professional), care-circle explanation and external providers. |
 | `/entrar` | Sign-in with Google, Microsoft, Apple or Facebook only. No provider is live yet: each says it is unavailable. DVT-83 wires Google OIDC. |
+| `/familias` | For families and caregivers: how to start with an invite code, what they see, what to do when an alert arrives. |
 | `/medicos` | For health professionals: portal, how patients connect, licence (cédula) verification. CTA opens `/registar?perfil=profissional`. |
 | `/empresas` | Business plan: how it works, what the company sees and never sees, contact by email. |
 | `/termos`, `/privacidade`, `/seguranca`, `/cookies` | Provisional legal pages (`src/features/legal/docs.tsx`). Review before launch. |

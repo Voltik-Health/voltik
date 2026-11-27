@@ -20,8 +20,8 @@ const columns: { title: string; links: FooterLink[] }[] = [
   {
     title: 'Para quem',
     links: [
-      { label: 'Pessoas com diabetes', href: '/#para-quem' },
-      { label: 'Família e cuidadores', href: '/#para-quem' },
+      { label: 'Pessoas com diabetes', href: '/', internal: true },
+      { label: 'Família e cuidadores', href: '/familias', internal: true },
       { label: 'Profissionais de saúde', href: '/medicos', internal: true },
       { label: 'Empresas', href: '/empresas', internal: true },
     ],

@@ -390,6 +390,125 @@ a:hover {
   background: var(--v-surface-muted);
 }
 
+/* "Para quem" disclosure in the desktop header */
+.audience-menu {
+  position: relative;
+}
+
+.audience-menu__button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: var(--v-touch-min);
+  padding: 0 10px 0 12px;
+  border: 0;
+  border-radius: var(--v-radius-sm);
+  background: transparent;
+  color: var(--v-text-primary);
+  font-family: var(--v-font-display);
+  font-size: 0.9375rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.audience-menu__button:hover,
+.audience-menu__button[aria-expanded='true'] {
+  background: var(--v-surface-muted);
+}
+
+.audience-menu__button svg {
+  transition: transform 160ms ease;
+}
+
+.audience-menu__button[aria-expanded='true'] svg {
+  transform: rotate(180deg);
+}
+
+.audience-menu__panel {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 0;
+  z-index: 30;
+  width: 22rem;
+  padding: 8px;
+  border: 1px solid var(--v-border);
+  border-radius: var(--v-radius-md);
+  background: var(--v-surface);
+  box-shadow: var(--v-shadow-card);
+}
+
+.audience-menu__panel[hidden] {
+  display: none;
+}
+
+.audience-menu__panel ul {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.site-nav .audience-menu__item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 60px;
+  padding: 8px 10px;
+  border-radius: var(--v-radius-sm);
+}
+
+.audience-menu__item b {
+  display: block;
+  font-weight: 700;
+}
+
+.audience-menu__item small {
+  display: block;
+  color: var(--v-text-secondary);
+  font-family: var(--v-font-body);
+  font-size: 0.875rem;
+  font-weight: 400;
+}
+
+.audience-menu__icon {
+  display: grid;
+  place-items: center;
+  flex: 0 0 auto;
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  background: var(--v-surface-muted);
+  color: var(--v-interactive);
+}
+
+.audience-menu__icon svg {
+  width: 20px;
+  height: 20px;
+}
+
+/* Mobile menu: the four audiences as an indented group */
+.mobile-menu__group {
+  padding: var(--v-space-4) 0 var(--v-space-1);
+  color: var(--v-text-muted);
+  font-family: var(--v-font-display);
+  font-size: 0.9375rem;
+  font-weight: 700;
+}
+
+.mobile-menu__audiences {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.mobile-menu .mobile-menu__audiences a {
+  gap: 12px;
+  min-height: 60px;
+  font-size: 1.0625rem;
+}
+
 .site-header__actions {
   display: flex;
   align-items: center;
