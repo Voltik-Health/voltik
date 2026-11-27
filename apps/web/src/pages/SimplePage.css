@@ -1,0 +1,26 @@
+/* Short single-message pages: /entrar placeholder, 404, route error. */
+.simple-page {
+  display: grid;
+  justify-items: start;
+  gap: var(--v-space-4);
+  max-width: 40rem;
+  margin: 0 auto;
+  padding: clamp(3.5rem, 10vw, 7rem) var(--v-space-5);
+}
+
+.simple-page h1 {
+  margin-top: var(--v-space-2);
+  font-size: clamp(2rem, 1.5rem + 2vw, 2.75rem);
+  font-weight: 800;
+  line-height: 1.12;
+  letter-spacing: -0.02em;
+}
+
+.simple-page p {
+  color: var(--v-text-secondary);
+  font-size: var(--v-type-body-lg-size);
+}
+
+.simple-page .button {
+  margin-top: var(--v-space-4);
+}

@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="pt-PT">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Voltik: avisamos antes de a glicemia baixar</title>
+    <meta
+      name="description"
+      content="A Voltik junta o sensor de glicose ao relógio, prevê a glicemia da próxima meia hora e avisa a tempo de agir. Para pessoas com diabetes, famílias, clínicas e empresas."
+    />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="theme-color" content="#F2F7F8" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#0F1B24" media="(prefers-color-scheme: dark)" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Voltik" />
+    <meta property="og:title" content="Voltik: avisamos antes de a glicemia baixar" />
+    <meta
+      property="og:description"
+      content="Previsão da glicemia para a próxima meia hora e alertas a tempo de agir, para si e para quem cuida de si."
+    />
+    <meta property="og:locale" content="pt_PT" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <script>
+      // Apply the saved theme before the first paint (no light flash in dark mode).
+      try {
+        var t = localStorage.getItem('voltik-theme');
+        if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t;
+      } catch (e) {}
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <noscript>A Voltik precisa de JavaScript ativo para funcionar.</noscript>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>
