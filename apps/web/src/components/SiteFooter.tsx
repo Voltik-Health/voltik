@@ -1,5 +1,6 @@
 import { Link } from 'react-router';
 
+import { useCopy, type Localized } from '../features/i18n/useLocale';
 import { MailIcon, VoltikMark } from './icons';
 import { StartLink } from './StartLink';
 
@@ -7,43 +8,102 @@ export const CONTACT_EMAIL = 'voltik.startup@gmail.com';
 
 type FooterLink = { label: string; href: string; internal?: boolean };
 
-const columns: { title: string; links: FooterLink[] }[] = [
-  {
-    title: 'Produto',
-    links: [
-      { label: 'Como funciona', href: '/#como-funciona' },
-      { label: 'Porque avisar antes', href: '/#porque' },
-      { label: 'Iris, a assistente', href: '/#iris' },
-      { label: 'Perguntas frequentes', href: '/#perguntas' },
-    ],
-  },
-  {
-    title: 'Para quem',
-    links: [
-      { label: 'Pessoas com diabetes', href: '/', internal: true },
-      { label: 'Família e cuidadores', href: '/familias', internal: true },
-      { label: 'Profissionais de saúde', href: '/medicos', internal: true },
-      { label: 'Empresas', href: '/empresas', internal: true },
-    ],
-  },
-  {
-    title: 'Conta',
-    links: [
-      { label: 'Criar conta', href: '/registar', internal: true },
-      { label: 'Entrar', href: '/entrar', internal: true },
-      { label: 'Privacidade e dados', href: '/privacidade', internal: true },
-    ],
-  },
-];
+const pt = {
+  tagline: 'Antecipa. Protege. Acompanha.',
+  about: 'Monitorização contínua da glicose que avisa antes de a glicemia baixar, para si e para quem cuida de si.',
+  nav: 'Rodapé',
+  columns: [
+    {
+      title: 'Produto',
+      links: [
+        { label: 'Como funciona', href: '/#como-funciona' },
+        { label: 'Porque avisar antes', href: '/#porque' },
+        { label: 'Iris, a assistente', href: '/#iris' },
+        { label: 'Perguntas frequentes', href: '/#perguntas' },
+      ],
+    },
+    {
+      title: 'Para quem',
+      links: [
+        { label: 'Pessoas com diabetes', href: '/', internal: true },
+        { label: 'Família e cuidadores', href: '/familias', internal: true },
+        { label: 'Profissionais de saúde', href: '/medicos', internal: true },
+        { label: 'Empresas', href: '/empresas', internal: true },
+      ],
+    },
+    {
+      title: 'Conta',
+      links: [
+        { label: 'Criar conta', href: '/registar', internal: true },
+        { label: 'Entrar', href: '/entrar', internal: true },
+        { label: 'Privacidade e dados', href: '/privacidade', internal: true },
+      ],
+    },
+  ] as { title: string; links: FooterLink[] }[],
+  contact: 'Contacto',
+  reportFlaw: 'Reportar uma falha de segurança',
+  disclaimerStrong: 'A Voltik não é um dispositivo médico.',
+  disclaimerRest:
+    'As previsões ajudam a decidir mais cedo, mas não substituem o seu médico nem o plano que combinou com ele. Numa emergência, ligue 112.',
+  rights: 'Todos os direitos reservados.',
+  legal: [
+    { label: 'Termos e condições', href: '/termos' },
+    { label: 'Política de privacidade', href: '/privacidade' },
+    { label: 'Segurança', href: '/seguranca' },
+    { label: 'Cookies', href: '/cookies' },
+  ] as FooterLink[],
+};
 
-const legal: FooterLink[] = [
-  { label: 'Termos e condições', href: '/termos' },
-  { label: 'Política de privacidade', href: '/privacidade' },
-  { label: 'Segurança', href: '/seguranca' },
-  { label: 'Cookies', href: '/cookies' },
-];
+const en: typeof pt = {
+  tagline: 'Anticipate. Protect. Support.',
+  about: 'Continuous glucose monitoring that warns you before your glucose drops, for you and for the people who care for you.',
+  nav: 'Footer',
+  columns: [
+    {
+      title: 'Product',
+      links: [
+        { label: 'How it works', href: '/#como-funciona' },
+        { label: 'Why warn early', href: '/#porque' },
+        { label: 'Iris, the assistant', href: '/#iris' },
+        { label: 'FAQ', href: '/#perguntas' },
+      ],
+    },
+    {
+      title: 'Who it’s for',
+      links: [
+        { label: 'People with diabetes', href: '/', internal: true },
+        { label: 'Family and caregivers', href: '/familias', internal: true },
+        { label: 'Health professionals', href: '/medicos', internal: true },
+        { label: 'Businesses', href: '/empresas', internal: true },
+      ],
+    },
+    {
+      title: 'Account',
+      links: [
+        { label: 'Create account', href: '/registar', internal: true },
+        { label: 'Sign in', href: '/entrar', internal: true },
+        { label: 'Privacy and data', href: '/privacidade', internal: true },
+      ],
+    },
+  ],
+  contact: 'Contact',
+  reportFlaw: 'Report a security issue',
+  disclaimerStrong: 'Voltik is not a medical device.',
+  disclaimerRest:
+    'Forecasts help you act sooner, but they do not replace your doctor or the plan you agreed with them. In an emergency, call 112.',
+  rights: 'All rights reserved.',
+  legal: [
+    { label: 'Terms and conditions', href: '/termos' },
+    { label: 'Privacy policy', href: '/privacidade' },
+    { label: 'Security', href: '/seguranca' },
+    { label: 'Cookies', href: '/cookies' },
+  ],
+};
+
+const copy: Localized<typeof pt> = { pt, en };
 
 export function SiteFooter() {
+  const t = useCopy(copy);
   return (
     <footer className="site-footer">
       <div className="site-footer__card">
@@ -53,21 +113,19 @@ export function SiteFooter() {
               <VoltikMark size={36} />
               <span>Voltik</span>
             </div>
-            <p className="site-footer__tagline">Antecipa. Protege. Acompanha.</p>
-            <p className="site-footer__about">
-              Monitorização contínua da glicose que avisa antes de a glicemia baixar, para si e para quem cuida de si.
-            </p>
+            <p className="site-footer__tagline">{t.tagline}</p>
+            <p className="site-footer__about">{t.about}</p>
           </div>
           <StartLink className="site-footer__cta" />
         </div>
 
-        <nav className="site-footer__nav" aria-label="Rodapé">
-          {columns.map((col) => (
+        <nav className="site-footer__nav" aria-label={t.nav}>
+          {t.columns.map((col) => (
             <div key={col.title}>
               <h2>{col.title}</h2>
               <ul>
                 {col.links.map((l) => (
-                  <li key={l.label}>
+                  <li key={l.href}>
                     {l.internal ? <Link to={l.href}>{l.label}</Link> : <a href={l.href}>{l.label}</a>}
                   </li>
                 ))}
@@ -75,7 +133,7 @@ export function SiteFooter() {
             </div>
           ))}
           <div>
-            <h2>Contacto</h2>
+            <h2>{t.contact}</h2>
             <ul>
               <li>
                 <a href={`mailto:${CONTACT_EMAIL}`} className="site-footer__mail">
@@ -84,21 +142,22 @@ export function SiteFooter() {
                 </a>
               </li>
               <li>
-                <Link to="/seguranca">Reportar uma falha de segurança</Link>
+                <Link to="/seguranca">{t.reportFlaw}</Link>
               </li>
             </ul>
           </div>
         </nav>
 
         <p className="site-footer__disclaimer">
-          <strong>A Voltik não é um dispositivo médico.</strong> As previsões ajudam a decidir mais cedo, mas não
-          substituem o seu médico nem o plano que combinou com ele. Numa emergência, ligue 112.
+          <strong>{t.disclaimerStrong}</strong> {t.disclaimerRest}
         </p>
 
         <div className="site-footer__bottom">
-          <p>© {new Date().getFullYear()} Voltik Health. Todos os direitos reservados.</p>
+          <p>
+            © {new Date().getFullYear()} Voltik Health. {t.rights}
+          </p>
           <ul className="site-footer__legal">
-            {legal.map((l) => (
+            {t.legal.map((l) => (
               <li key={l.href}>
                 <Link to={l.href}>{l.label}</Link>
               </li>

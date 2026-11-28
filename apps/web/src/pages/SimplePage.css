@@ -1,4 +1,4 @@
-/* Short single-message pages: /entrar placeholder, 404, route error. */
+/* Short single-message pages: 404 and route error. */
 .simple-page {
   display: grid;
   justify-items: start;

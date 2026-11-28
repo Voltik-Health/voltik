@@ -1,3 +1,6 @@
+import { existsSync } from 'node:fs';
+import { resolve } from 'node:path';
+
 import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
@@ -53,6 +56,23 @@ describe('LandingPage', () => {
     const roles = screen.getAllByText('Co-Founder & Software Engineer');
     expect(roles).toHaveLength(2);
     for (const r of roles) expect(r).toHaveAttribute('lang', 'en');
+  });
+
+  it('shows a photo of each founder, served from public/team', () => {
+    renderRoute('/');
+    for (const [name, file] of [
+      ['Afonso Carvalho', 'afonso-carvalho.jpg'],
+      ['Rui Passos', 'rui-passos.jpg'],
+    ] as const) {
+      const img = screen.getByRole('img', { name: `Fotografia de ${name}` });
+      expect(img).toHaveAttribute('src', `/team/${file}`);
+      expect(img).toHaveAttribute('loading', 'lazy');
+      // Width and height reserve the 4:5 space, so the page does not jump when it loads.
+      expect(img).toHaveAttribute('width', '800');
+      expect(img).toHaveAttribute('height', '1000');
+      // Vitest runs from apps/web (npm test), as in Jenkins.
+      expect(existsSync(resolve('public/team', file))).toBe(true);
+    }
   });
 
   it('links the legal pages from the footer', () => {

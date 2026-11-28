@@ -5,6 +5,7 @@ import { afterEach } from 'vitest';
 afterEach(() => {
   cleanup();
   document.documentElement.removeAttribute('data-theme');
+  document.documentElement.lang = 'pt-PT';
   window.localStorage.clear();
 });
 

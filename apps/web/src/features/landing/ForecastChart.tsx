@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState, type PointerEvent } from 'react';
 
+import { useCopy, type Localized } from '../i18n/useLocale';
 import {
   HIGH_THRESHOLD,
   LOW_THRESHOLD,
@@ -59,7 +60,48 @@ const Y_TICKS = [LOW_THRESHOLD, 100, 140, HIGH_THRESHOLD];
 const X_TICKS = [0, 30, 60, NOW_MINUTE, 120];
 const X_TICKS_NARROW = [0, 45, NOW_MINUTE]; // fewer labels so they never collide on small phones
 
+const pt = {
+  title: 'Glicemia medida e prevista, das 13:30 às 15:30',
+  desc: (now: number, crossing: string, end: number) =>
+    `Depois do almoço a glicemia subiu até 168 mg/dL e começou a descer. Às 15:00 está em ${now} mg/dL. A previsão indica que passa abaixo de ${LOW_THRESHOLD} mg/dL por volta das ${crossing} e chega a cerca de ${end} mg/dL às 15:30.`,
+  now: 'Agora',
+  forecastLabel: 'Previsão',
+  measuredLabel: 'Medido',
+  about: (v: number) => `cerca de ${v}`,
+  forecastKind: 'previsto',
+  measuredKind: 'medido',
+  caption: 'Exemplo ilustrativo. Intervalo-alvo 70–180 mg/dL.',
+  showValues: 'Ver os valores',
+  tableCaption: 'Glicemia medida e prevista, em mg/dL',
+  time: 'Hora',
+  kind: 'Tipo',
+  forecastRow: 'Previsto',
+  measuredRow: 'Medido',
+};
+
+const en: typeof pt = {
+  title: 'Measured and forecast glucose, 13:30 to 15:30',
+  desc: (now: number, crossing: string, end: number) =>
+    `After lunch, glucose rose to 168 mg/dL and started to fall. At 15:00 it is ${now} mg/dL. The forecast shows it dropping below ${LOW_THRESHOLD} mg/dL at around ${crossing} and reaching about ${end} mg/dL at 15:30.`,
+  now: 'Now',
+  forecastLabel: 'Forecast',
+  measuredLabel: 'Measured',
+  about: (v: number) => `about ${v}`,
+  forecastKind: 'forecast',
+  measuredKind: 'measured',
+  caption: 'Illustrative example. Target range 70–180 mg/dL.',
+  showValues: 'Show the values',
+  tableCaption: 'Measured and forecast glucose, in mg/dL',
+  time: 'Time',
+  kind: 'Type',
+  forecastRow: 'Forecast',
+  measuredRow: 'Measured',
+};
+
+const copy: Localized<typeof pt> = { pt, en };
+
 export function ForecastChart() {
+  const t = useCopy(copy);
   const titleId = useId();
   const descId = useId();
   const clipId = useId();
@@ -90,12 +132,8 @@ export function ForecastChart() {
           onPointerMove={onPointerMove}
           onPointerLeave={() => setActive(null)}
         >
-          <title id={titleId}>Glicemia medida e prevista, das 13:30 às 15:30</title>
-          <desc id={descId}>
-            Depois do almoço a glicemia subiu até 168 mg/dL e começou a descer. Às 15:00 está em{' '}
-            {last.value} mg/dL. A previsão indica que passa abaixo de {LOW_THRESHOLD} mg/dL por volta das{' '}
-            {lowCrossing ? clock(lowCrossing.minute) : '15:25'} e chega a cerca de {end.value} mg/dL às 15:30.
-          </desc>
+          <title id={titleId}>{t.title}</title>
+          <desc id={descId}>{t.desc(last.value, lowCrossing ? clock(lowCrossing.minute) : '15:25', end.value)}</desc>
 
           <defs>
             <clipPath id={clipId}>
@@ -124,7 +162,7 @@ export function ForecastChart() {
 
           {(W < 400 ? X_TICKS_NARROW : X_TICKS).map((m) => (
             <text key={m} className="fc-axis" x={x(m)} y={H - 10} textAnchor="middle">
-              {m === NOW_MINUTE ? 'Agora' : clock(m)}
+              {m === NOW_MINUTE ? t.now : clock(m)}
             </text>
           ))}
 
@@ -138,12 +176,12 @@ export function ForecastChart() {
               <circle className="fc-crossing" cx={x(lowCrossing.minute)} cy={y(lowCrossing.value)} r={5} />
             )}
             <text className="fc-label" x={x(end.minute) + 10} y={y(end.value)} dy="0.32em">
-              Previsão
+              {t.forecastLabel}
             </text>
           </g>
 
           <text className="fc-label" x={x(30)} y={y(168) - 12} textAnchor="middle">
-            Medido
+            {t.measuredLabel}
           </text>
 
           <circle className="fc-current" cx={x(last.minute)} cy={y(last.value)} r={6} />
@@ -168,24 +206,24 @@ export function ForecastChart() {
           >
             <strong>{clock(active.minute)}</strong>
             <span>
-              {active.kind === 'forecast' ? `cerca de ${active.value}` : active.value} mg/dL
+              {active.kind === 'forecast' ? t.about(active.value) : active.value} mg/dL
             </span>
-            <span className="fc-tooltip__kind">{active.kind === 'forecast' ? 'previsto' : 'medido'}</span>
+            <span className="fc-tooltip__kind">{active.kind === 'forecast' ? t.forecastKind : t.measuredKind}</span>
           </div>
         )}
       </div>
 
       <figcaption className="forecast-chart__caption">
-        <span>Exemplo ilustrativo. Intervalo-alvo 70–180 mg/dL.</span>
+        <span>{t.caption}</span>
         <details className="forecast-chart__table">
-          <summary>Ver os valores</summary>
+          <summary>{t.showValues}</summary>
           <table>
-            <caption className="sr-only">Glicemia medida e prevista, em mg/dL</caption>
+            <caption className="sr-only">{t.tableCaption}</caption>
             <thead>
               <tr>
-                <th scope="col">Hora</th>
+                <th scope="col">{t.time}</th>
                 <th scope="col">mg/dL</th>
-                <th scope="col">Tipo</th>
+                <th scope="col">{t.kind}</th>
               </tr>
             </thead>
             <tbody>
@@ -195,7 +233,7 @@ export function ForecastChart() {
                   <tr key={`${p.kind}-${p.minute}`}>
                     <td>{clock(p.minute)}</td>
                     <td>{p.value}</td>
-                    <td>{p.kind === 'forecast' ? 'Previsto' : 'Medido'}</td>
+                    <td>{p.kind === 'forecast' ? t.forecastRow : t.measuredRow}</td>
                   </tr>
                 ))}
             </tbody>

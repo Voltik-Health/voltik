@@ -69,6 +69,20 @@ describe('legal pages', () => {
     expect(screen.getByRole('heading', { level: 1, name: title })).toBeInTheDocument();
     expect(screen.getByText(/Versão provisória/)).toBeInTheDocument();
   });
+
+  it('says what the site keeps in the browser: only the theme and the language', () => {
+    renderRoute('/cookies');
+    expect(screen.getByText('voltik-theme')).toBeInTheDocument();
+    expect(screen.getByText('voltik-locale')).toBeInTheDocument();
+  });
+
+  it('links every legal document from each one, marking the current page', () => {
+    renderRoute('/seguranca');
+    const nav = screen.getByRole('navigation', { name: 'Informação legal' });
+    expect(within(nav).getAllByRole('link')).toHaveLength(4);
+    expect(within(nav).getByRole('link', { name: 'Segurança' })).toHaveAttribute('aria-current', 'page');
+    expect(within(nav).getByRole('link', { name: 'Cookies' })).not.toHaveAttribute('aria-current');
+  });
 });
 
 describe('unknown routes', () => {

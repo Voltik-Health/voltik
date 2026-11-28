@@ -1,6 +1,10 @@
+import type { Localized } from '../i18n/useLocale';
+
 // Account types offered at sign-up, from the Android prototype's
 // "Criar conta: Como vai usar a Voltik?" screen.
 export type RoleId = 'paciente' | 'cuidador' | 'profissional';
+
+export const ROLE_IDS: RoleId[] = ['paciente', 'cuidador', 'profissional'];
 
 export type Role = {
   id: RoleId;
@@ -12,7 +16,7 @@ export type Role = {
   code?: { label: string; hint: string; placeholder: string; optional: boolean };
 };
 
-export const roles: Role[] = [
+const pt: Role[] = [
   {
     id: 'paciente',
     title: 'Tenho diabetes',
@@ -59,3 +63,53 @@ export const roles: Role[] = [
     ],
   },
 ];
+
+const en: Role[] = [
+  {
+    id: 'paciente',
+    title: 'I have diabetes',
+    summary: 'I want to keep track of my glucose and be warned in time.',
+    details: [
+      'See your glucose now and the forecast for the next 30 minutes.',
+      'Get alerts on your phone and watch, even without internet.',
+      'Ask Iris what is going on and share reports with your doctor.',
+      'Choose who follows your values and remove their access whenever you want.',
+    ],
+    code: {
+      label: 'Company code (optional)',
+      hint: 'Only if your employer gave you a business plan code.',
+      placeholder: 'E.g. MVALE-7Q4K',
+      optional: true,
+    },
+  },
+  {
+    id: 'cuidador',
+    title: 'I care for someone',
+    summary: 'I want to look after a relative or someone I care for.',
+    details: [
+      'Get the alerts of the person you follow, such as a mother or grandmother who lives alone.',
+      'See that everything is fine and know when to call or go over.',
+      'Follow more than one person with the same account.',
+      'You only see what the person chooses to share, and they can remove your access at any time.',
+    ],
+    code: {
+      label: 'Invitation code',
+      hint: 'The person you will follow sends you this code from the Voltik app. You can also enter it later.',
+      placeholder: 'E.g. CUID-4F7K',
+      optional: true,
+    },
+  },
+  {
+    id: 'profissional',
+    title: 'I am a health professional',
+    summary: 'I look after patients with diabetes in a clinic or practice.',
+    details: [
+      'Follow your patients between appointments, with history, forecasts and reports.',
+      'Hold video consultations without leaving the portal.',
+      'Only receive the patients who invite you from the app.',
+      'Iris summarises the trends, but clinical decisions are always yours.',
+    ],
+  },
+];
+
+export const roles: Localized<Role[]> = { pt, en };

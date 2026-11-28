@@ -383,6 +383,7 @@ a:hover {
   font-size: 0.9375rem;
   font-weight: 600;
   text-decoration: none;
+  white-space: nowrap;
 }
 
 .site-nav a:hover {
@@ -408,6 +409,7 @@ a:hover {
   font-family: var(--v-font-display);
   font-size: 0.9375rem;
   font-weight: 600;
+  white-space: nowrap;
   cursor: pointer;
 }
 
@@ -487,6 +489,119 @@ a:hover {
   height: 20px;
 }
 
+/* Language: a small disclosure in the desktop header, two buttons in the mobile menu */
+.lang-menu {
+  position: relative;
+}
+
+.lang-menu__button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: var(--v-touch-min);
+  padding: 0 10px;
+  border: 1px solid var(--v-border);
+  border-radius: var(--v-radius-sm);
+  background: var(--v-surface);
+  color: var(--v-text-primary);
+  font-family: var(--v-font-display);
+  font-size: 0.875rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.lang-menu__button:hover,
+.lang-menu__button[aria-expanded='true'] {
+  border-color: var(--v-border-strong);
+}
+
+.lang-menu__button svg:last-child {
+  transition: transform 160ms ease;
+}
+
+.lang-menu__button[aria-expanded='true'] svg:last-child {
+  transform: rotate(180deg);
+}
+
+.lang-menu__panel {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  z-index: 30;
+  min-width: 11rem;
+  padding: 6px;
+  border: 1px solid var(--v-border);
+  border-radius: var(--v-radius-md);
+  background: var(--v-surface);
+  box-shadow: var(--v-shadow-card);
+}
+
+.lang-menu__panel[hidden] {
+  display: none;
+}
+
+.lang-menu__panel ul {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.lang-menu__option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  min-height: var(--v-touch-min);
+  padding: 0 12px;
+  border: 0;
+  border-radius: var(--v-radius-sm);
+  background: transparent;
+  color: var(--v-text-primary);
+  font: inherit;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+
+.lang-menu__option:hover {
+  background: var(--v-surface-muted);
+}
+
+.lang-menu__option[aria-current='true'] {
+  color: var(--v-interactive);
+  font-weight: 700;
+}
+
+.lang-switch {
+  display: inline-flex;
+  padding: 3px;
+  border: 1px solid var(--v-border);
+  border-radius: var(--v-radius-sm);
+  background: var(--v-surface-muted);
+}
+
+.lang-switch button {
+  min-height: 42px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: calc(var(--v-radius-sm) - 3px);
+  background: transparent;
+  color: var(--v-text-secondary);
+  font: inherit;
+  font-size: 0.9375rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.lang-switch button[aria-pressed='true'] {
+  background: var(--v-surface);
+  color: var(--v-text-primary);
+  box-shadow: var(--v-shadow-soft);
+}
+
 /* Mobile menu: the four audiences as an indented group */
 .mobile-menu__group {
   padding: var(--v-space-4) 0 var(--v-space-1);
@@ -516,8 +631,10 @@ a:hover {
   margin-left: auto;
 }
 
-.site-header__theme {
+.site-header__prefs {
   display: none;
+  align-items: center;
+  gap: var(--v-space-2);
 }
 
 .site-header__burger {
@@ -571,7 +688,7 @@ a:hover {
     display: flex;
   }
 
-  .site-header__theme {
+  .site-header__prefs {
     display: inline-flex;
   }
 
@@ -579,6 +696,22 @@ a:hover {
   .mobile-menu,
   .mobile-menu[hidden] {
     display: none;
+  }
+}
+
+/* Small laptops (1024–1199 px): the full nav, the language and theme buttons and
+   the call to action only fit on one line with tighter gaps. */
+@media (min-width: 64rem) and (max-width: 74.99rem) {
+  .site-header__bar {
+    gap: var(--v-space-4);
+  }
+
+  .site-nav a {
+    padding: 0 9px;
+  }
+
+  .audience-menu__button {
+    padding: 0 7px 0 9px;
   }
 }
 

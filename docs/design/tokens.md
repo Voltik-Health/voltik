@@ -20,7 +20,7 @@ Voltik's visual identity comes from the **Voltik** and **Iris** marks: a calm cl
 | `brand.gradientPrimary` | `linear-gradient(135deg, #4FCFB0 0%, #7DB9EC 100%)` | App icon, Iris badge, carbohydrate estimate highlight banner, progress bars |
 
 > [!IMPORTANT]
-> **Gradient Legibility Rule:** Never place white (`#FFFFFF`) body or button text directly on `brand.gradientPrimary` (`#4FCFB0` → `#7DB9EC`). White on `#4FCFB0` yields only **1.93:1** contrast (fails WCAG AA). Always use **`#0B2545`** (`7.34:1`–`7.98:1`, AAA) or **`#08243A`** (`8.22:1`, AAA) for text on the brand gradient. White over the gradient is reserved strictly for large graphical brand marks (`voltik-logo.svg` and `iris-logo.svg`, stroke >= 46 px on a 1024 canvas).
+> **Gradient Legibility Rule:** Never place white (`#FFFFFF`) body or button text directly on `brand.gradientPrimary` (`#4FCFB0` → `#7DB9EC`). White on `#4FCFB0` yields only **1.93:1** contrast (fails WCAG AA). Always use **`#0B2545`** (`7.98:1` on `#4FCFB0`, `7.34:1` on `#7DB9EC`, AAA) or **`#08243A`** (`8.22:1`, AAA) for text on the brand gradient. White over the gradient is reserved strictly for large graphical brand marks (`voltik-logo.svg` and `iris-logo.svg`, stroke >= 46 px on a 1024 canvas).
 
 ---
 
@@ -80,7 +80,7 @@ All contrast ratios below are computed using the official W3C WCAG 2.1 relative 
 | Interactive teal link/ghost button on surface | `#0E6E62` | `#FFFFFF` | **6.13 : 1** | AA |
 | Interactive teal link/ghost button on background | `#0E6E62` | `#F2F7F8` | **5.67 : 1** | AA |
 | Primary button label (`#FFFFFF` on `#0B2545`) | `#FFFFFF` | `#0B2545` | **15.39 : 1** | AAA |
-| Text on brand gradient (`#0B2545` on `#4FCFB0`..`#7DB9EC`) | `#0B2545` | `#4FCFB0` / `#7DB9EC` | **7.34–7.98 : 1** | AAA |
+| Text on brand gradient (`#0B2545` on `#4FCFB0`..`#7DB9EC`) | `#0B2545` | `#4FCFB0` / `#7DB9EC` | **7.98 / 7.34 : 1** | AAA |
 | Glucose **In Range** chip/banner *(upgraded from `#17775A`)* | `#146C50` | `#E3F5EE` | **5.64 : 1** | AA |
 | Glucose **High / Warning** chip/banner | `#8A5300` | `#FFF1DA` | **5.68 : 1** | AA |
 | Glucose **Low / Critical Risk** chip/banner | `#A4251C` | `#FDE8E6` | **6.25 : 1** | AA |

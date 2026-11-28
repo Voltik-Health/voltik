@@ -30,6 +30,23 @@ npm run build
 (`dev` and `build` run it first). Never edit it by hand. It is committed because the
 Docker build only sees `apps/web`; a unit test fails if the committed copy is stale.
 
+## Languages
+
+The site is in Portuguese (Portugal, the default) and English. The header has a
+language menu next to the theme toggle; the choice is saved in the browser
+(`voltik-locale`) and applied as `<html lang>` before the first paint (`index.html`).
+
+Each page keeps its texts next to it as `const pt = {...}` and `const en: typeof pt = {...}`,
+read with `useCopy(copy)` (`src/features/i18n`). The type makes a missing English text
+a compile error, and `i18n.test.tsx` renders every route in English and fails if any
+Portuguese is left or if the two versions differ in structure. To change a text, change
+it in both objects.
+
+## Team photos
+
+`public/team/*.jpg`, portraits cropped to 4:5 (800x1000 px), referenced from `team` in
+`src/features/landing/content.tsx`. Strip location metadata before adding a photo.
+
 ## Routes
 
 | Path      | Page                                                        |

@@ -1,6 +1,8 @@
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useId, useRef, useState, type ReactNode } from 'react';
 import { Link, useLocation } from 'react-router';
 
+import { LanguageMenu, LanguageSwitch } from '../features/i18n/LanguageSwitcher';
+import { useCopy, type Localized } from '../features/i18n/useLocale';
 import { ThemeToggle } from '../features/theme/ThemeToggle';
 import {
   BriefcaseIcon,
@@ -13,24 +15,66 @@ import {
   VoltikMark,
 } from './icons';
 import { HeaderAuthLink } from './StartLink';
+import { useDismiss } from './useDismiss';
 
 type Item = { href: string; label: string };
+type Audience = Item & { text: string };
 
 // Same links on every page: "/#..." scrolls on the landing page and
 // brings the visitor back to it from any other page.
-const BEFORE: Item[] = [
-  { href: '/#como-funciona', label: 'Como funciona' },
-  { href: '/#iris', label: 'Iris' },
-];
-const AFTER: Item[] = [{ href: '/#perguntas', label: 'Perguntas frequentes' }];
+const pt = {
+  announceStrong: 'A Voltik está em desenvolvimento ativo.',
+  announceRest: 'O lançamento oficial está para breve.',
+  home: 'Voltik, página inicial',
+  mainNav: 'Principal',
+  before: [
+    { href: '/#como-funciona', label: 'Como funciona' },
+    { href: '/#iris', label: 'Iris' },
+  ] as Item[],
+  after: [{ href: '/#perguntas', label: 'Perguntas frequentes' }] as Item[],
+  who: 'Para quem',
+  /** The four audiences, side by side. The home page is the one for people with diabetes. */
+  audiences: [
+    { href: '/', label: 'Pessoas com diabetes', text: 'Previsão, alertas a tempo e a Iris' },
+    { href: '/familias', label: 'Famílias e cuidadores', text: 'Acompanhar quem gosta, à distância' },
+    { href: '/medicos', label: 'Médicos', text: 'Portal, relatórios e teleconsultas' },
+    { href: '/empresas', label: 'Empresas', text: 'Plano empresarial para equipas' },
+  ] as Audience[],
+  openMenu: 'Abrir menu',
+  closeMenu: 'Fechar menu',
+  mobileNav: 'Menu',
+  theme: 'Tema',
+  language: 'Idioma',
+};
 
-/** The four audiences, side by side. The home page is the one for people with diabetes. */
-const AUDIENCES: (Item & { text: string; icon: ReactNode })[] = [
-  { href: '/', label: 'Pessoas com diabetes', text: 'Previsão, alertas a tempo e a Iris', icon: <HeartPulseIcon /> },
-  { href: '/familias', label: 'Famílias e cuidadores', text: 'Acompanhar quem gosta, à distância', icon: <UsersIcon /> },
-  { href: '/medicos', label: 'Médicos', text: 'Portal, relatórios e teleconsultas', icon: <StethoscopeIcon /> },
-  { href: '/empresas', label: 'Empresas', text: 'Plano empresarial para equipas', icon: <BriefcaseIcon /> },
-];
+const en: typeof pt = {
+  announceStrong: 'Voltik is in active development.',
+  announceRest: 'The official launch is coming soon.',
+  home: 'Voltik, home page',
+  mainNav: 'Main',
+  before: [
+    { href: '/#como-funciona', label: 'How it works' },
+    { href: '/#iris', label: 'Iris' },
+  ],
+  after: [{ href: '/#perguntas', label: 'FAQ' }],
+  who: 'Who it’s for',
+  audiences: [
+    { href: '/', label: 'People with diabetes', text: 'Forecasts, timely alerts and Iris' },
+    { href: '/familias', label: 'Families and caregivers', text: 'Look after loved ones from afar' },
+    { href: '/medicos', label: 'Doctors', text: 'Portal, reports and video consultations' },
+    { href: '/empresas', label: 'Businesses', text: 'A business plan for teams' },
+  ],
+  openMenu: 'Open menu',
+  closeMenu: 'Close menu',
+  mobileNav: 'Menu',
+  theme: 'Theme',
+  language: 'Language',
+};
+
+const copy: Localized<typeof pt> = { pt, en };
+
+/** Same order as `audiences`. */
+const audienceIcons: ReactNode[] = [<HeartPulseIcon />, <UsersIcon />, <StethoscopeIcon />, <BriefcaseIcon />];
 
 /** Section anchors are plain links; whole pages go through the router. */
 function NavItem({ href, label, onClick, children }: Item & { onClick?: () => void; children?: ReactNode }) {
@@ -47,31 +91,19 @@ function NavItem({ href, label, onClick, children }: Item & { onClick?: () => vo
 }
 
 /** Desktop "Para quem" disclosure: a button that shows the four audience links. */
-function AudienceMenu() {
+function AudienceMenu({ label, audiences }: { label: string; audiences: Audience[] }) {
   const [open, setOpen] = useState(false);
+  const close = useCallback(() => setOpen(false), []);
   const panelId = useId();
   const ref = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    if (!open) return;
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false);
-    const onPointer = (e: PointerEvent) => {
-      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
-    };
-    window.addEventListener('keydown', onKey);
-    window.addEventListener('pointerdown', onPointer);
-    return () => {
-      window.removeEventListener('keydown', onKey);
-      window.removeEventListener('pointerdown', onPointer);
-    };
-  }, [open]);
+  useDismiss(open, close, ref);
 
   return (
     <div
       className="audience-menu"
       ref={ref}
       onBlur={(e) => {
-        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setOpen(false);
+        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) close();
       }}
     >
       <button
@@ -81,16 +113,16 @@ function AudienceMenu() {
         aria-controls={panelId}
         onClick={() => setOpen((v) => !v)}
       >
-        Para quem
+        {label}
         <ChevronDownIcon width={16} height={16} />
       </button>
       <div id={panelId} className="audience-menu__panel" hidden={!open}>
         <ul>
-          {AUDIENCES.map((a) => (
+          {audiences.map((a, i) => (
             <li key={a.href}>
-              <Link to={a.href} className="audience-menu__item" onClick={() => setOpen(false)}>
+              <Link to={a.href} className="audience-menu__item" onClick={close}>
                 <span className="audience-menu__icon" aria-hidden>
-                  {a.icon}
+                  {audienceIcons[i]}
                 </span>
                 <span>
                   <b>{a.label}</b>
@@ -106,49 +138,45 @@ function AudienceMenu() {
 }
 
 export function SiteHeader() {
+  const t = useCopy(copy);
   const [open, setOpen] = useState(false);
+  const close = useCallback(() => setOpen(false), []);
   const menuId = useId();
   const { pathname } = useLocation();
-  const close = () => setOpen(false);
-
   // Links in the menu close it themselves; Escape closes it too.
-  useEffect(() => {
-    if (!open) return;
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false);
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [open]);
+  useDismiss(open, close);
 
   return (
     <>
       <div className="announce" role="note">
         <span className="announce__dot" aria-hidden />
         <p>
-          <strong>A Voltik está em desenvolvimento ativo.</strong> O lançamento oficial está para breve.
+          <strong>{t.announceStrong}</strong> {t.announceRest}
         </p>
       </div>
 
       <header className="site-header">
         <div className="site-header__bar">
-          <Link to="/" className="brand" aria-label="Voltik, página inicial" onClick={close}>
+          <Link to="/" className="brand" aria-label={t.home} onClick={close}>
             <VoltikMark size={34} />
             <span className="brand__name" aria-hidden>
               Voltik
             </span>
           </Link>
 
-          <nav className="site-nav" aria-label="Principal">
-            {BEFORE.map((s) => (
+          <nav className="site-nav" aria-label={t.mainNav}>
+            {t.before.map((s) => (
               <NavItem key={s.href} {...s} />
             ))}
-            <AudienceMenu />
-            {AFTER.map((s) => (
+            <AudienceMenu label={t.who} audiences={t.audiences} />
+            {t.after.map((s) => (
               <NavItem key={s.href} {...s} />
             ))}
           </nav>
 
           <div className="site-header__actions">
-            <span className="site-header__theme">
+            <span className="site-header__prefs">
+              <LanguageMenu />
               <ThemeToggle />
             </span>
             <HeaderAuthLink pathname={pathname} className="site-header__cta" />
@@ -157,7 +185,7 @@ export function SiteHeader() {
               className="icon-button site-header__burger"
               aria-expanded={open}
               aria-controls={menuId}
-              aria-label={open ? 'Fechar menu' : 'Abrir menu'}
+              aria-label={open ? t.closeMenu : t.openMenu}
               onClick={() => setOpen((v) => !v)}
             >
               {open ? <CloseIcon /> : <MenuIcon />}
@@ -166,31 +194,35 @@ export function SiteHeader() {
         </div>
 
         <div id={menuId} className="mobile-menu" hidden={!open}>
-          <nav aria-label="Menu">
-            {BEFORE.map((s) => (
+          <nav aria-label={t.mobileNav}>
+            {t.before.map((s) => (
               <NavItem key={s.href} {...s} onClick={close} />
             ))}
             <p className="mobile-menu__group" id={`${menuId}-who`}>
-              Para quem
+              {t.who}
             </p>
             <ul className="mobile-menu__audiences" aria-labelledby={`${menuId}-who`}>
-              {AUDIENCES.map((a) => (
+              {t.audiences.map((a, i) => (
                 <li key={a.href}>
                   <NavItem href={a.href} label={a.label} onClick={close}>
                     <span className="audience-menu__icon" aria-hidden>
-                      {a.icon}
+                      {audienceIcons[i]}
                     </span>
                     {a.label}
                   </NavItem>
                 </li>
               ))}
             </ul>
-            {AFTER.map((s) => (
+            {t.after.map((s) => (
               <NavItem key={s.href} {...s} onClick={close} />
             ))}
           </nav>
           <div className="mobile-menu__row">
-            <span>Tema</span>
+            <span>{t.language}</span>
+            <LanguageSwitch />
+          </div>
+          <div className="mobile-menu__row">
+            <span>{t.theme}</span>
             <ThemeToggle />
           </div>
           <HeaderAuthLink pathname={pathname} size="large" className="mobile-menu__cta" onClick={close} />

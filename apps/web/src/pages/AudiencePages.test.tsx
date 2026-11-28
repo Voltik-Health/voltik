@@ -1,7 +1,8 @@
-import { screen, within } from '@testing-library/react';
+import { act, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
+import { applyLocale } from '../features/i18n/locale';
 import { axeViolations } from '../test/axe';
 import { renderRoute } from '../test/renderRoute';
 
@@ -27,6 +28,18 @@ describe('/empresas', () => {
       expect(cta.getAttribute('href')).toMatch(/^mailto:voltik\.startup@gmail\.com\?subject=Plano%20empresarial/);
     }
     expect(await axeViolations(container)).toEqual([]);
+  });
+});
+
+describe('/empresas in English', () => {
+  it('pre-fills the email in English too', () => {
+    act(() => applyLocale('en'));
+    renderRoute('/empresas');
+    for (const cta of screen.getAllByRole('link', { name: 'Talk to the team' })) {
+      const href = cta.getAttribute('href')!;
+      expect(href).toMatch(/^mailto:voltik\.startup@gmail\.com\?subject=Voltik%20business%20plan/);
+      expect(decodeURIComponent(href)).toContain('Approximate number of employees with diabetes:');
+    }
   });
 });
 
@@ -67,6 +80,29 @@ describe('header "Para quem" menu', () => {
     }
     await user.keyboard('{Escape}');
     expect(button).toHaveAttribute('aria-expanded', 'false');
+  });
+
+  it('closes when focus or a click goes elsewhere', async () => {
+    const user = userEvent.setup();
+    renderRoute('/');
+    const button = screen.getByRole('button', { name: 'Para quem' });
+    await user.click(button);
+    await user.click(screen.getByRole('heading', { level: 1 }));
+    expect(button).toHaveAttribute('aria-expanded', 'false');
+    await user.click(button);
+    await user.tab({ shift: true });
+    await user.tab({ shift: true });
+    expect(button).toHaveAttribute('aria-expanded', 'false');
+  });
+
+  it('closes after choosing an audience', async () => {
+    const user = userEvent.setup();
+    const { router } = renderRoute('/');
+    const nav = screen.getByRole('navigation', { name: 'Principal' });
+    await user.click(within(nav).getByRole('button', { name: 'Para quem' }));
+    await user.click(within(nav).getByRole('link', { name: /Médicos/ }));
+    expect(router.state.location.pathname).toBe('/medicos');
+    expect(within(nav).getByRole('button', { name: 'Para quem' })).toHaveAttribute('aria-expanded', 'false');
   });
 
   it('lists the same four audiences in the mobile menu', async () => {

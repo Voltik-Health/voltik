@@ -1,10 +1,47 @@
 import { useId, type ReactNode } from 'react';
 
 import { CheckIcon, TrendDownIcon, WarningIcon } from '../../components/icons';
+import { useCopy, type Localized } from '../i18n/useLocale';
 
 // Phone mockups of the Android app, redrawn in HTML/CSS from the prototype
 // (_docs/_Documentação/Protótipo). Decorative: the surrounding text says what
 // they show, so the whole frame is hidden from screen readers.
+
+const pt = {
+  tabs: ['Início', 'Diário', 'Histórico', 'Médico', 'Iris'],
+  hello: 'Olá, Manuel',
+  date: 'Sexta-feira, 27 de novembro',
+  fallingSlowly: 'a descer devagar',
+  falling: 'a descer',
+  allGood: 'Tudo bem',
+  in30: 'Daqui a 30 min: cerca de 98 mg/dL',
+  inRange: 'Continua dentro do intervalo.',
+  alertTitle: 'Risco de hipoglicemia em cerca de 25 minutos',
+  alertWhy: 'Com o ritmo de trabalho atual, a glicemia vai descer.',
+  alertDo: 'Faça uma pausa e coma 15 g de hidratos',
+  alertExample: ', por exemplo uma maçã.',
+  ate: 'Já comi',
+  details: 'Ver detalhes',
+};
+
+const en: typeof pt = {
+  tabs: ['Home', 'Diary', 'History', 'Doctor', 'Iris'],
+  hello: 'Hi, Manuel',
+  date: 'Friday, 27 November',
+  fallingSlowly: 'falling slowly',
+  falling: 'falling',
+  allGood: 'All good',
+  in30: 'In 30 min: about 98 mg/dL',
+  inRange: 'Still within range.',
+  alertTitle: 'Risk of a hypo in about 25 minutes',
+  alertWhy: 'At your current work pace, your glucose will drop.',
+  alertDo: 'Take a break and eat 15 g of carbs',
+  alertExample: ', for example an apple.',
+  ate: 'I’ve eaten',
+  details: 'See details',
+};
+
+const copy: Localized<typeof pt> = { pt, en };
 
 function Phone({ children, time, className = '' }: { children: ReactNode; time: string; className?: string }) {
   return (
@@ -61,71 +98,74 @@ function Gauge({ value, trend }: { value: number; trend: string }) {
   );
 }
 
-/** Home screen at 14:40: in range, falling slowly. */
-function TabBar() {
+function TabBar({ tabs }: { tabs: string[] }) {
   return (
     <div className="app-tabs">
-      {['Início', 'Diário', 'Histórico', 'Médico', 'Iris'].map((t, i) => (
-        <span key={t} className={i === 0 ? 'is-active' : undefined}>
+      {tabs.map((tab, i) => (
+        <span key={tab} className={i === 0 ? 'is-active' : undefined}>
           <i />
-          {t}
+          {tab}
         </span>
       ))}
     </div>
   );
 }
 
+/** Home screen at 14:40: in range, falling slowly. */
 export function PhoneHome({ className }: { className?: string }) {
+  const t = useCopy(copy);
   return (
     <Phone time="14:40" className={className}>
       <div className="app-home">
         <div className="app-home__hello">
-          <strong>Olá, Manuel</strong>
-          <span>Sexta-feira, 27 de novembro</span>
+          <strong>{t.hello}</strong>
+          <span>{t.date}</span>
         </div>
         <div className="app-card">
-          <Gauge value={112} trend="a descer devagar" />
+          <Gauge value={112} trend={t.fallingSlowly} />
           <span className="app-chip app-chip--ok">
-            <CheckIcon width={14} height={14} /> Tudo bem
+            <CheckIcon width={14} height={14} /> {t.allGood}
           </span>
           <div className="app-note">
-            <strong>Daqui a 30 min: cerca de 98 mg/dL</strong>
-            <span>Continua dentro do intervalo.</span>
+            <strong>{t.in30}</strong>
+            <span>{t.inRange}</span>
           </div>
         </div>
       </div>
-      <TabBar />
+      <TabBar tabs={t.tabs} />
     </Phone>
   );
 }
 
 /** Same phone at 15:00, when Iris predicts a low: the alert sheet. */
 export function PhoneAlert({ className }: { className?: string }) {
+  const t = useCopy(copy);
   return (
     <Phone time="15:00" className={className}>
       <div className="app-home app-home--dimmed">
         <div className="app-home__hello">
-          <strong>Olá, Manuel</strong>
-          <span>Sexta-feira, 27 de novembro</span>
+          <strong>{t.hello}</strong>
+          <span>{t.date}</span>
         </div>
         <div className="app-card">
-          <Gauge value={104} trend="a descer" />
+          <Gauge value={104} trend={t.falling} />
         </div>
       </div>
       <div className="app-sheet">
         <span className="app-sheet__icon">
           <WarningIcon width={22} height={22} />
         </span>
-        <strong className="app-sheet__title">Risco de hipoglicemia em cerca de 25 minutos</strong>
-        <p>Com o ritmo de trabalho atual, a glicemia vai descer.</p>
+        <strong className="app-sheet__title">{t.alertTitle}</strong>
+        <p>{t.alertWhy}</p>
         <p>
-          <b>Faça uma pausa e coma 15 g de hidratos</b>, por exemplo uma maçã.
+          <b>{t.alertDo}</b>
+          {t.alertExample}
         </p>
         <span className="app-sheet__actions">
           <span className="app-btn app-btn--primary">
-            <CheckIcon width={14} height={14} /> Já comi
+            <CheckIcon width={14} height={14} /> {t.ate}
           </span>
-          <span className="app-btn">Ver detalhes</span>
+          <span className="app-btn">{t.details}</span>
         </span>
       </div>
     </Phone>

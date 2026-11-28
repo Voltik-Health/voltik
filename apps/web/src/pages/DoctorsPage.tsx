@@ -1,6 +1,7 @@
+import type { ReactNode } from 'react';
+
 import { ArrowButtonLink } from '../components/ArrowButtonLink';
 import {
-  CheckIcon,
   ClockIcon,
   FileIcon,
   InfoIcon,
@@ -9,168 +10,204 @@ import {
   UsersIcon,
   VideoIcon,
 } from '../components/icons';
+import { useCopy, type Localized } from '../features/i18n/useLocale';
+import { AudienceChecks, AudienceSteps, type Check, type Step } from './AudienceParts';
 import './AudiencePage.css';
 
-const checks = [
-  { title: 'Entre consultas', text: 'veja como os seus doentes estão, não só no dia da consulta' },
-  { title: 'Previsões e alertas', text: 'a mesma previsão a 30 minutos que o doente recebe' },
-  { title: 'Relatórios da Iris', text: 'tendências resumidas e prontas antes de cada consulta' },
-  { title: 'Teleconsultas', text: 'por videochamada, dentro do portal' },
-];
+const pt = {
+  title: 'Para médicos | Voltik',
+  tag: 'Para profissionais de saúde',
+  heading: 'Acompanhe os seus doentes com diabetes entre consultas',
+  lede: 'O portal Voltik mostra-lhe a glicemia, as previsões e os alertas dos doentes que o convidam, com relatórios preparados pela Iris e teleconsultas no mesmo sítio.',
+  cta: 'Criar conta de profissional',
+  howWeVerify: 'Como verificamos',
+  checksLabel: 'O que o portal oferece',
+  checks: [
+    { title: 'Entre consultas', text: 'veja como os seus doentes estão, não só no dia da consulta' },
+    { title: 'Previsões e alertas', text: 'a mesma previsão a 30 minutos que o doente recebe' },
+    { title: 'Relatórios da Iris', text: 'tendências resumidas e prontas antes de cada consulta' },
+    { title: 'Teleconsultas', text: 'por videochamada, dentro do portal' },
+  ] as Check[],
+  portalTitle: 'O que encontra no portal',
+  portalLede: 'Feito para uma consulta mais curta e mais bem preparada.',
+  portal: [
+    {
+      title: 'Lista de doentes',
+      text: 'Todos os doentes que o convidaram, com a glicemia atual, a tendência e quem teve alertas nos últimos dias, para saber a quem dar atenção primeiro.',
+    },
+    {
+      title: 'Histórico e previsões',
+      text: 'Leituras do sensor, refeições, insulina registada e atividade do relógio, lado a lado com as previsões que a Iris fez e os alertas que o doente recebeu.',
+    },
+    {
+      title: 'Relatórios clínicos',
+      text: 'A Iris resume as tendências do período (tempo no intervalo, descidas, padrões por hora do dia) num relatório estruturado que pode partilhar ou guardar.',
+    },
+    {
+      title: 'Teleconsultas',
+      text: 'Consultas por videochamada com o histórico do doente aberto ao lado, sem trocar de aplicação.',
+    },
+  ] as Check[],
+  portalNote:
+    'A Iris resume e sugere, mas as decisões clínicas são sempre suas. Nunca indica doses de insulina, nem ao doente nem a si.',
+  connectTitle: 'Como os doentes chegam até si',
+  connectLede: 'É sempre o doente que decide partilhar. Nunca vê dados de quem não o convidou.',
+  connect: [
+    { b: 'O doente convida-o na app', text: 'Na secção Médico da app, gera um código de convite e envia-lho.' },
+    { b: 'Introduz o código no portal', text: 'O doente aparece na sua lista, com o histórico que decidiu partilhar.' },
+    { b: 'O doente pode retirar o acesso quando quiser', text: 'Nesse momento deixa de ver os dados dele no portal.' },
+  ] as Step[],
+  verifyTitle: 'Verificamos cada profissional',
+  verifyLede:
+    'Para proteger os doentes, nenhuma conta de profissional vê dados antes de confirmarmos a cédula profissional.',
+  verify: [
+    { b: 'Cria a conta como profissional de saúde', text: 'Com Google, Microsoft, Apple ou Facebook, como qualquer pessoa.' },
+    { b: 'Indica a sua cédula profissional', text: 'Nome profissional, número da cédula, especialidade e local de trabalho.' },
+    { b: 'A conta fica em verificação', text: 'Pode entrar no portal, mas ainda não recebe doentes nem vê dados.' },
+    {
+      b: 'Confirmamos junto da Ordem profissional',
+      text: 'Verificamos o nome e a cédula no registo público da Ordem (no caso dos médicos, a pesquisa de médicos da Ordem dos Médicos). Quando estiver confirmado, avisamos por email e a conta fica verificada.',
+    },
+  ] as Step[],
+  verifyNote:
+    'Os doentes veem o selo "Verificado" junto ao seu nome na app. Se a inscrição na Ordem deixar de estar ativa, o acesso é suspenso.',
+  closingTitle: 'Pronto para acompanhar os seus doentes de outra forma?',
+  closingText: 'Crie a conta agora. A verificação começa assim que indicar a sua cédula profissional.',
+};
+
+const en: typeof pt = {
+  title: 'For doctors | Voltik',
+  tag: 'For health professionals',
+  heading: 'Follow your patients with diabetes between appointments',
+  lede: 'The Voltik portal shows you the glucose, forecasts and alerts of the patients who invite you, with reports prepared by Iris and video consultations in the same place.',
+  cta: 'Create a professional account',
+  howWeVerify: 'How we verify',
+  checksLabel: 'What the portal offers',
+  checks: [
+    { title: 'Between appointments', text: 'see how your patients are doing, not just on appointment day' },
+    { title: 'Forecasts and alerts', text: 'the same 30-minute forecast the patient gets' },
+    { title: 'Iris reports', text: 'trends summarised and ready before each appointment' },
+    { title: 'Video consultations', text: 'held inside the portal' },
+  ],
+  portalTitle: 'What you find in the portal',
+  portalLede: 'Built for shorter, better-prepared appointments.',
+  portal: [
+    {
+      title: 'Patient list',
+      text: 'Every patient who invited you, with their current glucose, the trend and who had alerts in recent days, so you know who needs attention first.',
+    },
+    {
+      title: 'History and forecasts',
+      text: 'Sensor readings, meals, logged insulin and watch activity, side by side with the forecasts Iris made and the alerts the patient received.',
+    },
+    {
+      title: 'Clinical reports',
+      text: 'Iris summarises the period’s trends (time in range, lows, patterns by time of day) in a structured report you can share or keep.',
+    },
+    {
+      title: 'Video consultations',
+      text: 'Appointments by video call with the patient’s history open alongside, without switching apps.',
+    },
+  ],
+  portalNote:
+    'Iris summarises and suggests, but clinical decisions are always yours. It never recommends insulin doses, to the patient or to you.',
+  connectTitle: 'How patients reach you',
+  connectLede: 'The patient always decides to share. You never see data from anyone who has not invited you.',
+  connect: [
+    { b: 'The patient invites you in the app', text: 'In the app’s Doctor section, they create an invitation code and send it to you.' },
+    { b: 'You enter the code in the portal', text: 'The patient appears in your list, with the history they chose to share.' },
+    { b: 'The patient can remove your access at any time', text: 'From then on, you no longer see their data in the portal.' },
+  ],
+  verifyTitle: 'We verify every professional',
+  verifyLede: 'To protect patients, no professional account sees any data before we confirm the professional licence.',
+  verify: [
+    { b: 'Create your account as a health professional', text: 'With Google, Microsoft, Apple or Facebook, like anyone else.' },
+    { b: 'Enter your professional licence', text: 'Professional name, licence number, specialty and workplace.' },
+    { b: 'Your account is pending verification', text: 'You can sign in to the portal, but you do not receive patients or see data yet.' },
+    {
+      b: 'We check with your professional council',
+      text: 'We confirm your name and licence in the council’s public register (for doctors, the Portuguese Medical Association’s register). Once confirmed, we let you know by email and the account is verified.',
+    },
+  ],
+  verifyNote:
+    'Patients see a "Verified" badge next to your name in the app. If your registration with the council lapses, access is suspended.',
+  closingTitle: 'Ready to follow your patients in a new way?',
+  closingText: 'Create your account now. Verification starts as soon as you enter your professional licence.',
+};
+
+const copy: Localized<typeof pt> = { pt, en };
+
+/** Same order as `portal`. */
+const portalIcons: ReactNode[] = [<UsersIcon />, <ClockIcon />, <FileIcon />, <VideoIcon />];
 
 /** /medicos: what the clinician portal offers and how accounts are verified. */
 export function DoctorsPage() {
+  const t = useCopy(copy);
   return (
     <>
-      <title>Para médicos | Voltik</title>
+      <title>{t.title}</title>
       <div className="aud">
         <section className="aud__hero" aria-labelledby="doctors-title">
           <div>
             <p className="aud__tag">
-              <StethoscopeIcon width={18} height={18} /> Para profissionais de saúde
+              <StethoscopeIcon width={18} height={18} /> {t.tag}
             </p>
-            <h1 id="doctors-title">Acompanhe os seus doentes com diabetes entre consultas</h1>
-            <p className="aud__lede">
-              O portal Voltik mostra-lhe a glicemia, as previsões e os alertas dos doentes que o convidam, com
-              relatórios preparados pela Iris e teleconsultas no mesmo sítio.
-            </p>
+            <h1 id="doctors-title">{t.heading}</h1>
+            <p className="aud__lede">{t.lede}</p>
             <div className="aud__actions">
-              <ArrowButtonLink to="/registar?perfil=profissional">Criar conta de profissional</ArrowButtonLink>
+              <ArrowButtonLink to="/registar?perfil=profissional">{t.cta}</ArrowButtonLink>
               <a className="button button--soft button--large" href="#verificacao">
-                Como verificamos
+                {t.howWeVerify}
               </a>
             </div>
           </div>
-          <ul className="aud__checks" aria-label="O que o portal oferece">
-            {checks.map((c) => (
-              <li key={c.title}>
-                <span className="aud__check">
-                  <CheckIcon width={16} height={16} />
-                </span>
-                <span>
-                  <strong>{c.title}</strong>: {c.text}
-                </span>
-              </li>
-            ))}
-          </ul>
+          <AudienceChecks label={t.checksLabel} items={t.checks} />
         </section>
 
         <section className="aud__section" aria-labelledby="portal-title">
           <div className="aud__head">
-            <h2 id="portal-title">O que encontra no portal</h2>
-            <p>Feito para uma consulta mais curta e mais bem preparada.</p>
+            <h2 id="portal-title">{t.portalTitle}</h2>
+            <p>{t.portalLede}</p>
           </div>
           <div className="aud__grid aud__grid--2">
-            <article className="aud__card">
-              <span className="aud__icon">
-                <UsersIcon />
-              </span>
-              <h3>Lista de doentes</h3>
-              <p>
-                Todos os doentes que o convidaram, com a glicemia atual, a tendência e quem teve alertas nos últimos
-                dias, para saber a quem dar atenção primeiro.
-              </p>
-            </article>
-            <article className="aud__card">
-              <span className="aud__icon">
-                <ClockIcon />
-              </span>
-              <h3>Histórico e previsões</h3>
-              <p>
-                Leituras do sensor, refeições, insulina registada e atividade do relógio, lado a lado com as previsões
-                que a Iris fez e os alertas que o doente recebeu.
-              </p>
-            </article>
-            <article className="aud__card">
-              <span className="aud__icon">
-                <FileIcon />
-              </span>
-              <h3>Relatórios clínicos</h3>
-              <p>
-                A Iris resume as tendências do período (tempo no intervalo, descidas, padrões por hora do dia) num
-                relatório estruturado que pode partilhar ou guardar.
-              </p>
-            </article>
-            <article className="aud__card">
-              <span className="aud__icon">
-                <VideoIcon />
-              </span>
-              <h3>Teleconsultas</h3>
-              <p>
-                Consultas por videochamada com o histórico do doente aberto ao lado, sem trocar de aplicação.
-              </p>
-            </article>
+            {t.portal.map((card, i) => (
+              <article key={card.title} className="aud__card">
+                <span className="aud__icon">{portalIcons[i]}</span>
+                <h3>{card.title}</h3>
+                <p>{card.text}</p>
+              </article>
+            ))}
           </div>
           <p className="aud__note">
             <InfoIcon width={20} height={20} />
-            <span>
-              A Iris resume e sugere, mas as decisões clínicas são sempre suas. Nunca indica doses de insulina, nem ao
-              doente nem a si.
-            </span>
+            <span>{t.portalNote}</span>
           </p>
         </section>
 
         <section className="aud__section" aria-labelledby="connect-title">
           <div className="aud__head">
-            <h2 id="connect-title">Como os doentes chegam até si</h2>
-            <p>É sempre o doente que decide partilhar. Nunca vê dados de quem não o convidou.</p>
+            <h2 id="connect-title">{t.connectTitle}</h2>
+            <p>{t.connectLede}</p>
           </div>
-          <ol className="aud__steps">
-            <li>
-              <b>O doente convida-o na app</b>
-              Na secção Médico da app, gera um código de convite e envia-lho.
-            </li>
-            <li>
-              <b>Introduz o código no portal</b>
-              O doente aparece na sua lista, com o histórico que decidiu partilhar.
-            </li>
-            <li>
-              <b>O doente pode retirar o acesso quando quiser</b>
-              Nesse momento deixa de ver os dados dele no portal.
-            </li>
-          </ol>
+          <AudienceSteps steps={t.connect} />
         </section>
 
         <section id="verificacao" className="aud__section" aria-labelledby="verify-title">
           <div className="aud__head">
-            <h2 id="verify-title">Verificamos cada profissional</h2>
-            <p>
-              Para proteger os doentes, nenhuma conta de profissional vê dados antes de confirmarmos a cédula
-              profissional.
-            </p>
+            <h2 id="verify-title">{t.verifyTitle}</h2>
+            <p>{t.verifyLede}</p>
           </div>
-          <ol className="aud__steps">
-            <li>
-              <b>Cria a conta como profissional de saúde</b>
-              Com Google, Microsoft, Apple ou Facebook, como qualquer pessoa.
-            </li>
-            <li>
-              <b>Indica a sua cédula profissional</b>
-              Nome profissional, número da cédula, especialidade e local de trabalho.
-            </li>
-            <li>
-              <b>A conta fica em verificação</b>
-              Pode entrar no portal, mas ainda não recebe doentes nem vê dados.
-            </li>
-            <li>
-              <b>Confirmamos junto da Ordem profissional</b>
-              Verificamos o nome e a cédula no registo público da Ordem (no caso dos médicos, a pesquisa de médicos da
-              Ordem dos Médicos). Quando estiver confirmado, avisamos por email e a conta fica verificada.
-            </li>
-          </ol>
+          <AudienceSteps steps={t.verify} />
           <p className="aud__note">
             <ShieldIcon width={20} height={20} />
-            <span>
-              Os doentes veem o selo &quot;Verificado&quot; junto ao seu nome na app. Se a inscrição na Ordem deixar de
-              estar ativa, o acesso é suspenso.
-            </span>
+            <span>{t.verifyNote}</span>
           </p>
         </section>
 
         <section className="aud__closing" aria-labelledby="doctors-cta">
-          <h2 id="doctors-cta">Pronto para acompanhar os seus doentes de outra forma?</h2>
-          <p>Crie a conta agora. A verificação começa assim que indicar a sua cédula profissional.</p>
-          <ArrowButtonLink to="/registar?perfil=profissional">Criar conta de profissional</ArrowButtonLink>
+          <h2 id="doctors-cta">{t.closingTitle}</h2>
+          <p>{t.closingText}</p>
+          <ArrowButtonLink to="/registar?perfil=profissional">{t.cta}</ArrowButtonLink>
         </section>
       </div>
     </>
