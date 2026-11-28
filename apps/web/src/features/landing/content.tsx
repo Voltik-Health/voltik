@@ -242,7 +242,7 @@ const pt: LandingCopy = {
     lede: 'Dados de saúde merecem mais cuidado do que quaisquer outros.',
     items: [
       'Entra com a conta que já usa (Google, Microsoft, Apple ou Facebook), sem criar mais uma palavra-passe.',
-      'Os dados ficam guardados em servidores na União Europeia.',
+      'Os dados ficam guardados em servidores na Europa e são tratados segundo o RGPD.',
       'Escolhe quem vê os seus valores e retira o acesso quando quiser.',
       'Pode apagar a conta e todos os dados a qualquer momento.',
     ],
@@ -338,7 +338,7 @@ const pt: LandingCopy = {
         'Só quem convidar: família, cuidadores ou a sua equipa clínica. A Voltik também não usa os seus dados para publicidade nem os vende.',
       ],
       list: [
-        'Os dados ficam guardados em servidores na União Europeia.',
+        'Os dados ficam guardados em servidores na Europa e são tratados segundo o RGPD.',
         'No plano empresarial, a empresa vê apenas números agregados e anónimos, nunca os valores de cada pessoa.',
         'Pode apagar a conta e todos os dados quando quiser.',
       ],
@@ -524,7 +524,7 @@ const en: LandingCopy = {
     lede: 'Health data deserves more care than any other.',
     items: [
       'Sign in with the account you already use (Google, Microsoft, Apple or Facebook), with no new password.',
-      'Your data is stored on servers in the European Union.',
+      'Your data is stored on servers in Europe and handled under the GDPR.',
       'You choose who sees your values and remove access whenever you want.',
       'You can delete your account and all your data at any time.',
     ],
@@ -618,7 +618,7 @@ const en: LandingCopy = {
       q: 'Who can see my values?',
       a: ['Only the people you invite: family, caregivers or your clinical team. Voltik also never uses your data for advertising or sells it.'],
       list: [
-        'Your data is stored on servers in the European Union.',
+        'Your data is stored on servers in Europe and handled under the GDPR.',
         'On the business plan, the company only sees aggregated, anonymous figures, never anyone’s individual values.',
         'You can delete your account and all your data whenever you want.',
       ],

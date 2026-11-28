@@ -70,6 +70,12 @@ describe('legal pages', () => {
     expect(screen.getByText(/Versão provisória/)).toBeInTheDocument();
   });
 
+  it('says where the servers really are: Europe (Switzerland), not "in the EU"', () => {
+    renderRoute('/privacidade');
+    expect(screen.getByText(/servidores na Europa, atualmente na Suíça/)).toBeInTheDocument();
+    expect(document.body.textContent).not.toMatch(/servidores na União Europeia/);
+  });
+
   it('says what the site keeps in the browser: only the theme and the language', () => {
     renderRoute('/cookies');
     expect(screen.getByText('voltik-theme')).toBeInTheDocument();

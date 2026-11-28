@@ -84,7 +84,10 @@ const pt: LegalCopy = {
           </p>
           <ul>
             <li>só são tratados com o seu consentimento explícito, que pode retirar a qualquer momento;</li>
-            <li>ficam guardados em servidores na União Europeia;</li>
+            <li>
+              ficam guardados em servidores na Europa, atualmente na Suíça, um país que a Comissão Europeia reconhece
+              como tendo um nível de proteção de dados adequado, equivalente ao da União Europeia;
+            </li>
             <li>
               só são partilhados com quem convidar (família, cuidadores ou a sua equipa clínica), e pode retirar esse
               acesso quando quiser;
@@ -121,10 +124,10 @@ const pt: LegalCopy = {
             Entra com uma conta que já tem (Google, Microsoft, Apple ou Facebook). A Voltik nunca vê nem guarda a sua
             palavra-passe, e beneficia da verificação em dois passos que já tenha ativado nessa conta.
           </p>
-          <h2>Dados na União Europeia</h2>
+          <h2>Dados na Europa</h2>
           <p>
-            Os servidores ficam na União Europeia. As cópias de segurança da base de dados são cifradas antes de
-            saírem do servidor.
+            Os servidores ficam na Europa, atualmente na Suíça, um país com proteção de dados reconhecida pela União
+            Europeia. As cópias de segurança da base de dados são cifradas antes de saírem do servidor.
           </p>
           <h2>Acesso mínimo</h2>
           <p>
@@ -232,7 +235,10 @@ const en: LegalCopy = {
           </p>
           <ul>
             <li>they are only processed with your explicit consent, which you can withdraw at any time;</li>
-            <li>they are stored on servers in the European Union;</li>
+            <li>
+              they are stored on servers in Europe, currently in Switzerland, a country the European Commission
+              recognises as having an adequate level of data protection, equivalent to that of the European Union;
+            </li>
             <li>
               they are only shared with people you invite (family, caregivers or your clinical team), and you can
               remove that access whenever you want;
@@ -270,9 +276,10 @@ const en: LegalCopy = {
             You sign in with an account you already have (Google, Microsoft, Apple or Facebook). Voltik never sees or
             stores your password, and you benefit from any two-step verification you have turned on for that account.
           </p>
-          <h2>Data in the European Union</h2>
+          <h2>Data in Europe</h2>
           <p>
-            The servers are in the European Union. Database backups are encrypted before they leave the server.
+            The servers are in Europe, currently in Switzerland, a country whose data protection is recognised by the
+            European Union. Database backups are encrypted before they leave the server.
           </p>
           <h2>Least access</h2>
           <p>
