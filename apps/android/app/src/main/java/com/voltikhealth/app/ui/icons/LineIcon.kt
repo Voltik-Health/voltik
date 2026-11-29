@@ -13,14 +13,14 @@ import androidx.compose.ui.unit.dp
  * `fill` paths (small dots) are filled. The colour is black here and replaced by
  * the `tint` of `Icon`, so icons follow the theme.
  */
-internal fun lineIcon(name: String, stroke: List<String>, fill: List<String> = emptyList()): ImageVector =
+internal fun lineIcon(name: String, stroke: List<String>, fill: List<String> = emptyList(), width: Float = 2f): ImageVector =
     ImageVector.Builder(name = name, defaultWidth = 24.dp, defaultHeight = 24.dp, viewportWidth = 24f, viewportHeight = 24f)
         .apply {
             stroke.forEach { d ->
                 addPath(
                     pathData = addPathNodes(d),
                     stroke = SolidColor(Color.Black),
-                    strokeLineWidth = 2f,
+                    strokeLineWidth = width,
                     strokeLineCap = StrokeCap.Round,
                     strokeLineJoin = StrokeJoin.Round,
                 )

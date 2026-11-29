@@ -44,4 +44,25 @@ object VoltikIcons {
     val Drop: ImageVector by lazy { lineIcon("Drop", listOf("M12 3s7 7.5 7 12a7 7 0 0 1-14 0c0-4.5 7-12 7-12z")) }
     val Bt: ImageVector by lazy { lineIcon("Bt", listOf("M7 7l10 10-5 4V3l5 4L7 17")) }
     val Iris: ImageVector by lazy { lineIcon("Iris", listOf("M17 4.6A9 9 0 1 0 20.2 8"), fill = listOf("M17.9 5.4a1.3 1.3 0 1 0 2.6 0a1.3 1.3 0 1 0 -2.6 0")) }
+    val Diary: ImageVector by lazy { lineIcon("Diary", listOf("M6 3h11a2 2 0 0 1 2 2v16H8a2 2 0 0 1-2-2z", "M6 19a2 2 0 0 1 2-2h11", "M10 7h6M10 11h4")) }
+    val Doctor: ImageVector by lazy { lineIcon("Doctor", listOf("M6 3v6a4 4 0 0 0 8 0V3", "M10 13v3a5 5 0 0 0 10 0v-2", "M18 12a2 2 0 1 0 4 0a2 2 0 1 0 -4 0")) }
+    val Msg: ImageVector by lazy { lineIcon("Msg", listOf("M4 5h16v11H9l-5 4z")) }
+    val Send: ImageVector by lazy { lineIcon("Send", listOf("M4 12l16-8-6 16-2-6z")) }
+    val Down: ImageVector by lazy { lineIcon("Down", listOf("M6 9l6 6 6-6")) }
+    val Sunrise: ImageVector by lazy { lineIcon("Sunrise", listOf("M3 18h18M6 18a6 6 0 0 1 12 0M12 4v4M4.5 10.5l1.5 1.5M19.5 10.5L18 12")) }
+    val Cup: ImageVector by lazy { lineIcon("Cup", listOf("M4 8h13v5a6 6 0 0 1-12 0z", "M17 9h2a2 2 0 0 1 0 4h-2", "M8 3v2M12 3v2")) }
+    val Apple: ImageVector by lazy { lineIcon("Apple", listOf("M12 8c-2-3-7-2-7 3s3 10 5 10 1.5-1 2-1 1 1 2 1 5-5 5-10-5-6-7-3z", "M12 8c0-2 1-4 3-5")) }
+    val Syringe: ImageVector by lazy { lineIcon("Syringe", listOf("M18 2l4 4M20 4l-9 9M8 10l6 6M5 19l-3 3M14 8l2 2M7 11l-3 8 8-3")) }
+    val Run: ImageVector by lazy { lineIcon("Run", listOf("M12 4a2 2 0 1 0 4 0a2 2 0 1 0 -4 0", "M6 21l4-6 3 2v5M8 11l3-4 4 2 3 3M11 7l-1 5")) }
+    val Video: ImageVector by lazy { lineIcon("Video", listOf("M4 6h10a2 2 0 0 1 2 2v8a2 2 0 0 1 -2 2h-10a2 2 0 0 1 -2 -2v-8a2 2 0 0 1 2 -2z", "M16 10l6-3v10l-6-3")) }
+    val Mic: ImageVector by lazy { lineIcon("Mic", listOf("M12 3a3 3 0 0 1 3 3v5a3 3 0 0 1 -6 0v-5a3 3 0 0 1 3 -3z", "M5 11a7 7 0 0 0 14 0M12 18v3")) }
+    val PhoneOff: ImageVector by lazy { lineIcon("PhoneOff", listOf("M3 16c5-5 13-5 18 0l-2 3-4-1v-3a9 9 0 0 0-6 0v3l-4 1z")) }
+    val Search: ImageVector by lazy { lineIcon("Search", listOf("M4 11a7 7 0 1 0 14 0a7 7 0 1 0 -14 0", "M20 20l-4-4")) }
+    val Key: ImageVector by lazy { lineIcon("Key", listOf("M4 15a4 4 0 1 0 8 0a4 4 0 1 0 -8 0", "M11 12l9-9M17 6l3 3")) }
+    val Building: ImageVector by lazy { lineIcon("Building", listOf("M4 21V5l8-2v18M12 8h8v13M8 8v.5M8 12v.5M8 16v.5M16 12v.5M16 16v.5M2 21h20")) }
+    val Card: ImageVector by lazy { lineIcon("Card", listOf("M4 5h16a2 2 0 0 1 2 2v10a2 2 0 0 1 -2 2h-16a2 2 0 0 1 -2 -2v-10a2 2 0 0 1 2 -2z", "M2 10h20")) }
+    val Share: ImageVector by lazy { lineIcon("Share", listOf("M15 5a3 3 0 1 0 6 0a3 3 0 1 0 -6 0", "M3 12a3 3 0 1 0 6 0a3 3 0 1 0 -6 0", "M15 19a3 3 0 1 0 6 0a3 3 0 1 0 -6 0", "M8.6 10.5l6.8-4M8.6 13.5l6.8 4")) }
+    val Download: ImageVector by lazy { lineIcon("Download", listOf("M12 4v11M7 10l5 5 5-5M4 20h16")) }
+    val Clip: ImageVector by lazy { lineIcon("Clip", listOf("M20 11l-8 8a5 5 0 0 1-7-7l8-8a3.5 3.5 0 0 1 5 5l-8 8a2 2 0 0 1-3-3l7-7")) }
+    val PlusBold: ImageVector by lazy { lineIcon("PlusBold", listOf("M12 5v14M5 12h14"), width = 2.5f) }
 }

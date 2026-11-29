@@ -18,7 +18,8 @@ object Clinical {
     const val MAX_VALUE = 550
 }
 
-enum class GlucoseStatus { InRange, High, Low, CriticalLow, Stale }
+/** The band of a value, from very low to very high, plus "out of date". */
+enum class GlucoseStatus { InRange, High, CriticalHigh, Low, CriticalLow, Stale }
 
 /**
  * The status shown for the most recent reading. A missing or old reading is
@@ -34,6 +35,7 @@ fun statusOf(reading: GlucoseReading?, thresholds: Thresholds, now: Instant): Gl
 fun classify(valueMgDl: Int, thresholds: Thresholds): GlucoseStatus = when {
     valueMgDl <= thresholds.criticalLow -> GlucoseStatus.CriticalLow
     valueMgDl < thresholds.targetMin -> GlucoseStatus.Low
+    valueMgDl >= thresholds.criticalHigh -> GlucoseStatus.CriticalHigh
     valueMgDl > thresholds.targetMax -> GlucoseStatus.High
     else -> GlucoseStatus.InRange
 }

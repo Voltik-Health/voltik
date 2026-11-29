@@ -1,11 +1,21 @@
 package com.voltikhealth.app.data
 
 import com.voltikhealth.app.data.api.AlertDto
+import com.voltikhealth.app.data.api.ClinicalReportDto
+import com.voltikhealth.app.data.api.MealDto
 import com.voltikhealth.app.data.api.ApiJson
 import com.voltikhealth.app.data.api.GlucoseReadingDto
 import com.voltikhealth.app.data.api.MeDto
 import com.voltikhealth.app.data.api.PatientDto
+import com.voltikhealth.app.data.repo.apiMealType
+import com.voltikhealth.app.data.repo.reportTitle
+import com.voltikhealth.app.data.repo.slotOf
 import com.voltikhealth.app.data.repo.toAlert
+import com.voltikhealth.app.data.repo.toAlertItem
+import com.voltikhealth.app.data.repo.toDiaryItems
+import com.voltikhealth.app.data.repo.toReport
+import com.voltikhealth.app.domain.AlertLevel
+import com.voltikhealth.app.domain.MealSlot
 import com.voltikhealth.app.data.repo.toPatient
 import com.voltikhealth.app.data.repo.toReading
 import com.voltikhealth.app.data.repo.toUser
@@ -66,5 +76,52 @@ class MappersTest {
         assertEquals(AlertSeverity.Critical, a.severity)
         assertFalse(a.pending)
         assertNull(a.suggestedAction)
+    }
+
+    @Test fun `seven meal types fold into five diary sections and back`() {
+        assertEquals(MealSlot.Snack, slotOf("afternoon_snack"))
+        assertEquals(MealSlot.Other, slotOf("morning_snack"))
+        assertEquals(MealSlot.Other, slotOf("evening_snack"))
+        MealSlot.entries.forEach { assertEquals(it, slotOf(apiMealType(it))) }
+    }
+
+    @Test fun `a planned meal keeps its id for "Comi isto"`() {
+        val m = ApiJson.decodeFromString<MealDto>(
+            """{"id":"m1","meal_type":"lunch","meal_date":"2026-11-27","status":"planned","total_carbs_g":65,
+               "items":[{"id":"i1","food_name":"Arroz de pato","serving_description":"prato","serving_quantity":1,"carbs_g":65,"is_eaten":false}]}""",
+        ).toDiaryItems().single()
+        assertEquals("m1", m.id)
+        assertFalse(m.eaten)
+        assertEquals(65.0, m.carbs, 0.0)
+    }
+
+    @Test fun `eaten meal hides what was left on the plate`() {
+        val items = ApiJson.decodeFromString<MealDto>(
+            """{"id":"m2","meal_type":"dinner","meal_date":"2026-11-27","status":"eaten","items":[
+               {"id":"a","food_name":"Sopa","serving_description":"taça","serving_quantity":1,"carbs_g":14,"is_eaten":true},
+               {"id":"b","food_name":"Pão","serving_description":"unidade","serving_quantity":1,"carbs_g":28,"is_eaten":false}]}""",
+        ).toDiaryItems()
+        assertEquals(listOf("Sopa"), items.map { it.foodName })
+    }
+
+    @Test fun `report titles and clinical text`() {
+        assertEquals("Semana de 16 a 22 nov", reportTitle("weekly", LocalDate.of(2026, 11, 16), LocalDate.of(2026, 11, 22)))
+        assertEquals("Semana de 28 set a 4 out", reportTitle("weekly", LocalDate.of(2026, 9, 28), LocalDate.of(2026, 10, 4)))
+        assertEquals("Mês de outubro", reportTitle("monthly", LocalDate.of(2026, 10, 1), LocalDate.of(2026, 10, 31)))
+        val r = ApiJson.decodeFromString<ClinicalReportDto>(
+            """{"id":"r1","period_type":"weekly","start_date":"2026-11-16","end_date":"2026-11-22","time_in_range_percent":79.4,
+               "time_below_range_percent":3,"time_above_range_percent":17.6,"mean_glucose_mg_dl":131,"gmi_percent":6.4,
+               "hypo_episodes":2,"hyper_episodes":4,"iris_summary":"Correu bem."}""",
+        ).toReport()
+        assertEquals(79, r.stats.timeInRangePct)
+        assertEquals(listOf("Correu bem."), r.simple)
+        assertTrue(r.technical.first().contains("GMI estimado 6,4%"))
+    }
+
+    @Test fun `critical alerts are red in the lists`() {
+        val a = ApiJson.decodeFromString<AlertDto>(
+            """{"id":"a1","alert_type":"critical_low","severity":"critical","title":"t","message":"m","triggered_at":"2026-11-27T14:00:00Z","ack_status":"pending"}""",
+        ).toAlert().toAlertItem()
+        assertEquals(AlertLevel.Risk, a.level)
     }
 }

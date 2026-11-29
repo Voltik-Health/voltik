@@ -1,0 +1,274 @@
+package com.voltikhealth.app.ui.patient
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import com.voltikhealth.app.R
+import com.voltikhealth.app.domain.DeviceKind
+import com.voltikhealth.app.domain.DeviceStatus
+import com.voltikhealth.app.domain.GlucoseStatus
+import com.voltikhealth.app.domain.Trend
+import com.voltikhealth.app.domain.classify
+import com.voltikhealth.app.domain.minutesAgo
+import com.voltikhealth.app.domain.statusOf
+import com.voltikhealth.app.ui.icons.IrisMark
+import com.voltikhealth.app.ui.icons.VoltikIcons
+import com.voltikhealth.app.ui.kit.Avatar
+import com.voltikhealth.app.ui.kit.Body
+import com.voltikhealth.app.ui.kit.BtnVariant
+import com.voltikhealth.app.ui.kit.CardHeader
+import com.voltikhealth.app.ui.kit.Chip
+import com.voltikhealth.app.ui.kit.ChipKind
+import com.voltikhealth.app.ui.kit.ChipRow
+import com.voltikhealth.app.ui.kit.Display
+import com.voltikhealth.app.ui.kit.Gap
+import com.voltikhealth.app.ui.kit.GlucoseGauge
+import com.voltikhealth.app.ui.kit.GlucoseLineChart
+import com.voltikhealth.app.ui.kit.IconCircle
+import com.voltikhealth.app.ui.kit.LocalToaster
+import com.voltikhealth.app.ui.kit.Muted
+import com.voltikhealth.app.ui.kit.OfflineCard
+import com.voltikhealth.app.ui.kit.OffStrip
+import com.voltikhealth.app.ui.kit.ScrollBody
+import com.voltikhealth.app.ui.kit.StatusChip
+import com.voltikhealth.app.ui.kit.StatusDot
+import com.voltikhealth.app.ui.kit.Tag
+import com.voltikhealth.app.ui.kit.TopBar
+import com.voltikhealth.app.ui.kit.VButton
+import com.voltikhealth.app.ui.kit.VCard
+import com.voltikhealth.app.ui.kit.ago
+import com.voltikhealth.app.ui.kit.longDate
+import com.voltikhealth.app.ui.kit.num
+import com.voltikhealth.app.ui.kit.rememberLoad
+import com.voltikhealth.app.ui.root.DiaryRoute
+import com.voltikhealth.app.ui.root.IrisRoute
+import com.voltikhealth.app.ui.root.LocalEnv
+import com.voltikhealth.app.ui.root.ProfileRoute
+import com.voltikhealth.app.ui.theme.VoltikTheme
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import java.time.Duration
+
+/** The header of the patient's main screens: title, bell and the avatar that opens the profile. */
+@Composable
+fun PatientTopBar(title: String, subtitle: String? = null) {
+    val env = LocalEnv.current
+    val toaster = LocalToaster.current
+    val none = stringResource(R.string.no_notifications)
+    val initials = com.voltikhealth.app.domain.initialsOf(env.ready.user.fullName)
+    TopBar(title, subtitle) {
+        IconCircle(VoltikIcons.Bell, stringResource(R.string.a11y_notifications), { toaster.show(none) })
+        Avatar(initials, onClick = { env.go(ProfileRoute) }, label = stringResource(R.string.a11y_profile))
+    }
+}
+
+/** Banner on every patient screen but the home screen, while offline. */
+@Composable
+fun OfflineStripIfNeeded() {
+    if (!LocalEnv.current.online) OffStrip()
+}
+
+private data class HomeData(
+    val latest: com.voltikhealth.app.domain.GlucoseReading?,
+    val prediction: com.voltikhealth.app.domain.Prediction?,
+    val last3h: List<Int>,
+    val sensor: com.voltikhealth.app.domain.Device?,
+    val diary: com.voltikhealth.app.domain.DiaryDay?,
+    val insight: String?,
+)
+
+/** How often the screens with the live value ask for the latest reading. */
+const val REFRESH_MS = 60_000L
+
+/** "Início": the glucose now, the forecast, the last 3 hours, devices, today and Iris. */
+@Composable
+fun HomeScreen() {
+    val env = LocalEnv.current
+    val repos = env.repos
+    val load = rememberLoad {
+        runCatching {
+            coroutineScope {
+                val now = env.clock.instant()
+                val latest = async { repos.glucose.latest().getOrThrow() }
+                val prediction = async { repos.glucose.prediction().getOrNull() }
+                val range = async { repos.glucose.range(now.minus(Duration.ofHours(3)), now.plusSeconds(1)).getOrNull().orEmpty() }
+                val devices = async { repos.devices.devices().getOrNull().orEmpty() }
+                val diary = async { repos.diary.day(env.today).getOrNull() }
+                val insight = async { repos.iris.insight().getOrNull() }
+                HomeData(latest.await(), prediction.await(), range.await().map { it.valueMgDl }, devices.await().firstOrNull { it.kind == DeviceKind.CgmSensor }, diary.await(), insight.await())
+            }
+        }
+    }
+    // A new reading arrives every few minutes: refresh while the screen is open, so the
+    // value, the trend and the colour of the ring follow the day.
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        while (true) {
+            kotlinx.coroutines.delay(REFRESH_MS)
+            load.reload()
+        }
+    }
+    Column(Modifier.fillMaxSize()) {
+        PatientTopBar(stringResource(R.string.home_hello, env.ready.user.firstName), longDate(env.today))
+        ScrollBody {
+            if (!env.online) OfflineCard(if (env.isDemo) 14 else null)
+            com.voltikhealth.app.ui.kit.Loaded(load) { d -> HomeContent(d) }
+        }
+    }
+}
+
+@Composable
+private fun HomeContent(d: HomeData) {
+    val env = LocalEnv.current
+    val c = VoltikTheme.colors
+    val now = env.clock.instant()
+    val t = env.thresholds
+    val status = statusOf(d.latest, t, now)
+    val ago = d.latest?.let { minutesAgo(it, now) }
+
+    // Hero: gauge, status, forecast and the last three hours.
+    Column(
+        Modifier.fillMaxWidth().padding(bottom = 14.dp).clip(RoundedCornerShape(28.dp)).background(c.surface)
+            .border(1.dp, c.border, RoundedCornerShape(28.dp)).padding(start = 20.dp, end = 20.dp, top = 22.dp, bottom = 18.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        GlucoseGauge(d.latest?.valueMgDl, status, d.latest?.trend ?: Trend.Unknown, Modifier.padding(top = 4.dp, bottom = 10.dp))
+        ChipRow(center = true) {
+            StatusChip(status, minutesAgo = ago)
+            Chip(stringResource(R.string.home_range, t.targetMin, t.targetMax), ChipKind.Plain)
+        }
+        if (d.prediction != null && status != GlucoseStatus.Stale) {
+            val p = d.prediction
+            val ps = classify(p.valueMgDl, t)
+            Row(
+                Modifier.fillMaxWidth().padding(top = 12.dp).clip(RoundedCornerShape(16.dp)).background(c.background).padding(horizontal = 14.dp, vertical = 12.dp)
+                    .semantics(mergeDescendants = true) { },
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Icon(VoltikIcons.Target, null, Modifier.size(26.dp), tint = c.textPrimary)
+                Column {
+                    Body(stringResource(R.string.home_forecast, p.minutesAhead, p.valueMgDl), bold = true)
+                    Muted(
+                        stringResource(
+                            when (ps) {
+                                GlucoseStatus.InRange -> R.string.home_forecast_ok
+                                GlucoseStatus.High, GlucoseStatus.CriticalHigh -> R.string.home_forecast_high
+                                else -> R.string.home_forecast_low
+                            },
+                        ),
+                    )
+                }
+            }
+        }
+        if (d.last3h.size > 1) {
+            GlucoseLineChart(
+                d.last3h,
+                Modifier.padding(top = 14.dp),
+                height = 110.dp,
+                prediction = d.prediction?.curve?.takeIf { status != GlucoseStatus.Stale },
+                xLabels = listOf(stringResource(R.string.ago_h, 3), stringResource(R.string.ago_h, 2), stringResource(R.string.ago_h, 1), stringResource(R.string.now)) +
+                    (if (d.prediction != null) listOf(stringResource(R.string.in_min, d.prediction.minutesAhead)) else emptyList()),
+                low = t.targetMin,
+                high = t.targetMax,
+                description = stringResource(R.string.chart_last3h_a11y),
+            )
+        }
+    }
+
+    // Sensor and internet.
+    Row(Modifier.fillMaxWidth().padding(bottom = 14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        val sensorOk = d.sensor?.status == DeviceStatus.Active && status != GlucoseStatus.Stale
+        ConnTile(
+            if (sensorOk) c.inRange.dot else if (d.sensor == null) c.stale.dot else c.low.dot,
+            stringResource(R.string.home_sensor),
+            when {
+                d.sensor == null -> stringResource(R.string.home_sensor_none)
+                d.sensor.lastSyncedAt != null -> stringResource(R.string.home_sensor_bt, ago(d.sensor.lastSyncedAt, now))
+                else -> stringResource(R.string.device_disconnected)
+            },
+        )
+        ConnTile(
+            if (env.online) c.inRange.dot else c.low.dot,
+            stringResource(R.string.home_internet),
+            stringResource(if (env.online) R.string.home_synced else R.string.home_no_network),
+        )
+    }
+
+    // Today.
+    d.diary?.let { day ->
+        VCard(Modifier.padding(bottom = 14.dp)) {
+            CardHeader(stringResource(R.string.home_today)) {
+                VButton(stringResource(R.string.home_see_diary), { env.tab(DiaryRoute) }, variant = BtnVariant.Ghost, small = true)
+            }
+            Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Column(Modifier.weight(1f)) {
+                    Muted(stringResource(R.string.home_carbs))
+                    Display(stringResource(R.string.grams, num(day.eatenCarbs)), 24)
+                }
+                Column(Modifier.weight(1f)) {
+                    Muted(stringResource(R.string.home_next_meal))
+                    val next = day.nextPlanned
+                    if (next != null) {
+                        Body("${mealName(next.first)} · ${next.second.foodName}", bold = true)
+                        Tag(stringResource(R.string.planned), Modifier.padding(top = 2.dp))
+                    } else {
+                        Body(stringResource(R.string.home_nothing_planned), bold = true)
+                    }
+                }
+            }
+        }
+    }
+
+    // Iris.
+    d.insight?.let { IrisCard(it) }
+}
+
+@Composable
+private fun RowScope.ConnTile(dot: androidx.compose.ui.graphics.Color, title: String, sub: String) {
+    val c = VoltikTheme.colors
+    Row(
+        Modifier.weight(1f).clip(RoundedCornerShape(16.dp)).background(c.surface).border(1.dp, c.border, RoundedCornerShape(16.dp))
+            .padding(horizontal = 14.dp, vertical = 12.dp).semantics(mergeDescendants = true) { },
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        StatusDot(dot)
+        Column {
+            Body(title, bold = true, size = 16)
+            Muted(sub)
+        }
+    }
+}
+
+/** The Iris card: a short insight and "Falar com a Iris". */
+@Composable
+fun IrisCard(text: String, showAction: Boolean = true) {
+    val env = LocalEnv.current
+    VCard(Modifier.padding(bottom = 14.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            IrisMark(size = 44.dp)
+            Column(Modifier.weight(1f)) {
+                Body("Iris", bold = true, modifier = Modifier.padding(bottom = 4.dp))
+                Body(text, lineHeight = 1.45)
+                if (showAction) VButton(stringResource(R.string.iris_talk), { env.tab(IrisRoute) }, variant = BtnVariant.Ghost, small = true)
+            }
+        }
+    }
+    Gap(0.dp)
+}

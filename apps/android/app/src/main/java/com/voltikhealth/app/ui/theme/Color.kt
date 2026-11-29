@@ -1,6 +1,7 @@
 package com.voltikhealth.app.ui.theme
 
 import androidx.compose.runtime.Immutable
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 
 // Colours from docs/design/tokens.json (color.light / color.dark). Every pair of
@@ -14,6 +15,9 @@ object Brand {
     val SkyDeep = Color(0xFF2B8BE6)
     val Navy = Color(0xFF0B2545)
     val NavyDeep = Color(0xFF08243A)
+    /** Text and icons on the brand gradient (the "estimate" box, the Iris badge). */
+    val OnGradient = Color(0xFF08243A)
+    val Gradient: Brush = Brush.linearGradient(listOf(Aqua, Sky))
 }
 
 /** Foreground, background, border and dot (chart/gauge) colours of one glucose state. */
@@ -57,6 +61,16 @@ data class VoltikColors(
     val chartGrid: Color,
     /** The gauge's background ring (components.md, CurrentGlucose). */
     val gaugeTrack: Color,
+    /** The small blue tag ("Planeado", "Ativo", "até dez 2026"). */
+    val tagBg: Color,
+    val tagFg: Color,
+    /** The bottom sheet's dimmed background. */
+    val scrim: Color,
+    /** The switch track when on (prototype .switch). */
+    val switchOn: Color,
+    val switchOff: Color,
+    /** Items planned for later in the diary. */
+    val plannedRow: Color,
 )
 
 val LightColors = VoltikColors(
@@ -94,6 +108,12 @@ val LightColors = VoltikColors(
     chartTargetStroke = Color(0xFF9CCDBB),
     chartGrid = Color(0xFFE4ECEE),
     gaugeTrack = Color(0xFFEEF3F5),
+    tagBg = Color(0xFFE8F1FB),
+    tagFg = Color(0xFF1F5C92),
+    scrim = Color(0x730B2545),
+    switchOn = Color(0xFF17775A),
+    switchOff = Color(0xFFC9D6DA),
+    plannedRow = Color(0xFFFAFCFD),
 )
 
 val DarkColors = VoltikColors(
@@ -131,4 +151,10 @@ val DarkColors = VoltikColors(
     chartTargetStroke = Color(0xFF2A6B5C),
     chartGrid = Color(0xFF213342),
     gaugeTrack = Color(0xFF213342),
+    tagBg = Color(0xFF142B3E),
+    tagFg = Color(0xFF9ED0F6),
+    scrim = Color(0x99000000),
+    switchOn = Color(0xFF4FCFB0),
+    switchOff = Color(0xFF3D566C),
+    plannedRow = Color(0xFF13222D),
 )

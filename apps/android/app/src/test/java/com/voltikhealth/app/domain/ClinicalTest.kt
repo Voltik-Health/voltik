@@ -16,6 +16,8 @@ class ClinicalTest {
         assertEquals(GlucoseStatus.InRange, classify(70, t))
         assertEquals(GlucoseStatus.InRange, classify(180, t))
         assertEquals(GlucoseStatus.High, classify(181, t))
+        assertEquals(GlucoseStatus.High, classify(249, t))
+        assertEquals(GlucoseStatus.CriticalHigh, classify(250, t))
     }
 
     @Test fun `uses the patient's own thresholds`() {
@@ -23,6 +25,8 @@ class ClinicalTest {
         assertEquals(GlucoseStatus.Low, classify(75, custom))
         assertEquals(GlucoseStatus.High, classify(170, custom))
         assertEquals(GlucoseStatus.CriticalLow, classify(60, custom))
+        assertEquals(GlucoseStatus.High, classify(279, custom))
+        assertEquals(GlucoseStatus.CriticalHigh, classify(280, custom))
     }
 
     @Test fun `no reading or an old one is stale, never green`() {

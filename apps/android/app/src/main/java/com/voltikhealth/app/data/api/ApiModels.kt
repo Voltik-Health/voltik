@@ -129,3 +129,149 @@ data class ErrorDetailDto(val field: String, val issue: String)
 
 @Serializable
 data class ErrorDto(val code: String, val message: String, val details: List<ErrorDetailDto> = emptyList())
+
+// ---------- DVT-79: patient update, stats, diary, reports ----------
+
+@Serializable
+data class PatientUpdateDto(
+    @SerialName("target_min_mg_dl") val targetMin: Int? = null,
+    @SerialName("target_max_mg_dl") val targetMax: Int? = null,
+)
+
+@Serializable
+data class GlucoseStatsDto(
+    @SerialName("readings_count") val readingsCount: Int,
+    @SerialName("coverage_percent") val coveragePercent: Double,
+    @SerialName("time_in_range_percent") val timeInRange: Double? = null,
+    @SerialName("time_below_range_percent") val timeBelowRange: Double? = null,
+    @SerialName("mean_glucose_mg_dl") val mean: Int? = null,
+    @SerialName("hypo_episodes") val hypoEpisodes: Int = 0,
+    @SerialName("hyper_episodes") val hyperEpisodes: Int = 0,
+)
+
+@Serializable
+data class FoodServingDto(
+    val id: String,
+    @SerialName("serving_description") val description: String,
+    @SerialName("carbs_g") val carbsG: Double,
+)
+
+@Serializable
+data class FoodDto(
+    val id: String,
+    @SerialName("food_name") val name: String,
+    val brand: String? = null,
+    val servings: List<FoodServingDto> = emptyList(),
+)
+
+@Serializable
+data class FoodListDto(val items: List<FoodDto>)
+
+@Serializable
+data class MealItemDto(
+    val id: String,
+    @SerialName("food_name") val foodName: String,
+    @SerialName("serving_description") val servingDescription: String,
+    @SerialName("serving_quantity") val servingQuantity: Double,
+    @SerialName("carbs_g") val carbsG: Double,
+    @SerialName("is_eaten") val isEaten: Boolean = true,
+)
+
+@Serializable
+data class MealDto(
+    val id: String,
+    @SerialName("meal_type") val mealType: String,
+    @SerialName("meal_date") val mealDate: String,
+    val status: String,
+    @SerialName("total_carbs_g") val totalCarbsG: Double = 0.0,
+    val items: List<MealItemDto> = emptyList(),
+)
+
+@Serializable
+data class MealListDto(val items: List<MealDto>)
+
+@Serializable
+data class MealItemInputDto(
+    @SerialName("serving_id") val servingId: String,
+    @SerialName("serving_quantity") val servingQuantity: Double,
+)
+
+@Serializable
+data class MealCreateDto(
+    @SerialName("idempotency_key") val idempotencyKey: String,
+    @SerialName("meal_type") val mealType: String,
+    val status: String,
+    @SerialName("meal_date") val mealDate: String? = null,
+    @SerialName("eaten_at") val eatenAt: String? = null,
+    val items: List<MealItemInputDto>? = null,
+    @SerialName("total_carbs_g") val totalCarbsG: Double? = null,
+    val notes: String? = null,
+)
+
+@Serializable
+data class MealEatenDto(@SerialName("eaten_at") val eatenAt: String? = null)
+
+@Serializable
+data class InsulinLogDto(
+    val id: String,
+    @SerialName("insulin_type") val insulinType: String,
+    @SerialName("dose_units") val doseUnits: Double,
+    @SerialName("administered_at") val administeredAt: String,
+)
+
+@Serializable
+data class InsulinLogListDto(val items: List<InsulinLogDto>)
+
+@Serializable
+data class InsulinLogCreateDto(
+    @SerialName("idempotency_key") val idempotencyKey: String,
+    @SerialName("insulin_type") val insulinType: String,
+    @SerialName("dose_units") val doseUnits: Double,
+    @SerialName("administered_at") val administeredAt: String,
+    val reason: String,
+)
+
+@Serializable
+data class ActivityDto(
+    val id: String,
+    @SerialName("activity_name") val name: String,
+    @SerialName("started_at") val startedAt: String,
+    @SerialName("duration_minutes") val durationMinutes: Int,
+    val intensity: String,
+)
+
+@Serializable
+data class ActivityListDto(val items: List<ActivityDto>)
+
+@Serializable
+data class ActivityCreateDto(
+    @SerialName("idempotency_key") val idempotencyKey: String,
+    @SerialName("activity_name") val name: String,
+    @SerialName("started_at") val startedAt: String,
+    @SerialName("duration_minutes") val durationMinutes: Int,
+    val intensity: String,
+)
+
+@Serializable
+data class ClinicalReportDto(
+    val id: String,
+    @SerialName("period_type") val periodType: String,
+    @SerialName("start_date") val startDate: String,
+    @SerialName("end_date") val endDate: String,
+    @SerialName("low_coverage") val lowCoverage: Boolean = false,
+    @SerialName("time_in_range_percent") val timeInRange: Double,
+    @SerialName("time_below_range_percent") val timeBelowRange: Double,
+    @SerialName("time_above_range_percent") val timeAboveRange: Double,
+    @SerialName("mean_glucose_mg_dl") val mean: Int,
+    @SerialName("gmi_percent") val gmi: Double? = null,
+    @SerialName("hypo_episodes") val hypoEpisodes: Int = 0,
+    @SerialName("hyper_episodes") val hyperEpisodes: Int = 0,
+    @SerialName("iris_summary") val irisSummary: String? = null,
+    @SerialName("work_impact_analysis") val workImpact: String? = null,
+)
+
+@Serializable
+data class ReportPageDto(val items: List<ClinicalReportDto>, @SerialName("next_cursor") val nextCursor: String? = null)
+
+@Serializable
+data class FileLinkDto(val url: String, @SerialName("expires_at") val expiresAt: String? = null)

@@ -4,10 +4,20 @@ import android.content.Context
 import androidx.datastore.preferences.preferencesDataStore
 import com.voltikhealth.app.data.api.ApiClient
 import com.voltikhealth.app.data.repo.RemoteAccountRepository
+import com.voltikhealth.app.data.repo.RemoteAdminRepository
 import com.voltikhealth.app.data.repo.RemoteAlertRepository
+import com.voltikhealth.app.data.repo.RemoteCareRepository
+import com.voltikhealth.app.data.repo.RemoteCaregiverRepository
+import com.voltikhealth.app.data.repo.RemoteCircleRepository
+import com.voltikhealth.app.data.repo.RemoteCompanyRepository
 import com.voltikhealth.app.data.repo.RemoteDeviceRepository
+import com.voltikhealth.app.data.repo.RemoteDiaryRepository
 import com.voltikhealth.app.data.repo.RemoteGlucoseRepository
+import com.voltikhealth.app.data.repo.RemoteIrisRepository
+import com.voltikhealth.app.data.repo.RemoteProfessionalRepository
 import com.voltikhealth.app.data.repo.RemotePushRepository
+import com.voltikhealth.app.data.repo.RemoteReportRepository
+import com.voltikhealth.app.data.repo.DemoData
 import com.voltikhealth.app.data.repo.Repositories
 import com.voltikhealth.app.data.repo.demoRepositories
 import com.voltikhealth.app.data.session.KeystoreTokenCipher
@@ -43,11 +53,22 @@ class AppContainer(context: Context) {
         userAgent = "Voltik-Android/${BuildConfig.VERSION_NAME}",
     )
 
+    private val remoteAccount = RemoteAccountRepository(api, session)
+
     private val remote = Repositories(
-        account = RemoteAccountRepository(api, session),
-        glucose = RemoteGlucoseRepository(api),
-        alerts = RemoteAlertRepository(api),
+        account = remoteAccount,
+        glucose = RemoteGlucoseRepository(api, clock),
+        alerts = RemoteAlertRepository(api, clock),
         devices = RemoteDeviceRepository(api),
+        diary = RemoteDiaryRepository(api, clock),
+        reports = RemoteReportRepository(api),
+        care = RemoteCareRepository,
+        iris = RemoteIrisRepository,
+        circle = RemoteCircleRepository(remoteAccount, clock),
+        caregiver = RemoteCaregiverRepository,
+        professional = RemoteProfessionalRepository,
+        company = RemoteCompanyRepository,
+        admin = RemoteAdminRepository,
         push = RemotePushRepository(api),
     )
 
@@ -55,7 +76,7 @@ class AppContainer(context: Context) {
 
     fun repositories(mode: SessionMode): Repositories = when (mode) {
         SessionMode.Api -> remote
-        SessionMode.Demo -> demo ?: demoRepositories().also { demo = it }
+        SessionMode.Demo -> demo ?: demoRepositories(DemoData(clock)).also { demo = it }
     }
 
     /** The example data starts fresh on the next demo session. */

@@ -57,7 +57,8 @@ data class NewPatient(
     val occupation: String?,
 )
 
-enum class Trend { RisingFast, Rising, Stable, Falling, FallingFast, Unknown }
+/** components.md: seven directions; the API sends five (no "slow" ones) or unknown. */
+enum class Trend { RisingFast, Rising, RisingSlow, Stable, FallingSlow, Falling, FallingFast, Unknown }
 
 enum class ReadingSource { Sensor, Fingerstick, HealthSync }
 
