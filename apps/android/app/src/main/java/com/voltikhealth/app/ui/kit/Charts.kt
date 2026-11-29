@@ -171,7 +171,8 @@ fun GlucoseLineChart(
 ) {
     val c = VoltikTheme.colors
     val min = 40f
-    val max = 250f
+    val maxPoint = (points + prediction.orEmpty()).maxOrNull() ?: 250
+    val max = maxOf(250f, high + 30f, maxPoint + 15f)
     val label = TextStyle(fontSize = 12.sp, color = c.textMuted, fontFamily = VoltikTheme.type.caption.fontFamily)
     Column(modifier.fillMaxWidth().semantics { contentDescription = description }) {
         BoxWithConstraints(Modifier.fillMaxWidth().height(height)) {

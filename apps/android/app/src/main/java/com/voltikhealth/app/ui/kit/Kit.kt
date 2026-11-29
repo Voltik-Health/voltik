@@ -313,7 +313,7 @@ fun Seg(options: List<String>, selected: Int, onSelect: (Int) -> Unit, modifier:
                                 .clip(RoundedCornerShape(10.dp))
                                 .background(if (on) c.actionPrimaryBg else Color.Transparent)
                                 .selectable(on, role = Role.Tab) { onSelect(i) }
-                                .heightIn(min = 46.dp)
+                                .heightIn(min = 48.dp)
                                 .padding(horizontal = 10.dp),
                             contentAlignment = Alignment.Center,
                         ) {
@@ -329,7 +329,7 @@ fun Seg(options: List<String>, selected: Int, onSelect: (Int) -> Unit, modifier:
                 val extra = ((constraints.minWidth - total).coerceAtLeast(0)) / natural.size.coerceAtLeast(1)
                 val placeables = measurables.mapIndexed { i, m ->
                     val w = natural[i] + extra
-                    m.measure(androidx.compose.ui.unit.Constraints(minWidth = w, maxWidth = w, minHeight = 46.dp.roundToPx()))
+                    m.measure(androidx.compose.ui.unit.Constraints(minWidth = w, maxWidth = w, minHeight = 48.dp.roundToPx()))
                 }
                 val h = placeables.maxOf { it.height }
                 val w = placeables.sumOf { it.width } + gap * (placeables.size - 1)
@@ -363,10 +363,10 @@ fun VButton(
     val c = VoltikTheme.colors
     val (bg, fg, border) = when (variant) {
         BtnVariant.Primary -> Triple(c.actionPrimaryBg, c.actionPrimaryFg, null)
-        BtnVariant.Soft -> Triple(c.background, c.textPrimary, BorderStroke(1.dp, c.border))
+        BtnVariant.Soft -> Triple(c.actionSecondaryBg, c.actionSecondaryFg, BorderStroke(1.dp, c.actionSecondaryBorder))
         BtnVariant.Ghost -> Triple(Color.Transparent, c.interactive, null)
-        BtnVariant.Danger -> Triple(c.low.bg, c.low.fg, null)
-        BtnVariant.Oauth -> Triple(c.surface, c.textPrimary, BorderStroke(1.5.dp, c.border))
+        BtnVariant.Danger -> Triple(c.low.bg, c.low.fg, BorderStroke(1.dp, c.low.border))
+        BtnVariant.Oauth -> Triple(c.surface, c.textPrimary, BorderStroke(1.5.dp, if (c.isDark) c.borderStrong else c.border))
     }
     val shape = RoundedCornerShape(if (small) 12.dp else if (variant == BtnVariant.Oauth) 14.dp else 16.dp)
     Surface(
@@ -552,7 +552,8 @@ fun Avatar(initials: String, size: Dp = 48.dp, navy: Boolean = false, onClick: (
             .then(if (label != null) Modifier.semantics { contentDescription = label } else Modifier),
         contentAlignment = Alignment.Center,
     ) {
-        Text(initials, style = TextStyle(fontFamily = Manrope, fontWeight = FontWeight.ExtraBold, fontSize = (size.value * 0.37f / fontScale).sp, color = Color.White), maxLines = 1)
+        val fg = if (navy) Color.White else Brand.OnGradient
+        Text(initials, style = TextStyle(fontFamily = Manrope, fontWeight = FontWeight.ExtraBold, fontSize = (size.value * 0.37f / fontScale).sp, color = fg), maxLines = 1)
     }
 }
 
@@ -561,20 +562,26 @@ fun StatusDot(color: Color, modifier: Modifier = Modifier) = Box(modifier.size(1
 
 // ---------- inputs ----------
 
-/** .switch: 56 × 32, green when on. */
+/** .switch: 56 × 32 visual track inside a 48 dp minimum touch target (accessibility.md). */
 @Composable
 fun VSwitch(checked: Boolean, onChange: (Boolean) -> Unit, label: String) {
     val c = VoltikTheme.colors
     Box(
         Modifier
-            .size(width = 56.dp, height = 32.dp)
-            .clip(CircleShape)
-            .background(if (checked) c.switchOn else c.switchOff)
+            .defaultMinSize(minWidth = 56.dp, minHeight = 48.dp)
             .toggleable(checked, role = Role.Switch, onValueChange = onChange)
-            .semantics { contentDescription = label }
-            .padding(4.dp),
-        contentAlignment = if (checked) Alignment.CenterEnd else Alignment.CenterStart,
-    ) { Box(Modifier.size(24.dp).clip(CircleShape).background(Color.White)) }
+            .semantics { contentDescription = label },
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(
+            Modifier
+                .size(width = 56.dp, height = 32.dp)
+                .clip(CircleShape)
+                .background(if (checked) c.switchOn else c.switchOff)
+                .padding(4.dp),
+            contentAlignment = if (checked) Alignment.CenterEnd else Alignment.CenterStart,
+        ) { Box(Modifier.size(24.dp).clip(CircleShape).background(Color.White)) }
+    }
 }
 
 /** .search: the rounded search box. */

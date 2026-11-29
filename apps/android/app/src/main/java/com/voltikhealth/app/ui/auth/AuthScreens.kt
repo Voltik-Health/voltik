@@ -85,8 +85,8 @@ fun SplashScreen() {
         verticalArrangement = Arrangement.spacedBy(18.dp, Alignment.CenterVertically),
     ) {
         VoltikLogo(size = 112.dp)
-        Text("Voltik", style = TextStyle(fontFamily = Manrope, fontWeight = FontWeight.ExtraBold, fontSize = 40.sp, letterSpacing = (-0.8).sp, color = Color.White))
-        Text(stringResource(R.string.splash_tagline), style = VoltikTheme.type.bodyLg.copy(fontSize = 17.sp, color = Color(0xFFF2FBFF)))
+        Text("Voltik", style = TextStyle(fontFamily = Manrope, fontWeight = FontWeight.ExtraBold, fontSize = 40.sp, letterSpacing = (-0.8).sp, color = Brand.OnGradient))
+        Text(stringResource(R.string.splash_tagline), style = VoltikTheme.type.bodyLg.copy(fontSize = 17.sp, color = Brand.OnGradient))
     }
 }
 
@@ -425,7 +425,7 @@ private fun DemoBox(role: UserRole, onRole: (UserRole) -> Unit, onEnter: () -> U
                         .background(if (on) c.actionPrimaryBg else c.background)
                         .border(1.5.dp, if (on) c.actionPrimaryBg else c.border, CircleShape)
                         .selectable(on, role = Role.RadioButton) { onRole(r) }
-                        .heightIn(min = 40.dp).padding(horizontal = 12.dp),
+                        .heightIn(min = 48.dp).padding(horizontal = 12.dp),
                     contentAlignment = Alignment.Center,
                 ) { Text(roleName(r), style = VoltikTheme.type.label.copy(fontSize = 14.sp, color = if (on) c.actionPrimaryFg else c.textSecondary)) }
             }

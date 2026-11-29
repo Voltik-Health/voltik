@@ -33,7 +33,12 @@ import com.voltikhealth.app.ui.theme.VoltikTheme
 
 /** Picks the part of the app that matches [RootViewModel.state]. */
 @Composable
-fun VoltikApp(root: RootViewModel, container: AppContainer) {
+fun VoltikApp(
+    root: RootViewModel,
+    container: AppContainer,
+    openAlertId: String? = null,
+    onAlertOpened: () -> Unit = {},
+) {
     val state by root.state.collectAsStateWithLifecycle()
     val toaster = remember { Toaster() }
     Surface(Modifier.fillMaxSize(), color = VoltikTheme.colors.background, contentColor = VoltikTheme.colors.textPrimary) {
@@ -60,7 +65,7 @@ fun VoltikApp(root: RootViewModel, container: AppContainer) {
                 is RootState.Ready -> {
                     val online by container.connectivity.online.collectAsStateWithLifecycle(initialValue = true)
                     val theme by root.theme.collectAsStateWithLifecycle()
-                    AppShell(s, root, container.clock, online, theme)
+                    AppShell(s, root, container.clock, online, theme, openAlertId = openAlertId, onAlertOpened = onAlertOpened)
                 }
             }
         }

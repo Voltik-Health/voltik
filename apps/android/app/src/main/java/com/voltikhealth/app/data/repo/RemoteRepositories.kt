@@ -133,11 +133,16 @@ class RemoteGlucoseRepository(private val api: VoltikApi, private val clock: Clo
         result.rejected.firstOrNull()?.let { throw AppError.Rejected(400, it.code) }
     }
 
-    /** From the start of [from] to the end of [to], never later than now. */
+    /** From the start of [from] to the end of [to], clamped to <= 90 days and start < end (DVT-79 CheckRange). */
     private fun bounds(from: LocalDate, to: LocalDate): Pair<Instant, Instant> {
         val zone = clock.zone
-        val end = minOf(to.plusDays(1).atStartOfDay(zone).toInstant(), clock.instant())
-        return from.atStartOfDay(zone).toInstant() to end
+        val orderedFrom = minOf(from, to)
+        val orderedTo = maxOf(from, to)
+        val clampedFrom = if (java.time.temporal.ChronoUnit.DAYS.between(orderedFrom, orderedTo) > 89) orderedTo.minusDays(89) else orderedFrom
+        val start = clampedFrom.atStartOfDay(zone).toInstant()
+        val rawEnd = minOf(orderedTo.plusDays(1).atStartOfDay(zone).toInstant(), clock.instant())
+        val end = if (!rawEnd.isAfter(start)) start.plusSeconds(1) else rawEnd
+        return start to end
     }
 
     companion object {

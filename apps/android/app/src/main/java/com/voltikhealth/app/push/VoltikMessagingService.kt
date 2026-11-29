@@ -15,8 +15,6 @@ import kotlinx.coroutines.launch
  * method, also with the app closed, so the app decides how loud to be.
  */
 class VoltikMessagingService : FirebaseMessagingService() {
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-
     override fun onMessageReceived(message: RemoteMessage) {
         val data = message.data
         val title = data["title"] ?: message.notification?.title ?: return
@@ -29,11 +27,11 @@ class VoltikMessagingService : FirebaseMessagingService() {
     @Deprecated("FCM registration tokens until the API supports Firebase Installation IDs")
     override fun onNewToken(token: String) {
         val container = (application as VoltikApplication).container
-        scope.launch { PushRegistrar(container).register(token) }
+        // Use a process-lived scope so Android destroying the service does not cancel the HTTP call.
+        tokenScope.launch { PushRegistrar(container).register(token) }
     }
 
-    override fun onDestroy() {
-        scope.cancel()
-        super.onDestroy()
+    companion object {
+        private val tokenScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     }
 }

@@ -111,7 +111,7 @@ val LightColors = VoltikColors(
     tagBg = Color(0xFFE8F1FB),
     tagFg = Color(0xFF1F5C92),
     scrim = Color(0x730B2545),
-    switchOn = Color(0xFF17775A),
+    switchOn = Color(0xFF146C50),
     switchOff = Color(0xFFC9D6DA),
     plannedRow = Color(0xFFFAFCFD),
 )

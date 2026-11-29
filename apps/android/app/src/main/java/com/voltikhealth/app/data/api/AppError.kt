@@ -3,6 +3,7 @@ package com.voltikhealth.app.data.api
 import kotlinx.serialization.json.Json
 import retrofit2.HttpException
 import java.io.IOException
+import java.time.format.DateTimeParseException
 
 /**
  * Everything that can go wrong when talking to the API, in terms the screens can
@@ -34,6 +35,8 @@ suspend fun <T> apiCall(block: suspend () -> T): Result<T> = try {
 } catch (e: IOException) {
     Result.failure(AppError.Offline)
 } catch (e: kotlinx.serialization.SerializationException) {
+    Result.failure(AppError.Server)
+} catch (e: DateTimeParseException) {
     Result.failure(AppError.Server)
 }
 

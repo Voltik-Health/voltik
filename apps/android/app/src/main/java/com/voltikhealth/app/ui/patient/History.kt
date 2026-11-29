@@ -102,7 +102,15 @@ fun PeriodPicker(period: Period, onPeriod: (Period) -> Unit, from: LocalDate, to
                 TextButton({
                     state.selectedDateMillis?.let {
                         val d = Instant.ofEpochMilli(it).atZone(ZoneOffset.UTC).toLocalDate()
-                        if (which == 0) onFrom(d) else onTo(d)
+                        if (which == 0) {
+                            onFrom(d)
+                            if (d.isAfter(to)) onTo(d)
+                            else if (java.time.temporal.ChronoUnit.DAYS.between(d, to) > 89) onTo(d.plusDays(89))
+                        } else {
+                            onTo(d)
+                            if (d.isBefore(from)) onFrom(d)
+                            else if (java.time.temporal.ChronoUnit.DAYS.between(from, d) > 89) onFrom(d.minusDays(89))
+                        }
                     }
                     picking = null
                 }) { Text(stringResource(R.string.action_confirm)) }
@@ -155,8 +163,8 @@ fun HistoryScreen() {
                 tab, { tab = it }, Modifier.padding(bottom = 14.dp),
             )
             when (tab) {
-                0 -> Readings()
-                1 -> Meals()
+                0 -> Readings(from, to)
+                1 -> Meals(from, to)
                 2 -> {
                     val alerts = rememberLoad { env.repos.alerts.recent() }
                     Loaded(alerts) { AlertList(it) }
@@ -168,13 +176,18 @@ fun HistoryScreen() {
 }
 
 @Composable
-private fun Readings() {
+private fun Readings(from: LocalDate, to: LocalDate) {
     val env = LocalEnv.current
-    val now = env.clock.instant()
-    val load = rememberLoad { env.repos.glucose.range(now.minus(Duration.ofHours(1)), now.plusSeconds(1)) }
+    val load = rememberLoad(from, to) {
+        val zone = env.clock.zone
+        val start = from.atStartOfDay(zone).toInstant()
+        val end = minOf(to.plusDays(1).atStartOfDay(zone).toInstant(), env.clock.instant().plusSeconds(1))
+        val safeEnd = if (!end.isAfter(start)) start.plusSeconds(1) else end
+        env.repos.glucose.range(start, safeEnd)
+    }
     Loaded(load) { list ->
         VList(empty = { ListEmpty(stringResource(R.string.history_no_readings)) }) {
-            list.sortedByDescending { it.measuredAt }.take(6).forEach { r ->
+            list.sortedByDescending { it.measuredAt }.take(50).forEach { r ->
                 row {
                     val day = if (r.measuredAt.atZone(env.clock.zone).toLocalDate() == env.today) stringResource(R.string.today) else shortDate(r.measuredAt.atZone(env.clock.zone).toLocalDate())
                     Li(stringResource(R.string.mgdl_value, r.valueMgDl), "$day, ${timeOf(r.measuredAt)}") {
@@ -193,21 +206,32 @@ private fun Readings() {
 }
 
 @Composable
-private fun Meals() {
+private fun Meals(from: LocalDate, to: LocalDate) {
     val env = LocalEnv.current
-    val today = rememberLoad { env.repos.diary.day(env.today) }
-    val yesterday = rememberLoad { env.repos.diary.day(env.today.minusDays(1)) }
-    Loaded(today) { t ->
-        val y = yesterday.value
+    val days = remember(from, to) {
+        val count = java.time.temporal.ChronoUnit.DAYS.between(from, to).coerceIn(0, 6).toInt()
+        (0..count).map { to.minusDays(it.toLong()) }
+    }
+    val load = rememberLoad(from, to) {
+        runCatching {
+            days.mapNotNull { d -> env.repos.diary.day(d).getOrNull()?.let { d to it } }
+        }
+    }
+    Loaded(load) { list ->
         val todayLabel = stringResource(R.string.today)
         val yesterdayLabel = stringResource(R.string.yesterday)
         val plannedLabel = stringResource(R.string.planned_lower)
         VList(empty = { ListEmpty(stringResource(R.string.history_no_meals)) }) {
-            listOfNotNull(t to todayLabel, y?.let { it to yesterdayLabel }).forEach { (day, label) ->
+            list.forEach { (date, day) ->
                 MealSlot.entries.forEach { slot ->
-                    day.meals[slot].orEmpty().forEach { it ->
+                    day.meals[slot].orEmpty().forEach { item ->
                         row {
-                            Li(it.foodName, "$label · ${mealName(slot)}${if (it.eaten) "" else " · $plannedLabel"}", value = stringResource(R.string.grams, num(it.carbs)))
+                            val label = when (date) {
+                                env.today -> todayLabel
+                                env.today.minusDays(1) -> yesterdayLabel
+                                else -> shortDate(date)
+                            }
+                            Li(item.foodName, "$label · ${mealName(slot)}${if (item.eaten) "" else " · $plannedLabel"}", value = stringResource(R.string.grams, num(item.carbs)))
                         }
                     }
                 }

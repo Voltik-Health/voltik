@@ -379,7 +379,7 @@ fun Suggestions(items: List<String>, onPick: (String) -> Unit) {
         items.forEach { q ->
             Box(
                 Modifier.clip(CircleShape).background(c.surface).border(1.dp, c.border, CircleShape)
-                    .clickable(role = Role.Button) { onPick(q) }.heightIn(min = 44.dp).padding(horizontal = 14.dp),
+                    .clickable(role = Role.Button) { onPick(q) }.heightIn(min = 48.dp).padding(horizontal = 14.dp),
                 contentAlignment = Alignment.Center,
             ) { androidx.compose.material3.Text(q, style = VoltikTheme.type.label.copy(color = c.textSecondary, fontWeight = FontWeight.Bold, fontSize = 15.sp)) }
         }

@@ -189,6 +189,8 @@ fun AppShell(
     theme: ThemeMode,
     start: Any? = null,
     alerts: Boolean = true,
+    openAlertId: String? = null,
+    onAlertOpened: () -> Unit = {},
 ) {
     val nav = rememberNavController()
     val entry by nav.currentBackStackEntryAsState()
@@ -197,7 +199,21 @@ fun AppShell(
     val toaster = remember { Toaster() }
     var call by rememberSaveable { mutableStateOf<List<String>?>(null) }
     val requests = remember { ShellRequests() }
-    val env = AppEnv(ready, root, nav, clock, online, theme, requests) { who, me -> call = listOf(who, me) }
+    val env = remember(ready, root, nav, clock, online, theme, requests) {
+        AppEnv(ready, root, nav, clock, online, theme, requests) { who, me -> call = listOf(who, me) }
+    }
+
+    LaunchedEffect(openAlertId, ready.role) {
+        if (openAlertId != null) {
+            if (ready.role == Role.Patient) {
+                env.requests.openHistoryAlerts = true
+                env.tab(HistoryRoute)
+            } else if (ready.role == Role.Caregiver) {
+                env.tab(CaregiverAlertsRoute)
+            }
+            onAlertOpened()
+        }
+    }
 
     CompositionLocalProvider(LocalEnv provides env, LocalToaster provides toaster) {
         ToastHost(toaster, bottom = if (current != null) 108.dp else 32.dp) {
@@ -263,6 +279,7 @@ private fun PatientAlerts(env: AppEnv) {
     val scope = rememberCoroutineScope()
     val toaster = LocalToaster.current
     val ackText = stringResource(R.string.alert_ack_toast)
+    val errorText = stringResource(R.string.error_offline_body)
     LaunchedEffect(env.ready.mode) {
         if (env.isDemo) delay(15_000)
         while (true) {
@@ -280,9 +297,9 @@ private fun PatientAlerts(env: AppEnv) {
             onAte = {
                 alert = null
                 scope.launch {
-                    env.repos.alerts.acknowledge(a.id)
-                    env.repos.diary.quickCarbs(15, env.clock.instant(), "alert-${a.id}")
-                    toaster.show(ackText)
+                    val ack = env.repos.alerts.acknowledge(a.id)
+                    val carbs = env.repos.diary.quickCarbs(15, env.clock.instant(), "alert-${a.id}")
+                    toaster.show(if (ack.isSuccess && carbs.isSuccess) ackText else errorText)
                 }
             },
             onDetails = {
@@ -291,7 +308,11 @@ private fun PatientAlerts(env: AppEnv) {
                 env.tab(HistoryRoute)
                 env.requests.openHistoryAlerts = true
             },
-            onDismiss = { alert = null },
+            onDismiss = {
+                alert = null
+                // Do not permanently suppress an unacknowledged critical alert if dismissed by mistake.
+                if (a.severity == com.voltikhealth.app.domain.AlertSeverity.Critical) shown = shown - a.id
+            },
         )
     }
 }

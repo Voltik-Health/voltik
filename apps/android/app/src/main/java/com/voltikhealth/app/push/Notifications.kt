@@ -21,6 +21,7 @@ import com.voltikhealth.app.R
 object Notifications {
     const val CHANNEL_CRITICAL = "critical_alerts"
     const val CHANNEL_OTHER = "other_alerts"
+    const val EXTRA_ALERT_ID = "voltik_alert_id"
 
     fun createChannels(context: Context) {
         val manager = context.getSystemService(NotificationManager::class.java) ?: return
@@ -42,12 +43,14 @@ object Notifications {
             ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) &&
             NotificationManagerCompat.from(context).areNotificationsEnabled()
 
-    /** Shows an alert from a push message. Tapping it opens the app on the home screen. */
+    /** Shows an alert from a push message. Tapping it opens the app on the alerts screen. */
     fun showAlert(context: Context, id: String, title: String, body: String, critical: Boolean) {
         if (!canPost(context)) return
         val open = PendingIntent.getActivity(
             context, id.hashCode(),
-            Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
+            Intent(context, MainActivity::class.java)
+                .putExtra(EXTRA_ALERT_ID, id)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
         val notification = NotificationCompat.Builder(context, if (critical) CHANNEL_CRITICAL else CHANNEL_OTHER)

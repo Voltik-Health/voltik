@@ -2,6 +2,7 @@ package com.voltikhealth.app.ui.patient
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -58,7 +59,9 @@ import com.voltikhealth.app.ui.kit.ago
 import com.voltikhealth.app.ui.kit.longDate
 import com.voltikhealth.app.ui.kit.num
 import com.voltikhealth.app.ui.kit.rememberLoad
+import com.voltikhealth.app.ui.root.DevicesRoute
 import com.voltikhealth.app.ui.root.DiaryRoute
+import com.voltikhealth.app.ui.root.HistoryRoute
 import com.voltikhealth.app.ui.root.IrisRoute
 import com.voltikhealth.app.ui.root.LocalEnv
 import com.voltikhealth.app.ui.root.ProfileRoute
@@ -71,11 +74,12 @@ import java.time.Duration
 @Composable
 fun PatientTopBar(title: String, subtitle: String? = null) {
     val env = LocalEnv.current
-    val toaster = LocalToaster.current
-    val none = stringResource(R.string.no_notifications)
     val initials = com.voltikhealth.app.domain.initialsOf(env.ready.user.fullName)
     TopBar(title, subtitle) {
-        IconCircle(VoltikIcons.Bell, stringResource(R.string.a11y_notifications), { toaster.show(none) })
+        IconCircle(VoltikIcons.Bell, stringResource(R.string.a11y_notifications), {
+            env.requests.openHistoryAlerts = true
+            env.tab(HistoryRoute)
+        })
         Avatar(initials, onClick = { env.go(ProfileRoute) }, label = stringResource(R.string.a11y_profile))
     }
 }
@@ -94,6 +98,7 @@ private data class HomeData(
     val sensor: com.voltikhealth.app.domain.Device?,
     val diary: com.voltikhealth.app.domain.DiaryDay?,
     val insight: String?,
+    val alerts: List<com.voltikhealth.app.domain.Alert> = emptyList(),
 )
 
 /** How often the screens with the live value ask for the latest reading. */
@@ -114,7 +119,16 @@ fun HomeScreen() {
                 val devices = async { repos.devices.devices().getOrNull().orEmpty() }
                 val diary = async { repos.diary.day(env.today).getOrNull() }
                 val insight = async { repos.iris.insight().getOrNull() }
-                HomeData(latest.await(), prediction.await(), range.await(), devices.await().firstOrNull { it.kind == DeviceKind.CgmSensor }, diary.await(), insight.await())
+                val alerts = async { repos.alerts.pending().getOrNull().orEmpty() }
+                HomeData(
+                    latest.await(),
+                    prediction.await(),
+                    range.await(),
+                    devices.await().firstOrNull { it.kind == DeviceKind.CgmSensor },
+                    diary.await(),
+                    insight.await(),
+                    alerts.await(),
+                )
             }
         }
     }
@@ -209,6 +223,19 @@ private fun HomeContent(d: HomeData) {
         }
     }
 
+    // Active alerts banner when there is an unacknowledged warning/critical alert.
+    d.alerts.firstOrNull { it.severity != com.voltikhealth.app.domain.AlertSeverity.Info }?.let { active ->
+        com.voltikhealth.app.ui.kit.Note(
+            VoltikIcons.Warn,
+            active.title,
+            Modifier.padding(bottom = 14.dp).clickable(role = androidx.compose.ui.semantics.Role.Button) {
+                env.requests.openHistoryAlerts = true
+                env.tab(HistoryRoute)
+            },
+            risk = true,
+        )
+    }
+
     // Sensor and internet.
     Row(Modifier.fillMaxWidth().padding(bottom = 14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         val sensorOk = d.sensor?.status == DeviceStatus.Active && status != GlucoseStatus.Stale
@@ -220,6 +247,7 @@ private fun HomeContent(d: HomeData) {
                 d.sensor.lastSyncedAt != null -> stringResource(R.string.home_sensor_bt, ago(d.sensor.lastSyncedAt, now))
                 else -> stringResource(R.string.device_disconnected)
             },
+            onClick = { env.go(DevicesRoute) },
         )
         ConnTile(
             if (env.online) c.inRange.dot else c.low.dot,
@@ -258,10 +286,11 @@ private fun HomeContent(d: HomeData) {
 }
 
 @Composable
-private fun RowScope.ConnTile(dot: androidx.compose.ui.graphics.Color, title: String, sub: String) {
+private fun RowScope.ConnTile(dot: androidx.compose.ui.graphics.Color, title: String, sub: String, onClick: (() -> Unit)? = null) {
     val c = VoltikTheme.colors
     Row(
         Modifier.weight(1f).clip(RoundedCornerShape(16.dp)).background(c.surface).border(1.dp, c.border, RoundedCornerShape(16.dp))
+            .then(if (onClick != null) Modifier.clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = onClick) else Modifier)
             .padding(horizontal = 14.dp, vertical = 12.dp).semantics(mergeDescendants = true) { },
         horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalAlignment = Alignment.CenterVertically,

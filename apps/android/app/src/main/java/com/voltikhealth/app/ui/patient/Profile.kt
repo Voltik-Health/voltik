@@ -180,7 +180,8 @@ fun TargetScreen() {
             Body(stringResource(R.string.target_low), Modifier.padding(bottom = 6.dp), size = 16, bold = true)
             Stepper("$lo", unit, { lo = (lo - 5).coerceAtLeast(60) }, { lo = (lo + 5).coerceAtMost(hi - 20) }, Modifier.padding(bottom = 14.dp))
             Body(stringResource(R.string.target_high), Modifier.padding(bottom = 6.dp), size = 16, bold = true)
-            Stepper("$hi", unit, { hi = (hi - 5).coerceAtLeast(lo + 20) }, { hi = (hi + 5).coerceAtMost(250) }, Modifier.padding(bottom = 14.dp))
+            val maxAllowed = (env.thresholds.criticalHigh - 5).coerceAtLeast(lo + 20)
+            Stepper("$hi", unit, { hi = (hi - 5).coerceAtLeast(lo + 20) }, { hi = (hi + 5).coerceAtMost(maxAllowed) }, Modifier.padding(bottom = 14.dp))
             Note(VoltikIcons.Target, stringResource(R.string.target_note), Modifier.padding(bottom = 14.dp))
             VButton(stringResource(R.string.target_save), {
                 saving = true
@@ -295,7 +296,7 @@ private fun InviteSheet(onDismiss: () -> Unit) {
     val env = LocalEnv.current
     val toaster = LocalToaster.current
     var permission by rememberSaveable { mutableStateOf(CarePermission.AlertsAndValues) }
-    val code = rememberLoad { env.repos.circle.inviteCaregiver(CarePermission.AlertsAndValues) }
+    val code = rememberLoad(permission) { env.repos.circle.inviteCaregiver(permission) }
     val shared = stringResource(R.string.invite_shared)
     val context = androidx.compose.ui.platform.LocalContext.current
     val shareText = stringResource(R.string.invite_share_text, code.value?.code ?: "")

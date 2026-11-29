@@ -111,7 +111,7 @@ class Screenshots : ShotsBase() {
     @Test fun signIn() { set { ToastHost(Toaster(), 32.dp) { SignInScreen(null, { Result.success(Unit) }, {}) } }; shot("01_signin") }
     @Test fun register() {
         set { ToastHost(Toaster(), 32.dp) { SignInScreen(null, { Result.success(Unit) }, {}) } }
-        compose.onNodeWithText("Criar conta").performClick()
+        compose.onNodeWithText("Criar conta").performScrollTo().performClick()
         shot("01_register")
         compose.onNodeWithText("Sou profissional de saúde").performClick()
         shot("01_register_professional")
@@ -242,7 +242,7 @@ class ScreenshotsFullPage : ShotsBase() {
     @Test fun home() { app(); shot("full_home") }
     @Test fun register() {
         set { ToastHost(Toaster(), androidx.compose.ui.unit.Dp(32f)) { SignInScreen(null, { Result.success(Unit) }, {}) } }
-        compose.onNodeWithText("Criar conta").performClick()
+        compose.onNodeWithText("Criar conta").performScrollTo().performClick()
         shot("full_register")
     }
     @Test fun diary() { app(start = DiaryRoute); shot("full_diary") }

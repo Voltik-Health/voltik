@@ -192,7 +192,10 @@ private val MONL = listOf("janeiro", "fevereiro", "março", "abril", "maio", "ju
 
 /** "Semana de 16 a 22 nov", "Mês de outubro": the API's reports are in Portuguese. */
 internal fun reportTitle(periodType: String, start: LocalDate, end: LocalDate): String = when {
-    periodType == "monthly" -> "Mês de ${MONL[start.monthValue - 1]}"
+    periodType == "month" || periodType == "monthly" -> "Mês de ${MONL[start.monthValue - 1]}"
+    periodType == "day" -> "${start.dayOfMonth} ${MON[start.monthValue - 1]}"
+    periodType == "custom" && start.month == end.month -> "${start.dayOfMonth} a ${end.dayOfMonth} ${MON[end.monthValue - 1]}"
+    periodType == "custom" -> "${start.dayOfMonth} ${MON[start.monthValue - 1]} a ${end.dayOfMonth} ${MON[end.monthValue - 1]}"
     start.month == end.month -> "Semana de ${start.dayOfMonth} a ${end.dayOfMonth} ${MON[end.monthValue - 1]}"
     else -> "Semana de ${start.dayOfMonth} ${MON[start.monthValue - 1]} a ${end.dayOfMonth} ${MON[end.monthValue - 1]}"
 }

@@ -124,7 +124,7 @@ fun OnboardingScreen(firstName: String, onSubmit: suspend (NewPatient) -> Result
                     Body(stringResource(R.string.target_low), Modifier.padding(bottom = 6.dp), size = 16, bold = true)
                     Stepper("$targetMin", stringResource(R.string.unit_mgdl), { targetMin = (targetMin - 5).coerceAtLeast(60) }, { targetMin = (targetMin + 5).coerceAtMost(targetMax - 20) }, Modifier.padding(bottom = 14.dp))
                     Body(stringResource(R.string.target_high), Modifier.padding(bottom = 6.dp), size = 16, bold = true)
-                    Stepper("$targetMax", stringResource(R.string.unit_mgdl), { targetMax = (targetMax - 5).coerceAtLeast(targetMin + 20) }, { targetMax = (targetMax + 5).coerceAtMost(250) }, Modifier.padding(bottom = 10.dp))
+                    Stepper("$targetMax", stringResource(R.string.unit_mgdl), { targetMax = (targetMax - 5).coerceAtLeast(targetMin + 20) }, { targetMax = (targetMax + 5).coerceAtMost(245) }, Modifier.padding(bottom = 10.dp))
                     Note(VoltikIcons.Target, stringResource(R.string.onboarding_target_note))
 
                     Sect(stringResource(R.string.field_occupation))

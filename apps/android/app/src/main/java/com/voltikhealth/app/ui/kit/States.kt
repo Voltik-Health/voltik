@@ -95,8 +95,13 @@ class LoadViewModel : ViewModel() {
     private fun run(block: suspend () -> Result<Any?>) {
         job?.cancel()
         job = viewModelScope.launch {
-            if (_state.value !is Load.Ok) _state.value = Load.Loading
-            _state.value = block().fold({ Load.Ok(it) }, { Load.Failed(it) })
+            val previous = _state.value
+            if (previous !is Load.Ok) _state.value = Load.Loading
+            _state.value = block().fold(
+                onSuccess = { Load.Ok(it) },
+                // Keep the last known reading/data on screen when a background refresh fails offline (accessibility.md §2.4).
+                onFailure = { err -> if (previous is Load.Ok && err is AppError.Offline) previous else Load.Failed(err) },
+            )
         }
     }
 }
