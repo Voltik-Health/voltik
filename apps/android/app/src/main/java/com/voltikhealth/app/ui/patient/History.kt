@@ -12,6 +12,8 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.async
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -182,8 +184,11 @@ private fun Readings(from: LocalDate, to: LocalDate) {
         val zone = env.clock.zone
         val start = from.atStartOfDay(zone).toInstant()
         val end = minOf(to.plusDays(1).atStartOfDay(zone).toInstant(), env.clock.instant().plusSeconds(1))
-        val safeEnd = if (!end.isAfter(start)) start.plusSeconds(1) else end
-        env.repos.glucose.range(start, safeEnd)
+        // The list shows the latest 50 readings (about 4 hours of a CGM), so ask only for the
+        // last day of the period: a month would page through ~8 600 readings for nothing.
+        val dayStart = maxOf(start, end.minus(Duration.ofHours(24)))
+        val safeEnd = if (!end.isAfter(dayStart)) dayStart.plusSeconds(1) else end
+        env.repos.glucose.range(dayStart, safeEnd)
     }
     Loaded(load) { list ->
         VList(empty = { ListEmpty(stringResource(R.string.history_no_readings)) }) {
@@ -213,8 +218,11 @@ private fun Meals(from: LocalDate, to: LocalDate) {
         (0..count).map { to.minusDays(it.toLong()) }
     }
     val load = rememberLoad(from, to) {
+        // In parallel, and a failure shows the error state instead of an empty list.
         runCatching {
-            days.mapNotNull { d -> env.repos.diary.day(d).getOrNull()?.let { d to it } }
+            kotlinx.coroutines.coroutineScope {
+                days.map { d -> async { d to env.repos.diary.day(d).getOrThrow() } }.awaitAll()
+            }
         }
     }
     Loaded(load) { list ->

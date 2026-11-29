@@ -143,7 +143,7 @@ fun HomeScreen() {
     Column(Modifier.fillMaxSize()) {
         PatientTopBar(stringResource(R.string.home_hello, env.ready.user.firstName), longDate(env.today))
         ScrollBody {
-            if (!env.online) OfflineCard(if (env.isDemo) 14 else null)
+            if (!env.online) OfflineCard(null)
             com.voltikhealth.app.ui.kit.Loaded(load) { d -> HomeContent(d) }
         }
     }
@@ -224,7 +224,9 @@ private fun HomeContent(d: HomeData) {
     }
 
     // Active alerts banner when there is an unacknowledged warning/critical alert.
-    d.alerts.firstOrNull { it.severity != com.voltikhealth.app.domain.AlertSeverity.Info }?.let { active ->
+    // Not in the example data: there the prototype's alert arrives by itself after 15 s, and a
+    // banner from the start would contradict the forecast above ("deve manter-se no intervalo").
+    d.alerts.takeUnless { env.isDemo }.orEmpty().firstOrNull { it.severity != com.voltikhealth.app.domain.AlertSeverity.Info }?.let { active ->
         com.voltikhealth.app.ui.kit.Note(
             VoltikIcons.Warn,
             active.title,

@@ -1,5 +1,11 @@
 package com.voltikhealth.app.ui.root
 
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.navigation.NavBackStackEntry
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -219,7 +225,24 @@ fun AppShell(
         ToastHost(toaster, bottom = if (current != null) 108.dp else 32.dp) {
             Column(Modifier.fillMaxSize()) {
                 Box(Modifier.weight(1f).fillMaxWidth().statusBarsPadding()) {
-                    NavHost(nav, startDestination = tabs.first().route) { graph() }
+                    // Tabs cross-fade quickly; inner screens slide in a little from the right
+                    // and back out on "back". Short and light, so the app feels immediate.
+                    val tabRoutes = remember(tabs) { tabs.mapNotNull { it.route::class.qualifiedName }.toSet() }
+                    fun NavBackStackEntry.isTab() = destination.route?.substringBefore('/')?.substringBefore('?') in tabRoutes
+                    NavHost(
+                        nav,
+                        startDestination = tabs.first().route,
+                        enterTransition = {
+                            if (targetState.isTab() && initialState.isTab()) fadeIn(tween(160))
+                            else slideInHorizontally(tween(240)) { it / 8 } + fadeIn(tween(240))
+                        },
+                        exitTransition = { fadeOut(tween(140)) },
+                        popEnterTransition = { fadeIn(tween(200)) },
+                        popExitTransition = {
+                            if (targetState.isTab() && initialState.isTab()) fadeOut(tween(140))
+                            else slideOutHorizontally(tween(220)) { it / 8 } + fadeOut(tween(220))
+                        },
+                    ) { graph() }
                 }
                 if (current != null) {
                     TabBar(

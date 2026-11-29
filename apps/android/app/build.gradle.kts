@@ -43,6 +43,10 @@ android {
             buildConfigField("String", "WEB_BASE_URL", "\"https://voltik-cgm-staging.duckdns.org/\"")
             buildConfigField("boolean", "DEMO_ALLOWED", "true")
             buildConfigField("boolean", "MOCK", "true")
+            // Release builds of the test variants are signed with the debug key, so
+            // `mockRelease` and `stagingRelease` install from Android Studio and show the real
+            // speed of the app (debug builds of Compose are several times slower).
+            signingConfig = signingConfigs.getByName("debug")
             resValue("string", "app_name", "Voltik Mock")
         }
         create("staging") {
@@ -55,6 +59,7 @@ android {
             buildConfigField("boolean", "DEMO_ALLOWED", "true")
             buildConfigField("boolean", "MOCK", "false")
             resValue("string", "app_name", "Voltik Staging")
+            signingConfig = signingConfigs.getByName("debug")
         }
         create("production") {
             dimension = "environment"

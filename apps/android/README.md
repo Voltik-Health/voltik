@@ -43,6 +43,12 @@ Open the `apps/android` folder (not the repository root) in Android Studio.
 
 All three can be installed side by side ("Voltik Mock", "Voltik Staging" and "Voltik").
 
+**Debug or release.** Debug builds are for developing (debugger, logs, fast to build) and
+are several times slower than the real app, because Compose is not optimised in them. To
+judge how smooth the app feels, run `stagingRelease` (or `mockRelease`): minified with R8,
+with the baseline profiles, and signed with the debug key so Android Studio installs it.
+`productionRelease` stays unsigned until the Voltik upload key exists (Play Store).
+
 **Mock.** Start the mock of `api/openapi.yaml` on your computer (see `api/README.md`,
 port 4010) and run `mockDebug` on the emulator, which reaches your computer at
 `10.0.2.2`. On a phone over USB, run `adb reverse tcp:4010 tcp:4010` first. The sign-in
