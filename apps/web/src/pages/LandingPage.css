@@ -1098,6 +1098,10 @@
   background: var(--v-brand-navy);
 }
 
+[data-theme='dark'] .audience--business::before {
+  background: var(--v-brand-sky);
+}
+
 .audience__plan {
   display: inline-block;
   padding: 4px 12px;
@@ -1248,7 +1252,7 @@
   inset: 0;
   display: grid;
   place-items: center;
-  color: #ffffff;
+  color: var(--v-brand-on-gradient, #08243a);
   font-family: var(--v-font-display);
   font-size: clamp(2.5rem, 2rem + 4vw, 4.5rem);
   font-weight: 800;

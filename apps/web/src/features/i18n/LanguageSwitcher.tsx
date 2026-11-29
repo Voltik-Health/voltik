@@ -23,7 +23,7 @@ export function LanguageMenu() {
   const panelId = useId();
   const ref = useRef<HTMLDivElement>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
-  useDismiss(open, close, ref);
+  useDismiss(open, close, ref, buttonRef);
   const current = LOCALES.find((l) => l.id === locale)!;
 
   return (

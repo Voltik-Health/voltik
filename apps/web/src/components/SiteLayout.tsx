@@ -1,4 +1,5 @@
-import { Outlet, ScrollRestoration } from 'react-router';
+import { useEffect } from 'react';
+import { Outlet, ScrollRestoration, useLocation } from 'react-router';
 
 import { useCopy, type Localized } from '../features/i18n/useLocale';
 import { SiteFooter } from './SiteFooter';
@@ -11,6 +12,14 @@ const copy: Localized<{ skip: string }> = {
 
 export function SiteLayout() {
   const t = useCopy(copy);
+  const { hash } = useLocation();
+
+  useEffect(() => {
+    if (!hash) return;
+    const target = document.getElementById(hash.slice(1));
+    target?.scrollIntoView?.();
+  }, [hash]);
+
   return (
     <>
       <a className="skip-link" href="#conteudo">
