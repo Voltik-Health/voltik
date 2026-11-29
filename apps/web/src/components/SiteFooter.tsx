@@ -126,7 +126,7 @@ export function SiteFooter() {
               <ul>
                 {col.links.map((l) => (
                   <li key={l.href}>
-                    {l.internal ? <Link to={l.href}>{l.label}</Link> : <a href={l.href}>{l.label}</a>}
+                    {l.href.startsWith('/') ? <Link to={l.href}>{l.label}</Link> : <a href={l.href}>{l.label}</a>}
                   </li>
                 ))}
               </ul>

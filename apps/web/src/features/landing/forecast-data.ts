@@ -33,6 +33,3 @@ export function clock(minute: number): string {
 
 /** First forecast point at or below the low threshold. */
 export const lowCrossing = forecast.find((r) => r.value <= LOW_THRESHOLD);
-
-export const current = measured[measured.length - 1]!;
-export const in30 = forecast[forecast.length - 1]!;

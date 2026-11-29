@@ -179,10 +179,14 @@ export function AuthPage({ mode }: { mode: Mode }) {
   // /registar?perfil=profissional (from /medicos) opens with that profile picked.
   const [params] = useSearchParams();
   const requested = params.get('perfil');
-  const [role, setRole] = useState<RoleId>(() =>
-    ROLE_IDS.includes(requested as RoleId) ? (requested as RoleId) : 'paciente',
-  );
-  const [chosen, setChosen] = useState<Provider | null>(null);
+  const defaultRole: RoleId = ROLE_IDS.includes(requested as RoleId) ? (requested as RoleId) : 'paciente';
+  const [pickedRole, setPickedRole] = useState<{ key: string | null; role: RoleId } | null>(null);
+  const role: RoleId = pickedRole?.key === requested ? pickedRole.role : defaultRole;
+  const setRole = (next: RoleId) => setPickedRole({ key: requested, role: next });
+
+  const [chosenState, setChosenState] = useState<{ mode: Mode; provider: Provider } | null>(null);
+  const chosen: Provider | null = chosenState?.mode === mode ? chosenState.provider : null;
+  const setChosen = (provider: Provider | null) => setChosenState(provider ? { mode, provider } : null);
   const codeId = useId();
   const codeHintId = useId();
   const proNameId = useId();
@@ -302,7 +306,7 @@ export function AuthPage({ mode }: { mode: Mode }) {
                   <p className="auth__verify">
                     <ShieldIcon width={20} height={20} />
                     <span>
-                      <b>{t.pro.verifyStrong}</b> {t.pro.verifyRest} <a href="/medicos#verificacao">{t.pro.learnMore}</a>
+                      <b>{t.pro.verifyStrong}</b> {t.pro.verifyRest} <Link to="/medicos#verificacao">{t.pro.learnMore}</Link>
                     </span>
                   </p>
                 </div>

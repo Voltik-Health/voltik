@@ -76,14 +76,10 @@ const copy: Localized<typeof pt> = { pt, en };
 /** Same order as `audiences`. */
 const audienceIcons: ReactNode[] = [<HeartPulseIcon />, <UsersIcon />, <StethoscopeIcon />, <BriefcaseIcon />];
 
-/** Section anchors are plain links; whole pages go through the router. */
+/** All internal links (including section anchors) go through the router to avoid full-page reloads. */
 function NavItem({ href, label, onClick, children }: Item & { onClick?: () => void; children?: ReactNode }) {
   const content = children ?? label;
-  return href.includes('#') ? (
-    <a href={href} onClick={onClick}>
-      {content}
-    </a>
-  ) : (
+  return (
     <Link to={href} onClick={onClick}>
       {content}
     </Link>
@@ -96,7 +92,8 @@ function AudienceMenu({ label, audiences }: { label: string; audiences: Audience
   const close = useCallback(() => setOpen(false), []);
   const panelId = useId();
   const ref = useRef<HTMLDivElement>(null);
-  useDismiss(open, close, ref);
+  const buttonRef = useRef<HTMLButtonElement>(null);
+  useDismiss(open, close, ref, buttonRef);
 
   return (
     <div
@@ -107,6 +104,7 @@ function AudienceMenu({ label, audiences }: { label: string; audiences: Audience
       }}
     >
       <button
+        ref={buttonRef}
         type="button"
         className="audience-menu__button"
         aria-expanded={open}
@@ -143,8 +141,10 @@ export function SiteHeader() {
   const close = useCallback(() => setOpen(false), []);
   const menuId = useId();
   const { pathname } = useLocation();
-  // Links in the menu close it themselves; Escape closes it too.
-  useDismiss(open, close);
+  const headerRef = useRef<HTMLElement>(null);
+  const burgerRef = useRef<HTMLButtonElement>(null);
+  // Links in the menu close it themselves; Escape and outside taps close it too.
+  useDismiss(open, close, headerRef, burgerRef);
 
   return (
     <>
@@ -155,7 +155,7 @@ export function SiteHeader() {
         </p>
       </div>
 
-      <header className="site-header">
+      <header className="site-header" ref={headerRef}>
         <div className="site-header__bar">
           <Link to="/" className="brand" aria-label={t.home} onClick={close}>
             <VoltikMark size={34} />
@@ -181,6 +181,7 @@ export function SiteHeader() {
             </span>
             <HeaderAuthLink pathname={pathname} className="site-header__cta" />
             <button
+              ref={burgerRef}
               type="button"
               className="icon-button site-header__burger"
               aria-expanded={open}

@@ -70,7 +70,7 @@ pipeline {
                         changedDb = true
                         echo "  ✔ Module Database: ACTIVATED"
                     }
-                    if (isFullBuild || diff.contains('apps/web/')) {
+                    if (isFullBuild || diff.contains('apps/web/') || diff.contains('docs/design/tokens.json')) {
                         changedWeb = true
                         echo "  ✔ Module Web (React): ACTIVATED"
                     }
@@ -128,6 +128,12 @@ pipeline {
                             echo "🧪 Running Web portal tests..."
                             dir(config.modules.web.dir) {
                                 sh config.modules.web.install_cmd
+                                if (config.modules.web.typecheck_cmd) {
+                                    sh config.modules.web.typecheck_cmd
+                                }
+                                if (config.modules.web.lint_cmd) {
+                                    sh config.modules.web.lint_cmd
+                                }
                                 sh config.modules.web.test_cmd
                             }
                         }
@@ -166,7 +172,8 @@ pipeline {
             steps {
                 script {
                     currentStage = env.STAGE_NAME
-                    def imageTag = (targetEnv == 'production') ? 'prod-blue' : 'staging'
+                    def shortSha = sh(script: 'git rev-parse --short=7 HEAD', returnStdout: true).trim()
+                    def imageTag = (targetEnv == 'production') ? "prod-${shortSha}" : 'staging'
 
                     if (changedApi && config.modules.backend_api.enabled) {
                         echo "🐳 Building Backend API image (voltik-api:${imageTag})..."
@@ -202,19 +209,22 @@ pipeline {
                 script {
                     currentStage = env.STAGE_NAME
 
+                    def shortSha = sh(script: 'git rev-parse --short=7 HEAD', returnStdout: true).trim()
+                    def deployTag = (targetEnv == 'production') ? "prod-${shortSha}" : 'staging'
+
                     if (changedDb && config.modules.database.enabled) {
                         echo "🚀 Applying database migrations (${targetEnv})..."
                         sh "bash ${env.INFRA_DIR}/Jenkins/scripts/deploy.sh ${targetEnv} db"
                     }
 
                     if (changedApi && config.modules.backend_api.enabled) {
-                        echo "🚀 Deploying Backend API service (${targetEnv})..."
-                        sh "bash ${env.INFRA_DIR}/Jenkins/scripts/deploy.sh ${targetEnv} api"
+                        echo "🚀 Deploying Backend API service (${targetEnv}, tag ${deployTag})..."
+                        sh "bash ${env.INFRA_DIR}/Jenkins/scripts/deploy.sh ${targetEnv} api ${deployTag}"
                     }
 
                     if (changedWeb && config.modules.web.enabled) {
-                        echo "🚀 Deploying Web Portal service (${targetEnv})..."
-                        sh "bash ${env.INFRA_DIR}/Jenkins/scripts/deploy.sh ${targetEnv} web"
+                        echo "🚀 Deploying Web Portal service (${targetEnv}, tag ${deployTag})..."
+                        sh "bash ${env.INFRA_DIR}/Jenkins/scripts/deploy.sh ${targetEnv} web ${deployTag}"
                     }
 
                     if (changedML && config.modules.ml_service.enabled) {

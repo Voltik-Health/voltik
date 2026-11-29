@@ -198,7 +198,7 @@ const pt: LandingCopy = {
   },
   iris: {
     title: 'Conheça a Iris',
-    role: 'Inteligência artificial clínica',
+    role: 'Assistente inteligente de apoio',
     text: 'A assistente virtual da Voltik traduz dados e tendências complexas em orientações preventivas para os doentes e em relatórios clínicos estruturados para os profissionais de saúde.',
     note: 'A Iris explica e sugere. Nunca indica doses de insulina: isso fica entre si e o seu médico.',
     chatLabel: 'Exemplo de conversa com a Iris',
@@ -480,7 +480,7 @@ const en: LandingCopy = {
   },
   iris: {
     title: 'Meet Iris',
-    role: 'Clinical artificial intelligence',
+    role: 'Smart support assistant',
     text: 'Voltik’s virtual assistant turns complex data and trends into preventive guidance for patients and structured clinical reports for health professionals.',
     note: 'Iris explains and suggests. It never recommends insulin doses: that stays between you and your doctor.',
     chatLabel: 'Example conversation with Iris',
