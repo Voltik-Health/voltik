@@ -1,0 +1,65 @@
+# DVT-80: the Android app is tested and its debug APK built here, not on Jenkins:
+# the Oracle server is ARM and the Android build tools (aapt2) do not run well there.
+name: Android
+
+on:
+  push:
+    branches: [main, develop]
+    paths: ["apps/android/**", ".github/workflows/android.yml"]
+  pull_request:
+    paths: ["apps/android/**", ".github/workflows/android.yml"]
+  workflow_dispatch:
+
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    defaults:
+      run:
+        working-directory: apps/android
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: "platforms;android-37.1 build-tools;37.0.0 platform-tools"
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Unit, API and screenshot tests
+        run: ./gradlew --no-daemon testStagingDebugUnitTest
+
+      - name: Lint
+        run: ./gradlew --no-daemon lintStagingDebug
+
+      - name: Debug APKs (staging and mock)
+        run: ./gradlew --no-daemon assembleStagingDebug assembleMockDebug
+
+      - name: Upload APKs
+        uses: actions/upload-artifact@v4
+        with:
+          name: voltik-android-debug-${{ github.sha }}
+          path: apps/android/app/build/outputs/apk/**/debug/*.apk
+          retention-days: 14
+
+      - name: Upload reports when something fails
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: voltik-android-reports-${{ github.sha }}
+          path: |
+            apps/android/app/build/reports/
+            apps/android/app/build/outputs/roborazzi/
+          retention-days: 7

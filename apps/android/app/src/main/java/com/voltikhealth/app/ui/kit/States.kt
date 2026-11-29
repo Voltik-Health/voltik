@@ -24,7 +24,8 @@ import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
+import androidx.compose.runtime.currentCompositeKeyHash
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -38,7 +39,16 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewModelScope
+import androidx.lifecycle.viewmodel.compose.viewModel
 import com.voltikhealth.app.R
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
 import com.voltikhealth.app.data.api.AppError
 import com.voltikhealth.app.ui.icons.VoltikIcons
 import com.voltikhealth.app.ui.theme.VoltikTheme
@@ -58,17 +68,55 @@ class Loadable<T>(state: State<Load<T>>, val reload: () -> Unit) {
 }
 
 /**
- * Runs [block] when the screen opens and again when [keys] change or [Loadable.reload]
- * is called. The last value stays on screen while a reload runs, so lists do not flash.
+ * The ViewModel behind every screen's data (MVVM): it asks the repository (the model),
+ * keeps the result as state, and survives rotation and the trip to another tab and back
+ * (it belongs to the screen's back stack entry). The screen (the view) only observes it.
+ */
+class LoadViewModel : ViewModel() {
+    private val _state = MutableStateFlow<Load<Any?>>(Load.Loading)
+    val state: StateFlow<Load<Any?>> = _state.asStateFlow()
+    private var job: Job? = null
+    private var loadedFor: List<Any?>? = null
+    private var last: (suspend () -> Result<Any?>)? = null
+
+    /** Loads for [keys] unless it already did; a new set of keys loads again. */
+    fun start(keys: List<Any?>, block: suspend () -> Result<Any?>) {
+        last = block
+        if (keys == loadedFor) return
+        loadedFor = keys
+        run(block)
+    }
+
+    /** Loads again with the latest request; the current value stays on screen meanwhile. */
+    fun reload() {
+        last?.let(::run)
+    }
+
+    private fun run(block: suspend () -> Result<Any?>) {
+        job?.cancel()
+        job = viewModelScope.launch {
+            if (_state.value !is Load.Ok) _state.value = Load.Loading
+            _state.value = block().fold({ Load.Ok(it) }, { Load.Failed(it) })
+        }
+    }
+}
+
+/**
+ * The data of a screen, through its [LoadViewModel]: loaded when the screen opens and
+ * again when [keys] change or [Loadable.reload] is called. The last value stays on screen
+ * while a reload runs, so lists do not flash.
  */
 @Composable
 fun <T> rememberLoad(vararg keys: Any?, block: suspend () -> Result<T>): Loadable<T> {
-    var version by remember { mutableIntStateOf(0) }
-    val state = produceState<Load<T>>(Load.Loading, *keys, version) {
-        if (value !is Load.Ok) value = Load.Loading
-        value = block().fold({ Load.Ok(it) }, { Load.Failed(it) })
-    }
-    return remember(state) { Loadable(state) { version++ } }
+    // Two calls in one composable share the composite key hash, so the call site
+    // (the class of its lambda) is part of the key too.
+    val vm: LoadViewModel = viewModel(key = "load-$currentCompositeKeyHash-${block.javaClass.name}")
+    val latest by rememberUpdatedState(block)
+    val keyList = keys.toList()
+    LaunchedEffect(vm, keyList) { vm.start(keyList) { latest() } }
+    @Suppress("UNCHECKED_CAST")
+    val state = vm.state.collectAsStateWithLifecycle() as State<Load<T>>
+    return remember(vm, state) { Loadable(state) { vm.reload() } }
 }
 
 /** Shows [content] when loaded; a spinner, an error with "Tentar novamente" or "Em breve" otherwise. */

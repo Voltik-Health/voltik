@@ -158,9 +158,12 @@ fun CaregiverAlertsScreen() {
         ScrollBody {
             Loaded(load, soon = stringResource(R.string.caregiver_soon)) { people ->
                 people.forEachIndexed { i, p ->
-                    Sect(p.shortName, top = if (i == 0) 0.dp else 22.dp)
-                    val alerts = rememberLoad(p) { env.repos.caregiver.alertsFor(p) }
-                    Loaded(alerts) { AlertList(it) }
+                    // key(): each person gets its own ViewModel inside the loop.
+                    androidx.compose.runtime.key(p.fullName) {
+                        Sect(p.shortName, top = if (i == 0) 0.dp else 22.dp)
+                        val alerts = rememberLoad(p) { env.repos.caregiver.alertsFor(p) }
+                        Loaded(alerts) { AlertList(it) }
+                    }
                 }
             }
         }

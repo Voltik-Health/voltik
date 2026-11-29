@@ -1,6 +1,5 @@
 package com.voltikhealth.app.data.repo
 
-import com.voltikhealth.app.domain.AccountRow
 import com.voltikhealth.app.domain.ActivityEntry
 import com.voltikhealth.app.domain.AgendaEntry
 import com.voltikhealth.app.domain.Alert
@@ -11,9 +10,6 @@ import com.voltikhealth.app.domain.Appointment
 import com.voltikhealth.app.domain.CarePermission
 import com.voltikhealth.app.domain.Caregiver
 import com.voltikhealth.app.domain.ChatMessage
-import com.voltikhealth.app.domain.CodeState
-import com.voltikhealth.app.domain.CompanyCode
-import com.voltikhealth.app.domain.CompanyPanel
 import com.voltikhealth.app.domain.Device
 import com.voltikhealth.app.domain.DeviceKind
 import com.voltikhealth.app.domain.DeviceStatus
@@ -31,7 +27,6 @@ import com.voltikhealth.app.domain.Intensity
 import com.voltikhealth.app.domain.InviteCode
 import com.voltikhealth.app.domain.MealSlot
 import com.voltikhealth.app.domain.NewPatient
-import com.voltikhealth.app.domain.Organisation
 import com.voltikhealth.app.domain.Patient
 import com.voltikhealth.app.domain.PatientSummary
 import com.voltikhealth.app.domain.Period
@@ -62,12 +57,11 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlin.math.sin
-import kotlin.random.Random
 
 /**
  * The example data of the Android prototype (voltik-mobile-app.netlify.app), for the
  * staging app: Manuel Sousa (58, metalworker, type 1), his diary, reports, doctors and
- * Iris, plus the people of the other profiles. Everything lives in memory and starts
+ * Iris, plus the people of the caregiver and health professional profiles. Everything lives in memory and starts
  * fresh on each demo session; nothing is sent anywhere. Not in the production app.
  */
 class DemoData(private val clock: Clock = Clock.systemDefaultZone()) {
@@ -108,11 +102,17 @@ class DemoData(private val clock: Clock = Clock.systemDefaultZone()) {
 
     fun latest(): GlucoseReading = GlucoseReading(36, clock.instant().minusSeconds(60), 112, Trend.FallingSlow, ReadingSource.Sensor)
 
+    /** The last 24 hours: every 15 min until 3 hours ago (the day curve), then every 5 min. */
     fun range(from: Instant, to: Instant): List<GlucoseReading> {
         val end = clock.instant().minusSeconds(60)
-        return last3h.mapIndexed { i, v ->
-            GlucoseReading(i.toLong() + 1, end.minus(Duration.ofMinutes(5L * (last3h.size - 1 - i))), v, Trend.Stable, ReadingSource.Sensor)
-        }.filter { !it.measuredAt.isBefore(from) && it.measuredAt.isBefore(to) }
+        val recent = last3h.mapIndexed { i, v ->
+            GlucoseReading(1000L + i, end.minus(Duration.ofMinutes(5L * (last3h.size - 1 - i))), v, Trend.Stable, ReadingSource.Sensor)
+        }
+        val day = series(Period.Day).take(84)
+        val earlier = day.mapIndexed { i, v ->
+            GlucoseReading(i.toLong() + 1, end.minus(Duration.ofMinutes(180L + 15L * (day.size - i))), v, Trend.Stable, ReadingSource.Sensor)
+        }
+        return (earlier + recent).filter { !it.measuredAt.isBefore(from) && it.measuredAt.isBefore(to) }
     }
 
     val prediction = Prediction(98, 30, listOf(108, 104, 101, 99, 98, 98))
@@ -391,46 +391,6 @@ class DemoData(private val clock: Clock = Clock.systemDefaultZone()) {
         AgendaEntry(LocalTime.of(15, 0), patients[1]),
     )
 
-    // ---------- company manager (Luís Teixeira) ----------
-
-    val codes = mutableListOf(
-        CompanyCode("MVALE-7Q4K", CodeState.Used, "Trabalhador #014", "31 dez 2026"),
-        CompanyCode("MVALE-2HX9", CodeState.Used, "Trabalhador #015", "31 dez 2026"),
-        CompanyCode("MVALE-P8N3", CodeState.Unused, null, "31 mar 2027"),
-        CompanyCode("MVALE-Z5TR", CodeState.Unused, null, "31 mar 2027"),
-        CompanyCode("MVALE-K1D7", CodeState.Expired, null, "31 ago 2026"),
-    )
-
-    fun panel() = CompanyPanel(
-        company = "Metalúrgica do Vale", seatsUsed = 31, seats = 40,
-        unusedCodes = codes.count { it.state == CodeState.Unused },
-        daysWithoutAccidents = 47, sickLeaveChangePct = -38,
-        alertsByTeam = listOf("Oficina" to 6, "Obra — Maia" to 9, "Obra — Valongo" to 4, "Armazém" to 2),
-    )
-
-    private val codeRandom = Random(clock.millis())
-    fun generateCodes(n: Int) {
-        val al = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
-        repeat(n) { codes.add(0, CompanyCode("MVALE-" + (1..4).map { al[codeRandom.nextInt(al.length)] }.joinToString(""), CodeState.Unused, null, "31 dez 2026")) }
-    }
-
-    // ---------- administrator ----------
-
-    val accounts = mutableListOf(
-        AccountRow(0, "Manuel Sousa", "manuel.s@exemplo.pt", "Paciente", "Metalúrgica do Vale", true),
-        AccountRow(1, "Inês Sousa", "ines.sousa@exemplo.pt", "Cuidador", "—", true),
-        AccountRow(2, "Ana Ribeiro", "ana.ribeiro@exemplo.pt", "Profissional de saúde", "Equipa clínica Voltik", true),
-        AccountRow(3, "Luís Teixeira", "luis.t@metalvale.pt", "Gestor de empresa", "Metalúrgica do Vale", true),
-        AccountRow(4, "Joana Pires", "joana.p@exemplo.pt", "Paciente", "—", true),
-        AccountRow(5, "Carlos Dias", "carlos.d@exemplo.pt", "Paciente", "Construções Norte", false),
-    )
-
-    val organisations = listOf(
-        Organisation("Metalúrgica do Vale", "Metalomecânica", 40, 31, "dez 2026"),
-        Organisation("Construções Norte", "Construção civil", 120, 97, "mar 2027"),
-        Organisation("Transportes Atlântico", "Logística", 25, 12, "jun 2027"),
-    )
-
     companion object {
         val MON = listOf("jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez")
         val MONL = listOf("janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro")
@@ -581,24 +541,6 @@ fun demoRepositories(data: DemoData = DemoData()): Repositories {
             override suspend fun agenda() = Result.success(data.today.plusDays(13) to data.agenda)
             override suspend fun threads() = Result.success(listOf(data.threads.getValue("p_manuel"), data.threads.getValue("p_rui")))
             override suspend fun threadFor(patient: PatientSummary) = Result.success(if (patient.index == 3) "p_rui" else "p_manuel")
-        },
-        company = object : CompanyRepository {
-            override suspend fun panel() = Result.success(data.panel())
-            override suspend fun codes() = Result.success(data.codes.toList())
-            override suspend fun generateCodes(count: Int) = Result.success(data.generateCodes(count))
-            override suspend fun revokeCode(code: String): Result<Unit> {
-                val i = data.codes.indexOfFirst { it.code == code }
-                if (i >= 0) data.codes[i] = data.codes[i].copy(state = CodeState.Expired)
-                return Result.success(ok())
-            }
-        },
-        admin = object : AdminRepository {
-            override suspend fun accounts() = Result.success(data.accounts.toList())
-            override suspend fun setActive(index: Int, active: Boolean): Result<Unit> {
-                data.accounts[index] = data.accounts[index].copy(active = active)
-                return Result.success(ok())
-            }
-            override suspend fun organisations() = Result.success(data.organisations)
         },
         push = object : PushRepository {
             override suspend fun register(fcmToken: String) = Result.success("demo")

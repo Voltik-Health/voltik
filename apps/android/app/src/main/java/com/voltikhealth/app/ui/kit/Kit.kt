@@ -99,8 +99,8 @@ fun Body(text: String, modifier: Modifier = Modifier, size: Int = 17, color: Col
 }
 
 @Composable
-fun Body(text: AnnotatedString, modifier: Modifier = Modifier, size: Int = 17, color: Color = VoltikTheme.colors.textPrimary, lineHeight: Double = 1.45) {
-    Text(text, modifier, style = VoltikTheme.type.bodyMd.copy(fontSize = size.sp, lineHeight = (size * lineHeight).sp, color = color))
+fun Body(text: AnnotatedString, modifier: Modifier = Modifier, size: Int = 17, color: Color = VoltikTheme.colors.textPrimary, lineHeight: Double = 1.45, align: TextAlign? = null) {
+    Text(text, modifier, style = VoltikTheme.type.bodyMd.copy(fontSize = size.sp, lineHeight = (size * lineHeight).sp, color = color), textAlign = align)
 }
 
 @Composable

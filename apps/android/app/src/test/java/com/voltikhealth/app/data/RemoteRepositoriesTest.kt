@@ -104,9 +104,11 @@ class RemoteRepositoriesTest {
                 "target_min_mg_dl":70,"target_max_mg_dl":180,"critical_low_mg_dl":55,"critical_high_mg_dl":250}"""),
         )
         RemoteAccountRepository(api, sessionStore()).completeOnboarding(
-            com.voltikhealth.app.domain.NewPatient(java.time.LocalDate.of(1968, 3, 2), com.voltikhealth.app.domain.DiabetesType.Type1, null, " "),
+            com.voltikhealth.app.domain.NewPatient(java.time.LocalDate.of(1968, 3, 2), com.voltikhealth.app.domain.DiabetesType.Type1, null, " ", 80, 170),
         ).getOrThrow()
         val body = server.takeRequest().body!!.utf8()
+        assertTrue(body.contains("\"target_min_mg_dl\":80"))
+        assertTrue(body.contains("\"target_max_mg_dl\":170"))
         assertTrue(body.contains("\"terms_of_service\""))
         assertTrue(body.contains("\"health_data_processing\""))
         assertTrue(!body.contains("occupation"))

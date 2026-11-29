@@ -10,14 +10,17 @@ Kotlin + Jetpack Compose (Material 3).
 | Patient | Início · Diário · Histórico · Médico · Iris | Perfil (dados pessoais, intervalo alvo, contactos de emergência, cuidadores, dispositivos, subscrição), adicionar refeição, insulina, atividade, relatório, marcar consulta, mensagens, teleconsulta, alerta de risco |
 | Caregiver | Acompanhados · Alertas · Mensagens · Perfil | Ficha de cada pessoa acompanhada |
 | Health professional | Pacientes · Consultas · Mensagens · Perfil | Ficha do paciente (período, relatório técnico da Iris, diário, alertas), teleconsulta |
-| Company manager | Painel · Códigos · Perfil | |
-| Administrator | Utilizadores · Organizações · Perfil | |
+
+The app is for patients, caregivers and health professionals. Company managers and
+administrators use the web portal (`apps/web`), not the app.
 
 The glucose gauge on the home screen is drawn like the Iris avatar: an open ring whose
 colour follows the value (the screen refreshes every minute): dark red when very low
 (≤ 55), red when low, the brand gradient when in range, amber when high and deep orange
 when very high (≥ 250), with the patient's own limits; a grey dashed ring when the data
-is more than 10 minutes old. The chip under it says the same in words.
+is more than 10 minutes old. The chip under it says the same in words. Under the
+forecast, **Últimas 3 h / Últimas 24 h** switches the chart between the prototype's
+3-hour view (with the 30-minute forecast) and the whole day.
 
 Sign-in and "Criar conta" use the same profiles, codes, professional details and texts
 as the website's `/entrar` and `/registar` (`apps/web/src/pages/AuthPage.tsx`).
@@ -34,13 +37,22 @@ Open the `apps/android` folder (not the repository root) in Android Studio.
 
 | Variant | App id | API | Example data |
 |---|---|---|---|
+| `mockDebug` | `com.voltikhealth.app.mock` | `http://10.0.2.2:4010/` (the Prism mock on your computer) | yes |
 | `stagingDebug` | `com.voltikhealth.app.staging` | `https://voltik-cgm-staging.duckdns.org/` | yes |
 | `productionDebug` / `productionRelease` | `com.voltikhealth.app` | `https://voltik-cgm.duckdns.org/` | no |
 
-Both can be installed side by side ("Voltik Staging" and "Voltik").
+All three can be installed side by side ("Voltik Mock", "Voltik Staging" and "Voltik").
+
+**Mock.** Start the mock of `api/openapi.yaml` on your computer (see `api/README.md`,
+port 4010) and run `mockDebug` on the emulator, which reaches your computer at
+`10.0.2.2`. On a phone over USB, run `adb reverse tcp:4010 tcp:4010` first. The sign-in
+screen has **Entrar no servidor de testes (mock)**, which signs in without a Google
+account (Prism accepts any token). Plain HTTP is allowed only to `10.0.2.2` and
+`localhost`, and only in this variant.
 
 ```sh
 ./gradlew assembleStagingDebug          # APK in app/build/outputs/apk/staging/debug/
+./gradlew assembleMockDebug             # APK against the Prism mock
 ./gradlew testStagingDebugUnitTest      # unit tests (JVM, no phone needed)
 ./gradlew recordRoborazziStagingDebug   # screenshots of every screen in app/build/outputs/roborazzi/
 ./gradlew lintStagingDebug
@@ -49,8 +61,8 @@ Both can be installed side by side ("Voltik Staging" and "Voltik").
 ## Example data (staging only)
 
 The staging app's sign-in screen has the prototype's dashed box **Dados de exemplo ·
-escolha o perfil a testar**: pick Paciente, Cuidador, Profissional de saúde, Gestor de
-empresa or Administrador and tap **Entrar com dados de exemplo**. It is the prototype's
+escolha o perfil a testar**: pick Paciente, Cuidador or Profissional de saúde and tap
+**Entrar com dados de exemplo**. It is the prototype's
 data (Manuel Sousa, 58, serralheiro, tipo 1; his diary, reports, doctors and Iris; Inês,
 Dra. Ana Ribeiro, Luís Teixeira…), kept in memory on the phone. Nothing is sent to the
 server. As a patient, the predicted-low alert arrives by itself 15 seconds after entering,
@@ -65,7 +77,15 @@ range), readings, stats, alerts and acknowledgement, devices, meals and food sea
 insulin, activities, reports and their PDF. What the API does not have yet shows
 **Disponível em breve** instead of made-up data: the 30-minute forecast (DVT-81), the
 Iris chat, teleconsultations and messages, emergency contacts, caregivers, subscription,
-and the other four profiles (the app says they come later).
+and the caregiver and professional profiles (the app says they come later).
+
+The screens do not call the API themselves. Each one asks a repository
+(`data/repo/Repositories.kt`), and `RemoteRepositories.kt` decides where the data comes
+from. Where an endpoint does not exist yet, the remote repository answers "not found"
+(`notYet()`) and the screen shows **Disponível em breve**. When the endpoint arrives
+(DVT-81 forecast, DVT-84 Iris, DVT-87 assignments and invite codes, DVT-88 caregivers,
+DVT-89 teleconsultations and messages), only that repository function changes: the
+screens and the example data stay as they are.
 
 ## Google sign-in
 
@@ -105,7 +125,7 @@ avisos**. Health details are hidden on the lock screen.
 
 ```
 app/src/main/java/com/voltikhealth/app/
-├── VoltikApplication.kt, AppContainer.kt, MainActivity.kt   start-up and wiring (no DI framework)
+├── VoltikApplication.kt, AppContainer.kt, MainActivity.kt   start-up and wiring (by hand: no DI framework)
 ├── domain/        app types and clinical rules (thresholds, stale after 10 min, time in range), Features.kt
 ├── data/api/      Retrofit interface and JSON models from api/openapi.yaml, error mapping
 ├── data/session/  session token (encrypted with the Android Keystore), settings, demo profile
@@ -117,10 +137,12 @@ app/src/main/java/com/voltikhealth/app/
     ├── icons/       the prototype's line icons and the Voltik and Iris marks
     ├── kit/         the prototype's building blocks (card, list row, chip, seg, stepper,
     │                gauge, chart, sheets, header, bottom bar, loading/error/coming soon)
+    │                and LoadViewModel: every screen loads through a ViewModel, so the
+    │                data survives rotation and the load is cancelled when the screen goes
     ├── root/        RootViewModel (session → screen), AppShell (bottom bar per profile, routes)
     ├── auth/        splash, sign-in, create account, onboarding with consents
     ├── patient/     Início, Diário, Histórico, Médico, Iris, Perfil and their inner screens
-    ├── caregiver/ pro/ company/ admin/   the other four profiles
+    ├── caregiver/ pro/   the caregiver and health professional profiles
     └── common/      alert sheet, teleconsultation, conversations, profile card
 ```
 
@@ -128,7 +150,8 @@ app/src/main/java/com/voltikhealth/app/
 
 - The session token is encrypted with an AES key that never leaves the Android
   Keystore. Android backup and device transfer are off for the app's data.
-- HTTPS only; user-installed certificate authorities are not trusted.
+- HTTPS only (except the mock variant, to the computer); user-installed certificate
+  authorities are not trusted.
 - A reading older than 10 minutes is shown as "Dados desatualizados" in grey,
   never as "Tudo bem".
 - Every glucose state is shown with colour, an icon and words.
@@ -143,6 +166,14 @@ app/src/main/java/com/voltikhealth/app/
   code and the professional's licence details of "Criar conta" are not sent yet (DVT-87).
 - Bluetooth pairing of the sensor and Health Connect (DVT-82): "Ligar novo dispositivo"
   only searches in the example data.
-- Jenkins: `deploy_config.json` has the Android module disabled. Enabling it needs
-  the Android SDK on the Jenkins agent and the flavour task names
-  (`testStagingDebugUnitTest`, `lintStagingDebug`, `assembleStagingDebug`).
+- Hilt and Vico, named in DVT-80, are not used: the wiring is by hand in
+  `AppContainer.kt` and the charts are drawn in `ui/kit/Charts.kt` to match the prototype.
+  Either can be added later without changing the screens.
+
+## Continuous integration
+
+`.github/workflows/android.yml` runs on every push or pull request that touches
+`apps/android/`: unit, API and screenshot tests, lint, then the `stagingDebug` and
+`mockDebug` APKs, which are kept for 14 days as the run's artifact. It runs on GitHub
+Actions and not on Jenkins because the Oracle server is ARM and the Android build tools do
+not run well there (DVT-80). Jenkins' `deploy_config.json` keeps the Android module off.

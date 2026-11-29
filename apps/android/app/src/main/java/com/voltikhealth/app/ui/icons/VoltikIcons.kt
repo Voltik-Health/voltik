@@ -43,7 +43,7 @@ object VoltikIcons {
     val Close: ImageVector by lazy { lineIcon("Close", listOf("M6 6l12 12M18 6L6 18")) }
     val Drop: ImageVector by lazy { lineIcon("Drop", listOf("M12 3s7 7.5 7 12a7 7 0 0 1-14 0c0-4.5 7-12 7-12z")) }
     val Bt: ImageVector by lazy { lineIcon("Bt", listOf("M7 7l10 10-5 4V3l5 4L7 17")) }
-    val Iris: ImageVector by lazy { lineIcon("Iris", listOf("M17 4.6A9 9 0 1 0 20.2 8"), fill = listOf("M17.9 5.4a1.3 1.3 0 1 0 2.6 0a1.3 1.3 0 1 0 -2.6 0")) }
+    val Iris: ImageVector by lazy { lineIcon("Iris", listOf("M15.7 3.79A9 9 0 1 0 19.95 7.79"), fill = listOf("M16.9 5.44a1.31 1.31 0 1 0 2.62 0a1.31 1.31 0 1 0 -2.62 0")) }
     val Diary: ImageVector by lazy { lineIcon("Diary", listOf("M6 3h11a2 2 0 0 1 2 2v16H8a2 2 0 0 1-2-2z", "M6 19a2 2 0 0 1 2-2h11", "M10 7h6M10 11h4")) }
     val Doctor: ImageVector by lazy { lineIcon("Doctor", listOf("M6 3v6a4 4 0 0 0 8 0V3", "M10 13v3a5 5 0 0 0 10 0v-2", "M18 12a2 2 0 1 0 4 0a2 2 0 1 0 -4 0")) }
     val Msg: ImageVector by lazy { lineIcon("Msg", listOf("M4 5h16v11H9l-5 4z")) }

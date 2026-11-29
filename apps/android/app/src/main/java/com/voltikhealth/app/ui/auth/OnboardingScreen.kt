@@ -50,6 +50,7 @@ import com.voltikhealth.app.ui.kit.Field
 import com.voltikhealth.app.ui.kit.Muted
 import com.voltikhealth.app.ui.kit.Note
 import com.voltikhealth.app.ui.kit.Sect
+import com.voltikhealth.app.ui.kit.Stepper
 import com.voltikhealth.app.ui.kit.VButton
 import com.voltikhealth.app.ui.kit.VCard
 import com.voltikhealth.app.ui.kit.VSwitch
@@ -73,6 +74,8 @@ fun OnboardingScreen(firstName: String, onSubmit: suspend (NewPatient) -> Result
     var diabetes by rememberSaveable { mutableStateOf<DiabetesType?>(null) }
     var therapy by rememberSaveable { mutableStateOf<Therapy?>(null) }
     var occupation by rememberSaveable { mutableStateOf("") }
+    var targetMin by rememberSaveable { mutableIntStateOf(70) }
+    var targetMax by rememberSaveable { mutableIntStateOf(180) }
     var acceptTerms by rememberSaveable { mutableStateOf(false) }
     var acceptHealth by rememberSaveable { mutableStateOf(false) }
     var picking by remember { mutableStateOf(false) }
@@ -117,6 +120,13 @@ fun OnboardingScreen(firstName: String, onSubmit: suspend (NewPatient) -> Result
                             ChoiceCard(therapy == t, { therapy = if (therapy == t) null else t }) { Body(therapyLabel(t), size = 18, bold = true) }
                         }
                     }
+                    Sect(stringResource(R.string.profile_target))
+                    Body(stringResource(R.string.target_low), Modifier.padding(bottom = 6.dp), size = 16, bold = true)
+                    Stepper("$targetMin", stringResource(R.string.unit_mgdl), { targetMin = (targetMin - 5).coerceAtLeast(60) }, { targetMin = (targetMin + 5).coerceAtMost(targetMax - 20) }, Modifier.padding(bottom = 14.dp))
+                    Body(stringResource(R.string.target_high), Modifier.padding(bottom = 6.dp), size = 16, bold = true)
+                    Stepper("$targetMax", stringResource(R.string.unit_mgdl), { targetMax = (targetMax - 5).coerceAtLeast(targetMin + 20) }, { targetMax = (targetMax + 5).coerceAtMost(250) }, Modifier.padding(bottom = 10.dp))
+                    Note(VoltikIcons.Target, stringResource(R.string.onboarding_target_note))
+
                     Sect(stringResource(R.string.field_occupation))
                     Field(stringResource(R.string.field_occupation_why), occupation, { occupation = it.take(80) }, placeholder = stringResource(R.string.field_occupation_hint))
                 } else {
@@ -150,7 +160,7 @@ fun OnboardingScreen(firstName: String, onSubmit: suspend (NewPatient) -> Result
                     submitting = true
                     error = null
                     scope.launch {
-                        onSubmit(NewPatient(LocalDate.ofEpochDay(birthEpochDay!!), diabetes!!, therapy, occupation.ifBlank { null })).onFailure { error = it }
+                        onSubmit(NewPatient(LocalDate.ofEpochDay(birthEpochDay!!), diabetes!!, therapy, occupation.ifBlank { null }, targetMin, targetMax)).onFailure { error = it }
                         submitting = false
                     }
                 }

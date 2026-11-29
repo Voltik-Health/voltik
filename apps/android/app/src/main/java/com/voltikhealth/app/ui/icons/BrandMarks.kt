@@ -13,8 +13,6 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.scale
-import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -31,52 +29,52 @@ private fun gradient(size: Size) = Brush.linearGradient(
     end = Offset(size.width, 0f),
 )
 
+/** The Voltik badge, from docs/design/assets/voltik-logo.svg. */
 @Composable
 fun VoltikLogo(modifier: Modifier = Modifier, size: Dp = 40.dp) {
     Canvas(modifier.size(size).clearAndSetSemantics { }) {
         val k = this.size.width / 1024f
-        drawRoundRect(gradient(this.size), cornerRadius = CornerRadius(230 * k, 230 * k))
-        // translate(512 512) scale(0.78) translate(-512 -522)
-        translate(512 * k, 512 * k) {
-            scale(0.78f, 0.78f, pivot = Offset.Zero) {
-                translate(-512 * k, -522 * k) {
-                    val v = Path().apply {
-                        moveTo(160 * k, 320 * k)
-                        lineTo(464 * k, 768 * k)
-                        lineTo(578 * k, 544 * k)
-                        quadraticTo(608 * k, 496 * k, 666 * k, 496 * k)
-                        lineTo(864 * k, 496 * k)
-                    }
-                    drawPath(v, Color.White, style = Stroke(78 * k, cap = StrokeCap.Round, join = StrokeJoin.Round))
-                    drawCircle(Color.White, 62 * k, Offset(800 * k, 300 * k))
-                }
-            }
+        drawRoundRect(gradient(this.size), cornerRadius = CornerRadius(224 * k, 224 * k))
+        val v = Path().apply {
+            moveTo(237.4f * k, 354.4f * k)
+            lineTo(474.6f * k, 703.9f * k)
+            lineTo(563.5f * k, 529.2f * k)
+            quadraticTo(586.9f * k, 491.7f * k, 632.1f * k, 491.7f * k)
+            lineTo(786.6f * k, 491.7f * k)
         }
+        drawPath(v, Color.White, style = Stroke(61 * k, cap = StrokeCap.Round, join = StrokeJoin.Round))
+        drawCircle(Color.White, 48.4f * k, Offset(736.6f * k, 338.8f * k))
     }
 }
 
-/** The Iris avatar. [onGradient] false draws the ring alone in brand colours (no badge). */
+/**
+ * The Iris avatar, from docs/design/assets/iris-logo.svg (and the original
+ * _docs/Logos/Iris/iris_avatar.png): an almost closed ring with a small opening at the
+ * top right and the node dot sitting in it. [onGradient] false draws iris-ring.svg:
+ * the ring alone in the brand gradient, for light backgrounds.
+ */
 @Composable
 fun IrisMark(modifier: Modifier = Modifier, size: Dp = 36.dp, onGradient: Boolean = true) {
     Canvas(modifier.size(size).clearAndSetSemantics { }) {
         val k = this.size.width / 1024f
         if (onGradient) {
             drawCircle(gradient(this.size))
-            // M 741.1 390.2 A 260 260 0 1 0 741.6 634.1: radius 260, open on the right (±28°).
+            // M 619.0 274.9 A 260 260 0 1 0 741.6 390.2: open between -65.7° and -27.9°.
             drawArc(
-                Color.White, startAngle = 28f, sweepAngle = 304f, useCenter = false,
+                Color.White, startAngle = -27.9f, sweepAngle = 322.2f, useCenter = false,
                 topLeft = Offset(252 * k, 252 * k), size = Size(520 * k, 520 * k),
-                style = Stroke(64 * k, cap = StrokeCap.Round),
+                style = Stroke(46 * k, cap = StrokeCap.Round),
             )
-            drawCircle(Color.White, 42 * k, Offset(700 * k, 330 * k))
+            drawCircle(Color.White, 38 * k, Offset(691.5f * k, 322.5f * k))
         } else {
+            val ring = Brush.linearGradient(listOf(Brand.Aqua, Brand.Sky), start = Offset(172 * k, 760 * k), end = Offset(852 * k, 264 * k))
+            // M 652.0 202.5 A 340 340 0 1 0 812.3 353.3: radius 340, same opening.
             drawArc(
-                Brush.horizontalGradient(listOf(Color(0xFF5FD0B0), Color(0xFF7FB8E8))),
-                startAngle = 25f, sweepAngle = 310f, useCenter = false,
+                ring, startAngle = -27.9f, sweepAngle = 322.2f, useCenter = false,
                 topLeft = Offset(172 * k, 172 * k), size = Size(680 * k, 680 * k),
-                style = Stroke(56 * k, cap = StrokeCap.Round),
+                style = Stroke(42 * k, cap = StrokeCap.Round),
             )
-            drawCircle(Color(0xFF7FB8E8), 44 * k, Offset(748 * k, 268 * k))
+            drawCircle(ring, 42 * k, Offset(746.5f * k, 264.5f * k))
         }
     }
 }

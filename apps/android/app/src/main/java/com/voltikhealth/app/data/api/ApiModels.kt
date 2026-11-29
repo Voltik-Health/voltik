@@ -41,6 +41,8 @@ data class PatientCreateDto(
     @SerialName("diabetes_type") val diabetesType: String,
     @SerialName("current_therapy") val currentTherapy: String? = null,
     val occupation: String? = null,
+    @SerialName("target_min_mg_dl") val targetMin: Int? = null,
+    @SerialName("target_max_mg_dl") val targetMax: Int? = null,
     val consents: List<ConsentAcceptanceDto>,
 )
 

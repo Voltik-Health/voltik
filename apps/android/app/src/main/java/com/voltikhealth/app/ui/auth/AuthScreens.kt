@@ -168,6 +168,13 @@ fun SignInScreen(
                 }
                 Body(stringResource(R.string.auth_providers_signin), Modifier.padding(bottom = 10.dp), size = 16, bold = true)
                 SocialButtons(busy, ::signIn)
+                if (BuildConfig.MOCK) {
+                    // The Prism mock accepts any token: sign in without a Google account.
+                    VButton(stringResource(R.string.mock_sign_in), {
+                        busy = true
+                        scope.launch { onGoogleToken("mock-google-id-token").onFailure { problem = texts.forError(it) }; busy = false }
+                    }, Modifier.padding(top = 10.dp), variant = BtnVariant.Soft, full = true, icon = VoltikIcons.Key)
+                }
                 AuthStatus(status, problem)
                 Note(VoltikIcons.Lock, stringResource(R.string.signin_no_passwords), Modifier.padding(top = 16.dp))
                 SwitchLine(stringResource(R.string.signin_first_time), stringResource(R.string.signin_create_account)) { register = true; status = null; problem = null }
@@ -433,8 +440,6 @@ fun roleName(r: UserRole): String = stringResource(
         UserRole.Patient -> R.string.role_name_patient
         UserRole.Caregiver -> R.string.role_name_caregiver
         UserRole.Professional -> R.string.role_name_professional
-        UserRole.Manager -> R.string.role_name_manager
-        UserRole.Admin -> R.string.role_name_admin
     },
 )
 

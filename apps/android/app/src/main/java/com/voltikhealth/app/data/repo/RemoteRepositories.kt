@@ -17,15 +17,12 @@ import com.voltikhealth.app.data.api.VoltikApi
 import com.voltikhealth.app.data.api.apiCall
 import com.voltikhealth.app.data.api.httpError
 import com.voltikhealth.app.data.session.SessionStore
-import com.voltikhealth.app.domain.AccountRow
 import com.voltikhealth.app.domain.AgendaEntry
 import com.voltikhealth.app.domain.Alert
 import com.voltikhealth.app.domain.AlertItem
 import com.voltikhealth.app.domain.Appointment
 import com.voltikhealth.app.domain.CarePermission
 import com.voltikhealth.app.domain.Caregiver
-import com.voltikhealth.app.domain.CompanyCode
-import com.voltikhealth.app.domain.CompanyPanel
 import com.voltikhealth.app.domain.Device
 import com.voltikhealth.app.domain.DiaryDay
 import com.voltikhealth.app.domain.EmergencyContact
@@ -37,7 +34,6 @@ import com.voltikhealth.app.domain.Intensity
 import com.voltikhealth.app.domain.InviteCode
 import com.voltikhealth.app.domain.MealSlot
 import com.voltikhealth.app.domain.NewPatient
-import com.voltikhealth.app.domain.Organisation
 import com.voltikhealth.app.domain.Patient
 import com.voltikhealth.app.domain.PatientSummary
 import com.voltikhealth.app.domain.Period
@@ -77,6 +73,8 @@ class RemoteAccountRepository(private val api: VoltikApi, private val session: S
                 diabetesType = patient.diabetesType.api,
                 currentTherapy = patient.therapy?.api,
                 occupation = patient.occupation?.trim()?.takeIf { it.isNotEmpty() },
+                targetMin = patient.targetMin,
+                targetMax = patient.targetMax,
                 consents = listOf(
                     ConsentAcceptanceDto("terms_of_service", LegalDocuments.VERSION),
                     ConsentAcceptanceDto("health_data_processing", LegalDocuments.VERSION),
@@ -142,7 +140,7 @@ class RemoteGlucoseRepository(private val api: VoltikApi, private val clock: Clo
         return from.atStartOfDay(zone).toInstant() to end
     }
 
-    internal companion object {
+    companion object {
         /** About 90 days of 5-minute readings: more than any screen shows. */
         const val MAX_READINGS = 30_000
         const val CHART_POINTS = 180
@@ -336,19 +334,6 @@ object RemoteProfessionalRepository : ProfessionalRepository {
     override suspend fun agenda(): Result<Pair<LocalDate, List<AgendaEntry>>> = notYet()
     override suspend fun threads(): Result<List<Thread>> = notYet()
     override suspend fun threadFor(patient: PatientSummary): Result<String> = notYet()
-}
-
-object RemoteCompanyRepository : CompanyRepository {
-    override suspend fun panel(): Result<CompanyPanel> = notYet()
-    override suspend fun codes(): Result<List<CompanyCode>> = notYet()
-    override suspend fun generateCodes(count: Int): Result<Unit> = notYet()
-    override suspend fun revokeCode(code: String): Result<Unit> = notYet()
-}
-
-object RemoteAdminRepository : AdminRepository {
-    override suspend fun accounts(): Result<List<AccountRow>> = notYet()
-    override suspend fun setActive(index: Int, active: Boolean): Result<Unit> = notYet()
-    override suspend fun organisations(): Result<List<Organisation>> = notYet()
 }
 
 /** The API does not offer this yet: the screen shows "Disponível em breve". */

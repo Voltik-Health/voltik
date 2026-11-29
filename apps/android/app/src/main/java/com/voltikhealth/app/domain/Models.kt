@@ -55,6 +55,9 @@ data class NewPatient(
     val diabetesType: DiabetesType,
     val therapy: Therapy?,
     val occupation: String?,
+    /** The target range agreed with the doctor; 70–180 unless changed. */
+    val targetMin: Int = Clinical.DEFAULT_TARGET_MIN,
+    val targetMax: Int = Clinical.DEFAULT_TARGET_MAX,
 )
 
 /** components.md: seven directions; the API sends five (no "slow" ones) or unknown. */

@@ -8,8 +8,11 @@ import java.time.LocalTime
 // voltik-mobile-app.netlify.app): diary, history, doctor, Iris, profile and the
 // other profiles (caregiver, health professional, company manager, administrator).
 
-/** Who is using the app. Each role has its own bottom bar, as in the prototype. */
-enum class Role { Patient, Caregiver, Professional, Manager, Admin }
+/**
+ * Who is using the app: the patient, a caregiver or a health professional, each with its own
+ * bottom bar as in the prototype. Company managers and administrators use the web portal.
+ */
+enum class Role { Patient, Caregiver, Professional }
 
 /** The person shown in the header and on the profile card. */
 data class Person(val name: String, val initials: String, val subtitle: String)
@@ -184,25 +187,3 @@ data class PatientSummary(
 )
 
 data class AgendaEntry(val time: LocalTime, val patient: PatientSummary)
-
-// ---------- company manager ----------
-
-enum class CodeState { Used, Unused, Expired }
-
-data class CompanyCode(val code: String, val state: CodeState, val usedBy: String?, val validUntil: String)
-
-data class CompanyPanel(
-    val company: String,
-    val seatsUsed: Int,
-    val seats: Int,
-    val unusedCodes: Int,
-    val daysWithoutAccidents: Int,
-    val sickLeaveChangePct: Int,
-    val alertsByTeam: List<Pair<String, Int>>,
-)
-
-// ---------- administrator ----------
-
-data class AccountRow(val index: Int, val name: String, val email: String, val role: String, val organisation: String, val active: Boolean)
-
-data class Organisation(val name: String, val sector: String, val seats: Int, val used: Int, val until: String)

@@ -4,12 +4,10 @@ import android.content.Context
 import androidx.datastore.preferences.preferencesDataStore
 import com.voltikhealth.app.data.api.ApiClient
 import com.voltikhealth.app.data.repo.RemoteAccountRepository
-import com.voltikhealth.app.data.repo.RemoteAdminRepository
 import com.voltikhealth.app.data.repo.RemoteAlertRepository
 import com.voltikhealth.app.data.repo.RemoteCareRepository
 import com.voltikhealth.app.data.repo.RemoteCaregiverRepository
 import com.voltikhealth.app.data.repo.RemoteCircleRepository
-import com.voltikhealth.app.data.repo.RemoteCompanyRepository
 import com.voltikhealth.app.data.repo.RemoteDeviceRepository
 import com.voltikhealth.app.data.repo.RemoteDiaryRepository
 import com.voltikhealth.app.data.repo.RemoteGlucoseRepository
@@ -67,8 +65,6 @@ class AppContainer(context: Context) {
         circle = RemoteCircleRepository(remoteAccount, clock),
         caregiver = RemoteCaregiverRepository,
         professional = RemoteProfessionalRepository,
-        company = RemoteCompanyRepository,
-        admin = RemoteAdminRepository,
         push = RemotePushRepository(api),
     )
 

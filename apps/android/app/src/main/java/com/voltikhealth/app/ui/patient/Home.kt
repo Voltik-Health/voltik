@@ -13,6 +13,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -87,7 +89,8 @@ fun OfflineStripIfNeeded() {
 private data class HomeData(
     val latest: com.voltikhealth.app.domain.GlucoseReading?,
     val prediction: com.voltikhealth.app.domain.Prediction?,
-    val last3h: List<Int>,
+    /** The last 24 hours, oldest first, with their times. */
+    val day: List<com.voltikhealth.app.domain.GlucoseReading>,
     val sensor: com.voltikhealth.app.domain.Device?,
     val diary: com.voltikhealth.app.domain.DiaryDay?,
     val insight: String?,
@@ -107,11 +110,11 @@ fun HomeScreen() {
                 val now = env.clock.instant()
                 val latest = async { repos.glucose.latest().getOrThrow() }
                 val prediction = async { repos.glucose.prediction().getOrNull() }
-                val range = async { repos.glucose.range(now.minus(Duration.ofHours(3)), now.plusSeconds(1)).getOrNull().orEmpty() }
+                val range = async { repos.glucose.range(now.minus(Duration.ofHours(24)), now.plusSeconds(1)).getOrNull().orEmpty() }
                 val devices = async { repos.devices.devices().getOrNull().orEmpty() }
                 val diary = async { repos.diary.day(env.today).getOrNull() }
                 val insight = async { repos.iris.insight().getOrNull() }
-                HomeData(latest.await(), prediction.await(), range.await().map { it.valueMgDl }, devices.await().firstOrNull { it.kind == DeviceKind.CgmSensor }, diary.await(), insight.await())
+                HomeData(latest.await(), prediction.await(), range.await(), devices.await().firstOrNull { it.kind == DeviceKind.CgmSensor }, diary.await(), insight.await())
             }
         }
     }
@@ -176,17 +179,32 @@ private fun HomeContent(d: HomeData) {
                 }
             }
         }
-        if (d.last3h.size > 1) {
+        // The last 3 hours with the forecast (prototype), or the whole day (DVT-80: 24 h chart).
+        var hours by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableIntStateOf(3) }
+        val shown = d.day.filter { !it.measuredAt.isBefore(now.minus(Duration.ofHours(hours.toLong()))) }.map { it.valueMgDl }
+        if (d.day.size > 1) {
+            com.voltikhealth.app.ui.kit.Seg(
+                listOf(stringResource(R.string.home_last_3h), stringResource(R.string.home_last_24h)),
+                if (hours == 3) 0 else 1, { hours = if (it == 0) 3 else 24 },
+                Modifier.padding(top = 14.dp),
+            )
+        }
+        if (shown.size > 1) {
+            val forecast = d.prediction?.curve?.takeIf { status != GlucoseStatus.Stale && hours == 3 }
             GlucoseLineChart(
-                d.last3h,
+                com.voltikhealth.app.data.repo.RemoteGlucoseRepository.downsample(shown, 180),
                 Modifier.padding(top = 14.dp),
                 height = 110.dp,
-                prediction = d.prediction?.curve?.takeIf { status != GlucoseStatus.Stale },
-                xLabels = listOf(stringResource(R.string.ago_h, 3), stringResource(R.string.ago_h, 2), stringResource(R.string.ago_h, 1), stringResource(R.string.now)) +
-                    (if (d.prediction != null) listOf(stringResource(R.string.in_min, d.prediction.minutesAhead)) else emptyList()),
+                prediction = forecast,
+                xLabels = if (hours == 3) {
+                    listOf(stringResource(R.string.ago_h, 3), stringResource(R.string.ago_h, 2), stringResource(R.string.ago_h, 1), stringResource(R.string.now)) +
+                        (if (forecast != null) listOf(stringResource(R.string.in_min, d.prediction.minutesAhead)) else emptyList())
+                } else {
+                    listOf(stringResource(R.string.ago_h, 24), stringResource(R.string.ago_h, 18), stringResource(R.string.ago_h, 12), stringResource(R.string.ago_h, 6), stringResource(R.string.now))
+                },
                 low = t.targetMin,
                 high = t.targetMax,
-                description = stringResource(R.string.chart_last3h_a11y),
+                description = stringResource(if (hours == 3) R.string.chart_last3h_a11y else R.string.chart_last24h_a11y),
             )
         }
     }

@@ -39,7 +39,6 @@ import com.voltikhealth.app.ui.root.AppShell
 import com.voltikhealth.app.ui.root.BookRoute
 import com.voltikhealth.app.ui.root.CaregiverAlertsRoute
 import com.voltikhealth.app.ui.root.CaregiversRoute
-import com.voltikhealth.app.ui.root.CodesRoute
 import com.voltikhealth.app.ui.root.DevicesRoute
 import com.voltikhealth.app.ui.root.DiaryRoute
 import com.voltikhealth.app.ui.root.DoctorRoute
@@ -48,7 +47,6 @@ import com.voltikhealth.app.ui.root.FollowedPersonRoute
 import com.voltikhealth.app.ui.root.HistoryRoute
 import com.voltikhealth.app.ui.root.IrisRoute
 import com.voltikhealth.app.ui.root.MessagesRoute
-import com.voltikhealth.app.ui.root.OrganisationsRoute
 import com.voltikhealth.app.ui.root.PatientFileRoute
 import com.voltikhealth.app.ui.root.PersonalDataRoute
 import com.voltikhealth.app.ui.root.ProfileRoute
@@ -122,10 +120,21 @@ class Screenshots : ShotsBase() {
         shot("01_register_provider_unavailable")
     }
     @Test fun onboarding() { set { OnboardingScreen("Manuel", { Result.success(Unit) }, {}) }; shot("02_onboarding") }
+    @Test fun onboardingTargets() {
+        set { OnboardingScreen("Manuel", { Result.success(Unit) }, {}) }
+        compose.onNodeWithText("Use o intervalo combinado", substring = true).performScrollTo()
+        shot("02_onboarding_targets")
+    }
 
     // patient
     @Test fun home() { app(); shot("10_home") }
     @Test fun homeDark() { app(theme = ThemeMode.Dark); shot("10_home_dark") }
+    @Test fun home24h() {
+        app()
+        compose.onNodeWithText("Últimas 24 h").performScrollTo().performClick()
+        compose.waitForIdle()
+        shot("10_home_24h")
+    }
     @Test fun homeOffline() { app(online = false); shot("10_home_offline") }
     @Test fun homeFont200() { app(fontScale = 2f); shot("10_home_font_200") }
     /** The ring's colour for each band: very low, low, in range, high, very high, out of date. */
@@ -222,12 +231,7 @@ class Screenshots : ShotsBase() {
     @Test fun patientFile() { app(Role.Professional, PatientFileRoute(0)); shot("81_pro_patient_file") }
     @Test fun agenda() { app(Role.Professional, AgendaRoute); shot("82_pro_agenda") }
 
-    // company manager and administrator
-    @Test fun panel() { app(Role.Manager); shot("90_manager_panel") }
-    @Test fun codes() { app(Role.Manager, CodesRoute); shot("91_manager_codes") }
-    @Test fun accounts() { app(Role.Admin); shot("95_admin_accounts") }
-    @Test fun organisations() { app(Role.Admin, OrganisationsRoute); shot("96_admin_organisations") }
-    @Test fun adminProfile() { app(Role.Admin, com.voltikhealth.app.ui.root.SimpleProfileRoute); shot("97_profile_simple") }
+    @Test fun simpleProfile() { app(Role.Professional, com.voltikhealth.app.ui.root.SimpleProfileRoute); shot("83_pro_profile") }
 }
 
 /** Whole pages on a tall screen, to compare with the prototype from top to bottom. */

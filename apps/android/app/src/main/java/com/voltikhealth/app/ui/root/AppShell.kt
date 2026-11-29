@@ -35,8 +35,6 @@ import com.voltikhealth.app.domain.Person
 import com.voltikhealth.app.domain.Role
 import com.voltikhealth.app.domain.Thresholds
 import com.voltikhealth.app.domain.initialsOf
-import com.voltikhealth.app.ui.admin.AccountsScreen
-import com.voltikhealth.app.ui.admin.OrganisationsScreen
 import com.voltikhealth.app.ui.caregiver.CaregiverAlertsScreen
 import com.voltikhealth.app.ui.caregiver.FollowedPersonScreen
 import com.voltikhealth.app.ui.caregiver.FollowedScreen
@@ -45,8 +43,6 @@ import com.voltikhealth.app.ui.common.CallScreen
 import com.voltikhealth.app.ui.common.MessagesScreen
 import com.voltikhealth.app.ui.common.SimpleProfileScreen
 import com.voltikhealth.app.ui.common.ThreadScreen
-import com.voltikhealth.app.ui.company.CodesScreen
-import com.voltikhealth.app.ui.company.PanelScreen
 import com.voltikhealth.app.ui.icons.VoltikIcons
 import com.voltikhealth.app.ui.kit.LocalToaster
 import com.voltikhealth.app.ui.kit.TabBar
@@ -104,10 +100,6 @@ import java.time.LocalDate
 @Serializable object PatientsRoute
 @Serializable data class PatientFileRoute(val index: Int)
 @Serializable object AgendaRoute
-@Serializable object PanelRoute
-@Serializable object CodesRoute
-@Serializable object AccountsRoute
-@Serializable object OrganisationsRoute
 
 /** What every screen of the signed-in app can use (repositories, navigation, toasts…). */
 class AppEnv(
@@ -157,8 +149,6 @@ fun personFor(ready: RootState.Ready): Person = when (ready.role) {
     Role.Patient -> Person(ready.user.fullName, initialsOf(ready.user.fullName), stringResource(R.string.role_name_patient))
     Role.Caregiver -> Person("Inês Sousa", "IS", stringResource(R.string.role_caregiver_female))
     Role.Professional -> Person("Dra. Ana Ribeiro", "AR", "Endocrinologia")
-    Role.Manager -> Person("Luís Teixeira", "LT", "Metalúrgica do Vale")
-    Role.Admin -> Person("Equipa Voltik", "VK", stringResource(R.string.role_name_admin))
 }
 
 private data class Tab(val route: Any, val label: Int, val icon: androidx.compose.ui.graphics.vector.ImageVector)
@@ -181,16 +171,6 @@ private fun tabsFor(role: Role): List<Tab> = when (role) {
         Tab(PatientsRoute, R.string.tab_patients, VoltikIcons.Users),
         Tab(AgendaRoute, R.string.tab_agenda, VoltikIcons.Cal),
         Tab(MessagesRoute, R.string.tab_messages, VoltikIcons.Msg),
-        Tab(SimpleProfileRoute, R.string.tab_profile, VoltikIcons.User),
-    )
-    Role.Manager -> listOf(
-        Tab(PanelRoute, R.string.tab_panel, VoltikIcons.Chart),
-        Tab(CodesRoute, R.string.tab_codes, VoltikIcons.Key),
-        Tab(SimpleProfileRoute, R.string.tab_profile, VoltikIcons.User),
-    )
-    Role.Admin -> listOf(
-        Tab(AccountsRoute, R.string.tab_accounts, VoltikIcons.Users),
-        Tab(OrganisationsRoute, R.string.tab_organisations, VoltikIcons.Building),
         Tab(SimpleProfileRoute, R.string.tab_profile, VoltikIcons.User),
     )
 }
@@ -268,12 +248,6 @@ private fun androidx.navigation.NavGraphBuilder.graph() {
     composable<PatientsRoute> { PatientsScreen() }
     composable<PatientFileRoute> { e -> PatientFileScreen(e.toRoute<PatientFileRoute>().index) }
     composable<AgendaRoute> { AgendaScreen() }
-    // company manager
-    composable<PanelRoute> { PanelScreen() }
-    composable<CodesRoute> { CodesScreen() }
-    // administrator
-    composable<AccountsRoute> { AccountsScreen() }
-    composable<OrganisationsRoute> { OrganisationsScreen() }
 }
 
 /**

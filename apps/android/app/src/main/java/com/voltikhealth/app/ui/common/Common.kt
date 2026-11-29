@@ -334,6 +334,11 @@ fun AccountBlock() {
         }
     }
     VButton(stringResource(R.string.action_sign_out), { env.root.signOut() }, variant = BtnVariant.Soft, full = true, icon = VoltikIcons.Logout)
+    // DVT-80: the footer of the settings.
+    Column(Modifier.fillMaxWidth().padding(top = 18.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Body(richText(stringResource(R.string.not_medical_device)), size = 14, color = VoltikTheme.colors.textMuted, align = androidx.compose.ui.text.style.TextAlign.Center)
+        Muted("Voltik ${com.voltikhealth.app.BuildConfig.VERSION_NAME}", Modifier.padding(top = 6.dp), size = 13)
+    }
 }
 
 /** The profile tab of the caregiver, professional, manager and administrator. */

@@ -4,14 +4,12 @@ import com.voltikhealth.app.FIXED_CLOCK
 import com.voltikhealth.app.NOW
 import com.voltikhealth.app.data.repo.DemoData
 import com.voltikhealth.app.data.repo.demoRepositories
-import com.voltikhealth.app.domain.CodeState
 import com.voltikhealth.app.domain.EmergencyContact
 import com.voltikhealth.app.domain.InsulinKind
 import com.voltikhealth.app.domain.MealSlot
 import com.voltikhealth.app.domain.Period
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.LocalDate
@@ -40,6 +38,10 @@ class DemoDataTest {
         assertEquals(112, data.latest().valueMgDl)
         assertEquals(98, data.prediction.valueMgDl)
         assertEquals(listOf(125, 122, 120, 117, 115, 112), data.range(NOW.minusSeconds(3600 * 3L), NOW).takeLast(6).map { it.valueMgDl })
+        // The Início 24 h chart: the day curve before the last 3 hours, oldest first.
+        val day = data.range(NOW.minusSeconds(3600 * 24L), NOW)
+        assertTrue(day.size > 100)
+        assertTrue(day.zipWithNext().all { (a, b) -> a.measuredAt.isBefore(b.measuredAt) })
         assertEquals(84, data.stats(Period.Day).timeInRangePct)
         assertEquals(79, data.stats(Period.Week).timeInRangePct)
     }
@@ -81,17 +83,13 @@ class DemoDataTest {
         assertTrue(data.irisReply("olá").startsWith("Posso ajudar"))
     }
 
-    @Test fun `circle, codes and accounts can change`() = runTest {
+    @Test fun `emergency contacts and caregivers can change`() = runTest {
         val repos = demoRepositories(data)
         repos.circle.addEmergencyContact(EmergencyContact("Rita", "Vizinho/a", "+351 910 000 000"))
         repos.circle.moveEmergencyContactUp(2)
         assertEquals("Rita", repos.circle.emergencyContacts().getOrThrow()[1].name)
-        repos.company.generateCodes(3)
-        assertEquals(5, repos.company.codes().getOrThrow().count { it.state == CodeState.Unused })
-        repos.company.revokeCode("MVALE-P8N3")
-        assertEquals(CodeState.Expired, repos.company.codes().getOrThrow().first { it.code == "MVALE-P8N3" }.state)
-        repos.admin.setActive(0, false)
-        assertFalse(repos.admin.accounts().getOrThrow()[0].active)
+        repos.circle.revokeCaregiver(1)
+        assertEquals(listOf("Inês Sousa"), repos.circle.caregivers().getOrThrow().map { it.name })
     }
 
     @Test fun `reports have plain and clinical words`() {

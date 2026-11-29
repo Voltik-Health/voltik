@@ -33,6 +33,18 @@ android {
 
     flavorDimensions += "environment"
     productFlavors {
+        // Against the Prism mock of api/openapi.yaml on the computer (api/README.md):
+        // the emulator reaches the computer at 10.0.2.2. Plain HTTP to that address only.
+        create("mock") {
+            dimension = "environment"
+            applicationIdSuffix = ".mock"
+            versionNameSuffix = "-mock"
+            buildConfigField("String", "API_BASE_URL", "\"http://10.0.2.2:4010/\"")
+            buildConfigField("String", "WEB_BASE_URL", "\"https://voltik-cgm-staging.duckdns.org/\"")
+            buildConfigField("boolean", "DEMO_ALLOWED", "true")
+            buildConfigField("boolean", "MOCK", "true")
+            resValue("string", "app_name", "Voltik Mock")
+        }
         create("staging") {
             dimension = "environment"
             applicationIdSuffix = ".staging"
@@ -41,6 +53,7 @@ android {
             buildConfigField("String", "WEB_BASE_URL", "\"https://voltik-cgm-staging.duckdns.org/\"")
             // Staging only: lets testers explore the app with built-in example data.
             buildConfigField("boolean", "DEMO_ALLOWED", "true")
+            buildConfigField("boolean", "MOCK", "false")
             resValue("string", "app_name", "Voltik Staging")
         }
         create("production") {
@@ -48,6 +61,7 @@ android {
             buildConfigField("String", "API_BASE_URL", "\"https://voltik-cgm.duckdns.org/\"")
             buildConfigField("String", "WEB_BASE_URL", "\"https://voltik-cgm.duckdns.org/\"")
             buildConfigField("boolean", "DEMO_ALLOWED", "false")
+            buildConfigField("boolean", "MOCK", "false")
             resValue("string", "app_name", "Voltik")
         }
     }

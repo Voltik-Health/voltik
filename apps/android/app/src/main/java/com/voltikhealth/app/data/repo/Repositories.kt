@@ -1,6 +1,5 @@
 package com.voltikhealth.app.data.repo
 
-import com.voltikhealth.app.domain.AccountRow
 import com.voltikhealth.app.domain.ActivityEntry
 import com.voltikhealth.app.domain.AgendaEntry
 import com.voltikhealth.app.domain.Alert
@@ -8,8 +7,6 @@ import com.voltikhealth.app.domain.AlertItem
 import com.voltikhealth.app.domain.Appointment
 import com.voltikhealth.app.domain.CarePermission
 import com.voltikhealth.app.domain.Caregiver
-import com.voltikhealth.app.domain.CompanyCode
-import com.voltikhealth.app.domain.CompanyPanel
 import com.voltikhealth.app.domain.Device
 import com.voltikhealth.app.domain.DiaryDay
 import com.voltikhealth.app.domain.EmergencyContact
@@ -21,7 +18,6 @@ import com.voltikhealth.app.domain.Intensity
 import com.voltikhealth.app.domain.InviteCode
 import com.voltikhealth.app.domain.MealSlot
 import com.voltikhealth.app.domain.NewPatient
-import com.voltikhealth.app.domain.Organisation
 import com.voltikhealth.app.domain.Patient
 import com.voltikhealth.app.domain.PatientSummary
 import com.voltikhealth.app.domain.Period
@@ -151,19 +147,6 @@ interface ProfessionalRepository {
     suspend fun threadFor(patient: PatientSummary): Result<String>
 }
 
-interface CompanyRepository {
-    suspend fun panel(): Result<CompanyPanel>
-    suspend fun codes(): Result<List<CompanyCode>>
-    suspend fun generateCodes(count: Int): Result<Unit>
-    suspend fun revokeCode(code: String): Result<Unit>
-}
-
-interface AdminRepository {
-    suspend fun accounts(): Result<List<AccountRow>>
-    suspend fun setActive(index: Int, active: Boolean): Result<Unit>
-    suspend fun organisations(): Result<List<Organisation>>
-}
-
 interface PushRepository {
     /** Registers this phone's FCM token. Returns the id the API gave it. */
     suspend fun register(fcmToken: String): Result<String>
@@ -183,8 +166,6 @@ data class Repositories(
     val circle: CircleRepository,
     val caregiver: CaregiverRepository,
     val professional: ProfessionalRepository,
-    val company: CompanyRepository,
-    val admin: AdminRepository,
     val push: PushRepository,
 )
 
