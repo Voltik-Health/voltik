@@ -1,0 +1,42 @@
+package com.voltikhealth.app.domain
+
+import java.time.Duration
+import java.time.Instant
+
+/** Clinical constants from docs/design/tokens.json (clinicalThresholds) and the API defaults. */
+object Clinical {
+    const val CRITICAL_LOW = 55
+    const val DEFAULT_TARGET_MIN = 70
+    const val DEFAULT_TARGET_MAX = 180
+    const val CRITICAL_HIGH = 250
+    /** International consensus (Battelino et al., Diabetes Care 2019): level 2 lows and highs. */
+    const val VERY_LOW = 54
+    const val VERY_HIGH = 250
+    /** A reading older than this is "out of date": never shown as fine (components.md). */
+    const val STALE_MINUTES = 10L
+    const val MIN_VALUE = 20
+    const val MAX_VALUE = 550
+}
+
+enum class GlucoseStatus { InRange, High, Low, CriticalLow, Stale }
+
+/**
+ * The status shown for the most recent reading. A missing or old reading is
+ * always [GlucoseStatus.Stale]: we never show green for data we don't have.
+ */
+fun statusOf(reading: GlucoseReading?, thresholds: Thresholds, now: Instant): GlucoseStatus {
+    if (reading == null) return GlucoseStatus.Stale
+    if (Duration.between(reading.measuredAt, now).toMinutes() > Clinical.STALE_MINUTES) return GlucoseStatus.Stale
+    return classify(reading.valueMgDl, thresholds)
+}
+
+/** The band of one value, without looking at its age (lists, charts). */
+fun classify(valueMgDl: Int, thresholds: Thresholds): GlucoseStatus = when {
+    valueMgDl <= thresholds.criticalLow -> GlucoseStatus.CriticalLow
+    valueMgDl < thresholds.targetMin -> GlucoseStatus.Low
+    valueMgDl > thresholds.targetMax -> GlucoseStatus.High
+    else -> GlucoseStatus.InRange
+}
+
+fun minutesAgo(reading: GlucoseReading, now: Instant): Long =
+    Duration.between(reading.measuredAt, now).toMinutes().coerceAtLeast(0)

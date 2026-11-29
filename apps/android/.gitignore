@@ -1,0 +1,21 @@
+# Gradle and Android Studio
+.gradle/
+build/
+.kotlin/
+.idea/
+*.iml
+captures/
+.externalNativeBuild/
+.cxx/
+
+# Machine-specific: path to the Android SDK
+local.properties
+
+# Firebase config (contains project ids and API keys); each developer downloads it
+# from the Firebase console. See README.
+app/google-services.json
+
+# Signing keys never go to Git
+*.jks
+*.keystore
+gradle/gradle-daemon-jvm.properties

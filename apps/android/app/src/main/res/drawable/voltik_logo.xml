@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The full logo (docs/design/assets/voltik-logo.svg): gradient rounded square with the white mark. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="96dp" android:height="96dp"
+    android:viewportWidth="1024" android:viewportHeight="1024">
+    <path android:pathData="M224,0h576a224,224 0,0 1,224 224v576a224,224 0,0 1,-224 224h-576a224,224 0,0 1,-224 -224v-576a224,224 0,0 1,224 -224z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:type="linear" android:startX="0" android:startY="1024" android:endX="1024" android:endY="0">
+                <item android:offset="0" android:color="#FF4FCFB0" />
+                <item android:offset="1" android:color="#FF7DB9EC" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <path android:pathData="M 237.4 354.4 L 474.6 703.9 L 563.5 529.2 Q 586.9 491.7 632.1 491.7 L 786.6 491.7" android:strokeColor="#FFFFFFFF" android:strokeWidth="61"
+        android:strokeLineCap="round" android:strokeLineJoin="round" />
+    <path android:pathData="M 688.2 338.8 a 48.4 48.4 0 1 0 96.8 0 a 48.4 48.4 0 1 0 -96.8 0 Z" android:fillColor="#FFFFFFFF" />
+</vector>

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Only what XML needs (splash, notifications). Compose colours live in ui/theme/Color.kt. -->
+    <color name="brand_aqua_deep">#1EA885</color>
+    <color name="splash_background">#F2F7F8</color>
+</resources>

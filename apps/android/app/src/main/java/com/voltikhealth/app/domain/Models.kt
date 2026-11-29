@@ -1,0 +1,96 @@
+package com.voltikhealth.app.domain
+
+import java.time.Instant
+import java.time.LocalDate
+
+// What the screens work with. The API's JSON (data/api/ApiModels.kt) is turned into
+// these types by the repositories, so a change in the wire format stays in one place.
+
+enum class ProfileType { Patient, Caregiver, HealthProfessional, CompanyManager, Admin, Unknown }
+
+data class User(
+    val id: String,
+    val fullName: String,
+    val email: String?,
+    val photoUrl: String?,
+    val profileTypes: Set<ProfileType>,
+) {
+    val firstName: String get() = fullName.trim().substringBefore(' ').ifBlank { fullName }
+    /** Onboarding is done once the user has at least one profile. */
+    val needsOnboarding: Boolean get() = profileTypes.isEmpty()
+}
+
+enum class DiabetesType(val api: String) {
+    Type1("type_1"), Type2("type_2"), Gestational("gestational"), Lada("lada"), Mody("mody");
+    companion object { fun from(api: String?) = entries.firstOrNull { it.api == api } }
+}
+
+enum class Therapy(val api: String) {
+    MultipleDailyInjections("multiple_daily_injections"),
+    InsulinPump("insulin_pump"),
+    OralMedication("oral_medication"),
+    DietOnly("diet_only");
+    companion object { fun from(api: String?) = entries.firstOrNull { it.api == api } }
+}
+
+/** The patient's limits, in mg/dL. The API keeps criticalLow < targetMin < targetMax < criticalHigh. */
+data class Thresholds(
+    val targetMin: Int = Clinical.DEFAULT_TARGET_MIN,
+    val targetMax: Int = Clinical.DEFAULT_TARGET_MAX,
+    val criticalLow: Int = Clinical.CRITICAL_LOW,
+    val criticalHigh: Int = Clinical.CRITICAL_HIGH,
+)
+
+data class Patient(
+    val birthDate: LocalDate,
+    val diabetesType: DiabetesType?,
+    val therapy: Therapy?,
+    val occupation: String?,
+    val thresholds: Thresholds,
+)
+
+/** Filled in during onboarding. */
+data class NewPatient(
+    val birthDate: LocalDate,
+    val diabetesType: DiabetesType,
+    val therapy: Therapy?,
+    val occupation: String?,
+)
+
+enum class Trend { RisingFast, Rising, Stable, Falling, FallingFast, Unknown }
+
+enum class ReadingSource { Sensor, Fingerstick, HealthSync }
+
+data class GlucoseReading(
+    val id: Long,
+    val measuredAt: Instant,
+    val valueMgDl: Int,
+    val trend: Trend,
+    val source: ReadingSource,
+)
+
+enum class AlertSeverity { Info, Warning, Critical }
+
+data class Alert(
+    val id: String,
+    val type: String,
+    val severity: AlertSeverity,
+    val title: String,
+    val message: String,
+    val suggestedAction: String?,
+    val triggeredAt: Instant,
+    val pending: Boolean,
+)
+
+enum class DeviceKind { CgmSensor, Smartwatch, Smartband, Glucometer, Unknown }
+enum class DeviceStatus { Active, Disconnected, WarmingUp, Expired, Replaced, Unknown }
+
+data class Device(
+    val id: String,
+    val kind: DeviceKind,
+    val model: String,
+    val status: DeviceStatus,
+    val batteryPercent: Int?,
+    val lastSyncedAt: Instant?,
+    val sensorExpiresAt: Instant?,
+)
