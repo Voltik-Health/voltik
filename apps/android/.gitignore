@@ -19,3 +19,4 @@ app/google-services.json
 *.jks
 *.keystore
 gradle/gradle-daemon-jvm.properties
+gradle/gradle-daemon-jvm.properties
