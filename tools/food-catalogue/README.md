@@ -21,6 +21,6 @@ The script:
 
 ## Household servings
 
-Every food gets "100 g" (or "100 ml"). `portions.csv` adds household servings for about 70 common foods, such as "1 pão (50 g)", "1 prato (300 g)" or "1 pastel (60 g)", worked out from the values per 100 g.
+Every food gets "100 g" (or "100 ml"). `portions.csv` has household servings for about 70 common foods, such as "1 pão (50 g)", "1 prato (300 g)" or "1 pastel (60 g)", worked out from the values per 100 g.
 
-**These weights are estimates of typical portions and must be reviewed by someone with nutrition training before production.** To change one, edit `portions.csv` and generate a new migration.
+**These weights are estimates of typical portions, so they are not in the catalogue until someone with nutrition training reviews them.** The script leaves them out unless it runs with `--with-portions`. Migration 000005 hid the ones the first version of 000004 had added. After the review, generate a new migration with `--with-portions` (never edit one that already ran).

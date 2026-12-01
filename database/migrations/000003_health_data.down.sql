@@ -47,12 +47,13 @@ ALTER TABLE meal_photos
 
 DROP TABLE stored_files;
 
+DELETE FROM foods WHERE data_source = 'open_food_facts';
+-- NOT VALID: foods created since 000003 may have more fibre than carbohydrates
+-- (European convention); the old rule applies to new rows only.
 ALTER TABLE food_servings
     DROP CONSTRAINT ck_serving_macros_hierarchy,
     ADD CONSTRAINT ck_serving_macros_hierarchy CHECK (
-        fiber_g <= carbs_g AND sugars_g <= carbs_g AND saturated_fat_g <= fat_g);
-
-DELETE FROM foods WHERE data_source = 'open_food_facts';
+        fiber_g <= carbs_g AND sugars_g <= carbs_g AND saturated_fat_g <= fat_g) NOT VALID;
 DROP INDEX IF EXISTS idx_foods_search;
 DROP INDEX IF EXISTS idx_foods_created_by_user_id;
 ALTER TABLE foods

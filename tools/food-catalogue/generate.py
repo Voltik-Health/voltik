@@ -3,7 +3,10 @@
 (INSA, Base de Dados da Composição de Alimentos, v 7.1 - 2026) into the
 Voltik food catalogue.
 
-    python3 tools/food-catalogue/generate.py [path/to/insa_tca.xlsx]
+    python3 tools/food-catalogue/generate.py [--with-portions] [path/to/insa_tca.xlsx]
+
+--with-portions adds the household servings of portions.csv. They are
+estimates and stay out until someone with nutrition training reviews them.
 
 Without a path it downloads the table from INSA. The file must match
 INSA_SHA256: a new version of the table needs a new migration, because a
@@ -13,6 +16,7 @@ Only the Python standard library is used.
 """
 import csv
 import hashlib
+import os
 import pathlib
 import re
 import sys
@@ -157,8 +161,10 @@ def serving_row(food_id, description, amount, unit, values):
 
 
 def main():
-    if len(sys.argv) > 1:
-        path = pathlib.Path(sys.argv[1])
+    args = [a for a in sys.argv[1:] if a != "--with-portions"]
+    with_portions = "--with-portions" in sys.argv[1:]
+    if args:
+        path = pathlib.Path(args[0])
     else:
         path = HERE / ".cache" / "insa_tca.xlsx"
         if not path.exists():
@@ -202,7 +208,7 @@ def main():
         fail("repeated INSA codes")
 
     portions = {}
-    with PORTIONS.open(newline="", encoding="utf-8") as fh:
+    with PORTIONS.open(newline="", encoding="utf-8") if with_portions else open(os.devnull) as fh:
         for p in csv.DictReader(fh):
             food = by_code.get(p["insa_code"])
             if food is None:
@@ -233,7 +239,8 @@ def main():
     )
     up = [header + "BEGIN;\n",
           f"-- {len(foods)} foods with values per 100 g (100 ml for alcoholic drinks), "
-          f"and {sum(len(v) for v in portions.values())} household servings from portions.csv.\n",
+          + (f"and {sum(len(v) for v in portions.values())} household servings from portions.csv.\n" if with_portions
+           else "and no household servings (they wait for a nutrition review).\n"),
           "INSERT INTO food_categories (id, name) VALUES\n"
           + ",\n".join(f"    ({sql(str(uuid.uuid5(NAMESPACE, 'category:' + c)))}, {sql(c)})" for c in categories)
           + "\nON CONFLICT (name) DO NOTHING;\n",
