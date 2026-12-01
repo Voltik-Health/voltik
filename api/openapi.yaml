@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Voltik API
-  version: 0.3.0
+  version: 0.3.1
   summary: REST contract between the Voltik apps and the Go API.
   description: |
     Contract between the Voltik clients (Android app and web portal) and the Go API.
@@ -53,6 +53,7 @@ info:
     - **Idempotent creates.** Endpoints that create health records take an
       `idempotency_key` made on the phone. Sending a key that is already stored
       returns the stored record (200) instead of creating another one (201).
+      Keys are unique per patient: two patients can use the same key.
     - **Deleted health records** leave the apps, the charts and the statistics.
     - **Days** (`date`, `meal_date`, `start_date`, ...) are calendar days in
       Portugal (Europe/Lisbon).
@@ -67,7 +68,7 @@ info:
 
     | `type` | Other keys | When |
     | --- | --- | --- |
-    | `alert` | `alert_id`, `recipient_id`, `alert_type`, `severity`, `title`, `body` | An alert was raised for the patient, or for a patient the caregiver follows. Report it with `POST /v1/me/notifications/{recipient_id}/delivered`, and with `.../read` when it is opened. |
+    | `alert` | `alert_id`, `recipient_id`, `alert_type`, `severity`, `title`, `body` | An alert was raised for the patient, or for a patient the caregiver follows. Report it with `POST /v1/me/notifications/{recipient_id}/delivered`, and with `.../read` when it is opened. For a caregiver with `alerts_only` permission, `body` has no glucose value. |
     | `alert_closed` | `alert_id`, `ack_status` | Someone acknowledged or closed the alert: hide it. |
     | `meal_photo_analyzed` | `meal_id`, `photo_id`, `analysis_status` | The analysis of a meal photo finished. |
     | `report_ready` | `report_id` | The weekly report is ready. |
@@ -83,7 +84,7 @@ info:
 
     | Status | `code` | When |
     | --- | --- | --- |
-    | 400 | `invalid_request` | Malformed JSON, wrong types or missing parameters |
+    | 400 | `invalid_request` | Malformed JSON, wrong types, missing parameters, or text with the NUL character |
     | 400 | `validation_failed` | One or more fields break a rule (see `details`) |
     | 401 | `unauthenticated` | Session token missing, invalid or expired |
     | 401 | `invalid_provider_token` | The identity provider rejected the token |
@@ -102,7 +103,7 @@ info:
     | 409 | `professional_has_patients` | A clinician with active follow-ups cannot delete the account |
     | 409 | `invalid_state` | The resource is not in a state that allows the action, e.g. eating a cancelled meal |
     | 409 | `active_sensor_exists` | The patient already has a CGM sensor in use: replace it instead |
-    | 409 | `barcode_in_use` | Another food already has this barcode |
+    | 409 | `barcode_in_use` | A shared food, or another custom food of the same user, already has this barcode |
     | 409 | `category_name_taken` | A food category with this name already exists |
     | 409 | `component_exists` | The ingredient is already part of the dish |
     | 409 | `no_readings` | The period has no glucose readings |
@@ -145,7 +146,22 @@ tags:
   - name: Heart rate
     description: Heart rate samples from watches and bands.
   - name: Alerts
-    description: Glucose and sensor alerts raised for the patient.
+    description: |
+      Glucose and sensor alerts raised for the patient.
+
+      A batch of readings raises at most one critical alert: for its newest
+      reading, when that reading is the patient's latest, is at or beyond a
+      critical limit and is less than 2 hours old. A reading that arrives more
+      than 10 minutes late is told in the past tense ("Às 14:05 a glicemia
+      esteve em 52 mg/dL."). An alert of the same type from the last 30
+      minutes is not repeated: a pending one gets the new value, and an
+      acknowledged or resolved one stays as it is (a dismissed one does not
+      count). Deleting a manual reading, or correcting it to a value inside the
+      critical limits, dismisses its pending alert.
+
+      Caregivers act on a patient's alerts only while their link is active. A
+      caregiver with `alerts_only` permission gets alerts without the glucose
+      value: `source_value_mg_dl` is `null` and `message` has no number.
   - name: Devices
     description: Sensors, meters, watches and bands linked to the patient.
   - name: Activities
@@ -1380,7 +1396,7 @@ paths:
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '404':
-          description: The alert does not exist or belongs to another patient, or the user has no patient profile.
+          description: The alert does not exist, belongs to another patient, or the caller is a caregiver whose link is no longer active; or the user has no patient profile.
           content:
             application/json:
               schema:
@@ -2199,8 +2215,10 @@ paths:
         is not limited, because European tables and labels do not count it in
         the carbohydrates.
 
-        A barcode that another food already has answers 409 `barcode_in_use`.
-        Show that food instead, with `GET /v1/foods/barcode/{ean}`.
+        A barcode that a shared food, or another of the user's custom foods,
+        already has answers 409 `barcode_in_use`. Show that food instead, with
+        `GET /v1/foods/barcode/{ean}`. Custom foods of other users never
+        conflict.
       requestBody:
         required: true
         content:
@@ -2278,7 +2296,12 @@ paths:
       summary: Find a packaged product by its barcode
       description: |
         Looks the EAN or UPC code up in the catalogue and, when it is not there,
-        in Open Food Facts, saving the product for next time.
+        in Open Food Facts, saving the product for next time. The user's own
+        custom food with this barcode comes before a shared one.
+
+        Each user can look up at most 30 codes per hour in Open Food Facts
+        (codes already in the catalogue do not count); after that the API
+        answers 429 `rate_limited` with `Retry-After`.
 
         - 404: nobody knows the code. Offer to create the food with this barcode (`POST /v1/foods`).
         - 503: Open Food Facts could not be reached and the code is not in the catalogue yet. Try again later or create the food.
@@ -2336,6 +2359,8 @@ paths:
           $ref: '#/components/responses/Unauthenticated'
         '404':
           $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/RateLimited'
         '503':
           $ref: '#/components/responses/ServiceUnavailable'
 
@@ -3575,6 +3600,10 @@ paths:
         `GET /v1/me/meals/{meal_id}/photos/{photo_id}`. The estimate is only a
         proposal: nothing counts until the patient confirms it. A second photo
         of the same meal (a second helping) adds to the first.
+
+        Each photo costs a call to the AI model: a meal has at most 5 photos
+        (409 `invalid_state`) and a patient can send at most 30 in 24 hours
+        (429 `rate_limited`, with `Retry-After`).
       parameters:
         - $ref: '#/components/parameters/MealId'
       requestBody:
@@ -3613,8 +3642,18 @@ paths:
           $ref: '#/components/responses/ConsentRequired'
         '404':
           $ref: '#/components/responses/NotFound'
+        '409':
+          description: The meal already has 5 photos.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: invalid_state
+                message: This meal already has 5 photos.
+                details: []
         '413':
-          description: The photo is larger than 5 MB.
+          description: The photo is larger than 5 MB, or than 8000 px on a side or 16 megapixels.
           content:
             application/json:
               schema:
@@ -3633,6 +3672,8 @@ paths:
                 code: unsupported_media_type
                 message: Send a JPEG, PNG or WebP image.
                 details: []
+        '429':
+          $ref: '#/components/responses/RateLimited'
 
   /v1/me/meals/{meal_id}/photos/{photo_id}:
     get:
@@ -3668,6 +3709,10 @@ paths:
                     food_id: 61000000-0000-4000-8000-000000000007
                     serving_id: 62000000-0000-4000-8000-000000000011
                     serving_quantity: 4.2
+                    food_name: Francesinha, com molho
+                    serving_description: 100 g
+                    carbs_g: 31.5
+                    calories_kcal: 1083.6
                 analyzed_at: '2026-10-16T13:00:09Z'
                 confirmed_at: null
                 created_at: '2026-10-16T13:00:00Z'
@@ -3751,6 +3796,10 @@ paths:
                         food_id: 61000000-0000-4000-8000-000000000007
                         serving_id: 62000000-0000-4000-8000-000000000011
                         serving_quantity: 4.2
+                        food_name: Francesinha, com molho
+                        serving_description: 100 g
+                        carbs_g: 31.5
+                        calories_kcal: 1083.6
                     analyzed_at: '2026-10-15T20:11:09Z'
                     confirmed_at: '2026-10-15T20:12:00Z'
                     created_at: '2026-10-15T20:11:00Z'
@@ -3979,13 +4028,20 @@ paths:
       operationId: getGlucoseStats
       summary: Glucose metrics for a period
       description: |
-        The metrics of the international consensus on time in range, computed
-        with the patient's current target range (returned in the response):
+        The metrics of the international consensus on time in range (Battelino
+        et al., 2019 and 2023), with its fixed bands, so they compare with the
+        literature and between patients:
 
-        - TIR, TBR and TAR: share of readings in, below and above the range.
-        - GMI (estimated HbA1c) = 3.31 + 0.02392 × mean glucose.
-        - An episode is a run of at least 15 minutes below (hypo) or above
-          (hyper) the range.
+        - TIR: time between 70 and 180 mg/dL. TBR: below 70 (and below 54).
+          TAR: above 180 (and above 250). Each reading counts for the time
+          until the next one, up to 5 minutes.
+        - `time_in_target_percent`: time inside the patient's own target range
+          (`target_min_mg_dl` to `target_max_mg_dl`).
+        - GMI (estimated HbA1c) = 3.31 + 0.02392 × mean glucose, only for
+          periods of 14 days or more with at least 70 % coverage.
+        - Episodes below 70 (hypo) or above 180 mg/dL (hyper) start after 15
+          minutes out of the range and end after 15 minutes back in it. A gap
+          of more than 15 minutes without data ends an episode.
         - `coverage_percent`: share of 5-minute slots with a reading. Below 70 %
           the metrics are not reliable enough for clinical conclusions.
 
@@ -4001,15 +4057,18 @@ paths:
               schema:
                 $ref: '#/components/schemas/GlucoseStats'
               example:
-                from: '2026-10-09T00:00:00Z'
+                from: '2026-10-02T00:00:00Z'
                 to: '2026-10-16T00:00:00Z'
-                target_min_mg_dl: 70
-                target_max_mg_dl: 180
-                readings_count: 1980
+                target_min_mg_dl: 80
+                target_max_mg_dl: 160
+                readings_count: 3960
                 coverage_percent: 98.2
                 time_in_range_percent: 72.4
                 time_below_range_percent: 3.1
+                time_below_54_percent: 0.6
                 time_above_range_percent: 24.5
+                time_above_250_percent: 5.2
+                time_in_target_percent: 61.8
                 mean_glucose_mg_dl: 152
                 std_dev_mg_dl: 48.6
                 coefficient_of_variation_percent: 32
@@ -4053,11 +4112,14 @@ paths:
                     low_coverage: false
                     time_in_range_percent: 72.4
                     time_below_range_percent: 3.1
+                    time_below_54_percent: 0.6
                     time_above_range_percent: 24.5
+                    time_above_250_percent: 5.2
+                    time_in_target_percent: 72.4
                     mean_glucose_mg_dl: 152
                     std_dev_mg_dl: 48.6
                     coefficient_of_variation_percent: 32
-                    gmi_percent: 6.95
+                    gmi_percent: null
                     hypo_episodes: 2
                     hyper_episodes: 7
                     iris_summary: Esta semana passou 72 % do tempo dentro do intervalo alvo, perto da meta de 70 %. As subidas foram mais frequentes ao fim da tarde.
@@ -4083,7 +4145,8 @@ paths:
         summary written by Iris and an analysis of the impact on work (Iris only
         receives numbers, never who the patient is). Without the consent, or if
         Iris does not answer, these fields are `null`. A period without readings
-        answers 409 `no_readings`.
+        answers 409 `no_readings`. A patient can create at most 20 reports in 24
+        hours (429 `rate_limited`, with `Retry-After`).
       requestBody:
         required: true
         content:
@@ -4113,11 +4176,14 @@ paths:
                 low_coverage: false
                 time_in_range_percent: 72.4
                 time_below_range_percent: 3.1
+                time_below_54_percent: 0.6
                 time_above_range_percent: 24.5
+                time_above_250_percent: 5.2
+                time_in_target_percent: 72.4
                 mean_glucose_mg_dl: 152
                 std_dev_mg_dl: 48.6
                 coefficient_of_variation_percent: 32
-                gmi_percent: 6.95
+                gmi_percent: null
                 hypo_episodes: 2
                 hyper_episodes: 7
                 iris_summary: Esta semana passou 72 % do tempo dentro do intervalo alvo, perto da meta de 70 %. As subidas foram mais frequentes ao fim da tarde.
@@ -4139,6 +4205,8 @@ paths:
                 code: no_readings
                 message: There are no glucose readings between 2026-10-09 and 2026-10-15.
                 details: []
+        '429':
+          $ref: '#/components/responses/RateLimited'
 
   /v1/me/reports/{report_id}:
     get:
@@ -4166,11 +4234,14 @@ paths:
                 low_coverage: true
                 time_in_range_percent: 68.1
                 time_below_range_percent: 4.2
+                time_below_54_percent: 0.6
                 time_above_range_percent: 27.7
+                time_above_250_percent: 5.2
+                time_in_target_percent: 68.1
                 mean_glucose_mg_dl: 158
                 std_dev_mg_dl: 52.3
                 coefficient_of_variation_percent: 33.1
-                gmi_percent: 7.09
+                gmi_percent: null
                 hypo_episodes: 3
                 hyper_episodes: 9
                 iris_summary: null
@@ -4658,6 +4729,22 @@ components:
           example:
             code: invalid_state
             message: A cancelled meal cannot be marked as eaten.
+            details: []
+    RateLimited:
+      description: A quota was used up. Try again after the number of seconds in `Retry-After`.
+      headers:
+        Retry-After:
+          description: Seconds until the quota frees up.
+          schema:
+            type: integer
+            minimum: 1
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            code: rate_limited
+            message: You can send at most 30 meal photos in 24 hours.
             details: []
     CategoryNameTaken:
       description: A food category with this name already exists.
@@ -5364,7 +5451,7 @@ components:
           description: The sensor that raised the alert, for `sensor_disconnected` and `sensor_expiring`.
         source_value_mg_dl:
           type: [integer, 'null']
-          description: Glucose of the reading or prediction that raised the alert.
+          description: Glucose of the reading or prediction that raised the alert. `null` for a caregiver with `alerts_only` permission.
         acknowledged_by:
           description: Who acknowledged or closed the alert first. `null` while it is pending.
           anyOf:
@@ -6411,8 +6498,24 @@ components:
       enum: [pending, completed, failed]
     MealPhotoProposedItem:
       type: object
-      description: A food the model recognised, matched with the catalogue when possible.
-      required: [name, estimated_weight_g, estimated_carbs_g, estimated_calories_kcal, food_id, serving_id, serving_quantity]
+      description: |
+        A food the model recognised, matched with the catalogue when possible.
+        A catalogue food is proposed only when its carbohydrates, for the
+        estimated weight, agree with the model's estimate (within 50 %, or
+        5 g). Otherwise the catalogue fields are `null` and the patient picks
+        the food.
+      required:
+        - name
+        - estimated_weight_g
+        - estimated_carbs_g
+        - estimated_calories_kcal
+        - food_id
+        - serving_id
+        - serving_quantity
+        - food_name
+        - serving_description
+        - carbs_g
+        - calories_kcal
       properties:
         name:
           type: string
@@ -6437,6 +6540,20 @@ components:
           type: [number, 'null']
           format: double
           description: Servings of `serving_id` that match the estimated weight.
+        food_name:
+          type: [string, 'null']
+          description: Name of `food_id` in the catalogue, to show next to what the model saw.
+        serving_description:
+          type: [string, 'null']
+          description: Description of `serving_id`.
+        carbs_g:
+          type: [number, 'null']
+          format: double
+          description: Carbohydrates of `serving_quantity` servings of `serving_id`, from the catalogue. What the meal gets if the patient confirms the item.
+        calories_kcal:
+          type: [number, 'null']
+          format: double
+          description: Calories of `serving_quantity` servings of `serving_id`, from the catalogue.
     MealPhoto:
       type: object
       required:
@@ -6673,7 +6790,10 @@ components:
         - coverage_percent
         - time_in_range_percent
         - time_below_range_percent
+        - time_below_54_percent
         - time_above_range_percent
+        - time_above_250_percent
+        - time_in_target_percent
         - mean_glucose_mg_dl
         - std_dev_mg_dl
         - coefficient_of_variation_percent
@@ -6690,7 +6810,7 @@ components:
           format: date-time
         target_min_mg_dl:
           type: integer
-          description: The lower limit used for TIR, TBR and TAR (the patient's own).
+          description: The patient's own target range, used by `time_in_target_percent`.
         target_max_mg_dl:
           type: integer
         readings_count:
@@ -6703,12 +6823,27 @@ components:
         time_in_range_percent:
           type: [number, 'null']
           format: double
+          description: Time between 70 and 180 mg/dL.
         time_below_range_percent:
           type: [number, 'null']
           format: double
+          description: Time below 70 mg/dL, including the time below 54.
+        time_below_54_percent:
+          type: [number, 'null']
+          format: double
+          description: Time below 54 mg/dL (level 2), part of `time_below_range_percent`.
         time_above_range_percent:
           type: [number, 'null']
           format: double
+          description: Time above 180 mg/dL, including the time above 250.
+        time_above_250_percent:
+          type: [number, 'null']
+          format: double
+          description: Time above 250 mg/dL (level 2), part of `time_above_range_percent`.
+        time_in_target_percent:
+          type: [number, 'null']
+          format: double
+          description: Time inside the patient's own target range.
         mean_glucose_mg_dl:
           type: [integer, 'null']
         std_dev_mg_dl:
@@ -6720,13 +6855,15 @@ components:
         gmi_percent:
           type: [number, 'null']
           format: double
-          description: Glucose management indicator (estimated HbA1c).
+          description: Glucose management indicator (estimated HbA1c). `null` for periods shorter than 14 days or with less than 70 % coverage.
         hypo_episodes:
           type: integer
           minimum: 0
+          description: Episodes below 70 mg/dL (see the operation).
         hyper_episodes:
           type: integer
           minimum: 0
+          description: Episodes above 180 mg/dL.
         active_minutes:
           type: integer
           minimum: 0
@@ -6765,7 +6902,10 @@ components:
         - low_coverage
         - time_in_range_percent
         - time_below_range_percent
+        - time_below_54_percent
         - time_above_range_percent
+        - time_above_250_percent
+        - time_in_target_percent
         - mean_glucose_mg_dl
         - std_dev_mg_dl
         - coefficient_of_variation_percent
@@ -6791,7 +6931,7 @@ components:
           $ref: '#/components/schemas/ReportGeneratedBy'
         target_min_mg_dl:
           type: integer
-          description: The target range when the report was generated.
+          description: The patient's target range when the report was generated, used by `time_in_target_percent`.
         target_max_mg_dl:
           type: integer
         coverage_percent:
@@ -6803,12 +6943,27 @@ components:
         time_in_range_percent:
           type: number
           format: double
+          description: Time between 70 and 180 mg/dL.
         time_below_range_percent:
           type: number
           format: double
+          description: Time below 70 mg/dL, including the time below 54.
+        time_below_54_percent:
+          type: [number, 'null']
+          format: double
+          description: Time below 54 mg/dL. `null` in reports made before contract 0.3.1.
         time_above_range_percent:
           type: number
           format: double
+          description: Time above 180 mg/dL, including the time above 250.
+        time_above_250_percent:
+          type: [number, 'null']
+          format: double
+          description: Time above 250 mg/dL. `null` in reports made before contract 0.3.1.
+        time_in_target_percent:
+          type: [number, 'null']
+          format: double
+          description: Time inside the patient's own target range. `null` in reports made before contract 0.3.1.
         mean_glucose_mg_dl:
           type: integer
         std_dev_mg_dl:

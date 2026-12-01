@@ -956,7 +956,7 @@ type Alert struct {
 	// SourceReadingId The reading that raised the alert, for `critical_low` and `critical_high`.
 	SourceReadingId nullable.Nullable[int64] `json:"source_reading_id"`
 
-	// SourceValueMgDl Glucose of the reading or prediction that raised the alert.
+	// SourceValueMgDl Glucose of the reading or prediction that raised the alert. `null` for a caregiver with `alerts_only` permission.
 	SourceValueMgDl nullable.Nullable[int] `json:"source_value_mg_dl"`
 
 	// Title Short text for the notification and the banner, in Portuguese.
@@ -1069,11 +1069,26 @@ type ClinicalReport struct {
 	StdDevMgDl      nullable.Nullable[float64] `json:"std_dev_mg_dl"`
 	TargetMaxMgDl   int                        `json:"target_max_mg_dl"`
 
-	// TargetMinMgDl The target range when the report was generated.
-	TargetMinMgDl         int     `json:"target_min_mg_dl"`
+	// TargetMinMgDl The patient's target range when the report was generated, used by `time_in_target_percent`.
+	TargetMinMgDl int `json:"target_min_mg_dl"`
+
+	// TimeAbove250Percent Time above 250 mg/dL. `null` in reports made before contract 0.3.1.
+	TimeAbove250Percent nullable.Nullable[float64] `json:"time_above_250_percent"`
+
+	// TimeAboveRangePercent Time above 180 mg/dL, including the time above 250.
 	TimeAboveRangePercent float64 `json:"time_above_range_percent"`
+
+	// TimeBelow54Percent Time below 54 mg/dL. `null` in reports made before contract 0.3.1.
+	TimeBelow54Percent nullable.Nullable[float64] `json:"time_below_54_percent"`
+
+	// TimeBelowRangePercent Time below 70 mg/dL, including the time below 54.
 	TimeBelowRangePercent float64 `json:"time_below_range_percent"`
-	TimeInRangePercent    float64 `json:"time_in_range_percent"`
+
+	// TimeInRangePercent Time between 70 and 180 mg/dL.
+	TimeInRangePercent float64 `json:"time_in_range_percent"`
+
+	// TimeInTargetPercent Time inside the patient's own target range. `null` in reports made before contract 0.3.1.
+	TimeInTargetPercent nullable.Nullable[float64] `json:"time_in_target_percent"`
 
 	// WorkImpactAnalysis How glucose related to the working day, by Iris.
 	WorkImpactAnalysis nullable.Nullable[string] `json:"work_impact_analysis"`
@@ -1439,21 +1454,40 @@ type GlucoseStats struct {
 	CoveragePercent float64   `json:"coverage_percent"`
 	From            time.Time `json:"from"`
 
-	// GmiPercent Glucose management indicator (estimated HbA1c).
-	GmiPercent      nullable.Nullable[float64] `json:"gmi_percent"`
-	HyperEpisodes   int                        `json:"hyper_episodes"`
+	// GmiPercent Glucose management indicator (estimated HbA1c). `null` for periods shorter than 14 days or with less than 70 % coverage.
+	GmiPercent nullable.Nullable[float64] `json:"gmi_percent"`
+
+	// HyperEpisodes Episodes above 180 mg/dL.
+	HyperEpisodes int `json:"hyper_episodes"`
+
+	// HypoEpisodes Episodes below 70 mg/dL (see the operation).
 	HypoEpisodes    int                        `json:"hypo_episodes"`
 	MeanGlucoseMgDl nullable.Nullable[int]     `json:"mean_glucose_mg_dl"`
 	ReadingsCount   int                        `json:"readings_count"`
 	StdDevMgDl      nullable.Nullable[float64] `json:"std_dev_mg_dl"`
 	TargetMaxMgDl   int                        `json:"target_max_mg_dl"`
 
-	// TargetMinMgDl The lower limit used for TIR, TBR and TAR (the patient's own).
-	TargetMinMgDl         int                        `json:"target_min_mg_dl"`
+	// TargetMinMgDl The patient's own target range, used by `time_in_target_percent`.
+	TargetMinMgDl int `json:"target_min_mg_dl"`
+
+	// TimeAbove250Percent Time above 250 mg/dL (level 2), part of `time_above_range_percent`.
+	TimeAbove250Percent nullable.Nullable[float64] `json:"time_above_250_percent"`
+
+	// TimeAboveRangePercent Time above 180 mg/dL, including the time above 250.
 	TimeAboveRangePercent nullable.Nullable[float64] `json:"time_above_range_percent"`
+
+	// TimeBelow54Percent Time below 54 mg/dL (level 2), part of `time_below_range_percent`.
+	TimeBelow54Percent nullable.Nullable[float64] `json:"time_below_54_percent"`
+
+	// TimeBelowRangePercent Time below 70 mg/dL, including the time below 54.
 	TimeBelowRangePercent nullable.Nullable[float64] `json:"time_below_range_percent"`
-	TimeInRangePercent    nullable.Nullable[float64] `json:"time_in_range_percent"`
-	To                    time.Time                  `json:"to"`
+
+	// TimeInRangePercent Time between 70 and 180 mg/dL.
+	TimeInRangePercent nullable.Nullable[float64] `json:"time_in_range_percent"`
+
+	// TimeInTargetPercent Time inside the patient's own target range.
+	TimeInTargetPercent nullable.Nullable[float64] `json:"time_in_target_percent"`
+	To                  time.Time                  `json:"to"`
 }
 
 // GlucoseTrend Direction and speed of change reported by the source. `unknown` when the
@@ -1753,7 +1787,16 @@ type MealPhotoConfirmation struct {
 }
 
 // MealPhotoProposedItem A food the model recognised, matched with the catalogue when possible.
+// A catalogue food is proposed only when its carbohydrates, for the
+// estimated weight, agree with the model's estimate (within 50 %, or
+// 5 g). Otherwise the catalogue fields are `null` and the patient picks
+// the food.
 type MealPhotoProposedItem struct {
+	// CaloriesKcal Calories of `serving_quantity` servings of `serving_id`, from the catalogue.
+	CaloriesKcal nullable.Nullable[float64] `json:"calories_kcal"`
+
+	// CarbsG Carbohydrates of `serving_quantity` servings of `serving_id`, from the catalogue. What the meal gets if the patient confirms the item.
+	CarbsG                nullable.Nullable[float64] `json:"carbs_g"`
 	EstimatedCaloriesKcal nullable.Nullable[float64] `json:"estimated_calories_kcal"`
 	EstimatedCarbsG       nullable.Nullable[float64] `json:"estimated_carbs_g"`
 	EstimatedWeightG      nullable.Nullable[float64] `json:"estimated_weight_g"`
@@ -1761,9 +1804,15 @@ type MealPhotoProposedItem struct {
 	// FoodId The closest food in the catalogue, if any.
 	FoodId nullable.Nullable[openapi_types.UUID] `json:"food_id"`
 
+	// FoodName Name of `food_id` in the catalogue, to show next to what the model saw.
+	FoodName nullable.Nullable[string] `json:"food_name"`
+
 	// Name What the model saw, in Portuguese.
-	Name      string                                `json:"name"`
-	ServingId nullable.Nullable[openapi_types.UUID] `json:"serving_id"`
+	Name string `json:"name"`
+
+	// ServingDescription Description of `serving_id`.
+	ServingDescription nullable.Nullable[string]             `json:"serving_description"`
+	ServingId          nullable.Nullable[openapi_types.UUID] `json:"serving_id"`
 
 	// ServingQuantity Servings of `serving_id` that match the estimated weight.
 	ServingQuantity nullable.Nullable[float64] `json:"serving_quantity"`
@@ -2097,6 +2146,9 @@ type NotFound = Error
 
 // ProviderUnavailable Body of every 4xx and 5xx response.
 type ProviderUnavailable = Error
+
+// RateLimited Body of every 4xx and 5xx response.
+type RateLimited = Error
 
 // ReadingImmutable Body of every 4xx and 5xx response.
 type ReadingImmutable = Error
@@ -5025,6 +5077,15 @@ type NotFoundJSONResponse Error
 
 type ProviderUnavailableJSONResponse Error
 
+type RateLimitedResponseHeaders struct {
+	RetryAfter *int
+}
+type RateLimitedJSONResponse struct {
+	Body Error
+
+	Headers RateLimitedResponseHeaders
+}
+
 type ReadingImmutableJSONResponse Error
 
 type ServiceUnavailableJSONResponse Error
@@ -6716,6 +6777,23 @@ func (response GetFoodByBarcode404JSONResponse) VisitGetFoodByBarcodeResponse(w 
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetFoodByBarcode429JSONResponse struct{ RateLimitedJSONResponse }
+
+func (response GetFoodByBarcode429JSONResponse) VisitGetFoodByBarcodeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.RetryAfter != nil {
+		w.Header().Set("Retry-After", fmt.Sprint(*response.Headers.RetryAfter))
+	}
+	w.WriteHeader(429)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -9675,6 +9753,20 @@ func (response UploadMealPhoto404JSONResponse) VisitUploadMealPhotoResponse(w ht
 	return err
 }
 
+type UploadMealPhoto409JSONResponse Error
+
+func (response UploadMealPhoto409JSONResponse) VisitUploadMealPhotoResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type UploadMealPhoto413JSONResponse Error
 
 func (response UploadMealPhoto413JSONResponse) VisitUploadMealPhotoResponse(w http.ResponseWriter) error {
@@ -9699,6 +9791,23 @@ func (response UploadMealPhoto415JSONResponse) VisitUploadMealPhotoResponse(w ht
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(415)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UploadMealPhoto429JSONResponse struct{ RateLimitedJSONResponse }
+
+func (response UploadMealPhoto429JSONResponse) VisitUploadMealPhotoResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.RetryAfter != nil {
+		w.Header().Set("Retry-After", fmt.Sprint(*response.Headers.RetryAfter))
+	}
+	w.WriteHeader(429)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -10401,6 +10510,23 @@ func (response CreateReport409JSONResponse) VisitCreateReportResponse(w http.Res
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateReport429JSONResponse struct{ RateLimitedJSONResponse }
+
+func (response CreateReport429JSONResponse) VisitCreateReportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.RetryAfter != nil {
+		w.Header().Set("Retry-After", fmt.Sprint(*response.Headers.RetryAfter))
+	}
+	w.WriteHeader(429)
 	_, err := buf.WriteTo(w)
 	return err
 }
