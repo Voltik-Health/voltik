@@ -43,14 +43,29 @@ const (
 
 // Alert rules (SRS UC114, UC117, UC092).
 const (
-	// A pending alert of the same type in this window is updated instead of repeated.
+	// An alert of the same type raised in this window is not repeated: a
+	// pending one gets the new value, and one already acknowledged or
+	// resolved stays as it is. A dismissed one (a false alarm) does not count.
 	AlertRepeatWindow = 30 * time.Minute
+	// A reading older than this when its alert is raised is told in the past
+	// tense ("Às 14:05 a glicemia esteve em ...").
+	AlertPastTense = 10 * time.Minute
 	// A critical alert still pending after this is escalated by SMS.
 	EscalationDelay = 3 * time.Minute
 	// A sensor without data for longer than this is disconnected.
 	SensorSilence = 20 * time.Minute
 	// A sensor expiring within this gets a warning.
 	SensorExpiryNotice = 24 * time.Hour
+)
+
+// What a person may see of an alert: the patient sees everything, and a
+// caregiver what the permission of their active link allows
+// (caregiver_links.permission_level).
+const (
+	AccessPatient         = "patient"
+	AccessAlertsOnly      = "alerts_only"
+	AccessAlertsAndValues = "alerts_and_values"
+	AccessFullAccess      = "full_access"
 )
 
 // Alert is a row of alerts, with the patient found through its source.
@@ -73,6 +88,44 @@ type Alert struct {
 	AcknowledgedBy      *Actor
 	Recipients          []AlertRecipient
 	CreatedAt           time.Time
+}
+
+// SeenWith is the alert as someone with this access sees it: a caregiver
+// with alerts_only permission learns that something happened, not the
+// glucose value.
+func (a Alert) SeenWith(access string) Alert {
+	if access == AccessAlertsOnly {
+		a.SourceValueMgDl = nil
+		a.Message = AlertMessageFor(access, a.Type, a.Message)
+	}
+	return a
+}
+
+// AlertMessageFor is the text of an alert for someone with this access. For
+// a caregiver with alerts_only permission, glucose alerts get a text without
+// the value; the other alerts have none.
+func AlertMessageFor(access, alertType, message string) string {
+	if access != AccessAlertsOnly {
+		return message
+	}
+	switch alertType {
+	case AlertCriticalLow:
+		return "A glicemia está muito baixa."
+	case AlertCriticalHigh:
+		return "A glicemia está muito alta."
+	case AlertPredictedLow:
+		return "Prevê-se uma glicemia baixa nos próximos minutos."
+	case AlertPredictedHigh:
+		return "Prevê-se uma glicemia alta nos próximos minutos."
+	}
+	return message
+}
+
+// AlertChange is the result of acknowledging or closing an alert.
+type AlertChange struct {
+	Alert   Alert
+	Changed bool   // the alert's state changed with this call
+	Access  string // what the caller may see of it
 }
 
 // Closed reports whether the alert was resolved or dismissed.
@@ -126,10 +179,33 @@ type NewAlert struct {
 	Escalate bool
 }
 
+// BatchAlert is the one critical alert a batch of new readings may raise
+// (UC114): about the newest critical reading of the batch that is less than
+// AlertMaxAge old, and only when that reading is also the patient's latest
+// (latest, nil when unknown). A newer reading inside the limits means the
+// patient recovered, and a newer critical one already raised its alert. So a
+// phone that sends an hour of readings at once raises at most one alert.
+func BatchAlert(inserted []GlucoseReading, latest *GlucoseReading, t Thresholds, now time.Time) (NewAlert, bool) {
+	var newest *GlucoseReading
+	for i := range inserted {
+		r := &inserted[i]
+		if newest == nil || r.MeasuredAt.After(newest.MeasuredAt) {
+			newest = r
+		}
+	}
+	if newest == nil || now.Sub(newest.MeasuredAt) > AlertMaxAge {
+		return NewAlert{}, false
+	}
+	if latest != nil && latest.MeasuredAt.After(newest.MeasuredAt) {
+		return NewAlert{}, false
+	}
+	return CriticalAlertFor(*newest, t, now)
+}
+
 // CriticalAlertFor checks a reading against the patient's critical limits
 // (at or below the low limit, at or above the high one). It returns false when
 // the value is inside them.
-func CriticalAlertFor(r GlucoseReading, t Thresholds) (NewAlert, bool) {
+func CriticalAlertFor(r GlucoseReading, t Thresholds, now time.Time) (NewAlert, bool) {
 	var a NewAlert
 	switch {
 	case r.ValueMgDl <= t.CriticalLow:
@@ -144,15 +220,19 @@ func CriticalAlertFor(r GlucoseReading, t Thresholds) (NewAlert, bool) {
 	id := r.ID
 	a.PatientID = r.PatientID
 	a.Severity = SeverityCritical
-	a.Message = CriticalAlertMessage(r.ValueMgDl, r.Trend)
+	a.Message = CriticalAlertMessage(r.ValueMgDl, r.Trend, r.MeasuredAt, now)
 	a.TriggeredAt = r.MeasuredAt
 	a.SourceReadingID = &id
 	a.Escalate = true
 	return a, true
 }
 
-// CriticalAlertMessage is the text of a critical alert, in Portuguese.
-func CriticalAlertMessage(value int, trend string) string {
+// CriticalAlertMessage is the text of a critical alert, in Portuguese. A
+// reading that arrived late is told in the past tense, with its time.
+func CriticalAlertMessage(value int, trend string, at, now time.Time) string {
+	if now.Sub(at) > AlertPastTense {
+		return fmt.Sprintf("Às %s a glicemia esteve em %d mg/dL.", at.In(Lisbon).Format("15:04"), value)
+	}
 	suffix := map[string]string{
 		TrendRisingFast:  " e a subir depressa",
 		TrendRising:      " e a subir",

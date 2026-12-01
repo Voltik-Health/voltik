@@ -64,7 +64,7 @@ func (s *Store) CreateInsulinLog(ctx context.Context, l domain.InsulinLog) (doma
 		INSERT INTO insulin_logs (patient_id, meal_id, insulin_type_id, insulin_brand, dose_units, administered_at,
 		                          reason, notes, idempotency_key)
 		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
-		ON CONFLICT (idempotency_key) DO NOTHING RETURNING id`,
+		ON CONFLICT (patient_id, idempotency_key) DO NOTHING RETURNING id`,
 		l.PatientID, l.MealID, typeID, l.Brand, l.DoseUnits, l.AdministeredAt, l.Reason, l.Notes, l.IdempotencyKey).Scan(&id)
 	switch {
 	case database.IsForeignKeyViolation(err):
@@ -185,7 +185,7 @@ func (s *Store) CreateActivity(ctx context.Context, a domain.Activity) (domain.A
 		INSERT INTO physical_activity_logs (patient_id, device_id, activity_name, started_at, duration_minutes, intensity,
 		                                    total_steps, avg_heart_rate_bpm, calories_burned_kcal, idempotency_key)
 		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
-		ON CONFLICT (idempotency_key) DO NOTHING RETURNING id`,
+		ON CONFLICT (patient_id, idempotency_key) DO NOTHING RETURNING id`,
 		a.PatientID, a.DeviceID, a.Name, a.StartedAt, a.DurationMinutes, a.Intensity, a.TotalSteps,
 		a.AvgHeartRateBPM, a.CaloriesKcal, a.IdempotencyKey).Scan(&id)
 	switch {
@@ -223,7 +223,7 @@ func (s *Store) IngestActivities(ctx context.Context, patientID uuid.UUID, in []
 				INSERT INTO physical_activity_logs (patient_id, device_id, activity_name, started_at, duration_minutes,
 				                                    intensity, total_steps, avg_heart_rate_bpm, calories_burned_kcal, idempotency_key)
 				VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
-				ON CONFLICT (idempotency_key) DO NOTHING`,
+				ON CONFLICT (patient_id, idempotency_key) DO NOTHING`,
 				patientID, a.DeviceID, a.Name, a.StartedAt, a.DurationMinutes, a.Intensity, a.TotalSteps,
 				a.AvgHeartRateBPM, a.CaloriesKcal, a.IdempotencyKey)
 			if err != nil {

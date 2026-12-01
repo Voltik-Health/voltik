@@ -72,23 +72,35 @@ func Render(in Input) ([]byte, error) {
 		pdf.Ln(2)
 	}
 
-	// Metrics
-	targetMin, targetMax := 70, 180
-	if r.TargetMin != nil && r.TargetMax != nil {
-		targetMin, targetMax = *r.TargetMin, *r.TargetMax
-	}
+	// Metrics: the fixed bands of the international consensus, and the time
+	// in the patient's own target when the report has it (0.3.1 onwards).
 	section(pdf, tr, "Métricas do período")
 	rows := [][2]string{
-		{fmt.Sprintf("Tempo no alvo (TIR, %d–%d mg/dL)", targetMin, targetMax), pct(r.TimeInRange)},
-		{fmt.Sprintf("Tempo abaixo do alvo (TBR, < %d mg/dL)", targetMin), pct(r.TimeBelowRange)},
-		{fmt.Sprintf("Tempo acima do alvo (TAR, > %d mg/dL)", targetMax), pct(r.TimeAboveRange)},
-		{"Glicemia média", fmt.Sprintf("%d mg/dL", r.MeanMgDl)},
-		{"Desvio padrão", optional(r.StdDevMgDl, "%.1f mg/dL")},
-		{"Coeficiente de variação (alvo: até 36 %)", optional(r.CoefficientOfVar, "%.1f %%")},
-		{"GMI (HbA1c estimada)", optional(r.GMIPercent, "%.2f %%")},
-		{"Episódios de hipoglicemia (15 min ou mais)", fmt.Sprintf("%d", r.HypoEpisodes)},
-		{"Episódios de hiperglicemia (15 min ou mais)", fmt.Sprintf("%d", r.HyperEpisodes)},
+		{"Tempo no intervalo (TIR, 70–180 mg/dL)", pct(r.TimeInRange)},
+		{"Tempo abaixo do intervalo (TBR, < 70 mg/dL)", pct(r.TimeBelowRange)},
 	}
+	if r.TimeBelow54 != nil {
+		rows = append(rows, [2]string{"   dos quais abaixo de 54 mg/dL", pct(*r.TimeBelow54)})
+	}
+	rows = append(rows, [2]string{"Tempo acima do intervalo (TAR, > 180 mg/dL)", pct(r.TimeAboveRange)})
+	if r.TimeAbove250 != nil {
+		rows = append(rows, [2]string{"   dos quais acima de 250 mg/dL", pct(*r.TimeAbove250)})
+	}
+	if r.TimeInTarget != nil && r.TargetMin != nil && r.TargetMax != nil {
+		rows = append(rows, [2]string{fmt.Sprintf("Tempo no alvo pessoal (%d–%d mg/dL)", *r.TargetMin, *r.TargetMax), pct(*r.TimeInTarget)})
+	}
+	gmi := "não calculado (menos de 14 dias ou poucos dados)"
+	if r.GMIPercent != nil {
+		gmi = optional(r.GMIPercent, "%.2f %%")
+	}
+	rows = append(rows,
+		[2]string{"Glicemia média", fmt.Sprintf("%d mg/dL", r.MeanMgDl)},
+		[2]string{"Desvio padrão", optional(r.StdDevMgDl, "%.1f mg/dL")},
+		[2]string{"Coeficiente de variação (alvo: até 36 %)", optional(r.CoefficientOfVar, "%.1f %%")},
+		[2]string{"GMI (HbA1c estimada)", gmi},
+		[2]string{"Episódios de hipoglicemia (< 70 mg/dL, 15 min ou mais)", fmt.Sprintf("%d", r.HypoEpisodes)},
+		[2]string{"Episódios de hiperglicemia (> 180 mg/dL, 15 min ou mais)", fmt.Sprintf("%d", r.HyperEpisodes)},
+	)
 	if r.CoveragePercent != nil {
 		rows = append(rows, [2]string{"Cobertura de dados", pct(*r.CoveragePercent)})
 	}
@@ -106,9 +118,9 @@ func Render(in Input) ([]byte, error) {
 	section(pdf, tr, "Perfil glicémico ambulatório (AGP)")
 	pdf.SetFont("Helvetica", "", 8.5)
 	pdf.SetTextColor(80, 80, 80)
-	pdf.MultiCell(content, 4.2, tr("Glicemia a cada hora do dia, juntando todos os dias do período: a linha é a mediana, a faixa escura vai do percentil 25 ao 75 e a clara do 5 ao 95. As linhas verdes marcam o intervalo alvo."), "", "L", false)
+	pdf.MultiCell(content, 4.2, tr("Glicemia a cada hora do dia, juntando todos os dias do período: a linha é a mediana, a faixa escura vai do percentil 25 ao 75 e a clara do 5 ao 95. As linhas verdes marcam o intervalo de 70 a 180 mg/dL."), "", "L", false)
 	pdf.Ln(1)
-	drawAGP(pdf, tr, AGP(in.Points), pageMargin, pdf.GetY(), content, 70, float64(targetMin), float64(targetMax))
+	drawAGP(pdf, tr, AGP(in.Points), pageMargin, pdf.GetY(), content, 70, domain.RangeLow, domain.RangeHigh)
 	pdf.SetY(pdf.GetY() + 80)
 
 	// Iris

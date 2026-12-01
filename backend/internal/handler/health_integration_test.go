@@ -258,16 +258,19 @@ func TestCriticalAlertsAndEscalation(t *testing.T) {
 	if n := dbtest.Count(t, `SELECT count(*) FROM alerts WHERE next_escalation_at IS NOT NULL`); n != 0 {
 		t.Fatal("the escalation ends when the contacts run out")
 	}
-	body := dbtest.Count(t, `SELECT count(*) FROM sms_messages WHERE body LIKE '%Test manuel%' AND body LIKE '%52 mg/dL%' AND body NOT LIKE '%dose%'`)
-	if body != 2 {
-		t.Fatalf("the texts name the patient and the value, never a dose (%d)", body)
+	body := dbtest.Count(t, `SELECT count(*) FROM sms_messages WHERE body LIKE '%Test manuel%' AND body NOT LIKE '%dose%'`)
+	values := dbtest.Count(t, `SELECT count(*) FROM sms_messages WHERE body LIKE '%52 mg/dL%' AND emergency_contact_id IS NOT NULL`)
+	hidden := dbtest.Count(t, `SELECT count(*) FROM sms_messages WHERE body NOT LIKE '%mg/dL%' AND alert_recipient_id IS NOT NULL`)
+	if body != 2 || values != 1 || hidden != 1 {
+		t.Fatalf("the texts name the patient, never a dose; the value goes to the emergency contact, not to ines (alerts_only): %d %d %d", body, values, hidden)
 	}
 
 	// Ines, a caregiver, acknowledges; rosa is not a recipient
 	expectCode(t, rosa, 404, "not_found", "POST", "/v1/me/alerts/"+id(alert)+"/acknowledge", "")
 	acked := ines.must(200, "POST", "/v1/me/alerts/"+id(alert)+"/acknowledge", "")
-	if acked["ack_status"] != "acknowledged" || field(acked["acknowledged_by"], "user_id") != inesID {
-		t.Fatalf("acknowledged = %v", acked)
+	if acked["ack_status"] != "acknowledged" || field(acked["acknowledged_by"], "user_id") != inesID ||
+		acked["source_value_mg_dl"] != nil || acked["message"] != "A glicemia está muito baixa." {
+		t.Fatalf("acknowledged (without the value: ines has alerts_only) = %v", acked)
 	}
 	closed := manuel.must(200, "POST", "/v1/me/alerts/"+id(alert)+"/resolve", `{"status":"resolved","resolution_notes":"Comi um sumo."}`)
 	if closed["ack_status"] != "resolved" || closed["resolution_notes"] != "Comi um sumo." {
@@ -570,7 +573,8 @@ func TestMealPhotos(t *testing.T) {
 	api.diary.AnalyzePhotos(context.Background())
 	done := manuel.must(200, "GET", "/v1/me/meals/"+id(meal)+"/photos/"+id(photo), "")
 	proposed := done["proposed_items"].([]any)
-	if done["analysis_status"] != "completed" || len(proposed) != 1 || field(proposed[0], "serving_quantity") != 1.0 || done["low_confidence"] != false {
+	if done["analysis_status"] != "completed" || len(proposed) != 1 || field(proposed[0], "serving_quantity") != 1.0 || done["low_confidence"] != false ||
+		field(proposed[0], "food_name") != "Pão de trigo" || field(proposed[0], "carbs_g") != 57.0 || field(proposed[0], "serving_description") != "100 g" {
 		t.Fatalf("analysis = %v", done)
 	}
 	confirmed := manuel.must(200, "POST", "/v1/me/meals/"+id(meal)+"/photos/"+id(photo)+"/confirm",

@@ -14,6 +14,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"strings"
 	"time"
 
 	"golang.org/x/oauth2"
@@ -132,7 +133,9 @@ func classify(status int, raw []byte) error {
 	switch {
 	case code == "UNREGISTERED" || status == http.StatusNotFound:
 		return ErrInvalidToken
-	case code == "INVALID_ARGUMENT" && status == http.StatusBadRequest:
+	case code == "INVALID_ARGUMENT" && status == http.StatusBadRequest && strings.Contains(strings.ToLower(e.Error.Message), "registration token"):
+		// Only a malformed token: other INVALID_ARGUMENT errors are about the
+		// message, and the token stays in use.
 		return fmt.Errorf("%w: %s", ErrInvalidToken, e.Error.Message)
 	case status == http.StatusTooManyRequests || status >= 500 || code == "UNAVAILABLE" || code == "INTERNAL" || code == "QUOTA_EXCEEDED":
 		return fmt.Errorf("%w: %d %s", ErrRetryable, status, code)

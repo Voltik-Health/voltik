@@ -376,39 +376,37 @@ func (h *Health) ingest(ctx context.Context, patientID uuid.UUID, in []domain.Re
 	return outcomes, nil
 }
 
-// afterReadings raises the critical alerts of new readings that are less
-// than 2 hours old (UC114, UC081 A3) and asks for a new prediction. A
-// failure here never undoes the readings (RNF09).
+// afterReadings raises the critical alert of new readings (UC114, UC081 A3)
+// and asks for a new prediction. A batch raises at most one alert, for its
+// newest reading when that is the patient's latest, critical and less than
+// 2 hours old (domain.BatchAlert). A failure here never undoes the readings
+// (RNF09).
 func (h *Health) afterReadings(ctx context.Context, patientID uuid.UUID, inserted []domain.GlucoseReading) {
 	if len(inserted) == 0 {
 		return
 	}
+	defer h.predictions.ReadingsArrived(ctx, patientID)
 	card, err := h.store.PatientCard(ctx, patientID)
 	if err != nil {
 		h.log.Error("alerts: could not read the patient's limits", "error", err)
 		return
 	}
-	sort.Slice(inserted, func(i, j int) bool { return inserted[i].MeasuredAt.Before(inserted[j].MeasuredAt) })
-	now := h.now()
-	raised := false
-	for _, r := range inserted {
-		if now.Sub(r.MeasuredAt) > domain.AlertMaxAge {
-			continue
-		}
-		n, ok := domain.CriticalAlertFor(r, card.Thresholds)
-		if !ok {
-			continue
-		}
-		if _, created, err := h.store.RaiseAlert(ctx, n, now); err != nil {
-			h.log.Error("alerts: could not raise a critical alert", "error", err)
-		} else if created {
-			raised = true
-		}
+	var latest *domain.GlucoseReading
+	if r, err := h.store.LatestReading(ctx, patientID); err == nil {
+		latest = &r
+	} else {
+		h.log.Warn("alerts: could not read the latest reading", "error", err)
 	}
-	if raised && h.alerts != nil {
+	now := h.now()
+	n, ok := domain.BatchAlert(inserted, latest, card.Thresholds, now)
+	if !ok {
+		return
+	}
+	if _, created, err := h.store.RaiseAlert(ctx, n, now); err != nil {
+		h.log.Error("alerts: could not raise a critical alert", "error", err)
+	} else if created && h.alerts != nil {
 		h.alerts.Wake()
 	}
-	h.predictions.ReadingsArrived(ctx, patientID)
 }
 
 // CreateManualReading stores a finger-prick reading (UC083).

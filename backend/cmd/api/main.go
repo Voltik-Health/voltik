@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"sync"
 	"syscall"
 	"time"
 
@@ -90,6 +91,9 @@ func main() {
 		twilioToken = cfg.TwilioAuthToken
 	}
 	log.Info("escalation texts", "sms_provider", smsSender.Name())
+	if smsSender.Name() == "log" && cfg.Environment == "production" {
+		log.Error("escalation texts are NOT sent: SMS_PROVIDER=log in production, so every escalation SMS is recorded as failed; set SMS_PROVIDER=twilio")
+	}
 	files := service.NewFiles(cfg.JWTSecret, cfg.PublicURL, store)
 	health := service.NewHealth(store, outbox, service.NoPredictions{}, log)
 	alerts := service.NewAlerts(store, outbox, outbox, log)
@@ -123,17 +127,29 @@ func main() {
 		TwilioAuthToken: twilioToken,
 	})
 
-	go retention.NewJob(store, log).Schedule(ctx)
-	go outbox.Run(ctx)
+	// The background work stops with ctx. On shutdown the API waits for it
+	// (up to the shutdown timeout), so a job is not cut in the middle.
+	var background sync.WaitGroup
+	start := func(job func()) {
+		background.Add(1)
+		go func() {
+			defer background.Done()
+			job()
+		}()
+	}
+	start(func() { retention.NewJob(store, log).Schedule(ctx) })
+	start(func() { outbox.Run(ctx) })
 	smsOutbox := sms.NewOutbox(store, smsSender, log)
-	go jobs.Every(ctx, log, "escalation", 30*time.Second, func(ctx context.Context) {
-		alerts.Escalate(ctx)
-		smsOutbox.Drain(ctx)
+	start(func() {
+		jobs.Every(ctx, log, "escalation", 30*time.Second, func(ctx context.Context) {
+			alerts.Escalate(ctx)
+			smsOutbox.Drain(ctx)
+		})
 	})
-	go jobs.Every(ctx, log, "sensor-monitor", 5*time.Minute, alerts.CheckSensors)
-	go jobs.EveryOrWake(ctx, log, "photo-analysis", 15*time.Second, photos, diary.AnalyzePhotos)
-	go jobs.Every(ctx, log, "post-meal-impact", 5*time.Minute, diary.ComputeImpacts)
-	go jobs.Every(ctx, log, "weekly-reports", 10*time.Minute, history.WeeklyReports)
+	start(func() { jobs.Every(ctx, log, "sensor-monitor", 5*time.Minute, alerts.CheckSensors) })
+	start(func() { jobs.EveryOrWake(ctx, log, "photo-analysis", 15*time.Second, photos, diary.AnalyzePhotos) })
+	start(func() { jobs.Every(ctx, log, "post-meal-impact", 5*time.Minute, diary.ComputeImpacts) })
+	start(func() { jobs.Every(ctx, log, "weekly-reports", 10*time.Minute, history.WeeklyReports) })
 	if cfg.SimulatorEnabled {
 		traces, err := simulator.LoadTraces()
 		if err != nil {
@@ -141,7 +157,7 @@ func main() {
 			os.Exit(1)
 		}
 		sim := simulator.New(store, health, traces, log)
-		go jobs.Every(ctx, log, "simulator", time.Minute, sim.Tick)
+		start(func() { jobs.Every(ctx, log, "simulator", time.Minute, sim.Tick) })
 		log.Info("CGM simulator on", "traces", len(traces))
 	}
 
@@ -165,6 +181,16 @@ func main() {
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
 	_ = srv.Shutdown(shutdownCtx)
+	finished := make(chan struct{})
+	go func() {
+		background.Wait()
+		close(finished)
+	}()
+	select {
+	case <-finished:
+	case <-shutdownCtx.Done():
+		log.Warn("background jobs still running at shutdown; their claims expire and another instance takes them")
+	}
 	log.Info("API stopped")
 }
 

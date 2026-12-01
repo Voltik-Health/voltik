@@ -56,11 +56,11 @@ Without the provider variables, every sign-in answers 503 `provider_unavailable`
 | `MICROSOFT_CLIENT_ID` | | Application (client) ID of the Microsoft Entra app registration |
 | `APPLE_CLIENT_IDS` | | Services ID and bundle ID. Apple also stays off while `identity_providers.is_active` is false |
 | `FACEBOOK_APP_ID`, `FACEBOOK_APP_SECRET` | | Meta app with Facebook Login. The secret only lives on the server |
-| `PUBLIC_URL` | in staging and production | Public address of the API, e.g. `https://voltik-cgm-staging.duckdns.org`. Goes in the signed file links and the Nightscout URL. Default `http://localhost:<PORT>` |
-| `FIREBASE_CREDENTIALS_FILE` or `FIREBASE_CREDENTIALS_BASE64` | | Service-account key of the Firebase project (file path, or the JSON in base64). Without it, pushes fail and alerts go straight to the escalation |
+| `PUBLIC_URL` | in staging; in production, `https://` | Public address of the API, e.g. `https://voltik-cgm-staging.duckdns.org`. Goes in the signed file links and the Nightscout URL. Default `http://localhost:<PORT>`. Production refuses to start without an `https://` address |
+| `FIREBASE_CREDENTIALS_FILE` or `FIREBASE_CREDENTIALS_BASE64` | in production | Service-account key of the Firebase project (file path, or the JSON in base64). Locally and in staging it is optional: pushes fail and alerts go straight to the escalation. Production refuses to start without it |
 | `GEMINI_API_KEY`, `GEMINI_MODEL` | | Meal photo analysis and report summaries (default model `gemini-2.5-flash`). Without the key, photos end as `failed` and reports have no summary |
 | `OPENFOODFACTS_USER_AGENT` | | How the API identifies itself to Open Food Facts, with a contact email. Default `Voltik/1.0 (voltik.startup@gmail.com)` |
-| `SMS_PROVIDER` | | `log` (default: texts only in the log) or `twilio` |
+| `SMS_PROVIDER` | | `log` (default: texts only in the log, recorded as failed because nobody receives them) or `twilio`. In production `log` is allowed until there is a provider account, with an ERROR in the log at start-up |
 | `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_FROM` | with `twilio` | Twilio account and sender (number or alphanumeric id) |
 | `SIMULATOR_ENABLED` | | `true` feeds the demo sensors (staging only; refused in production) |
 
@@ -72,12 +72,24 @@ The API also runs these jobs. Each one is safe with several instances: the work 
 
 | Job | Every | What it does |
 |---|---|---|
-| Push outbox | 2 s, and at once after an alert | Sends the pending alert pushes; retries; deactivates dead tokens |
-| Escalation | 30 s | Texts caregivers and emergency contacts about critical alerts nobody acknowledged, then sends the texts |
+| Push outbox | 2 s, and at once after an alert | Sends the pending alert pushes in batches of 5; retries up to 5 times, then gives up and escalates; deactivates dead tokens |
+| Escalation | 30 s | Texts caregivers and emergency contacts about critical alerts nobody acknowledged, then sends the texts (not those of an alert closed meanwhile) |
 | Sensor monitor | 5 min | Sensors without data for 20 minutes, about to expire or expired |
 | Photo analysis | 15 s, and at once after an upload | Analyses meal photos with Gemini |
 | Post-meal impact | 5 min | Glucose change in the 2 hours after each meal |
-| Weekly reports | 10 min | On Mondays from 06:00 (Portugal), last week's report for each patient who has readings |
+| Weekly reports | 10 min | On Mondays from 06:00 (Portugal), last week's report for each patient who has readings. The report is saved first (which claims it), then Iris writes its summary |
+
+On SIGTERM (a deployment), the API stops taking new work, lets each job finish what it is doing, gives back the pushes and texts it claimed and did not try, and waits up to 15 seconds.
+
+### Quotas
+
+| What | Limit | Answer |
+|---|---|---|
+| Meal photos | 5 per meal; 30 per patient in 24 hours | 409 `invalid_state`; 429 `rate_limited` |
+| Reports | 20 per patient in 24 hours | 429 `rate_limited` |
+| Barcode lookups in Open Food Facts | 30 per user per hour (in memory, per instance) | 429 `rate_limited` |
+
+A 429 carries `Retry-After` in seconds.
 | Simulator | 1 min | Readings of the demo sensors (only with `SIMULATOR_ENABLED=true`) |
 | Retention | daily, 03:00 UTC | Erases the accounts deleted 30 days ago |
 

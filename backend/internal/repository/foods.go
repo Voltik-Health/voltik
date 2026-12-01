@@ -132,14 +132,53 @@ func (s *Store) SearchFoods(ctx context.Context, userID uuid.UUID, q string, lim
 	return collectFoods(ctx, s.pool, rows, err)
 }
 
+// matchStopWords are left out of the names matched with the catalogue.
+var matchStopWords = []string{"com", "sem", "dos", "das", "nos", "nas", "uma", "uns", "umas", "para", "por", "pelo", "pela"}
+
+// MatchFood finds the foods of the shared catalogue that may be what a meal
+// photo shows (UC104 step 5), best first: the names with every word of name
+// (as a word prefix, so a plural finds its singular), then the names that
+// contain most of it (pg_trgm word_similarity of at least 0.6). Only foods
+// with a serving in grams are returned. The caller still checks the
+// carbohydrates (domain.CarbsAgree) before using one.
+func (s *Store) MatchFood(ctx context.Context, name string, limit int) ([]domain.Food, error) {
+	rows, err := s.pool.Query(ctx, `
+		WITH q AS (SELECT voltik_search_key($1) AS key),
+		     w AS (SELECT DISTINCT CASE WHEN length(word) > 3 AND word LIKE '%s' THEN left(word, -1) ELSE word END AS word
+		             FROM q, regexp_split_to_table(q.key, '[^a-z0-9]+') AS word
+		            WHERE length(word) > 2 AND word <> ALL ($2::text[])),
+		     c AS (SELECT f.id,
+		                  NOT EXISTS (SELECT 1 FROM w WHERE voltik_search_key(f.food_name) !~ ('\m' || w.word)) AS all_words,
+		                  word_similarity(q.key, voltik_search_key(f.food_name)) AS ws,
+		                  similarity(q.key, voltik_search_key(f.food_name)) AS sim
+		             FROM foods f, q
+		            WHERE f.deleted_at IS NULL AND (f.is_verified OR f.data_source <> 'user_custom')
+		              AND EXISTS (SELECT 1 FROM food_servings s WHERE s.food_id = f.id AND s.deleted_at IS NULL
+		                             AND s.metric_unit = 'g' AND s.metric_amount > 0))
+		SELECT `+foodColumns+foodFrom+` JOIN c ON c.id = f.id
+		 WHERE EXISTS (SELECT 1 FROM w) AND (c.all_words OR c.ws >= 0.6)
+		 ORDER BY c.all_words DESC, c.ws DESC, c.sim DESC, length(f.food_name), f.food_name
+		 LIMIT $3`, name, matchStopWords, limit)
+	return collectFoods(ctx, s.pool, rows, err)
+}
+
 // GetFood reads a visible food with its servings and ingredients.
 func (s *Store) GetFood(ctx context.Context, userID, foodID uuid.UUID) (domain.Food, error) {
 	return getFood(ctx, s.pool, `WHERE f.id = $2 AND f.deleted_at IS NULL AND `+foodVisible, userID, foodID)
 }
 
-// FoodByBarcode finds a visible live food by its barcode.
+// FoodByBarcode finds a visible live food by its barcode. The user's own
+// custom food comes before a shared one with the same barcode: it is the one
+// they logged before.
 func (s *Store) FoodByBarcode(ctx context.Context, userID uuid.UUID, ean string) (domain.Food, error) {
-	return getFood(ctx, s.pool, `WHERE f.barcode_ean = $2 AND f.deleted_at IS NULL AND `+foodVisible, userID, ean)
+	return getFood(ctx, s.pool, `WHERE f.barcode_ean = $2 AND f.deleted_at IS NULL AND `+foodVisible+`
+		 ORDER BY (f.created_by_user_id IS NOT DISTINCT FROM $1 AND NOT f.is_verified) DESC, f.created_at LIMIT 1`, userID, ean)
+}
+
+// barcodeTaken reports a barcode already used by a shared food, or by
+// another custom food of the same author (000005).
+func barcodeTaken(err error) bool {
+	return database.IsUniqueViolation(err, "uq_foods_barcode_shared") || database.IsUniqueViolation(err, "uq_foods_barcode_private")
 }
 
 func getFood(ctx context.Context, q querier, where string, args ...any) (domain.Food, error) {
@@ -161,6 +200,19 @@ func (s *Store) CreateFood(ctx context.Context, f domain.Food) (domain.Food, err
 		if f.Category != nil {
 			categoryID = &f.Category.ID
 		}
+		if f.BarcodeEAN != nil && !f.IsVerified && f.DataSource == domain.SourceUserCustom {
+			// A custom food cannot copy the barcode of a shared food (the
+			// index only covers the author's own custom foods).
+			var shared bool
+			if err := tx.QueryRow(ctx, `
+				SELECT EXISTS (SELECT 1 FROM foods WHERE barcode_ean = $1 AND deleted_at IS NULL
+				                  AND (is_verified OR data_source <> 'user_custom'))`, *f.BarcodeEAN).Scan(&shared); err != nil {
+				return err
+			}
+			if shared {
+				return domain.ErrBarcodeInUse
+			}
+		}
 		err := tx.QueryRow(ctx, `
 			INSERT INTO foods (food_name, brand, food_type, data_source, category_id, barcode_ean, is_verified, created_by_user_id)
 			VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id`,
@@ -176,7 +228,7 @@ func (s *Store) CreateFood(ctx context.Context, f domain.Food) (domain.Food, err
 		return nil
 	})
 	switch {
-	case database.IsUniqueViolation(err, "uq_foods_barcode_ean"):
+	case barcodeTaken(err), errors.Is(err, domain.ErrBarcodeInUse):
 		return domain.Food{}, domain.ErrBarcodeInUse
 	case database.IsForeignKeyViolation(err):
 		return domain.Food{}, domain.Invalid("category_id", "is not a known category")
@@ -302,7 +354,7 @@ func (s *Store) UpdateFood(ctx context.Context, id uuid.UUID, apply func(*domain
 		return err
 	})
 	switch {
-	case database.IsUniqueViolation(err, "uq_foods_barcode_ean"):
+	case barcodeTaken(err):
 		return domain.Food{}, domain.ErrBarcodeInUse
 	case database.IsForeignKeyViolation(err):
 		return domain.Food{}, domain.Invalid("category_id", "is not a known category")
@@ -335,6 +387,9 @@ func (s *Store) DeleteFood(ctx context.Context, id uuid.UUID) error {
 // VerifyFood marks a food as reviewed (UC099).
 func (s *Store) VerifyFood(ctx context.Context, id uuid.UUID) (domain.Food, error) {
 	tag, err := s.pool.Exec(ctx, `UPDATE foods SET is_verified = TRUE WHERE id = $1 AND deleted_at IS NULL`, id)
+	if barcodeTaken(err) { // a shared food already has this barcode
+		return domain.Food{}, domain.ErrBarcodeInUse
+	}
 	if err != nil {
 		return domain.Food{}, err
 	}

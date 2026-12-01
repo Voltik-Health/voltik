@@ -3,7 +3,8 @@
 //
 // Until the project has an SMS provider account, the Log sender only writes
 // to the API log, so the escalation can be seen working without sending
-// anything. With SMS_PROVIDER=twilio the texts go through Twilio.
+// anything; each text is recorded as failed, because nobody received it.
+// With SMS_PROVIDER=twilio the texts go through Twilio.
 package sms
 
 import (
@@ -18,6 +19,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/url"
+	"regexp"
 	"sort"
 	"strings"
 	"time"
@@ -27,8 +29,13 @@ import (
 	"github.com/voltik/voltik/backend/internal/domain"
 )
 
-// ErrRetryable is a temporary failure of the provider: try again later.
-var ErrRetryable = errors.New("sms: temporary failure")
+// Errors of a send.
+var (
+	// ErrRetryable is a temporary failure of the provider: try again later.
+	ErrRetryable = errors.New("sms: temporary failure")
+	// ErrNotConfigured: no SMS provider on this server (SMS_PROVIDER=log).
+	ErrNotConfigured = errors.New("not sent: no SMS provider is configured on this server (SMS_PROVIDER=log)")
+)
 
 // Sender sends one text.
 type Sender interface {
@@ -36,16 +43,17 @@ type Sender interface {
 	Send(ctx context.Context, to, body string) (messageID string, err error)
 }
 
-// Log writes the text to the log instead of sending it. The phone number is
-// masked and the body is left out, because it has health data.
+// Log writes the text to the log instead of sending it, and fails with
+// ErrNotConfigured. The phone number is masked and the body is left out,
+// because it has health data.
 type Log struct{ Logger *slog.Logger }
 
 func (Log) Name() string { return "log" }
 
 func (l Log) Send(_ context.Context, to, body string) (string, error) {
-	l.Logger.Info("sms not sent: no SMS provider configured (SMS_PROVIDER=log)",
+	l.Logger.Warn("sms not sent: no SMS provider configured (SMS_PROVIDER=log)",
 		"to", mask(to), "characters", len([]rune(body)))
-	return "", nil
+	return "", ErrNotConfigured
 }
 
 func mask(phone string) string {
@@ -53,6 +61,16 @@ func mask(phone string) string {
 		return "****"
 	}
 	return strings.Repeat("*", len(phone)-4) + phone[len(phone)-4:]
+}
+
+// phoneLike finds phone numbers inside provider messages ("The 'To' number
+// +351912345678 is not a valid phone number").
+var phoneLike = regexp.MustCompile(`\+?\d[\d ]{6,}\d`)
+
+// maskPhones hides the phone numbers of a provider message before it is
+// logged or stored.
+func maskPhones(s string) string {
+	return phoneLike.ReplaceAllStringFunc(s, func(p string) string { return mask(strings.ReplaceAll(p, " ", "")) })
 }
 
 // Twilio sends through the Twilio Messages API.
@@ -105,7 +123,7 @@ func (t Twilio) Send(ctx context.Context, to, body string) (string, error) {
 	case resp.StatusCode == http.StatusTooManyRequests || resp.StatusCode >= 500:
 		return "", fmt.Errorf("%w: twilio %d", ErrRetryable, resp.StatusCode)
 	}
-	return "", fmt.Errorf("twilio %d (code %d): %s", resp.StatusCode, out.Code, out.Message)
+	return "", fmt.Errorf("twilio %d (code %d): %s", resp.StatusCode, out.Code, maskPhones(out.Message))
 }
 
 // ValidTwilioSignature checks the X-Twilio-Signature of a webhook: the
@@ -131,12 +149,14 @@ func ValidTwilioSignature(authToken, fullURL string, form url.Values, signature 
 	return hmac.Equal([]byte(expected), []byte(signature))
 }
 
-// Store is what the SMS outbox needs from the database.
+// Store is what the SMS outbox needs from the database. Like the push
+// results, the writes carry the attempt each text was claimed with.
 type Store interface {
 	ClaimSMSJobs(ctx context.Context, now time.Time, limit int) ([]domain.SMSJob, error)
-	SMSSent(ctx context.Context, id uuid.UUID, provider, providerID string) error
-	SMSRetry(ctx context.Context, id uuid.UUID, retryAt time.Time, reason string) error
-	SMSFailed(ctx context.Context, id uuid.UUID, reason string) error
+	SMSSent(ctx context.Context, id uuid.UUID, attempt int, provider, providerID string) error
+	SMSRetry(ctx context.Context, id uuid.UUID, attempt int, retryAt time.Time, reason string) error
+	SMSFailed(ctx context.Context, id uuid.UUID, attempt int, reason string) error
+	ReleaseSMSJobs(ctx context.Context, jobs []domain.SMSJob) error
 }
 
 // Outbox sends the pending escalation texts.
@@ -147,43 +167,69 @@ type Outbox struct {
 	now    func() time.Time
 }
 
+const (
+	claimBatch    = 5
+	sendTimeout   = 10 * time.Second
+	recordTimeout = 5 * time.Second
+)
+
 func NewOutbox(store Store, sender Sender, log *slog.Logger) *Outbox {
 	return &Outbox{store: store, sender: sender, log: log, now: time.Now}
 }
 
-// Drain sends every text that is due. A failed text is tried 3 times, then
-// marked failed (UC117 A1); the escalation goes on with the next contact.
+// Drain sends every text that is due. A text that fails for a temporary
+// reason is tried 3 times, one that fails for good only once, and then marked
+// failed (UC117 A1); the escalation goes on with the next contact. When ctx
+// is cancelled (the API is stopping), the texts claimed and not tried are
+// given back.
 func (o *Outbox) Drain(ctx context.Context) {
 	for ctx.Err() == nil {
-		jobs, err := o.store.ClaimSMSJobs(ctx, o.now(), 20)
+		jobs, err := o.store.ClaimSMSJobs(ctx, o.now(), claimBatch)
 		if err != nil {
 			o.log.Warn("sms outbox: could not read pending texts", "error", err)
 			return
 		}
-		for _, j := range jobs {
+		for i, j := range jobs {
+			if ctx.Err() != nil {
+				o.record(ctx, func(c context.Context) error { return o.store.ReleaseSMSJobs(c, jobs[i:]) })
+				return
+			}
 			o.send(ctx, j)
 		}
-		if len(jobs) < 20 {
+		if len(jobs) < claimBatch {
 			return
 		}
 	}
 }
 
-func (o *Outbox) send(ctx context.Context, j domain.SMSJob) {
-	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
+// record writes a result with its own deadline, even when ctx was cancelled
+// meanwhile: otherwise the text would stay leased and be sent twice.
+func (o *Outbox) record(ctx context.Context, write func(context.Context) error) {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), recordTimeout)
 	defer cancel()
-	id, err := o.sender.Send(ctx, j.Phone, j.Body)
-	var recordErr error
+	if err := write(ctx); err != nil {
+		o.log.Warn("sms outbox: could not record the result", "error", err)
+	}
+}
+
+func (o *Outbox) send(ctx context.Context, j domain.SMSJob) {
+	if j.Cancelled != "" {
+		o.record(ctx, func(c context.Context) error { return o.store.SMSFailed(c, j.ID, j.Attempts, j.Cancelled) })
+		return
+	}
+	sendCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), sendTimeout)
+	defer cancel()
+	id, err := o.sender.Send(sendCtx, j.Phone, j.Body)
 	switch {
 	case err == nil:
-		recordErr = o.store.SMSSent(ctx, j.ID, o.sender.Name(), id)
-	case j.Attempts < domain.MaxSMSAttempts:
-		recordErr = o.store.SMSRetry(ctx, j.ID, o.now().Add(time.Duration(j.Attempts)*20*time.Second), err.Error())
+		o.record(ctx, func(c context.Context) error { return o.store.SMSSent(c, j.ID, j.Attempts, o.sender.Name(), id) })
+	case errors.Is(err, ErrRetryable) && j.Attempts < domain.MaxSMSAttempts:
+		retryAt := o.now().Add(time.Duration(j.Attempts) * 20 * time.Second)
+		o.record(ctx, func(c context.Context) error { return o.store.SMSRetry(c, j.ID, j.Attempts, retryAt, err.Error()) })
 	default:
-		o.log.Warn("sms not delivered after 3 attempts", "error", err)
-		recordErr = o.store.SMSFailed(ctx, j.ID, err.Error())
-	}
-	if recordErr != nil {
-		o.log.Warn("sms outbox: could not record the result", "error", recordErr)
+		if !errors.Is(err, ErrNotConfigured) {
+			o.log.Warn("sms not delivered", "attempts", j.Attempts, "error", err)
+		}
+		o.record(ctx, func(c context.Context) error { return o.store.SMSFailed(c, j.ID, j.Attempts, err.Error()) })
 	}
 }

@@ -182,6 +182,10 @@ func frozenItems(ctx context.Context, q querier, userID uuid.UUID, prefix string
 		}
 		s.Quantity, s.IsEaten = it.Quantity, it.IsEaten
 		s.CarbsG, s.CaloriesKcal = domain.Round2(s.CarbsG*it.Quantity), domain.Round2(s.CaloriesKcal*it.Quantity)
+		if s.CarbsG > domain.MaxMealCarbsG || s.CaloriesKcal > domain.MaxMealCaloriesKcal {
+			v.Add(fmt.Sprintf("%s[%d].quantity", prefix, i), "gives more than 2000 g of carbohydrates or 15000 kcal")
+			continue
+		}
 		if it.ID != nil {
 			s.ID = *it.ID
 		}
@@ -253,7 +257,7 @@ func (s *Store) CreateMeal(ctx context.Context, userID uuid.UUID, m domain.Meal,
 		}
 		return recomputeTotals(ctx, tx, id)
 	})
-	if database.IsUniqueViolation(err, "meals_idempotency_key_key") {
+	if database.IsUniqueViolation(err, "uq_meals_patient_key") {
 		existing, err := s.mealByKey(ctx, m.PatientID, *m.IdempotencyKey)
 		return existing, false, err
 	}
@@ -265,14 +269,16 @@ func (s *Store) CreateMeal(ctx context.Context, userID uuid.UUID, m domain.Meal,
 }
 
 func (s *Store) mealByKey(ctx context.Context, patientID uuid.UUID, key string) (domain.Meal, error) {
-	var id, owner uuid.UUID
-	err := s.pool.QueryRow(ctx, `SELECT id, patient_id FROM meals WHERE idempotency_key = $1 AND deleted_at IS NULL`, key).Scan(&id, &owner)
+	var id uuid.UUID
+	var deleted bool
+	err := s.pool.QueryRow(ctx, `SELECT id, deleted_at IS NOT NULL FROM meals WHERE patient_id = $1 AND idempotency_key = $2`,
+		patientID, key).Scan(&id, &deleted)
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):
 		return domain.Meal{}, domain.ErrNotFound
 	case err != nil:
 		return domain.Meal{}, err
-	case owner != patientID:
+	case deleted: // the key of a meal the patient deleted
 		return domain.Meal{}, domain.Invalid("idempotency_key", "is already used")
 	}
 	return s.GetMeal(ctx, patientID, id)
@@ -438,6 +444,9 @@ func (s *Store) DeleteMeal(ctx context.Context, patientID, mealID uuid.UUID) err
 		}
 		for _, sql := range []string{
 			`UPDATE meal_items SET deleted_at = now() WHERE meal_id = $1 AND deleted_at IS NULL`,
+			// The images are health data with no use once the meal is gone:
+			// deleting them also deletes their meal_photos rows (ON DELETE CASCADE).
+			`DELETE FROM stored_files WHERE id IN (SELECT file_id FROM meal_photos WHERE meal_id = $1)`,
 			`UPDATE meal_photos SET deleted_at = now() WHERE meal_id = $1 AND deleted_at IS NULL`,
 		} {
 			if _, err := tx.Exec(ctx, sql, mealID); err != nil {
@@ -495,6 +504,16 @@ func (s *Store) CreateMealPhoto(ctx context.Context, patientID, mealID uuid.UUID
 		return domain.MealPhoto{}, err
 	}
 	return s.GetMealPhoto(ctx, patientID, mealID, photoID)
+}
+
+// PhotoCounts returns how many photos the meal has, and how many the patient
+// sent since the given instant (the photo quotas).
+func (s *Store) PhotoCounts(ctx context.Context, patientID, mealID uuid.UUID, since time.Time) (meal, recent int, err error) {
+	err = s.pool.QueryRow(ctx, `
+		SELECT count(*) FILTER (WHERE p.meal_id = $2 AND p.deleted_at IS NULL), count(*) FILTER (WHERE p.created_at >= $3)
+		  FROM meal_photos p JOIN meals m ON m.id = p.meal_id
+		 WHERE m.patient_id = $1 AND (p.meal_id = $2 OR p.created_at >= $3)`, patientID, mealID, since).Scan(&meal, &recent)
+	return meal, recent, err
 }
 
 // GetMealPhoto reads a live photo of one of the patient's meals.

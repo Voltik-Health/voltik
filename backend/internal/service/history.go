@@ -26,6 +26,8 @@ type HistoryStore interface {
 	ActiveMinutes(ctx context.Context, patientID uuid.UUID, from, to time.Time) (int, error)
 	HasActiveConsent(ctx context.Context, userID uuid.UUID, docType string) (bool, error)
 	CreateReport(ctx context.Context, r domain.Report) (domain.Report, error)
+	SetReportSummary(ctx context.Context, patientID, reportID uuid.UUID, summary, workImpact *string) error
+	CountReportsSince(ctx context.Context, patientID uuid.UUID, since time.Time) (int, error)
 	GetReport(ctx context.Context, patientID, id uuid.UUID) (domain.Report, error)
 	ListReports(ctx context.Context, patientID uuid.UUID, limit int, cursor string) ([]domain.Report, string, error)
 	DeleteReport(ctx context.Context, patientID, id uuid.UUID) error
@@ -76,6 +78,10 @@ func (h *History) stats(ctx context.Context, patientID uuid.UUID, from, to time.
 	return domain.ComputeStats(points, from, to, card.Thresholds, active), nil
 }
 
+// MaxReportsPerDay limits the reports a patient asks for in 24 hours: each
+// one may call the AI model for its summary.
+const MaxReportsPerDay = 20
+
 // CreateReport generates and saves the report of whole days (UC146).
 func (h *History) CreateReport(ctx context.Context, a domain.Account, period string, start, end time.Time) (domain.Report, error) {
 	pid, err := patientOf(a)
@@ -85,31 +91,56 @@ func (h *History) CreateReport(ctx context.Context, a domain.Account, period str
 	if err := domain.ValidateReportPeriod(period, start, end, domain.LisbonDate(h.now())); err != nil {
 		return domain.Report{}, err
 	}
+	n, err := h.store.CountReportsSince(ctx, pid, h.now().Add(-24*time.Hour))
+	if err != nil {
+		return domain.Report{}, err
+	}
+	if n >= MaxReportsPerDay {
+		return domain.Report{}, domain.RateLimited("You can create at most 20 reports in 24 hours.", time.Hour)
+	}
 	return h.generate(ctx, pid, a.ID, period, start, end, domain.GeneratedByPatient)
 }
 
+// generate saves the report first and asks Iris for its summary afterwards:
+// for the weekly reports, saving it is what claims it (the unique index), so
+// two API instances never pay for the same summary. A summary that fails
+// leaves the report without it.
 func (h *History) generate(ctx context.Context, patientID, userID uuid.UUID, period string, start, end time.Time, by string) (domain.Report, error) {
 	from, to := domain.DayStart(start), domain.DayStart(end.AddDate(0, 0, 1))
-	s, err := h.stats(ctx, patientID, from, to)
+	card, err := h.store.PatientCard(ctx, patientID)
 	if err != nil {
 		return domain.Report{}, err
 	}
+	points, err := h.store.ReadingPoints(ctx, patientID, from, to)
+	if err != nil {
+		return domain.Report{}, err
+	}
+	active, err := h.store.ActiveMinutes(ctx, patientID, from, to)
+	if err != nil {
+		return domain.Report{}, err
+	}
+	s := domain.ComputeStats(points, from, to, card.Thresholds, active)
 	if s.ReadingsCount == 0 {
 		return domain.Report{}, domain.ErrNoReadings
 	}
-	r := domain.ReportFromStats(s, patientID, period, start, end, by)
-	consent, err := h.store.HasActiveConsent(ctx, userID, domain.DocExternalAIProcessing)
+	r, err := h.store.CreateReport(ctx, domain.ReportFromStats(s, patientID, period, start, end, by))
 	if err != nil {
 		return domain.Report{}, err
 	}
-	if consent && h.ai != nil && h.ai.Configured() {
-		points, err := h.store.ReadingPoints(ctx, patientID, from, to)
-		if err == nil {
-			card, _ := h.store.PatientCard(ctx, patientID)
-			r.IrisSummary, r.WorkImpactAnalysis = h.summary(ctx, s, domain.Profile(points, card.Thresholds), end.Sub(start)/(24*time.Hour)+1)
-		}
+	consent, err := h.store.HasActiveConsent(ctx, userID, domain.DocExternalAIProcessing)
+	if err != nil || !consent || h.ai == nil || !h.ai.Configured() {
+		return r, nil
 	}
-	return h.store.CreateReport(ctx, r)
+	summary, impact := h.summary(ctx, s, domain.Profile(points, card.Thresholds), end.Sub(start)/(24*time.Hour)+1)
+	if summary == nil && impact == nil {
+		return r, nil
+	}
+	if err := h.store.SetReportSummary(ctx, patientID, r.ID, summary, impact); err != nil {
+		h.log.Warn("report summary: could not save it", "error", err)
+		return r, nil
+	}
+	r.IrisSummary, r.WorkImpactAnalysis = summary, impact
+	return r, nil
 }
 
 // summaryPrompt gives Iris only numbers and times of day: never who the
@@ -141,9 +172,14 @@ func (h *History) summary(ctx context.Context, s domain.Stats, profile []domain.
 	var b strings.Builder
 	b.WriteString(summaryPrompt)
 	fmt.Fprintf(&b, "- duração: %d dias; cobertura de dados: %.0f %%\n", int(days), s.CoveragePercent)
-	fmt.Fprintf(&b, "- intervalo alvo: %d a %d mg/dL\n", s.TargetMin, s.TargetMax)
-	fmt.Fprintf(&b, "- tempo no alvo: %.1f %%; abaixo: %.1f %%; acima: %.1f %%\n", *s.TimeInRange, *s.TimeBelowRange, *s.TimeAboveRange)
-	fmt.Fprintf(&b, "- média: %d mg/dL; coeficiente de variação: %.1f %%; GMI: %.2f %%\n", *s.MeanMgDl, *s.CoefficientOfVar, *s.GMIPercent)
+	fmt.Fprintf(&b, "- tempo entre 70 e 180 mg/dL: %.1f %%; abaixo de 70: %.1f %% (abaixo de 54: %.1f %%); acima de 180: %.1f %% (acima de 250: %.1f %%)\n",
+		*s.TimeInRange, *s.TimeBelowRange, *s.TimeBelow54, *s.TimeAboveRange, *s.TimeAbove250)
+	fmt.Fprintf(&b, "- alvo pessoal: %d a %d mg/dL; tempo no alvo pessoal: %.1f %%\n", s.TargetMin, s.TargetMax, *s.TimeInTarget)
+	gmi := "não calculado (precisa de 14 dias com dados suficientes)"
+	if s.GMIPercent != nil {
+		gmi = fmt.Sprintf("%.2f %%", *s.GMIPercent)
+	}
+	fmt.Fprintf(&b, "- média: %d mg/dL; coeficiente de variação: %.1f %%; GMI: %s\n", *s.MeanMgDl, *s.CoefficientOfVar, gmi)
 	fmt.Fprintf(&b, "- episódios de hipoglicemia: %d; de hiperglicemia: %d; minutos de atividade física: %d\n", s.HypoEpisodes, s.HyperEpisodes, s.ActiveMinutes)
 	for _, p := range profile {
 		if p.ReadingsCount == 0 {

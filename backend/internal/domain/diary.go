@@ -335,7 +335,20 @@ const (
 	LowConfidencePercent = 60
 	// A photo is analysed at most this many times (UC104).
 	MaxPhotoAttempts = 3
+
+	// Photo quotas: each photo costs a call to the AI model.
+	MaxPhotosPerMeal = 5
+	MaxPhotosPerDay  = 30 // per patient, in any 24 hours
 )
+
+// CarbsAgree reports whether the carbohydrates of a catalogue food, for the
+// weight seen in a photo, agree with the model's estimate: within 50 % of it,
+// or 5 g for foods with almost none. A photo item is matched with a food only
+// when they agree, so a wrong match (dried apple for an apple) never changes
+// the carbohydrates the patient sees.
+func CarbsAgree(estimated, catalogue float64) bool {
+	return math.Abs(catalogue-estimated) <= math.Max(5, 0.5*estimated)
+}
 
 // MealPhoto is a row of meal_photos.
 type MealPhoto struct {
@@ -365,6 +378,13 @@ type ProposedItem struct {
 	FoodID                *uuid.UUID `json:"food_id"`
 	ServingID             *uuid.UUID `json:"serving_id"`
 	ServingQuantity       *float64   `json:"serving_quantity"`
+	// The matched food as the catalogue gives it for the estimated weight,
+	// so the app shows what will be logged (photos analysed before 000005
+	// have none of these).
+	FoodName           *string  `json:"food_name"`
+	ServingDescription *string  `json:"serving_description"`
+	CarbsG             *float64 `json:"carbs_g"`
+	CaloriesKcal       *float64 `json:"calories_kcal"`
 }
 
 // PhotoAnalysis is the result of analysing a photo.

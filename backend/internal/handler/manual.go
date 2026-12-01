@@ -83,11 +83,9 @@ type nightscoutEntry struct {
 }
 
 func (s *Server) nightscoutDevice(w http.ResponseWriter, r *http.Request) (domain.Device, bool) {
-	secret := r.Header.Get("api-secret")
-	if secret == "" {
-		secret = r.URL.Query().Get("token")
-	}
-	d, err := s.healthData.NightscoutDevice(r.Context(), secret)
+	// Only the api-secret header: a secret in the query string would end up
+	// in the access logs of the proxy.
+	d, err := s.healthData.NightscoutDevice(r.Context(), r.Header.Get("api-secret"))
 	if err != nil {
 		s.writeError(w, r, err)
 		return d, false

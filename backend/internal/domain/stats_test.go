@@ -40,6 +40,17 @@ func TestComputeStatsSplitsTheTimeAndAddsUpTo100(t *testing.T) {
 	if s.HypoEpisodes != 1 || s.HyperEpisodes != 1 {
 		t.Fatalf("episodes hypo %d hyper %d, want 1 and 1", s.HypoEpisodes, s.HyperEpisodes)
 	}
+	if *s.TimeBelow54 != 0 || *s.TimeAbove250 != 0 || *s.TimeInTarget != 25 {
+		t.Fatalf("below 54 %v, above 250 %v, in target %v", *s.TimeBelow54, *s.TimeAbove250, *s.TimeInTarget)
+	}
+}
+
+func TestComputeStatsLevelTwoBands(t *testing.T) {
+	// 25 minutes: 50, 60, 260, 200, 120
+	s := ComputeStats(every5(50, 60, 260, 200, 120), t0, t0.Add(25*time.Minute), DefaultThresholds, 0)
+	if *s.TimeBelowRange != 40 || *s.TimeBelow54 != 20 || *s.TimeAboveRange != 40 || *s.TimeAbove250 != 20 || *s.TimeInRange != 20 {
+		t.Fatalf("TBR %v (<54 %v), TAR %v (>250 %v), TIR %v", *s.TimeBelowRange, *s.TimeBelow54, *s.TimeAboveRange, *s.TimeAbove250, *s.TimeInRange)
+	}
 }
 
 func TestComputeStatsMeanVariabilityAndGMI(t *testing.T) {
@@ -50,19 +61,42 @@ func TestComputeStatsMeanVariabilityAndGMI(t *testing.T) {
 	if *s.CoefficientOfVar != 33.3 {
 		t.Fatalf("CV = %v, want 33.3", *s.CoefficientOfVar)
 	}
-	if want := math.Round((3.31+0.02392*150)*100) / 100; *s.GMIPercent != want {
-		t.Fatalf("GMI = %v, want %v", *s.GMIPercent, want)
+	if s.GMIPercent != nil {
+		t.Fatalf("no GMI for 20 minutes: %v", *s.GMIPercent)
 	}
 	if s.ActiveMinutes != 45 {
 		t.Fatalf("active minutes = %d", s.ActiveMinutes)
 	}
 }
 
-func TestComputeStatsUsesThePatientsRange(t *testing.T) {
+func TestGMINeedsFourteenDaysWithData(t *testing.T) {
+	days := func(n int, everyMinutes time.Duration) []Point {
+		var out []Point
+		for at := t0; at.Before(t0.Add(time.Duration(n) * 24 * time.Hour)); at = at.Add(everyMinutes) {
+			out = append(out, Point{At: at, Value: 150})
+		}
+		return out
+	}
+	s := ComputeStats(days(14, 5*time.Minute), t0, t0.Add(14*24*time.Hour), DefaultThresholds, 0)
+	if want := math.Round((3.31+0.02392*150)*100) / 100; s.GMIPercent == nil || *s.GMIPercent != want {
+		t.Fatalf("GMI over 14 full days = %v, want %v", s.GMIPercent, want)
+	}
+	if s := ComputeStats(days(13, 5*time.Minute), t0, t0.Add(13*24*time.Hour), DefaultThresholds, 0); s.GMIPercent != nil {
+		t.Fatal("no GMI for 13 days")
+	}
+	if s := ComputeStats(days(14, 15*time.Minute), t0, t0.Add(14*24*time.Hour), DefaultThresholds, 0); s.GMIPercent != nil || !s.LowCoverage {
+		t.Fatalf("no GMI with a third of the data: coverage %v", s.CoveragePercent)
+	}
+}
+
+func TestComputeStatsUsesTheConsensusBandsAndThePatientsTarget(t *testing.T) {
 	limits := Thresholds{TargetMin: 80, TargetMax: 140, CriticalLow: 60, CriticalHigh: 250}
 	s := ComputeStats(every5(75, 100, 150, 100), t0, t0.Add(20*time.Minute), limits, 0)
-	if s.TargetMin != 80 || s.TargetMax != 140 || *s.TimeBelowRange != 25 || *s.TimeAboveRange != 25 {
-		t.Fatalf("stats with the patient's limits: %+v", s)
+	if *s.TimeInRange != 100 || *s.TimeBelowRange != 0 || *s.TimeAboveRange != 0 {
+		t.Fatalf("75 and 150 are inside 70-180: TIR %v TBR %v TAR %v", *s.TimeInRange, *s.TimeBelowRange, *s.TimeAboveRange)
+	}
+	if s.TargetMin != 80 || s.TargetMax != 140 || *s.TimeInTarget != 50 {
+		t.Fatalf("time in the patient's 80-140 target = %v, want 50", *s.TimeInTarget)
 	}
 }
 
@@ -95,7 +129,9 @@ func TestEpisodesNeedFifteenMinutes(t *testing.T) {
 	}{
 		{"10 minutes below is not an episode", []int{120, 60, 60, 120}, 0},
 		{"15 minutes below is one", []int{120, 60, 60, 60, 120}, 1},
-		{"two separate runs", []int{60, 60, 60, 120, 120, 60, 60, 60}, 2},
+		{"10 minutes below twice is none", []int{60, 60, 120, 60, 60, 120}, 0},
+		{"a short return does not split an episode", []int{60, 60, 60, 120, 120, 60, 60, 60}, 1},
+		{"15 minutes back in range ends it", []int{60, 60, 60, 120, 120, 120, 60, 60, 60}, 2},
 		{"never below", []int{120, 130, 140}, 0},
 	}
 	for _, tt := range tests {
@@ -113,6 +149,13 @@ func TestEpisodeEndsWhenDataStops(t *testing.T) {
 	points := append(every5(60, 60), Point{At: t0.Add(70 * time.Minute), Value: 60}, Point{At: t0.Add(75 * time.Minute), Value: 60})
 	if got := episodes(points, func(v int) bool { return v < 70 }); got != 0 {
 		t.Fatalf("episodes = %d, want 0", got)
+	}
+	// 15 minutes below, 20 minutes without data, 15 minutes below: the gap
+	// ends the first episode, so there are two.
+	points = append(every5(60, 60, 60), Point{At: t0.Add(35 * time.Minute), Value: 60},
+		Point{At: t0.Add(40 * time.Minute), Value: 60}, Point{At: t0.Add(45 * time.Minute), Value: 60})
+	if got := episodes(points, func(v int) bool { return v < 70 }); got != 2 {
+		t.Fatalf("episodes = %d, want 2", got)
 	}
 }
 
@@ -152,7 +195,7 @@ func TestCriticalAlertForReadings(t *testing.T) {
 	}{{55, AlertCriticalLow}, {54, AlertCriticalLow}, {56, ""}, {249, ""}, {250, AlertCriticalHigh}, {400, AlertCriticalHigh}}
 	for _, tt := range tests {
 		r.ValueMgDl = tt.value
-		a, ok := CriticalAlertFor(r, DefaultThresholds)
+		a, ok := CriticalAlertFor(r, DefaultThresholds, t0)
 		if (tt.want == "") == ok || (ok && a.Type != tt.want) {
 			t.Fatalf("value %d: alert %q (%v), want %q", tt.value, a.Type, ok, tt.want)
 		}
@@ -160,8 +203,83 @@ func TestCriticalAlertForReadings(t *testing.T) {
 			t.Fatalf("value %d: %+v", tt.value, a)
 		}
 	}
-	if got := CriticalAlertMessage(52, TrendFalling); got != "A glicemia está em 52 mg/dL e a descer." {
+	if got := CriticalAlertMessage(52, TrendFalling, t0, t0.Add(10*time.Minute)); got != "A glicemia está em 52 mg/dL e a descer." {
 		t.Fatalf("message = %q", got)
+	}
+	// t0 is 01:00 in Lisbon (summer time)
+	if got := CriticalAlertMessage(52, TrendFalling, t0, t0.Add(11*time.Minute)); got != "Às 01:00 a glicemia esteve em 52 mg/dL." {
+		t.Fatalf("a late reading is told in the past tense: %q", got)
+	}
+}
+
+func TestBatchAlertRaisesOneForTheLatestReading(t *testing.T) {
+	reading := func(id int64, minutes, value int) GlucoseReading {
+		return GlucoseReading{ID: id, MeasuredAt: t0.Add(time.Duration(minutes) * time.Minute), ValueMgDl: value, Trend: TrendStable}
+	}
+	// A phone back online sends an hour of low readings at once.
+	var hour []GlucoseReading
+	for i := 0; i < 12; i++ {
+		hour = append(hour, reading(int64(i+1), i*5, 45))
+	}
+	now := t0.Add(56 * time.Minute)
+	latest := hour[11]
+	a, ok := BatchAlert(hour, &latest, DefaultThresholds, now)
+	if !ok || *a.SourceReadingID != 12 || a.Message != "A glicemia está em 45 mg/dL." {
+		t.Fatalf("one alert, for the newest reading: %v %+v", ok, a)
+	}
+	if a, _ := BatchAlert(hour, &latest, DefaultThresholds, t0.Add(80*time.Minute)); a.Message != "Às 01:55 a glicemia esteve em 45 mg/dL." {
+		t.Fatalf("a batch that arrives late is told in the past tense: %q", a.Message)
+	}
+
+	recovered := append(append([]GlucoseReading(nil), hour...), reading(13, 60, 95))
+	latest = recovered[12]
+	if _, ok := BatchAlert(recovered, &latest, DefaultThresholds, t0.Add(61*time.Minute)); ok {
+		t.Fatal("the newest reading is back inside the limits: no alert")
+	}
+	newer := reading(99, 70, 140) // already stored, newer than the batch
+	if _, ok := BatchAlert(hour, &newer, DefaultThresholds, t0.Add(71*time.Minute)); ok {
+		t.Fatal("a newer reading is already stored: the batch is history")
+	}
+	if _, ok := BatchAlert(hour, nil, DefaultThresholds, t0.Add(3*time.Hour)); ok {
+		t.Fatal("readings older than 2 hours raise no alert")
+	}
+	if _, ok := BatchAlert(nil, nil, DefaultThresholds, now); ok {
+		t.Fatal("an empty batch raises nothing")
+	}
+}
+
+func TestAlertsOnlyCaregiversSeeNoValues(t *testing.T) {
+	value := 48
+	a := Alert{Type: AlertCriticalLow, Message: "A glicemia está em 48 mg/dL.", SourceValueMgDl: &value}
+	if got := a.SeenWith(AccessAlertsAndValues); got.SourceValueMgDl == nil || got.Message != a.Message {
+		t.Fatalf("alerts_and_values sees the value: %+v", got)
+	}
+	got := a.SeenWith(AccessAlertsOnly)
+	if got.SourceValueMgDl != nil || got.Message != "A glicemia está muito baixa." || a.SourceValueMgDl == nil {
+		t.Fatalf("alerts_only sees no value (and the original is untouched): %+v", got)
+	}
+	sensor := Alert{Type: AlertSensorExpiring, Message: "O sensor expira amanhã às 08:00."}
+	if sensor.SeenWith(AccessAlertsOnly).Message != sensor.Message {
+		t.Fatal("alerts without values keep their text")
+	}
+}
+
+func TestCarbsAgree(t *testing.T) {
+	tests := []struct {
+		estimated, catalogue float64
+		want                 bool
+	}{
+		{30, 43, true},   // cooked rice, a little more than the model thought
+		{20, 90, false},  // an apple matched with dried apple
+		{30, 14, false},  // less than half
+		{0, 4, true},     // meat: a few grams either way
+		{2, 8, false},    // a salad matched with something starchy
+		{100, 149, true}, // within 50 %
+	}
+	for _, tt := range tests {
+		if got := CarbsAgree(tt.estimated, tt.catalogue); got != tt.want {
+			t.Fatalf("CarbsAgree(%v, %v) = %v", tt.estimated, tt.catalogue, got)
+		}
 	}
 }
 
@@ -196,5 +314,16 @@ func TestReadingCheck(t *testing.T) {
 				t.Fatalf("code = %q, want %q", code, tt.want)
 			}
 		})
+	}
+}
+
+func TestComputeStatsIsStableWithReadingsAtTheSameInstant(t *testing.T) {
+	// A sensor and a meter at the same minute, sent in either order.
+	a := []Point{{At: t0, Value: 60}, {At: t0, Value: 120}, {At: t0.Add(5 * time.Minute), Value: 120}}
+	b := []Point{{At: t0, Value: 120}, {At: t0, Value: 60}, {At: t0.Add(5 * time.Minute), Value: 120}}
+	sa := ComputeStats(a, t0, t0.Add(10*time.Minute), DefaultThresholds, 0)
+	sb := ComputeStats(b, t0, t0.Add(10*time.Minute), DefaultThresholds, 0)
+	if *sa.TimeBelowRange != *sb.TimeBelowRange || *sa.MeanMgDl != *sb.MeanMgDl {
+		t.Fatalf("the order of the input changed the metrics: %v/%v and %v/%v", *sa.TimeBelowRange, *sa.MeanMgDl, *sb.TimeBelowRange, *sb.MeanMgDl)
 	}
 }

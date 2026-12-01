@@ -138,6 +138,8 @@ func toPhoto(p domain.MealPhoto, files *service.Files) api.MealPhoto {
 			Name: it.Name, EstimatedWeightG: nullableOf(it.EstimatedWeightG), EstimatedCarbsG: nullableOf(it.EstimatedCarbsG),
 			EstimatedCaloriesKcal: nullableOf(it.EstimatedCaloriesKcal), FoodId: nullableOf(it.FoodID),
 			ServingId: nullableOf(it.ServingID), ServingQuantity: nullableOf(it.ServingQuantity),
+			FoodName: nullableOf(it.FoodName), ServingDescription: nullableOf(it.ServingDescription),
+			CarbsG: nullableOf(it.CarbsG), CaloriesKcal: nullableOf(it.CaloriesKcal),
 		})
 	}
 	return out
@@ -170,7 +172,9 @@ func toStats(s domain.Stats) api.GlucoseStats {
 	return api.GlucoseStats{
 		From: s.From.UTC(), To: s.To.UTC(), TargetMinMgDl: s.TargetMin, TargetMaxMgDl: s.TargetMax, ReadingsCount: s.ReadingsCount,
 		CoveragePercent: s.CoveragePercent, TimeInRangePercent: nullableOf(s.TimeInRange), TimeBelowRangePercent: nullableOf(s.TimeBelowRange),
-		TimeAboveRangePercent: nullableOf(s.TimeAboveRange), MeanGlucoseMgDl: nullableOf(s.MeanMgDl), StdDevMgDl: nullableOf(s.StdDevMgDl),
+		TimeAboveRangePercent: nullableOf(s.TimeAboveRange), TimeBelow54Percent: nullableOf(s.TimeBelow54),
+		TimeAbove250Percent: nullableOf(s.TimeAbove250), TimeInTargetPercent: nullableOf(s.TimeInTarget),
+		MeanGlucoseMgDl: nullableOf(s.MeanMgDl), StdDevMgDl: nullableOf(s.StdDevMgDl),
 		CoefficientOfVariationPercent: nullableOf(s.CoefficientOfVar), GmiPercent: nullableOf(s.GMIPercent),
 		HypoEpisodes: s.HypoEpisodes, HyperEpisodes: s.HyperEpisodes, ActiveMinutes: s.ActiveMinutes,
 	}
@@ -182,7 +186,8 @@ func toReport(r domain.Report) api.ClinicalReport {
 		EndDate: openapi_types.Date{Time: r.EndDate}, GeneratedByRole: api.ReportGeneratedBy(r.GeneratedByRole),
 		TargetMinMgDl: 70, TargetMaxMgDl: 180, LowCoverage: r.LowCoverage(),
 		TimeInRangePercent: r.TimeInRange, TimeBelowRangePercent: r.TimeBelowRange, TimeAboveRangePercent: r.TimeAboveRange,
-		MeanGlucoseMgDl: r.MeanMgDl, StdDevMgDl: nullableOf(r.StdDevMgDl), CoefficientOfVariationPercent: nullableOf(r.CoefficientOfVar),
+		TimeBelow54Percent: nullableOf(r.TimeBelow54), TimeAbove250Percent: nullableOf(r.TimeAbove250),
+		TimeInTargetPercent: nullableOf(r.TimeInTarget), MeanGlucoseMgDl: r.MeanMgDl, StdDevMgDl: nullableOf(r.StdDevMgDl), CoefficientOfVariationPercent: nullableOf(r.CoefficientOfVar),
 		GmiPercent: nullableOf(r.GMIPercent), HypoEpisodes: r.HypoEpisodes, HyperEpisodes: r.HyperEpisodes,
 		IrisSummary: nullableOf(r.IrisSummary), WorkImpactAnalysis: nullableOf(r.WorkImpactAnalysis), CreatedAt: r.CreatedAt.UTC(),
 	}

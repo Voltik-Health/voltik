@@ -28,7 +28,7 @@ type DiaryStore interface {
 	PatientCard(ctx context.Context, patientID uuid.UUID) (domain.PatientCard, error)
 	HasActiveConsent(ctx context.Context, userID uuid.UUID, docType string) (bool, error)
 	ReadingPoints(ctx context.Context, patientID uuid.UUID, from, to time.Time) ([]domain.Point, error)
-	SearchFoods(ctx context.Context, userID uuid.UUID, q string, limit int) ([]domain.Food, error)
+	MatchFood(ctx context.Context, name string, limit int) ([]domain.Food, error)
 	GetFile(ctx context.Context, id uuid.UUID) (domain.StoredFile, error)
 
 	CreateMeal(ctx context.Context, userID uuid.UUID, m domain.Meal, items []domain.MealItemInput) (domain.Meal, bool, error)
@@ -42,6 +42,7 @@ type DiaryStore interface {
 	MealsDueForImpact(ctx context.Context, now time.Time, limit int) ([]domain.Meal, error)
 	SetPostprandial(ctx context.Context, mealID uuid.UUID, delta *int) error
 
+	PhotoCounts(ctx context.Context, patientID, mealID uuid.UUID, since time.Time) (meal, recent int, err error)
 	CreateMealPhoto(ctx context.Context, patientID, mealID uuid.UUID, file domain.StoredFile) (domain.MealPhoto, error)
 	GetMealPhoto(ctx context.Context, patientID, mealID, photoID uuid.UUID) (domain.MealPhoto, error)
 	ClaimPhotoAnalyses(ctx context.Context, now time.Time, limit int) ([]domain.MealPhoto, error)
@@ -318,11 +319,22 @@ const (
 	MaxPhotoBytes    = 5 << 20
 	maxPhotoSide     = 1600
 	photoJPEGQuality = 85
+	// A small file can declare a huge image (a "decompression bomb"): the
+	// size is read from the header and checked before anything is decoded.
+	maxPhotoInputSide   = 8000
+	maxPhotoInputPixels = 16_000_000 // a 12 MP phone photo fits; the app sends 1600 px anyway
 )
+
+// decodeSlots lets at most two photos be decoded at once: a 16-megapixel
+// image takes up to 64 MB while it is decoded, and the production container
+// has 384 MB.
+var decodeSlots = make(chan struct{}, 2)
 
 // UploadPhoto stores a photo of the meal and queues its analysis. The image
 // is decoded and saved again as JPEG of at most 1600 px, which also drops
 // every metadata (location, date, phone) the app may have left (RNF06).
+// Each photo costs a call to the AI model, so a meal has at most 5 photos and
+// a patient sends at most 30 in 24 hours.
 func (d *Diary) UploadPhoto(ctx context.Context, a domain.Account, mealID uuid.UUID, data []byte) (domain.MealPhoto, error) {
 	pid, err := patientOf(a)
 	if err != nil {
@@ -338,7 +350,20 @@ func (d *Diary) UploadPhoto(ctx context.Context, a domain.Account, mealID uuid.U
 	if len(data) > MaxPhotoBytes {
 		return domain.MealPhoto{}, domain.ErrPayloadTooLarge
 	}
-	clean, err := cleanImage(data)
+	if _, err := d.store.GetMeal(ctx, pid, mealID); err != nil {
+		return domain.MealPhoto{}, err
+	}
+	perMeal, recent, err := d.store.PhotoCounts(ctx, pid, mealID, d.now().Add(-24*time.Hour))
+	if err != nil {
+		return domain.MealPhoto{}, err
+	}
+	if perMeal >= domain.MaxPhotosPerMeal {
+		return domain.MealPhoto{}, domain.InvalidState("This meal already has 5 photos.")
+	}
+	if recent >= domain.MaxPhotosPerDay {
+		return domain.MealPhoto{}, domain.RateLimited("You can send at most 30 meal photos in 24 hours.", time.Hour)
+	}
+	clean, err := cleanImage(ctx, data)
 	if err != nil {
 		return domain.MealPhoto{}, err
 	}
@@ -350,12 +375,27 @@ func (d *Diary) UploadPhoto(ctx context.Context, a domain.Account, mealID uuid.U
 }
 
 // cleanImage decodes a JPEG, PNG or WebP image, shrinks it to at most
-// 1600 px and encodes it as JPEG without metadata.
-func cleanImage(data []byte) ([]byte, error) {
+// 1600 px and encodes it as JPEG without metadata. Images larger than
+// 8000 px on a side or 16 megapixels are refused before being decoded.
+func cleanImage(ctx context.Context, data []byte) ([]byte, error) {
 	switch http.DetectContentType(data) {
 	case "image/jpeg", "image/png", "image/webp":
 	default:
 		return nil, domain.ErrUnsupportedMediaType
+	}
+	cfg, _, err := image.DecodeConfig(bytes.NewReader(data))
+	if err != nil {
+		return nil, domain.ErrUnsupportedMediaType
+	}
+	if cfg.Width <= 0 || cfg.Height <= 0 || cfg.Width > maxPhotoInputSide || cfg.Height > maxPhotoInputSide ||
+		cfg.Width*cfg.Height > maxPhotoInputPixels {
+		return nil, domain.ErrPayloadTooLarge
+	}
+	select {
+	case decodeSlots <- struct{}{}:
+		defer func() { <-decodeSlots }()
+	case <-ctx.Done():
+		return nil, ctx.Err()
 	}
 	img, _, err := image.Decode(bytes.NewReader(data))
 	if err != nil {
@@ -396,10 +436,14 @@ func (d *Diary) ConfirmPhoto(ctx context.Context, a domain.Account, mealID, phot
 }
 
 // photoPrompt asks for the foods of the photo. The image carries no data
-// about the patient (RNF06), and the answer is only a proposal (UC104).
+// about the patient (RNF06), and the answer is only a proposal (UC104). The
+// names follow the INSA food table (food first, then how it was cooked), so
+// they can be matched with the catalogue.
 const photoPrompt = `És um nutricionista português. Na fotografia está uma refeição.
-Identifica cada alimento ou prato visível, com nomes simples em português de Portugal
-(por exemplo "arroz branco cozido", "bife de vaca grelhado", "batata frita", "sopa de legumes").
+Identifica cada alimento ou prato visível e dá-lhe o nome que teria na Tabela da Composição
+de Alimentos do INSA: primeiro o alimento, depois a forma de preparação, sem marcas
+(por exemplo "Arroz cozido simples", "Vaca, bife grelhado", "Batata frita caseira",
+"Feijão preto cozido", "Salada de alface e tomate", "Pão de trigo", "Maçã").
 Para cada um estima o peso em gramas, os hidratos de carbono em gramas (sem contar a fibra)
 e as calorias. Dá também a tua confiança global na estimativa, de 0 a 100.
 Se não houver comida na imagem, devolve a lista vazia e confiança 0.
@@ -461,7 +505,7 @@ func (d *Diary) AnalyzePhotos(ctx context.Context) {
 
 func (d *Diary) analyze(ctx context.Context, p domain.MealPhoto) string {
 	fail := func(reason string, err error) string {
-		if p.Attempts < domain.MaxPhotoAttempts && !errors.Is(err, gemini.ErrNotConfigured) {
+		if p.Attempts < domain.MaxPhotoAttempts && !errors.Is(err, gemini.ErrNotConfigured) && !errors.Is(err, errConsentRevoked) {
 			d.log.Warn("photo analysis failed, will retry", "reason", reason, "error", err)
 			return domain.PhotoPending
 		}
@@ -476,6 +520,18 @@ func (d *Diary) analyze(ctx context.Context, p domain.MealPhoto) string {
 	}
 	if p.FileID == nil {
 		return fail("photo without image", errors.New("no file"))
+	}
+	// The consent may have been revoked while the photo waited (RGPD art. 7(3)).
+	card, err := d.store.PatientCard(ctx, p.PatientID)
+	if err != nil {
+		return fail("patient not found", err)
+	}
+	consent, err := d.store.HasActiveConsent(ctx, card.UserID, domain.DocExternalAIProcessing)
+	if err != nil {
+		return fail("could not check the consent", err)
+	}
+	if !consent {
+		return fail("the external_ai_processing consent was revoked", errConsentRevoked)
 	}
 	file, err := d.store.GetFile(ctx, *p.FileID)
 	if err != nil {
@@ -512,22 +568,20 @@ func (d *Diary) analyze(ctx context.Context, p domain.MealPhoto) string {
 	return domain.PhotoCompleted
 }
 
-// matchCatalogue finds the closest food of the catalogue and the number of
-// servings that matches the estimated weight (UC104 step 5).
+// errConsentRevoked stops the analysis of a photo whose patient revoked the
+// external_ai_processing consent: it is never sent to the model.
+var errConsentRevoked = errors.New("consent revoked")
+
+// matchCatalogue matches a photo item with a food of the catalogue (UC104
+// step 5): the first candidate of MatchFood with a serving in grams whose
+// carbohydrates, for the estimated weight, agree with the model's estimate.
+// Without such a food the item keeps only the model's estimate, and the
+// patient picks the food.
 func (d *Diary) matchCatalogue(ctx context.Context, item *domain.ProposedItem) {
-	// "arroz branco cozido" may only match "Arroz cozido simples": drop words
-	// from the end until something matches.
-	var foods []domain.Food
-	words := strings.Fields(item.Name)
-	for n := len(words); n >= 1 && len(foods) == 0; n-- {
-		q := strings.Join(words[:n], " ")
-		if utf8.RuneCountInString(q) < 3 {
-			break
-		}
-		var err error
-		if foods, err = d.store.SearchFoods(ctx, uuid.Nil, q, 5); err != nil {
-			return
-		}
+	foods, err := d.store.MatchFood(ctx, item.Name, 10)
+	if err != nil {
+		d.log.Warn("photo analysis: could not match a food", "error", err)
+		return
 	}
 	for _, f := range foods {
 		servings := append([]domain.FoodServing(nil), f.Servings...)
@@ -542,8 +596,13 @@ func (d *Diary) matchCatalogue(ctx context.Context, item *domain.ProposedItem) {
 			if q < domain.MinServingQuantity || q > domain.MaxServingQuantity {
 				continue
 			}
-			fid, sid := f.ID, s.ID
+			carbs, kcal := domain.Round2(s.CarbsG*q), domain.Round2(s.CaloriesKcal*q)
+			if !domain.CarbsAgree(*item.EstimatedCarbsG, carbs) {
+				break // another food may agree
+			}
+			fid, sid, name, desc := f.ID, s.ID, f.Name, s.Description
 			item.FoodID, item.ServingID, item.ServingQuantity = &fid, &sid, &q
+			item.FoodName, item.ServingDescription, item.CarbsG, item.CaloriesKcal = &name, &desc, &carbs, &kcal
 			return
 		}
 	}

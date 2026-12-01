@@ -60,3 +60,29 @@ func TestLoadReportsEveryProblem(t *testing.T) {
 		}
 	}
 }
+
+func TestProductionNeedsPushAndHTTPS(t *testing.T) {
+	setRequired(t)
+	t.Setenv("ENVIRONMENT", "production")
+	_, err := Load()
+	if err == nil || !strings.Contains(err.Error(), "FIREBASE_CREDENTIALS") || !strings.Contains(err.Error(), "PUBLIC_URL") {
+		t.Fatalf("production without Firebase and PUBLIC_URL must not start: %v", err)
+	}
+	t.Setenv("FIREBASE_CREDENTIALS_BASE64", "e30=") // {}: checked when the client is created
+	t.Setenv("PUBLIC_URL", "http://api.voltik.pt")
+	if _, err := Load(); err == nil || !strings.Contains(err.Error(), "https://") {
+		t.Fatalf("production needs https: %v", err)
+	}
+	t.Setenv("PUBLIC_URL", "https://api.voltik.pt/")
+	c, err := Load()
+	if err != nil || c.PublicURL != "https://api.voltik.pt" || c.SMSProvider != "log" {
+		t.Fatalf("a valid production configuration (SMS may stay on log): %+v %v", c.PublicURL, err)
+	}
+
+	t.Setenv("ENVIRONMENT", "staging")
+	t.Setenv("FIREBASE_CREDENTIALS_BASE64", "")
+	t.Setenv("PUBLIC_URL", "")
+	if _, err := Load(); err != nil {
+		t.Fatalf("staging may run without Firebase: %v", err)
+	}
+}

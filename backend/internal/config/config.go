@@ -27,8 +27,10 @@ type Config struct {
 	FacebookAppID     string
 	FacebookAppSecret string
 
-	// Health data (DVT-79). Every integration is optional: without it the
-	// API still works and says in the log what is off.
+	// Health data (DVT-79). Locally and in staging every integration is
+	// optional: without it the API still works and says in the log what is
+	// off. Production needs Firebase (alerts must reach the phones) and its
+	// public https URL; SMS may stay on log until there is a provider account.
 	PublicURL              string // public base URL, for signed file links and the Nightscout URL
 	FirebaseCredentials    []byte // service-account JSON of the Firebase project (push)
 	GeminiAPIKey           string // meal photos and report summaries
@@ -58,6 +60,7 @@ func Load() (Config, error) {
 	for _, o := range list("CORS_ORIGINS") {
 		c.CORSOrigins[o] = true
 	}
+	publicURL := strings.TrimSpace(os.Getenv("PUBLIC_URL"))
 	c.PublicURL = strings.TrimRight(getOr("PUBLIC_URL", "http://localhost:"+c.Port), "/")
 	c.GeminiAPIKey = strings.TrimSpace(os.Getenv("GEMINI_API_KEY"))
 	c.GeminiModel = strings.TrimSpace(os.Getenv("GEMINI_MODEL"))
@@ -102,6 +105,14 @@ func Load() (Config, error) {
 	}
 	if !strings.HasPrefix(c.PublicURL, "http://") && !strings.HasPrefix(c.PublicURL, "https://") {
 		errs = append(errs, fmt.Errorf("PUBLIC_URL must start with http:// or https://, not %q", c.PublicURL))
+	}
+	if c.Environment == "production" {
+		if len(c.FirebaseCredentials) == 0 {
+			errs = append(errs, errors.New("FIREBASE_CREDENTIALS_FILE or FIREBASE_CREDENTIALS_BASE64 is required in production: without it no alert reaches a phone"))
+		}
+		if !strings.HasPrefix(publicURL, "https://") {
+			errs = append(errs, errors.New("PUBLIC_URL must be the public https:// address of the API in production (signed file links and the Nightscout URL use it)"))
+		}
 	}
 	return c, errors.Join(errs...)
 }

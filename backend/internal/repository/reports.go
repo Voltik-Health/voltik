@@ -15,14 +15,14 @@ import (
 const reportColumns = `
 	r.id, r.patient_id, r.period_type, r.start_date, r.end_date, r.generated_by_role, r.target_min_mg_dl, r.target_max_mg_dl,
 	r.coverage_percent, r.time_in_range_percent, r.time_below_range_percent, r.time_above_range_percent,
-	r.mean_glucose_mg_dl, r.std_dev_mg_dl, r.coefficient_of_variation_percent, r.gmi_percent,
+	r.time_below_54_percent, r.time_above_250_percent, r.time_in_target_percent, r.mean_glucose_mg_dl, r.std_dev_mg_dl, r.coefficient_of_variation_percent, r.gmi_percent,
 	r.hypo_episodes, r.hyper_episodes, r.iris_summary, r.work_impact_analysis, r.pdf_file_id, r.created_at`
 
 func scanReport(row pgx.Row) (domain.Report, error) {
 	var r domain.Report
 	err := row.Scan(&r.ID, &r.PatientID, &r.PeriodType, &r.StartDate, &r.EndDate, &r.GeneratedByRole, &r.TargetMin, &r.TargetMax,
 		&r.CoveragePercent, &r.TimeInRange, &r.TimeBelowRange, &r.TimeAboveRange,
-		&r.MeanMgDl, &r.StdDevMgDl, &r.CoefficientOfVar, &r.GMIPercent,
+		&r.TimeBelow54, &r.TimeAbove250, &r.TimeInTarget, &r.MeanMgDl, &r.StdDevMgDl, &r.CoefficientOfVar, &r.GMIPercent,
 		&r.HypoEpisodes, &r.HyperEpisodes, &r.IrisSummary, &r.WorkImpactAnalysis, &r.PDFFileID, &r.CreatedAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return r, domain.ErrNotFound
@@ -31,18 +31,21 @@ func scanReport(row pgx.Row) (domain.Report, error) {
 }
 
 // CreateReport saves a report (UC146, UC147). A weekly report that already
-// exists for the patient and week is ErrReportExists.
+// exists for the patient and week is ErrReportExists: the insert is what
+// claims the weekly report, before the summary is asked for.
 func (s *Store) CreateReport(ctx context.Context, r domain.Report) (domain.Report, error) {
 	var id uuid.UUID
 	err := s.pool.QueryRow(ctx, `
 		INSERT INTO clinical_reports (patient_id, period_type, start_date, end_date, generated_by_role,
 		       target_min_mg_dl, target_max_mg_dl, coverage_percent, time_in_range_percent, time_below_range_percent,
-		       time_above_range_percent, mean_glucose_mg_dl, std_dev_mg_dl, coefficient_of_variation_percent,
+		       time_above_range_percent, time_below_54_percent, time_above_250_percent, time_in_target_percent,
+		       mean_glucose_mg_dl, std_dev_mg_dl, coefficient_of_variation_percent,
 		       gmi_percent, hypo_episodes, hyper_episodes, iris_summary, work_impact_analysis)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22)
 		RETURNING id`,
 		r.PatientID, r.PeriodType, r.StartDate, r.EndDate, r.GeneratedByRole, r.TargetMin, r.TargetMax, r.CoveragePercent,
-		r.TimeInRange, r.TimeBelowRange, r.TimeAboveRange, r.MeanMgDl, r.StdDevMgDl, r.CoefficientOfVar,
+		r.TimeInRange, r.TimeBelowRange, r.TimeAboveRange, r.TimeBelow54, r.TimeAbove250, r.TimeInTarget,
+		r.MeanMgDl, r.StdDevMgDl, r.CoefficientOfVar,
 		r.GMIPercent, r.HypoEpisodes, r.HyperEpisodes, r.IrisSummary, r.WorkImpactAnalysis).Scan(&id)
 	if database.IsUniqueViolation(err, "uq_clinical_reports_weekly") {
 		return domain.Report{}, domain.ErrReportExists
@@ -51,6 +54,25 @@ func (s *Store) CreateReport(ctx context.Context, r domain.Report) (domain.Repor
 		return domain.Report{}, err
 	}
 	return s.GetReport(ctx, r.PatientID, id)
+}
+
+// SetReportSummary saves the Iris texts of a report, asked for after the
+// report was saved.
+func (s *Store) SetReportSummary(ctx context.Context, patientID, reportID uuid.UUID, summary, workImpact *string) error {
+	_, err := s.pool.Exec(ctx, `
+		UPDATE clinical_reports SET iris_summary = $3, work_impact_analysis = $4
+		 WHERE id = $1 AND patient_id = $2 AND deleted_at IS NULL`, reportID, patientID, summary, workImpact)
+	return err
+}
+
+// CountReportsSince counts the reports the patient asked for since the given
+// instant, deleted ones included (the daily quota).
+func (s *Store) CountReportsSince(ctx context.Context, patientID uuid.UUID, since time.Time) (int, error) {
+	var n int
+	err := s.pool.QueryRow(ctx, `
+		SELECT count(*) FROM clinical_reports
+		 WHERE patient_id = $1 AND generated_by_role = 'patient' AND created_at >= $2`, patientID, since).Scan(&n)
+	return n, err
 }
 
 // GetReport reads one of the patient's live reports.

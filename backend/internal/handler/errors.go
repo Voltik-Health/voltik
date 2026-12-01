@@ -3,7 +3,9 @@ package handler
 import (
 	"encoding/json"
 	"errors"
+	"math"
 	"net/http"
+	"strconv"
 
 	"github.com/voltik/voltik/backend/internal/api"
 	"github.com/voltik/voltik/backend/internal/database"
@@ -25,6 +27,7 @@ func errorResponse(err error) (int, api.Error) {
 		pending  *domain.PendingDeletionError
 		outdated *domain.OutdatedDocumentError
 		state    *domain.StateError
+		limited  *domain.RateLimitError
 		tooLarge *http.MaxBytesError
 	)
 	status, code, message := http.StatusInternalServerError, "internal_error", "Unexpected server error."
@@ -37,6 +40,10 @@ func errorResponse(err error) (int, api.Error) {
 		for _, i := range invalid.Issues {
 			details = append(details, api.ErrorDetail{Field: i.Field, Issue: i.Issue})
 		}
+	case database.IsInvalidText(err):
+		status, code, message = http.StatusBadRequest, "invalid_request", "Text fields cannot contain the NUL character."
+	case errors.As(err, &limited):
+		status, code, message = http.StatusTooManyRequests, "rate_limited", limited.Message
 	case errors.Is(err, domain.ErrUnauthenticated):
 		status, code, message = http.StatusUnauthorized, "unauthenticated", "The session token is missing, invalid or expired."
 	case errors.Is(err, domain.ErrInvalidProviderToken):
@@ -106,6 +113,11 @@ func (s *Server) writeError(w http.ResponseWriter, r *http.Request, err error) {
 		s.log.Warn("dependency not reachable", "request_id", requestID(r.Context()), "error", err)
 	case status == http.StatusUnauthorized:
 		w.Header().Set("WWW-Authenticate", `Bearer realm="voltik"`)
+	case status == http.StatusTooManyRequests:
+		var limited *domain.RateLimitError
+		if errors.As(err, &limited) {
+			w.Header().Set("Retry-After", strconv.Itoa(int(math.Ceil(limited.RetryAfter.Seconds()))))
+		}
 	}
 	writeJSON(w, status, body)
 }

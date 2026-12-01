@@ -15,8 +15,8 @@ import (
 // AlertStore is what the alert service needs from the database.
 type AlertStore interface {
 	ListAlerts(ctx context.Context, patientID uuid.UUID, f domain.AlertFilter) ([]domain.Alert, string, error)
-	AcknowledgeAlert(ctx context.Context, alertID, userID uuid.UUID) (domain.Alert, bool, error)
-	ResolveAlert(ctx context.Context, alertID, userID uuid.UUID, status string, notes *string) (domain.Alert, bool, error)
+	AcknowledgeAlert(ctx context.Context, alertID, userID uuid.UUID) (domain.AlertChange, error)
+	ResolveAlert(ctx context.Context, alertID, userID uuid.UUID, status string, notes *string) (domain.AlertChange, error)
 	MarkNotification(ctx context.Context, recipientID, userID uuid.UUID, status string) error
 	AlertUsers(ctx context.Context, alertID uuid.UUID, except uuid.UUID) ([]uuid.UUID, error)
 	RaiseAlert(ctx context.Context, n domain.NewAlert, now time.Time) (domain.Alert, bool, error)
@@ -58,13 +58,18 @@ func (s *Alerts) List(ctx context.Context, a domain.Account, f domain.AlertFilte
 	return s.store.ListAlerts(ctx, pid, f)
 }
 
-// Acknowledge records that the caller, a recipient of the alert, saw it (UC118).
+// Acknowledge records that the caller, a recipient of the alert who still
+// has access to it, saw it (UC118). A caregiver with alerts_only permission
+// gets the alert without the glucose value.
 func (s *Alerts) Acknowledge(ctx context.Context, a domain.Account, alertID uuid.UUID) (domain.Alert, error) {
-	alert, changed, err := s.store.AcknowledgeAlert(ctx, alertID, a.ID)
-	if err == nil && changed {
-		s.tellOthers(alert, a.ID)
+	c, err := s.store.AcknowledgeAlert(ctx, alertID, a.ID)
+	if err != nil {
+		return domain.Alert{}, err
 	}
-	return alert, err
+	if c.Changed {
+		s.tellOthers(c.Alert, a.ID)
+	}
+	return c.Alert.SeenWith(c.Access), nil
 }
 
 // Resolve closes the alert as resolved or dismissed (UC119).
@@ -83,11 +88,14 @@ func (s *Alerts) Resolve(ctx context.Context, a domain.Account, alertID uuid.UUI
 			notes = &trimmed
 		}
 	}
-	alert, changed, err := s.store.ResolveAlert(ctx, alertID, a.ID, status, notes)
-	if err == nil && changed {
-		s.tellOthers(alert, a.ID)
+	c, err := s.store.ResolveAlert(ctx, alertID, a.ID, status, notes)
+	if err != nil {
+		return domain.Alert{}, err
 	}
-	return alert, err
+	if c.Changed {
+		s.tellOthers(c.Alert, a.ID)
+	}
+	return c.Alert.SeenWith(c.Access), nil
 }
 
 // tellOthers lets the other recipients hide an alert someone handled (UC118 step 5).

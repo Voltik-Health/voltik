@@ -78,7 +78,7 @@ func (s *Store) IngestGlucose(ctx context.Context, patientID uuid.UUID, in []dom
 			SELECT $1, NULLIF(u.device_id, '')::uuid, u.measured_at, u.value, u.trend, u.source, NULLIF(u.quality, -1), u.key
 			  FROM unnest($2::text[], $3::timestamptz[], $4::int[], $5::text[], $6::text[], $7::int[], $8::text[])
 			       AS u(device_id, measured_at, value, trend, source, quality, key)
-			ON CONFLICT (idempotency_key) DO NOTHING
+			ON CONFLICT (patient_id, idempotency_key) DO NOTHING
 			RETURNING `+readingColumns,
 			patientID, devices, times, values, trends, sources, qualities, keys))
 		if err != nil {
@@ -168,7 +168,7 @@ func (s *Store) CreateManualReading(ctx context.Context, patientID uuid.UUID, in
 	r, err := scanReading(s.pool.QueryRow(ctx, `
 		INSERT INTO glucose_readings (patient_id, measured_at, value_mg_dl, trend, source, idempotency_key)
 		VALUES ($1, $2, $3, 'unknown', 'manual_fingerstick', $4)
-		ON CONFLICT (idempotency_key) DO NOTHING
+		ON CONFLICT (patient_id, idempotency_key) DO NOTHING
 		RETURNING `+readingColumns, patientID, in.MeasuredAt, in.ValueMgDl, in.IdempotencyKey))
 	if err == nil {
 		return r, true, nil
@@ -185,7 +185,8 @@ func (s *Store) CreateManualReading(ctx context.Context, patientID uuid.UUID, in
 }
 
 // UpdateManualReading lets apply correct a manual reading (UC084). Readings
-// of sensors and platforms answer ErrReadingImmutable.
+// of sensors and platforms answer ErrReadingImmutable. A pending alert of a
+// reading corrected to a value inside the critical limits is dismissed.
 func (s *Store) UpdateManualReading(ctx context.Context, patientID uuid.UUID, id int64, apply func(*domain.GlucoseReading) error) (domain.GlucoseReading, error) {
 	var r domain.GlucoseReading
 	err := database.WithTx(ctx, s.pool, func(tx pgx.Tx) error {
@@ -201,14 +202,17 @@ func (s *Store) UpdateManualReading(ctx context.Context, patientID uuid.UUID, id
 		if err := apply(&r); err != nil {
 			return err
 		}
-		_, err = tx.Exec(ctx, `UPDATE glucose_readings SET value_mg_dl = $2, measured_at = $3 WHERE id = $1`,
-			r.ID, r.ValueMgDl, r.MeasuredAt)
-		return err
+		if _, err := tx.Exec(ctx, `UPDATE glucose_readings SET value_mg_dl = $2, measured_at = $3 WHERE id = $1`,
+			r.ID, r.ValueMgDl, r.MeasuredAt); err != nil {
+			return err
+		}
+		return dismissReadingAlert(ctx, tx, r.ID, "A leitura foi corrigida e já não está fora dos limites críticos.", true)
 	})
 	return r, err
 }
 
-// DeleteManualReading deletes a manual reading logically (UC084).
+// DeleteManualReading deletes a manual reading logically (UC084), and
+// dismisses its pending alert.
 func (s *Store) DeleteManualReading(ctx context.Context, patientID uuid.UUID, id int64) error {
 	return database.WithTx(ctx, s.pool, func(tx pgx.Tx) error {
 		r, err := scanReading(tx.QueryRow(ctx, `SELECT `+readingColumns+` FROM glucose_readings
@@ -219,8 +223,10 @@ func (s *Store) DeleteManualReading(ctx context.Context, patientID uuid.UUID, id
 		if r.Source != domain.SourceManual {
 			return domain.ErrReadingImmutable
 		}
-		_, err = tx.Exec(ctx, `UPDATE glucose_readings SET deleted_at = now() WHERE id = $1`, id)
-		return err
+		if _, err := tx.Exec(ctx, `UPDATE glucose_readings SET deleted_at = now() WHERE id = $1`, id); err != nil {
+			return err
+		}
+		return dismissReadingAlert(ctx, tx, id, "A leitura foi apagada.", false)
 	})
 }
 
