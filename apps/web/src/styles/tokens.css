@@ -84,10 +84,10 @@
   --v-touch-min: 48px;
   --v-button-height: 56px;
   --v-button-height-compact: 48px;
-  --v-threshold-critical-low-mg-dl: 55;
+  --v-threshold-default-critical-low-mg-dl: 55;
   --v-threshold-default-target-min-mg-dl: 70;
   --v-threshold-default-target-max-mg-dl: 180;
-  --v-threshold-critical-high-mg-dl: 250;
+  --v-threshold-default-critical-high-mg-dl: 250;
   --v-threshold-stale-reading-minutes: 10;
 }
 

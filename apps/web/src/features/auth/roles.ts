@@ -22,7 +22,7 @@ const pt: Role[] = [
     title: 'Tenho diabetes',
     summary: 'Quero acompanhar a minha glicemia e ser avisado a tempo.',
     details: [
-      'Vê a glicemia de agora e a previsão dos próximos 30 minutos.',
+      'Vê a glicemia de agora e a previsão experimental dos próximos 30 minutos.',
       'Recebe os avisos no telemóvel e no relógio, mesmo sem internet.',
       'Pergunta à Iris o que se passa e partilha relatórios com o médico.',
       'Escolhe quem acompanha os seus valores e retira o acesso quando quiser.',
@@ -42,7 +42,7 @@ const pt: Role[] = [
       'Recebe os alertas da pessoa que acompanha, como a mãe ou a avó que vive sozinha.',
       'Vê se está tudo bem e sabe quando deve ligar ou ir lá.',
       'Pode acompanhar mais do que uma pessoa na mesma conta.',
-      'Só vê o que a pessoa escolher partilhar, e ela pode retirar o acesso a qualquer momento.',
+      'Só vê o que o nível de acesso dado pela pessoa permite, e ela pode retirar o acesso a qualquer momento.',
     ],
     code: {
       label: 'Código de convite',
@@ -70,7 +70,7 @@ const en: Role[] = [
     title: 'I have diabetes',
     summary: 'I want to keep track of my glucose and be warned in time.',
     details: [
-      'See your glucose now and the forecast for the next 30 minutes.',
+      'See your glucose now and the experimental forecast for the next 30 minutes.',
       'Get alerts on your phone and watch, even without internet.',
       'Ask Iris what is going on and share reports with your doctor.',
       'Choose who follows your values and remove their access whenever you want.',
@@ -90,7 +90,7 @@ const en: Role[] = [
       'Get the alerts of the person you follow, such as a mother or grandmother who lives alone.',
       'See that everything is fine and know when to call or go over.',
       'Follow more than one person with the same account.',
-      'You only see what the person chooses to share, and they can remove your access at any time.',
+      'You only see what the access level the person gives you allows, and they can remove it at any time.',
     ],
     code: {
       label: 'Invitation code',

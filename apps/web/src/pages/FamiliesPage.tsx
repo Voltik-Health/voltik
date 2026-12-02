@@ -10,12 +10,12 @@ const pt = {
   title: 'Para famílias e cuidadores | Voltik',
   tag: 'Para famílias e cuidadores',
   heading: 'Saiba que está tudo bem, mesmo à distância',
-  lede: 'Quando alguém de quem gosta tem diabetes, a preocupação não desliga. Com a Voltik recebe os alertas que importam, vê se a pessoa já reagiu e sabe quando deve ligar ou ir lá.',
+  lede: 'Quando alguém de quem gosta tem diabetes, a preocupação não desliga. Com a Voltik recebe os alertas de quem acompanha, vê se já foram tratados e sabe quando deve ligar ou ir lá.',
   cta: 'Criar conta de cuidador',
   howItStarts: 'Como começa',
   checksLabel: 'O que a Voltik dá a quem cuida',
   checks: [
-    { title: 'Alertas a tempo', text: 'sabe de uma descida prevista antes de ela acontecer' },
+    { title: 'Alertas a tempo', text: 'pode saber de uma descida prevista antes de ela acontecer' },
     { title: 'Várias pessoas', text: 'acompanhe a mãe, o pai ou a avó na mesma conta' },
     { title: 'Só o que é partilhado', text: 'vê apenas o que cada pessoa autorizou' },
     { title: 'No seu telemóvel', text: 'na app Voltik, com notificações como as da pessoa' },
@@ -23,14 +23,17 @@ const pt = {
   startTitle: 'Como começa',
   startLede: 'É sempre a pessoa com diabetes que convida. Ninguém a acompanha sem ela saber.',
   start: [
-    { b: 'A pessoa convida-o na app', text: 'Carrega em "Convidar cuidador" e partilha consigo o código que aparece.' },
+    {
+      b: 'A pessoa convida-o na app',
+      text: 'Carrega em "Convidar cuidador", escolhe o nível de acesso e partilha consigo o código que aparece.',
+    },
     {
       b: 'Cria a sua conta como "Cuido de alguém"',
       text: 'Com Google, Microsoft, Apple ou Facebook, e introduz o código. Se ainda não o tiver, pode pô-lo depois.',
     },
     {
-      b: 'A pessoa escolhe o que partilha consigo',
-      text: 'Por exemplo, só os alertas, ou também a glicemia e os relatórios da Iris. O nível de acesso aparece na ficha de cada pessoa.',
+      b: 'O nível de acesso define o que vê',
+      text: 'Há três: só alertas; alertas e valores (glicemia, tendência, gráfico e previsão); ou acesso completo, que junta as refeições, a insulina e os relatórios. A pessoa pode mudá-lo quando quiser.',
     },
     {
       b: 'Passa a acompanhar',
@@ -41,12 +44,12 @@ const pt = {
   seeLede: 'Tudo pensado para responder a uma pergunta: está tudo bem?',
   see: [
     {
-      title: 'Alertas com seguimento',
-      text: 'Recebe o aviso de uma descida prevista e, a seguir, o que aconteceu. Por exemplo: "A avó comeu e o valor estabilizou em 102 mg/dL."',
+      title: 'Alertas no telemóvel',
+      text: 'Recebe os alertas da pessoa, por exemplo "Risco de hipoglicemia em cerca de 25 minutos". Com o nível "só alertas", sabe que algo se passa, mas não vê o valor da glicemia.',
     },
     {
       title: 'Glicemia e últimas horas',
-      text: 'Se a pessoa partilhar, vê o valor atual, a tendência e o gráfico das últimas horas, como ela vê no telemóvel dela.',
+      text: 'Com o nível "alertas e valores" ou acesso completo, vê o valor atual, a tendência e o gráfico das últimas horas, como a pessoa vê no telemóvel dela.',
     },
     {
       title: 'Quando fica sem rede',
@@ -54,7 +57,7 @@ const pt = {
     },
     {
       title: 'Relatórios da Iris',
-      text: 'Se a pessoa autorizar, lê os mesmos resumos que a Iris prepara para ela, para perceber os padrões da semana.',
+      text: 'Com acesso completo, lê os mesmos relatórios que a pessoa vê, com o resumo da Iris, para perceber os padrões da semana.',
     },
   ] as Check[],
   alertTitle: 'Recebeu um alerta. E agora?',
@@ -64,10 +67,13 @@ const pt = {
       b: 'Leia o alerta com calma',
       text: 'Diz o que está previsto e quando, por exemplo "Risco de hipoglicemia em cerca de 25 minutos". Ainda há tempo.',
     },
-    { b: 'Veja se a pessoa já reagiu', text: 'Quando ela carrega em "Já comi", ou o valor começa a subir, aparece-lhe no alerta.' },
     {
-      b: 'Se não houver reação, ligue',
-      text: 'Um telefonema rápido muitas vezes basta para lembrar a pessoa de fazer uma pausa e comer.',
+      b: 'Veja se o alerta já foi tratado',
+      text: 'Quando a pessoa, ou outro cuidador, marca o alerta como visto, ele sai da sua lista.',
+    },
+    {
+      b: 'Se o alerta continuar por ver, ligue',
+      text: 'Um telefonema rápido muitas vezes basta para lembrar a pessoa de fazer uma pausa e seguir o plano dela. Se um alerta crítico ficar por ver, a Voltik também envia SMS aos cuidadores e aos contactos de emergência.',
     },
     {
       b: 'Se a pessoa estiver confusa ou inconsciente, ligue 112',
@@ -78,8 +84,8 @@ const pt = {
   privacyLede: 'Acompanhar é um apoio, não uma vigilância.',
   yesTitle: 'Pode ver',
   yes: [
-    'Os alertas que a pessoa escolheu partilhar consigo.',
-    'A glicemia e os relatórios, se ela autorizar.',
+    'Os alertas da pessoa, em qualquer nível de acesso.',
+    'A glicemia, a tendência e a previsão, se o nível de acesso o permitir; com acesso completo, também as refeições, a insulina e os relatórios.',
     'A hora da última leitura recebida.',
   ],
   noTitle: 'Nunca vê',
@@ -98,12 +104,12 @@ const en: typeof pt = {
   title: 'For families and caregivers | Voltik',
   tag: 'For families and caregivers',
   heading: 'Know that all is well, even from afar',
-  lede: 'When someone you love has diabetes, the worry never switches off. With Voltik you get the alerts that matter, see whether the person has already reacted and know when to call or go over.',
+  lede: 'When someone you love has diabetes, the worry never switches off. With Voltik you get the alerts of the person you follow, see whether they have been handled and know when to call or go over.',
   cta: 'Create a caregiver account',
   howItStarts: 'How it starts',
   checksLabel: 'What Voltik gives caregivers',
   checks: [
-    { title: 'Alerts in time', text: 'hear about a predicted drop before it happens' },
+    { title: 'Alerts in time', text: 'you can hear about a predicted drop before it happens' },
     { title: 'Several people', text: 'follow your mother, father or grandmother with one account' },
     { title: 'Only what is shared', text: 'see only what each person has allowed' },
     { title: 'On your phone', text: 'in the Voltik app, with notifications just like theirs' },
@@ -111,14 +117,17 @@ const en: typeof pt = {
   startTitle: 'How it starts',
   startLede: 'The person with diabetes always sends the invitation. Nobody follows them without their knowledge.',
   start: [
-    { b: 'The person invites you in the app', text: 'They tap "Invite caregiver" and share the code that appears with you.' },
+    {
+      b: 'The person invites you in the app',
+      text: 'They tap "Invite caregiver", choose your access level and share the code that appears with you.',
+    },
     {
       b: 'You create your account as "I care for someone"',
       text: 'With Google, Microsoft, Apple or Facebook, and you enter the code. If you do not have it yet, you can add it later.',
     },
     {
-      b: 'The person chooses what to share with you',
-      text: 'For example, only the alerts, or also their glucose and Iris reports. The access level shows on each person’s profile.',
+      b: 'The access level sets what you see',
+      text: 'There are three: alerts only; alerts and values (glucose, trend, chart and forecast); or full access, which adds meals, insulin and reports. The person can change it whenever they want.',
     },
     {
       b: 'You start following them',
@@ -129,12 +138,12 @@ const en: typeof pt = {
   seeLede: 'Everything designed to answer one question: is everything all right?',
   see: [
     {
-      title: 'Alerts with follow-up',
-      text: 'You get the warning about a predicted drop and then what happened next. For example: "Grandma has eaten and her glucose settled at 102 mg/dL."',
+      title: 'Alerts on your phone',
+      text: 'You get the person’s alerts, for example "Risk of a hypo in about 25 minutes". With the "alerts only" level, you know something is happening, but you do not see the glucose value.',
     },
     {
       title: 'Glucose and recent hours',
-      text: 'If the person shares it, you see their current value, the trend and the chart of the last few hours, just as they see it on their phone.',
+      text: 'With the "alerts and values" level or full access, you see their current value, the trend and the chart of the last few hours, just as they see it on their phone.',
     },
     {
       title: 'When they lose signal',
@@ -142,7 +151,7 @@ const en: typeof pt = {
     },
     {
       title: 'Iris reports',
-      text: 'If the person allows it, you read the same summaries Iris prepares for them, to understand the week’s patterns.',
+      text: 'With full access, you read the same reports the person sees, with the Iris summary, to understand the week’s patterns.',
     },
   ],
   alertTitle: 'You got an alert. What now?',
@@ -152,10 +161,13 @@ const en: typeof pt = {
       b: 'Read the alert calmly',
       text: 'It says what is predicted and when, for example "Risk of a hypo in about 25 minutes". There is still time.',
     },
-    { b: 'Check whether the person has reacted', text: 'When they tap "I’ve eaten", or their glucose starts to rise, you see it in the alert.' },
     {
-      b: 'If there is no reaction, call',
-      text: 'A quick phone call is often enough to remind the person to take a break and eat.',
+      b: 'Check whether the alert has been handled',
+      text: 'When the person, or another caregiver, marks the alert as seen, it leaves your list.',
+    },
+    {
+      b: 'If the alert is still unseen, call',
+      text: 'A quick phone call is often enough to remind the person to take a break and follow their plan. If a critical alert stays unseen, Voltik also texts the caregivers and the emergency contacts.',
     },
     {
       b: 'If the person is confused or unconscious, call 112',
@@ -166,8 +178,8 @@ const en: typeof pt = {
   privacyLede: 'Following someone is support, not surveillance.',
   yesTitle: 'You can see',
   yes: [
-    'The alerts the person chose to share with you.',
-    'Their glucose and reports, if they allow it.',
+    'The person’s alerts, at any access level.',
+    'Their glucose, trend and forecast, if your access level allows it; with full access, also their meals, insulin and reports.',
     'The time of the last reading received.',
   ],
   noTitle: 'You never see',

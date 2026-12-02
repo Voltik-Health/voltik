@@ -57,8 +57,10 @@ Every clinical state defines a **high-contrast foreground (`Fg`)**, a **tinted c
 |---|---|---|---|---|
 | **In Range** (`ok`) | `--v-glucose-ok-*` | `#146C50` / `#E3F5EE` / `#9CCDBB` | `#6CE3BE` / `#11332B` / `#1E5C4D` | Within patient target range (default `70–180 mg/dL`) |
 | **High / Warning** (`warn`) | `--v-glucose-warn-*` | `#8A5300` / `#FFF1DA` / `#F0C882` | `#FFC46B` / `#38260B` / `#6B4915` | Above target (`> 180 mg/dL`) or predicted drop warning |
-| **Low / Critical Risk** (`risk`) | `--v-glucose-risk-*` | `#A4251C` / `#FDE8E6` / `#F3B1AB` | `#FF9B94` / `#3B1617` / `#732A2C` | Hypoglycemia (`< 70 mg/dL`), critical (`< 55` / `> 250 mg/dL`), or destructive action |
-| **Stale / Offline Sensor** (`stale`) | `--v-glucose-stale-*` | `#3C5068` / `#E9EFF2` / `#C9D6DA` | `#C3D2DC` / `#1E303D` / `#334B5E` | Reading older than **10 minutes** or BLE sensor disconnected |
+| **Low / Critical Risk** (`risk`) | `--v-glucose-risk-*` | `#A4251C` / `#FDE8E6` / `#F3B1AB` | `#FF9B94` / `#3B1617` / `#732A2C` | Below the patient's target, at or past the patient's critical limits (defaults `55` / `250 mg/dL`), or destructive action |
+| **Stale / Offline Sensor** (`stale`) | `--v-glucose-stale-*` | `#3C5068` / `#E9EFF2` / `#C9D6DA` | `#C3D2DC` / `#1E303D` / `#334B5E` | Reading older than **10 minutes** (app display rule) or sensor disconnected (backend, after 20 minutes) |
+
+> **Clinical limits are per patient.** `clinicalThresholds` in `tokens.json` only holds the defaults of a new patient (`defaultCriticalLowMgDl`, `defaultTargetMinMgDl`, `defaultTargetMaxMgDl`, `defaultCriticalHighMgDl`). The apps colour glucose with the limits the API returns for that patient (see [`accessibility.md` §2](./accessibility.md)). Reports use the consensus bands `54 / 70 / 180 / 250 mg/dL` instead.
 | **Informational Note** (`info`) | `--v-info-*` | `#1B4468` / `#EEF6FB` / `#C4DDF0` | `#9ED0F6` / `#142B3E` / `#254B6B` | Privacy notices, clinical guidance notes, OAuth lock hint |
 
 ---

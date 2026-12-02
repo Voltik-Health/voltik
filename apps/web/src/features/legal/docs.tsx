@@ -22,7 +22,7 @@ type LegalCopy = {
 const mail = <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>;
 
 const pt: LegalCopy = {
-  provisional: 'Versão provisória, atualizada a 28 de novembro de 2026. A versão final é publicada antes do lançamento.',
+  provisional: 'Versão provisória, atualizada a 2 de dezembro de 2026. A versão final é publicada antes do lançamento.',
   nav: 'Informação legal',
   docs: {
     termos: {
@@ -92,10 +92,60 @@ const pt: LegalCopy = {
               só são partilhados com quem convidar (família, cuidadores ou a sua equipa clínica), e pode retirar esse
               acesso quando quiser;
             </li>
-            <li>no plano empresarial, a empresa vê apenas números agregados e anónimos, nunca os seus valores;</li>
+            <li>
+              no plano empresarial, a empresa só gere lugares e códigos: não sabe quem os usa e não vê nenhum dos seus
+              dados;
+            </li>
             <li>não são vendidos nem usados para publicidade.</li>
           </ul>
-          <h2>3. Os seus direitos</h2>
+          <h2>3. Prestadores de serviços</h2>
+          <p>
+            As pessoas só veem os seus dados quando as convida. Mas, para a Voltik funcionar, alguns dados passam por
+            prestadores de serviços que os tratam por nossa conta:
+          </p>
+          <ul>
+            <li>
+              <strong>Google Gemini</strong>: as fotografias de refeições (sem metadados), os números dos relatórios e
+              as perguntas que faz à Iris, sempre sem o seu nome nem outros identificadores, e só se der o
+              consentimento para processamento por IA externa. No serviço pago, a Google não usa estes dados para
+              treinar os seus modelos, mas trata-os, e pode fazê-lo fora do Espaço Económico Europeu;
+            </li>
+            <li>
+              <strong>Firebase Cloud Messaging</strong> (Google): entrega as notificações no telemóvel. O texto de um
+              alerta pode levar o valor da glicemia;
+            </li>
+            <li>
+              <strong>fornecedor de SMS</strong> (atualmente a Twilio): envia as mensagens de escalada dos alertas
+              críticos aos cuidadores e aos contactos de emergência, com o seu nome e, conforme quem as recebe, o valor
+              da glicemia;
+            </li>
+            <li>
+              <strong>Jitsi Meet</strong> (meet.jit.si): as teleconsultas por vídeo;
+            </li>
+            <li>
+              <strong>Google, Microsoft, Apple e Facebook</strong>: o início de sessão, com a conta que escolher;
+            </li>
+            <li>
+              <strong>Open Food Facts</strong>: apenas o código de barras dos produtos que procurar.
+            </li>
+          </ul>
+          <h2>4. Durante quanto tempo guardamos os dados</h2>
+          <ul>
+            <li>Os seus dados ficam guardados enquanto tiver conta.</li>
+            <li>
+              Quando pede para apagar a conta, ela fica desativada de imediato e é apagada definitivamente 30 dias
+              depois, com todos os seus dados de saúde.
+            </li>
+            <li>
+              O registo de quem acedeu a que dados (auditoria) é mantido, porque prova que os dados foram bem
+              protegidos, mas deixa de estar ligado a si.
+            </li>
+            <li>
+              As cópias de segurança são cifradas e apagadas ao fim de 30 dias, por isso os dados apagados também
+              desaparecem delas nesse prazo.
+            </li>
+          </ul>
+          <h2>5. Os seus direitos</h2>
           <p>
             Tem direito a aceder aos seus dados, corrigi-los, apagá-los, levá-los para outro serviço e opor-se ao seu
             tratamento. Para exercer estes direitos, escreva para {mail}.
@@ -107,7 +157,7 @@ const pt: LegalCopy = {
             </a>
             .
           </p>
-          <h2>4. Responsável pelo tratamento</h2>
+          <h2>6. Responsável pelo tratamento</h2>
           <p>Voltik Health (Afonso Carvalho e Rui Passos), contactável em {mail}.</p>
         </>
       ),
@@ -157,8 +207,9 @@ const pt: LegalCopy = {
           </p>
           <h2>Quando a plataforma abrir</h2>
           <p>
-            Para manter a sessão iniciada, a plataforma vai usar apenas cookies estritamente necessários. Se algum dia
-            usarmos outros, pedimos primeiro a sua autorização e atualizamos esta página.
+            Para manter a sessão iniciada, a plataforma pode precisar de guardar algo no seu navegador. Será apenas o
+            estritamente necessário, e esta página vai dizer exatamente o quê. Se algum dia quisermos usar outros
+            cookies, pedimos primeiro a sua autorização.
           </p>
           <p>
             Mais detalhes na <Link to="/privacidade">Política de privacidade</Link>.
@@ -171,7 +222,7 @@ const pt: LegalCopy = {
 
 const en: LegalCopy = {
   provisional:
-    'Provisional version, updated on 28 November 2026. The final version is published before launch. If the English and Portuguese versions differ, the Portuguese one prevails.',
+    'Provisional version, updated on 2 December 2026. The final version is published before launch. If the English and Portuguese versions differ, the Portuguese one prevails.',
   nav: 'Legal information',
   docs: {
     termos: {
@@ -243,10 +294,60 @@ const en: LegalCopy = {
               they are only shared with people you invite (family, caregivers or your clinical team), and you can
               remove that access whenever you want;
             </li>
-            <li>on the business plan, the company only sees aggregated, anonymous figures, never your values;</li>
+            <li>
+              on the business plan, the company only manages seats and codes: it never knows who uses them and sees
+              none of your data;
+            </li>
             <li>they are never sold or used for advertising.</li>
           </ul>
-          <h2>3. Your rights</h2>
+          <h2>3. Service providers</h2>
+          <p>
+            People only see your data when you invite them. But for Voltik to work, some data goes through service
+            providers that process it on our behalf:
+          </p>
+          <ul>
+            <li>
+              <strong>Google Gemini</strong>: meal photos (without metadata), report figures and the questions you ask
+              Iris, always without your name or other identifiers, and only if you consent to external AI processing.
+              On the paid service, Google does not use this data to train its models, but it does process it, and it
+              may do so outside the European Economic Area;
+            </li>
+            <li>
+              <strong>Firebase Cloud Messaging</strong> (Google): delivers notifications to your phone. The text of an
+              alert may include your glucose value;
+            </li>
+            <li>
+              <strong>SMS provider</strong> (currently Twilio): sends the escalation texts of critical alerts to your
+              caregivers and emergency contacts, with your name and, depending on who receives them, your glucose
+              value;
+            </li>
+            <li>
+              <strong>Jitsi Meet</strong> (meet.jit.si): video consultations;
+            </li>
+            <li>
+              <strong>Google, Microsoft, Apple and Facebook</strong>: sign-in, with the account you choose;
+            </li>
+            <li>
+              <strong>Open Food Facts</strong>: only the barcode of the products you look up.
+            </li>
+          </ul>
+          <h2>4. How long we keep data</h2>
+          <ul>
+            <li>Your data is kept for as long as you have an account.</li>
+            <li>
+              When you ask to delete your account, it is deactivated at once and permanently erased 30 days later,
+              with all your health data.
+            </li>
+            <li>
+              The record of who accessed which data (the audit log) is kept, because it proves the data was properly
+              protected, but it is no longer linked to you.
+            </li>
+            <li>
+              Backups are encrypted and deleted after 30 days, so erased data also disappears from them within that
+              time.
+            </li>
+          </ul>
+          <h2>5. Your rights</h2>
           <p>
             You have the right to access your data, correct it, delete it, take it to another service and object to
             its processing. To exercise these rights, write to {mail}.
@@ -259,7 +360,7 @@ const en: LegalCopy = {
             </a>
             .
           </p>
-          <h2>4. Data controller</h2>
+          <h2>6. Data controller</h2>
           <p>Voltik Health (Afonso Carvalho and Rui Passos), reachable at {mail}.</p>
         </>
       ),
@@ -309,8 +410,9 @@ const en: LegalCopy = {
           </p>
           <h2>When the platform opens</h2>
           <p>
-            To keep you signed in, the platform will only use strictly necessary cookies. If we ever use others, we
-            will ask for your permission first and update this page.
+            To keep you signed in, the platform may need to store something in your browser. It will only be what is
+            strictly necessary, and this page will say exactly what. If we ever want to use other cookies, we will ask
+            for your permission first.
           </p>
           <p>
             More details in the <Link to="/privacidade">Privacy policy</Link>.

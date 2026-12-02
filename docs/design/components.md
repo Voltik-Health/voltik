@@ -59,7 +59,7 @@
 
 ## 3. `CurrentGlucose` (`CurrentGlucoseCard` / `<CurrentGlucose />`)
 
-The signature clinical centerpiece of Voltik, displaying the patient's real-time interstitial glucose reading, trend vector, clinical status chip, and optional 30-minute Iris forecast summary.
+The signature clinical centerpiece of Voltik, displaying the patient's real-time interstitial glucose reading, trend vector, clinical status chip, and optional 30-minute forecast summary (the DVT-81 model, not Iris).
 
 ### Props / Parameters
 
@@ -67,10 +67,10 @@ The signature clinical centerpiece of Voltik, displaying the patient's real-time
 |---|---|---|
 | `valueMgDl` | `Int?` | Glucose value in `mg/dL` (e.g., `112`). `null` when no reading has ever been received. |
 | `trend` | `GlucoseTrend` | `RISING_FAST` (`↑↑`), `RISING` (`↑`), `RISING_SLOW` (`↗`), `STEADY` (`→`), `FALLING_SLOW` (`↘`), `FALLING` (`↓`), `FALLING_FAST` (`↓↓`). |
-| `status` | `GlucoseStatus` | `IN_RANGE` (`ok`), `HIGH` (`warn`), `LOW` (`risk`), `CRITICAL_LOW` (`risk`), `STALE` (`stale`). |
+| `status` | `GlucoseStatus` | `IN_RANGE` (`ok`), `HIGH` (`warn`), `LOW` (`risk`), `CRITICAL_LOW` (`risk`), `STALE` (`stale`). Worked out from **the patient's own limits** returned by the API, never from the `tokens.json` defaults. |
 | `minutesAgo` | `Int` | Minutes elapsed since `measured_at`. **If `minutesAgo > 10` (or `valueMgDl == null`), component automatically forces `STALE` display rules!** |
-| `targetRange` | `IntRange` | Default `70..180`, displayed as secondary pill `"Intervalo 70–180 mg/dL"`. |
-| `predictedMgDl` | `Int?` | Optional 30-minute forecast (e.g., `"Daqui a 30 min: cerca de 98 mg/dL"`). |
+| `targetRange` | `IntRange` | The patient's target range from the API (`70..180` for a new patient), displayed as secondary pill `"Intervalo 70–180 mg/dL"`. |
+| `predictedMgDl` | `Int?` | Optional 30-minute forecast (e.g., `"Daqui a 30 min: cerca de 98 mg/dL"`), always labelled as experimental (`"Previsão experimental"`, SRS RNF07). |
 
 ### Visual Anatomy & Safety Rules
 1. **Circular Arc Gauge (`236 × 236 dp/px`):**
@@ -112,7 +112,7 @@ Used for clinical alerts (predicted drop in 25–30 min, active low/high), offli
 - Horizontal flex/row layout (`radius.md` `16 dp/px`, padding `14–16 dp/px`, `1px` semantic border) with:
   1. Leading `24 dp/px` non-shrinking semantic icon;
   2. Bold `title` (`17 sp/px`) + clear actionable `message` (`16 sp/px`) + optional timestamp/queue count (e.g., `"14 leituras guardadas no telemóvel"`);
-  3. Optional trailing/bottom action button (`min-height: 48 dp/px`, e.g., `"Já comi"` or `"Ver detalhes"`).
+  3. Optional trailing/bottom action button (`min-height: 48 dp/px`, e.g., `"Vi o alerta"` or `"Ver detalhes"`).
 
 ---
 

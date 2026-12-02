@@ -18,9 +18,9 @@ const pt = {
   inRange: 'Continua dentro do intervalo.',
   alertTitle: 'Risco de hipoglicemia em cerca de 25 minutos',
   alertWhy: 'Com o ritmo de trabalho atual, a glicemia vai descer.',
-  alertDo: 'Faça uma pausa e coma 15 g de hidratos',
-  alertExample: ', por exemplo uma maçã.',
-  ate: 'Já comi',
+  alertDo: 'Faça uma pausa e siga o seu plano para hipoglicemia.',
+  experimental: 'Previsão experimental.',
+  ok: 'Vi o alerta',
   details: 'Ver detalhes',
 };
 
@@ -35,9 +35,9 @@ const en: typeof pt = {
   inRange: 'Still within range.',
   alertTitle: 'Risk of a hypo in about 25 minutes',
   alertWhy: 'At your current work pace, your glucose will drop.',
-  alertDo: 'Take a break and eat 15 g of carbs',
-  alertExample: ', for example an apple.',
-  ate: 'I’ve eaten',
+  alertDo: 'Take a break and follow your hypo plan.',
+  experimental: 'Experimental forecast.',
+  ok: 'Got it',
   details: 'See details',
 };
 
@@ -137,7 +137,11 @@ export function PhoneHome({ className }: { className?: string }) {
   );
 }
 
-/** Same phone at 15:00, when Iris predicts a low: the alert sheet. */
+/**
+ * Same phone at 15:00, when the forecast (DVT-81) predicts a low: the alert
+ * sheet. Like the backend's alert text, it gives no quantities, and it says
+ * the forecast is experimental (SRS RNF07, UC113).
+ */
 export function PhoneAlert({ className }: { className?: string }) {
   const t = useCopy(copy);
   return (
@@ -159,11 +163,11 @@ export function PhoneAlert({ className }: { className?: string }) {
         <p>{t.alertWhy}</p>
         <p>
           <b>{t.alertDo}</b>
-          {t.alertExample}
         </p>
+        <p className="app-sheet__note">{t.experimental}</p>
         <span className="app-sheet__actions">
           <span className="app-btn app-btn--primary">
-            <CheckIcon width={14} height={14} /> {t.ate}
+            <CheckIcon width={14} height={14} /> {t.ok}
           </span>
           <span className="app-btn">{t.details}</span>
         </span>

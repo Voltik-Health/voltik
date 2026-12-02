@@ -5,6 +5,7 @@ import {
   ClockIcon,
   FileIcon,
   HeartPulseIcon,
+  InfoIcon,
   IrisMark,
   MailIcon,
   PhoneIcon,
@@ -59,6 +60,10 @@ export function LandingPage() {
             {t.hero.titleStart} <span className="grad-text">{t.hero.titleHighlight}</span>
           </h1>
           <p className="hero__lede">{t.hero.lede}</p>
+          <p className="hero__experimental">
+            <InfoIcon width={20} height={20} />
+            <span>{t.hero.experimental}</span>
+          </p>
           <div className="hero__actions">
             <StartLink />
             <a className="button button--soft button--large" href="#como-funciona">

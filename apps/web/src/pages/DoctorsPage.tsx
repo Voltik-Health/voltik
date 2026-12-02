@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 
 import { ArrowButtonLink } from '../components/ArrowButtonLink';
+import { CONTACT_EMAIL } from '../components/SiteFooter';
 import {
   ClockIcon,
   FileIcon,
@@ -14,17 +15,34 @@ import { useCopy, type Localized } from '../features/i18n/useLocale';
 import { AudienceChecks, AudienceSteps, type Check, type Step } from './AudienceParts';
 import './AudiencePage.css';
 
+/** A pre-filled email with what we need to confirm the professional licence. */
+function mailto(subject: string, body: string[]) {
+  return `mailto:${CONTACT_EMAIL}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body.join('\n'))}`;
+}
+
 const pt = {
   title: 'Para médicos | Voltik',
   tag: 'Para profissionais de saúde',
   heading: 'Acompanhe os seus doentes com diabetes entre consultas',
-  lede: 'O portal Voltik mostra-lhe a glicemia, as previsões e os alertas dos doentes que o convidam, com relatórios preparados pela Iris e teleconsultas no mesmo sítio.',
-  cta: 'Criar conta de profissional',
-  howWeVerify: 'Como verificamos',
+  lede: 'O portal Voltik mostra-lhe a glicemia, as previsões e os alertas dos doentes que o convidam, com relatórios resumidos pela Iris e teleconsultas no mesmo sítio.',
+  cta: 'Pedir acesso de profissional',
+  mailto: mailto('Acesso de profissional de saúde à Voltik', [
+    'Olá,',
+    '',
+    'Gostaria de ter acesso ao portal clínico da Voltik.',
+    '',
+    'Nome profissional:',
+    'Número da cédula profissional:',
+    'Ordem profissional:',
+    'Especialidade:',
+    'Instituição:',
+    'Email da conta Voltik:',
+  ]),
+  howWeVerify: 'Como entra',
   checksLabel: 'O que o portal oferece',
   checks: [
     { title: 'Entre consultas', text: 'veja como os seus doentes estão, não só no dia da consulta' },
-    { title: 'Previsões e alertas', text: 'a mesma previsão a 30 minutos que o doente recebe' },
+    { title: 'Previsões e alertas', text: 'a mesma previsão experimental a 30 minutos que o doente vê' },
     { title: 'Relatórios da Iris', text: 'tendências resumidas e prontas antes de cada consulta' },
     { title: 'Teleconsultas', text: 'por videochamada, dentro do portal' },
   ] as Check[],
@@ -37,7 +55,7 @@ const pt = {
     },
     {
       title: 'Histórico e previsões',
-      text: 'Leituras do sensor, refeições, insulina registada e atividade do relógio, lado a lado com as previsões que a Iris fez e os alertas que o doente recebeu.',
+      text: 'Leituras do sensor, refeições, insulina registada e atividade do relógio, lado a lado com as previsões da Voltik (experimentais) e os alertas que o doente recebeu.',
     },
     {
       title: 'Relatórios clínicos',
@@ -57,35 +75,52 @@ const pt = {
     { b: 'Introduz o código no portal', text: 'O doente aparece na sua lista, com o histórico que decidiu partilhar.' },
     { b: 'O doente pode retirar o acesso quando quiser', text: 'Nesse momento deixa de ver os dados dele no portal.' },
   ] as Step[],
-  verifyTitle: 'Verificamos cada profissional',
+  verifyTitle: 'Como entra um profissional',
   verifyLede:
-    'Para proteger os doentes, nenhuma conta de profissional vê dados antes de confirmarmos a cédula profissional.',
+    'Os profissionais não se registam sozinhos: é a equipa Voltik que confirma a cédula e ativa o perfil. Até lá, a conta não vê dados de nenhum doente.',
   verify: [
-    { b: 'Cria a conta como profissional de saúde', text: 'Com Google, Microsoft, Apple ou Facebook, como qualquer pessoa.' },
-    { b: 'Indica a sua cédula profissional', text: 'Nome profissional, número da cédula, especialidade e local de trabalho.' },
-    { b: 'A conta fica em verificação', text: 'Pode entrar no portal, mas ainda não recebe doentes nem vê dados.' },
+    { b: 'Cria a sua conta', text: 'Com Google, Microsoft, Apple ou Facebook, como qualquer pessoa.' },
     {
-      b: 'Confirmamos junto da Ordem profissional',
-      text: 'Verificamos o nome e a cédula no registo público da Ordem (no caso dos médicos, a pesquisa de médicos da Ordem dos Médicos). Quando estiver confirmado, avisamos por email e a conta fica verificada.',
+      b: 'Escreve-nos',
+      text: `Envie para ${CONTACT_EMAIL} o nome profissional, o número da cédula, a especialidade e a instituição.`,
+    },
+    {
+      b: 'Confirmamos a cédula junto da Ordem',
+      text: 'Verificamos o nome e a cédula no registo público da Ordem profissional (no caso dos médicos, a pesquisa de médicos da Ordem dos Médicos).',
+    },
+    {
+      b: 'Ativamos o seu perfil de profissional',
+      text: 'A partir daí entra no portal clínico e recebe os doentes que o convidarem pela app.',
     },
   ] as Step[],
-  verifyNote:
-    'Os doentes veem o selo "Verificado" junto ao seu nome na app. Se a inscrição na Ordem deixar de estar ativa, o acesso é suspenso.',
+  verifyNote: 'A cédula e a especialidade só são alteradas pela equipa Voltik.',
   closingTitle: 'Pronto para acompanhar os seus doentes de outra forma?',
-  closingText: 'Crie a conta agora. A verificação começa assim que indicar a sua cédula profissional.',
+  closingText: 'Escreva-nos com a sua cédula profissional. Depois de a confirmarmos, ativamos o seu perfil.',
 };
 
 const en: typeof pt = {
   title: 'For doctors | Voltik',
   tag: 'For health professionals',
   heading: 'Follow your patients with diabetes between appointments',
-  lede: 'The Voltik portal shows you the glucose, forecasts and alerts of the patients who invite you, with reports prepared by Iris and video consultations in the same place.',
-  cta: 'Create a professional account',
-  howWeVerify: 'How we verify',
+  lede: 'The Voltik portal shows you the glucose, forecasts and alerts of the patients who invite you, with reports summarised by Iris and video consultations in the same place.',
+  cta: 'Ask for professional access',
+  mailto: mailto('Health professional access to Voltik', [
+    'Hello,',
+    '',
+    'I would like access to the Voltik clinical portal.',
+    '',
+    'Professional name:',
+    'Professional licence number:',
+    'Professional council:',
+    'Specialty:',
+    'Institution:',
+    'Email of my Voltik account:',
+  ]),
+  howWeVerify: 'How to join',
   checksLabel: 'What the portal offers',
   checks: [
     { title: 'Between appointments', text: 'see how your patients are doing, not just on appointment day' },
-    { title: 'Forecasts and alerts', text: 'the same 30-minute forecast the patient gets' },
+    { title: 'Forecasts and alerts', text: 'the same experimental 30-minute forecast the patient sees' },
     { title: 'Iris reports', text: 'trends summarised and ready before each appointment' },
     { title: 'Video consultations', text: 'held inside the portal' },
   ],
@@ -98,7 +133,7 @@ const en: typeof pt = {
     },
     {
       title: 'History and forecasts',
-      text: 'Sensor readings, meals, logged insulin and watch activity, side by side with the forecasts Iris made and the alerts the patient received.',
+      text: 'Sensor readings, meals, logged insulin and watch activity, side by side with Voltik’s (experimental) forecasts and the alerts the patient received.',
     },
     {
       title: 'Clinical reports',
@@ -118,21 +153,27 @@ const en: typeof pt = {
     { b: 'You enter the code in the portal', text: 'The patient appears in your list, with the history they chose to share.' },
     { b: 'The patient can remove your access at any time', text: 'From then on, you no longer see their data in the portal.' },
   ],
-  verifyTitle: 'We verify every professional',
-  verifyLede: 'To protect patients, no professional account sees any data before we confirm the professional licence.',
+  verifyTitle: 'How a professional joins',
+  verifyLede:
+    'Professionals do not sign themselves up: the Voltik team confirms the licence and activates the profile. Until then, the account sees no patient data.',
   verify: [
-    { b: 'Create your account as a health professional', text: 'With Google, Microsoft, Apple or Facebook, like anyone else.' },
-    { b: 'Enter your professional licence', text: 'Professional name, licence number, specialty and workplace.' },
-    { b: 'Your account is pending verification', text: 'You can sign in to the portal, but you do not receive patients or see data yet.' },
+    { b: 'Create your account', text: 'With Google, Microsoft, Apple or Facebook, like anyone else.' },
     {
-      b: 'We check with your professional council',
-      text: 'We confirm your name and licence in the council’s public register (for doctors, the Portuguese Medical Association’s register). Once confirmed, we let you know by email and the account is verified.',
+      b: 'Write to us',
+      text: `Send your professional name, licence number, specialty and institution to ${CONTACT_EMAIL}.`,
+    },
+    {
+      b: 'We check your licence with your professional council',
+      text: 'We confirm your name and licence in the council’s public register (for doctors, the Portuguese Medical Association’s register).',
+    },
+    {
+      b: 'We activate your professional profile',
+      text: 'From then on you sign in to the clinical portal and receive the patients who invite you from the app.',
     },
   ],
-  verifyNote:
-    'Patients see a "Verified" badge next to your name in the app. If your registration with the council lapses, access is suspended.',
+  verifyNote: 'Only the Voltik team can change the licence or the specialty of a profile.',
   closingTitle: 'Ready to follow your patients in a new way?',
-  closingText: 'Create your account now. Verification starts as soon as you enter your professional licence.',
+  closingText: 'Write to us with your professional licence. Once we confirm it, we activate your profile.',
 };
 
 const copy: Localized<typeof pt> = { pt, en };
@@ -140,7 +181,11 @@ const copy: Localized<typeof pt> = { pt, en };
 /** Same order as `portal`. */
 const portalIcons: ReactNode[] = [<UsersIcon />, <ClockIcon />, <FileIcon />, <VideoIcon />];
 
-/** /medicos: what the clinician portal offers and how accounts are verified. */
+/**
+ * /medicos: what the clinician portal offers and how a professional joins.
+ * Professionals don't sign themselves up (SRS UC039): the Voltik team checks
+ * the licence and creates the profile for an existing account.
+ */
 export function DoctorsPage() {
   const t = useCopy(copy);
   return (
@@ -155,7 +200,7 @@ export function DoctorsPage() {
             <h1 id="doctors-title">{t.heading}</h1>
             <p className="aud__lede">{t.lede}</p>
             <div className="aud__actions">
-              <ArrowButtonLink to="/registar?perfil=profissional">{t.cta}</ArrowButtonLink>
+              <ArrowButtonLink href={t.mailto}>{t.cta}</ArrowButtonLink>
               <a className="button button--soft button--large" href="#verificacao">
                 {t.howWeVerify}
               </a>
@@ -207,7 +252,7 @@ export function DoctorsPage() {
         <section className="aud__closing" aria-labelledby="doctors-cta">
           <h2 id="doctors-cta">{t.closingTitle}</h2>
           <p>{t.closingText}</p>
-          <ArrowButtonLink to="/registar?perfil=profissional">{t.cta}</ArrowButtonLink>
+          <ArrowButtonLink href={t.mailto}>{t.cta}</ArrowButtonLink>
         </section>
       </div>
     </>

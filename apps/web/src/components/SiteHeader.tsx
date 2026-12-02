@@ -23,8 +23,8 @@ type Audience = Item & { text: string };
 // Same links on every page: "/#..." scrolls on the landing page and
 // brings the visitor back to it from any other page.
 const pt = {
-  announceStrong: 'A Voltik está em desenvolvimento ativo.',
-  announceRest: 'O lançamento oficial está para breve.',
+  announceStrong: 'A Voltik é um projeto em desenvolvimento:',
+  announceRest: 'ainda não deve ser usada para decisões clínicas.',
   home: 'Voltik, página inicial',
   mainNav: 'Principal',
   before: [
@@ -35,7 +35,7 @@ const pt = {
   who: 'Para quem',
   /** The four audiences, side by side. The home page is the one for people with diabetes. */
   audiences: [
-    { href: '/', label: 'Pessoas com diabetes', text: 'Previsão, alertas a tempo e a Iris' },
+    { href: '/', label: 'Pessoas com diabetes', text: 'Previsão experimental, alertas e a Iris' },
     { href: '/familias', label: 'Famílias e cuidadores', text: 'Acompanhar quem gosta, à distância' },
     { href: '/medicos', label: 'Médicos', text: 'Portal, relatórios e teleconsultas' },
     { href: '/empresas', label: 'Empresas', text: 'Plano empresarial para equipas' },
@@ -48,8 +48,8 @@ const pt = {
 };
 
 const en: typeof pt = {
-  announceStrong: 'Voltik is in active development.',
-  announceRest: 'The official launch is coming soon.',
+  announceStrong: 'Voltik is a project in development:',
+  announceRest: 'it must not be used for clinical decisions yet.',
   home: 'Voltik, home page',
   mainNav: 'Main',
   before: [
@@ -59,7 +59,7 @@ const en: typeof pt = {
   after: [{ href: '/#perguntas', label: 'FAQ' }],
   who: 'Who it’s for',
   audiences: [
-    { href: '/', label: 'People with diabetes', text: 'Forecasts, timely alerts and Iris' },
+    { href: '/', label: 'People with diabetes', text: 'Experimental forecast, alerts and Iris' },
     { href: '/familias', label: 'Families and caregivers', text: 'Look after loved ones from afar' },
     { href: '/medicos', label: 'Doctors', text: 'Portal, reports and video consultations' },
     { href: '/empresas', label: 'Businesses', text: 'A business plan for teams' },

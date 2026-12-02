@@ -24,6 +24,8 @@ type LandingCopy = {
     titleStart: string;
     titleHighlight: string;
     lede: ReactNode;
+    /** Below the lede: the forecast is experimental (SRS RNF07). */
+    experimental: string;
     seeHow: string;
     checksLabel: string;
     checks: Item[];
@@ -98,24 +100,26 @@ const pt: LandingCopy = {
       <>
         Controlo contínuo da glicose: preditivo, inteligente e humano. Ao contrário das soluções que só avisam quando a
         glicemia já está perigosamente baixa, a <strong>Voltik</strong> cruza as leituras do sensor com o esforço
-        físico e a alimentação para <strong>prever hipoglicemias antes de acontecerem</strong>.
+        físico e a alimentação para <strong>estimar a glicemia dos próximos 30 minutos</strong> e lhe dar tempo de
+        agir antes de uma descida.
       </>
     ),
+    experimental: 'A previsão está em fase experimental. Não substitui os alarmes do sensor nem o seu médico.',
     seeHow: 'Ver como funciona',
     checksLabel: 'O que a Voltik faz',
     checks: [
-      { title: 'Previsão a 30 minutos', text: 'avisa antes de a glicemia baixar, não depois' },
+      { title: 'Previsão a 30 minutos (experimental)', text: 'pode avisar antes de a glicemia baixar, não depois' },
       { title: '100% offline', text: 'o sensor liga por Bluetooth e os alertas funcionam sem internet' },
-      { title: 'Círculo de cuidado', text: 'a família e os cuidadores recebem os alertas que escolher' },
+      { title: 'Círculo de cuidado', text: 'a família e os cuidadores recebem os alertas, com o acesso que lhes der' },
       { title: 'Teleconsultas', text: 'a equipa clínica acompanha à distância, com relatórios claros' },
     ],
   },
   showcase: {
     heading: 'A app Voltik',
     homeCaption: '14:40. Tudo bem, mas a glicemia começa a descer.',
-    alertCaption: '15:00. A Iris prevê a descida e avisa a tempo.',
+    alertCaption: '15:00. A Voltik prevê a descida e avisa a tempo.',
     facts: [
-      { dt: '30 min', dd: 'de antecedência na previsão da glicemia' },
+      { dt: '30 min', dd: 'de horizonte na previsão da glicemia, em fase experimental' },
       { dt: '100% offline', dd: 'leituras e alertas continuam sem internet' },
     ],
   },
@@ -126,13 +130,13 @@ const pt: LandingCopy = {
     alarmTitle: 'Toca quando a glicemia já está baixa',
     alarmText:
       'Às 15:25 a glicemia passa os 70 mg/dL e o alarme dispara. Os sintomas podem já ter começado e é preciso parar tudo de imediato, a meio do que estiver a fazer.',
-    voltikTitle: 'Avisa cerca de 30 minutos antes',
+    voltikTitle: 'Pode avisar até 30 minutos antes',
     voltikText:
-      'Às 15:00 a Iris vê a descida a chegar e avisa. Há tempo para fazer uma pausa, comer 15 g de hidratos e continuar o dia sem a hipoglicemia acontecer.',
+      'Às 15:00 a Voltik vê a descida a chegar e avisa. Há tempo para fazer uma pausa e seguir o plano que combinou com o seu médico.',
     voltikMark: 'Voltik avisa',
     alarmMark: 'Alarme tradicional',
     caption:
-      'Exemplo ilustrativo: a Voltik avisa às 15:00 e o alarme tradicional só às 15:25, quando a glicemia já desceu abaixo de 70 mg/dL. São 25 minutos para agir.',
+      'Exemplo ilustrativo: a Voltik avisa às 15:00 e o alarme tradicional só às 15:25, quando a glicemia já desceu abaixo de 70 mg/dL. Neste exemplo, o aviso chega 25 minutos mais cedo.',
   },
   how: {
     title: 'Começar é simples',
@@ -143,12 +147,12 @@ const pt: LandingCopy = {
         text: 'Emparelhe o sensor contínuo de glicose (CGM) com o telemóvel por Bluetooth. A partir daí, as leituras chegam sozinhas, mesmo sem rede.',
       },
       {
-        title: 'A Iris conhece o seu dia',
-        text: 'O relógio junta o ritmo cardíaco, os passos e o esforço físico. A Iris cruza tudo com as leituras e com o que comeu.',
+        title: 'A Voltik conhece o seu dia',
+        text: 'O relógio junta o ritmo cardíaco, os passos e o esforço físico. A Voltik cruza tudo com as leituras e com o que comeu.',
       },
       {
         title: 'Recebe o aviso a tempo',
-        text: 'Quando a previsão mostra uma descida perigosa, o telemóvel e o relógio avisam cerca de meia hora antes, com o passo seguinte.',
+        text: 'Quando a previsão mostra uma descida, o telemóvel e o relógio podem avisar até meia hora antes. A previsão é experimental: os alarmes do sensor continuam a valer.',
       },
     ],
     sensorPaired: 'Sensor ligado',
@@ -168,9 +172,9 @@ const pt: LandingCopy = {
     title: 'Cuidados que acompanham o seu dia',
     lede: 'Feito para quem trabalha, treina e vive com diabetes, e para quem cuida.',
     forecast: {
-      kicker: 'Previsão a 30 minutos',
+      kicker: 'Previsão a 30 minutos (experimental)',
       title: 'Vê para onde vai a glicemia, não só onde está',
-      text: 'Modelos de IA cruzam a glicose, o ritmo cardíaco e o esforço para avisar antes de uma crise.',
+      text: 'Um modelo de aprendizagem automática cruza a glicose, o ritmo cardíaco e o esforço para estimar para onde vai a glicemia. Está em fase experimental e não serve para decidir doses.',
     },
     offline: {
       kicker: '100% offline',
@@ -184,11 +188,11 @@ const pt: LandingCopy = {
       title: 'Quem gosta de si fica a saber a tempo',
       text: 'Partilhe os alertas com a família e os cuidadores que autorizar, e só com esses.',
       alert: 'Avó Maria: glicemia a descer',
-      alertText: 'Já comeu. A curva está a subir.',
+      alertText: 'Risco de hipoglicemia em cerca de 25 minutos.',
     },
     tele: {
       kicker: 'Teleconsultas e relatórios',
-      title: 'O seu médico vê o mesmo que a Iris',
+      title: 'O seu médico vê os mesmos dados que você',
       text: 'Consultas por videochamada, sem sair de casa, e relatórios clínicos estruturados para levar ou partilhar antes da consulta.',
       call: 'Teleconsulta com a Dra. Ana',
       when: 'Terça, 10:30',
@@ -233,7 +237,7 @@ const pt: LandingCopy = {
       },
       {
         b: 'Empresas',
-        text: 'para setores como a metalurgia e a construção. A empresa só vê números agregados e anónimos, nunca os valores de cada pessoa.',
+        text: 'para setores como a metalurgia e a construção. A empresa só gere os lugares e os códigos: não sabe quem os usa e não vê nenhum dado de saúde.',
       },
     ],
   },
@@ -244,7 +248,7 @@ const pt: LandingCopy = {
       'Entra com a conta que já usa (Google, Microsoft, Apple ou Facebook), sem criar mais uma palavra-passe.',
       'Os dados ficam guardados em servidores na Europa e são tratados segundo o RGPD.',
       'Escolhe quem vê os seus valores e retira o acesso quando quiser.',
-      'Pode apagar a conta e todos os dados a qualquer momento.',
+      'Pode apagar a conta e os seus dados de saúde a qualquer momento.',
     ],
   },
   team: {
@@ -261,14 +265,14 @@ const pt: LandingCopy = {
     {
       q: 'O que é a Voltik?',
       a: [
-        'A Voltik é uma plataforma de monitorização contínua da glicose que prevê a glicemia da próxima meia hora e avisa antes de uma hipoglicemia, em vez de esperar que ela aconteça.',
+        'A Voltik é uma plataforma de monitorização contínua da glicose que estima a glicemia da próxima meia hora, para poder avisar antes de uma hipoglicemia em vez de esperar que ela aconteça. A previsão está em fase experimental.',
         'Junta quatro peças:',
       ],
       list: [
         'o sensor contínuo de glicose (CGM), que mede a glicose de poucos em poucos minutos;',
         'a app no telemóvel, que recebe as leituras por Bluetooth e dá os avisos;',
         'o relógio, se tiver, que acrescenta o ritmo cardíaco, os passos e o esforço;',
-        'a Iris, a assistente que cruza tudo, faz a previsão e explica o que está a acontecer.',
+        'a previsão e a Iris: a Voltik estima para onde vai a glicemia, e a Iris, a assistente, explica o que está a acontecer.',
       ],
       after:
         'Família, cuidadores e médicos podem acompanhar, mas só com o seu convite. Os médicos têm também um portal web com relatórios e teleconsultas.',
@@ -283,7 +287,7 @@ const pt: LandingCopy = {
     },
     {
       q: 'Como é que a Voltik prevê a glicemia?',
-      a: ['A cada nova leitura do sensor, a Iris recalcula para onde vai a glicemia nos 30 minutos seguintes. Para isso olha para:'],
+      a: ['A cada nova leitura do sensor, a Voltik recalcula para onde vai a glicemia nos 30 minutos seguintes. Para isso, o modelo de previsão olha para:'],
       list: [
         'a tendência das últimas leituras (se está a subir ou a descer, e a que ritmo);',
         'o esforço físico e o ritmo cardíaco, vindos do relógio;',
@@ -291,13 +295,14 @@ const pt: LandingCopy = {
         'o seu próprio histórico, porque cada pessoa reage de forma diferente.',
       ],
       after:
-        'Se a previsão passar abaixo de 70 mg/dL, recebe o aviso com o passo seguinte. A previsão é uma estimativa: se sentir sintomas, confie no que sente e meça.',
+        'Se a previsão passar abaixo de 70 mg/dL, recebe um aviso. A previsão é uma estimativa experimental: não a use para decidir doses e, se sentir sintomas, confie no que sente e meça. A Iris pode depois explicar-lhe o que aconteceu, mas não é ela que faz a previsão.',
     },
     {
       q: 'Em que é que a Voltik é diferente de um alarme de glicose?',
       a: [
         'Os alarmes dos sensores tocam quando o valor já passou o limite, por exemplo quando a glicemia já está abaixo de 70 mg/dL. Nessa altura a hipoglicemia já começou.',
-        'A Voltik avisa cerca de 30 minutos antes, quando ainda há tempo para fazer uma pausa, comer qualquer coisa e evitar que aconteça. E diz porquê: por exemplo, porque o turno está a ser mais pesado do que o habitual.',
+        'A Voltik pode avisar até 30 minutos antes, quando ainda há tempo para fazer uma pausa e seguir o plano que combinou com o seu médico. E diz porquê: por exemplo, porque o turno está a ser mais pesado do que o habitual.',
+        'A previsão está em fase experimental, por isso não substitui os alarmes do sensor: mantenha-os ligados.',
       ],
     },
     {
@@ -327,7 +332,7 @@ const pt: LandingCopy = {
       list: [
         'na app, convida um familiar, um cuidador ou o seu médico, e cada convite gera um código;',
         'a pessoa convidada cria conta com esse código;',
-        'escolhe que alertas cada pessoa recebe, por exemplo só as descidas durante a noite;',
+        'escolhe o nível de acesso de cada pessoa: só alertas, alertas e valores, ou acesso completo;',
         'retira o acesso a qualquer momento, sem ter de dar explicações.',
       ],
       after: 'Um cuidador pode acompanhar mais do que uma pessoa na mesma conta.',
@@ -339,14 +344,14 @@ const pt: LandingCopy = {
       ],
       list: [
         'Os dados ficam guardados em servidores na Europa e são tratados segundo o RGPD.',
-        'No plano empresarial, a empresa vê apenas números agregados e anónimos, nunca os valores de cada pessoa.',
-        'Pode apagar a conta e todos os dados quando quiser.',
+        'No plano empresarial, a empresa só gere lugares e códigos: não sabe quem os usa e não vê nenhum dado de saúde.',
+        'Pode apagar a conta e os seus dados de saúde quando quiser.',
       ],
     },
     {
       q: 'A Voltik substitui o meu médico?',
       a: [
-        'Não. A Voltik não é um dispositivo médico. Ajuda a perceber mais cedo o que vai acontecer, mas as decisões de tratamento são sempre suas e do seu médico.',
+        'Não. A Voltik não é um dispositivo médico. Ajuda a perceber mais cedo o que vai acontecer, mas as decisões de tratamento são sempre suas e do seu médico. A previsão está em fase experimental e não deve ser usada para decisões clínicas, como decidir doses.',
         'A Iris explica tendências e sugere passos simples, como fazer uma pausa ou comer, mas nunca indica doses de insulina. Numa emergência, ligue 112.',
       ],
     },
@@ -380,24 +385,26 @@ const en: LandingCopy = {
       <>
         Continuous glucose care: predictive, intelligent and human. Unlike solutions that only warn you once your
         glucose is already dangerously low, <strong>Voltik</strong> combines sensor readings with physical effort and
-        food to <strong>predict hypos before they happen</strong>.
+        food to <strong>estimate your glucose for the next 30 minutes</strong> and give you time to act before a
+        drop.
       </>
     ),
+    experimental: 'The forecast is experimental. It does not replace your sensor’s alarms or your doctor.',
     seeHow: 'See how it works',
     checksLabel: 'What Voltik does',
     checks: [
-      { title: '30-minute forecast', text: 'warns you before your glucose drops, not after' },
+      { title: '30-minute forecast (experimental)', text: 'can warn you before your glucose drops, not after' },
       { title: '100% offline', text: 'the sensor connects over Bluetooth and alerts work without internet' },
-      { title: 'Care circle', text: 'family and caregivers get the alerts you choose' },
+      { title: 'Care circle', text: 'family and caregivers get your alerts, with the access you give them' },
       { title: 'Video consultations', text: 'your clinical team follows you remotely, with clear reports' },
     ],
   },
   showcase: {
     heading: 'The Voltik app',
     homeCaption: '14:40. All good, but glucose is starting to fall.',
-    alertCaption: '15:00. Iris predicts the drop and warns you in time.',
+    alertCaption: '15:00. Voltik predicts the drop and warns you in time.',
     facts: [
-      { dt: '30 min', dd: 'of advance notice in the glucose forecast' },
+      { dt: '30 min', dd: 'ahead in the glucose forecast, which is experimental' },
       { dt: '100% offline', dd: 'readings and alerts keep working without internet' },
     ],
   },
@@ -408,13 +415,13 @@ const en: LandingCopy = {
     alarmTitle: 'Goes off when your glucose is already low',
     alarmText:
       'At 15:25 your glucose crosses 70 mg/dL and the alarm goes off. Symptoms may already have started, and you have to stop everything at once, in the middle of whatever you are doing.',
-    voltikTitle: 'Warns you about 30 minutes before',
+    voltikTitle: 'Can warn you up to 30 minutes before',
     voltikText:
-      'At 15:00 Iris sees the drop coming and warns you. There is time to take a break, eat 15 g of carbs and carry on with your day without the hypo happening.',
+      'At 15:00 Voltik sees the drop coming and warns you. There is time to take a break and follow the plan you agreed with your doctor.',
     voltikMark: 'Voltik warns',
     alarmMark: 'Traditional alarm',
     caption:
-      'Illustrative example: Voltik warns at 15:00 and a traditional alarm only at 15:25, when glucose has already fallen below 70 mg/dL. That is 25 minutes to act.',
+      'Illustrative example: Voltik warns at 15:00 and a traditional alarm only at 15:25, when glucose has already fallen below 70 mg/dL. In this example, the warning comes 25 minutes earlier.',
   },
   how: {
     title: 'Getting started is simple',
@@ -425,12 +432,12 @@ const en: LandingCopy = {
         text: 'Pair your continuous glucose monitor (CGM) with your phone over Bluetooth. From then on, readings arrive on their own, even without signal.',
       },
       {
-        title: 'Iris learns your day',
-        text: 'Your watch adds heart rate, steps and physical effort. Iris combines all of it with your readings and what you ate.',
+        title: 'Voltik learns your day',
+        text: 'Your watch adds heart rate, steps and physical effort. Voltik combines all of it with your readings and what you ate.',
       },
       {
         title: 'Get the alert in time',
-        text: 'When the forecast shows a dangerous drop, your phone and watch warn you about half an hour ahead, with what to do next.',
+        text: 'When the forecast shows a drop, your phone and watch can warn you up to half an hour ahead. The forecast is experimental: your sensor’s alarms still apply.',
       },
     ],
     sensorPaired: 'Sensor connected',
@@ -450,9 +457,9 @@ const en: LandingCopy = {
     title: 'Care that keeps up with your day',
     lede: 'Made for people who work, train and live with diabetes, and for those who care for them.',
     forecast: {
-      kicker: '30-minute forecast',
+      kicker: '30-minute forecast (experimental)',
       title: 'See where your glucose is heading, not just where it is',
-      text: 'AI models combine glucose, heart rate and effort to warn you before a crisis.',
+      text: 'A machine learning model combines glucose, heart rate and effort to estimate where your glucose is heading. It is experimental and not for deciding doses.',
     },
     offline: {
       kicker: '100% offline',
@@ -466,11 +473,11 @@ const en: LandingCopy = {
       title: 'The people who love you find out in time',
       text: 'Share alerts with the family and caregivers you allow, and only with them.',
       alert: 'Grandma Maria: glucose falling',
-      alertText: 'She has eaten. The curve is going up.',
+      alertText: 'Risk of a hypo in about 25 minutes.',
     },
     tele: {
       kicker: 'Video consultations and reports',
-      title: 'Your doctor sees what Iris sees',
+      title: 'Your doctor sees the same data you do',
       text: 'Appointments by video call, without leaving home, and structured clinical reports to bring or share before the appointment.',
       call: 'Video call with Dr Ana',
       when: 'Tuesday, 10:30',
@@ -515,7 +522,7 @@ const en: LandingCopy = {
       },
       {
         b: 'Companies',
-        text: 'for sectors such as metalworking and construction. The company only sees aggregated, anonymous figures, never anyone’s individual values.',
+        text: 'for sectors such as metalworking and construction. The company only manages seats and codes: it never knows who uses them and sees no health data.',
       },
     ],
   },
@@ -526,7 +533,7 @@ const en: LandingCopy = {
       'Sign in with the account you already use (Google, Microsoft, Apple or Facebook), with no new password.',
       'Your data is stored on servers in Europe and handled under the GDPR.',
       'You choose who sees your values and remove access whenever you want.',
-      'You can delete your account and all your data at any time.',
+      'You can delete your account and your health data at any time.',
     ],
   },
   team: {
@@ -543,14 +550,14 @@ const en: LandingCopy = {
     {
       q: 'What is Voltik?',
       a: [
-        'Voltik is a continuous glucose monitoring platform that forecasts your glucose for the next half hour and warns you before a hypo, instead of waiting for it to happen.',
+        'Voltik is a continuous glucose monitoring platform that estimates your glucose for the next half hour, so it can warn you before a hypo instead of waiting for it to happen. The forecast is experimental.',
         'It brings together four pieces:',
       ],
       list: [
         'the continuous glucose monitor (CGM), which measures glucose every few minutes;',
         'the phone app, which receives the readings over Bluetooth and gives the alerts;',
         'your watch, if you have one, which adds heart rate, steps and effort;',
-        'Iris, the assistant that combines everything, makes the forecast and explains what is happening.',
+        'the forecast and Iris: Voltik estimates where your glucose is heading, and Iris, the assistant, explains what is happening.',
       ],
       after:
         'Family, caregivers and doctors can follow you, but only if you invite them. Doctors also have a web portal with reports and video consultations.',
@@ -565,7 +572,7 @@ const en: LandingCopy = {
     },
     {
       q: 'How does Voltik forecast glucose?',
-      a: ['With every new sensor reading, Iris recalculates where your glucose is heading over the next 30 minutes. To do this it looks at:'],
+      a: ['With every new sensor reading, Voltik recalculates where your glucose is heading over the next 30 minutes. To do this, the forecast model looks at:'],
       list: [
         'the trend of the latest readings (whether it is rising or falling, and how fast);',
         'physical effort and heart rate, from your watch;',
@@ -573,13 +580,14 @@ const en: LandingCopy = {
         'your own history, because everyone reacts differently.',
       ],
       after:
-        'If the forecast falls below 70 mg/dL, you get an alert with what to do next. The forecast is an estimate: if you feel symptoms, trust what you feel and measure.',
+        'If the forecast falls below 70 mg/dL, you get an alert. The forecast is an experimental estimate: do not use it to decide doses and, if you feel symptoms, trust what you feel and measure. Iris can explain what happened afterwards, but Iris does not make the forecast.',
     },
     {
       q: 'How is Voltik different from a glucose alarm?',
       a: [
         'Sensor alarms go off once the value has already crossed the limit, for example when glucose is already below 70 mg/dL. By then the hypo has already started.',
-        'Voltik warns you about 30 minutes earlier, while there is still time to take a break, eat something and stop it from happening. And it tells you why: for example, because your shift is heavier than usual.',
+        'Voltik can warn you up to 30 minutes earlier, while there is still time to take a break and follow the plan you agreed with your doctor. And it tells you why: for example, because your shift is heavier than usual.',
+        'The forecast is experimental, so it does not replace your sensor’s alarms: keep them on.',
       ],
     },
     {
@@ -609,7 +617,7 @@ const en: LandingCopy = {
       list: [
         'in the app, you invite a relative, a caregiver or your doctor, and each invitation creates a code;',
         'the invited person creates an account with that code;',
-        'you choose which alerts each person gets, for example only drops during the night;',
+        'you choose each person’s access level: alerts only, alerts and values, or full access;',
         'you remove access at any time, with no explanation needed.',
       ],
       after: 'A caregiver can follow more than one person with the same account.',
@@ -619,14 +627,14 @@ const en: LandingCopy = {
       a: ['Only the people you invite: family, caregivers or your clinical team. Voltik also never uses your data for advertising or sells it.'],
       list: [
         'Your data is stored on servers in Europe and handled under the GDPR.',
-        'On the business plan, the company only sees aggregated, anonymous figures, never anyone’s individual values.',
-        'You can delete your account and all your data whenever you want.',
+        'On the business plan, the company only manages seats and codes: it never knows who uses them and sees no health data.',
+        'You can delete your account and your health data whenever you want.',
       ],
     },
     {
       q: 'Does Voltik replace my doctor?',
       a: [
-        'No. Voltik is not a medical device. It helps you see sooner what is about to happen, but treatment decisions are always yours and your doctor’s.',
+        'No. Voltik is not a medical device. It helps you see sooner what is about to happen, but treatment decisions are always yours and your doctor’s. The forecast is experimental and must not be used for clinical decisions, such as deciding doses.',
         'Iris explains trends and suggests simple steps, such as taking a break or eating, but it never recommends insulin doses. In an emergency, call 112.',
       ],
     },

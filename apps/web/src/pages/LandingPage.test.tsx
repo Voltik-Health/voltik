@@ -139,6 +139,31 @@ describe('LandingPage', () => {
     expect(screen.getByRole('button', { name: 'Abrir menu' })).toHaveAttribute('aria-expanded', 'false');
   });
 
+  it('says the forecast is experimental and not for clinical decisions (SRS RNF07)', () => {
+    renderRoute('/');
+    expect(screen.getByText(/A previsão está em fase experimental\. Não substitui os alarmes do sensor nem o seu médico\./)).toBeInTheDocument();
+    expect(screen.getAllByText('Previsão a 30 minutos (experimental)').length).toBeGreaterThan(0);
+    expect(screen.getByRole('note')).toHaveTextContent('ainda não deve ser usada para decisões clínicas');
+    // No promise of certainty, and no treatment quantity outside the FAQ about hypos.
+    const page = document.body.textContent!;
+    expect(page).not.toMatch(/prever hipoglicemias antes de acontecerem|São 25 minutos para agir/);
+    const why = document.getElementById('porque')!;
+    expect(why.textContent).not.toMatch(/15 g/);
+    expect(within(why).getByText(/seguir o plano que combinou com o seu médico/)).toBeInTheDocument();
+  });
+
+  it('never says Iris makes the forecast: Voltik forecasts, Iris explains', () => {
+    renderRoute('/');
+    expect(document.body.textContent).not.toMatch(/a Iris (prevê|recalcula|vê a descida)|faz a previsão e explica/);
+    expect(screen.getByText('15:00. A Voltik prevê a descida e avisa a tempo.')).toBeInTheDocument();
+  });
+
+  it('describes the business plan as seats and codes, with no health figures', () => {
+    renderRoute('/');
+    expect(document.body.textContent).not.toMatch(/agregados e anónimos/);
+    expect(screen.getAllByText(/só gere (os )?lugares e (os )?códigos/).length).toBeGreaterThan(0);
+  });
+
   it('explains why warning early matters', () => {
     renderRoute('/');
     const why = document.getElementById('porque')!;

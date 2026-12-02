@@ -76,6 +76,17 @@ describe('legal pages', () => {
     expect(document.body.textContent).not.toMatch(/servidores na União Europeia/);
   });
 
+  it('names the service providers and the retention periods (GDPR art. 13)', () => {
+    renderRoute('/privacidade');
+    const page = document.body.textContent!;
+    for (const provider of ['Google Gemini', 'Firebase Cloud Messaging', 'Twilio', 'Jitsi Meet', 'Open Food Facts']) {
+      expect(page).toContain(provider);
+    }
+    expect(screen.getByRole('heading', { level: 2, name: '4. Durante quanto tempo guardamos os dados' })).toBeInTheDocument();
+    expect(page).toMatch(/apagada definitivamente 30 dias\s+depois/);
+    expect(page).not.toMatch(/agregados e anónimos/);
+  });
+
   it('says what the site keeps in the browser: only the theme and the language', () => {
     renderRoute('/cookies');
     expect(screen.getByText('voltik-theme')).toBeInTheDocument();
@@ -100,23 +111,25 @@ describe('unknown routes', () => {
 });
 
 describe('professional sign-up', () => {
-  it('asks for the professional licence and says the account will be verified', async () => {
+  // Professionals don't sign themselves up (SRS UC039): the Voltik team
+  // checks the licence and activates the profile of an existing account.
+  it('asks for no licence on the form and says the Voltik team activates the profile', async () => {
     const user = userEvent.setup();
     const { container } = renderRoute('/registar');
-    expect(screen.queryByLabelText('Número da cédula profissional')).toBeNull();
     await user.click(screen.getByText('Sou profissional de saúde'));
-    expect(screen.getByLabelText('Nome profissional')).toBeInTheDocument();
-    expect(screen.getByLabelText('Número da cédula profissional')).toHaveAttribute('inputmode', 'numeric');
-    expect(screen.getByLabelText('Especialidade')).toBeInTheDocument();
-    expect(screen.getByLabelText('Local de trabalho (opcional)')).toBeInTheDocument();
-    expect(screen.getByText('A sua conta fica em verificação.')).toBeInTheDocument();
+    expect(screen.getByLabelText(/Sou profissional de saúde/)).toBeChecked();
+    expect(screen.queryByLabelText(/cédula/i)).toBeNull();
+    expect(screen.queryByText(/em verificação/)).toBeNull();
+    expect(screen.getByText('O perfil de profissional é ativado pela equipa Voltik.')).toBeInTheDocument();
+    const mail = container.querySelector('.auth__verify a[href^="mailto:"]');
+    expect(mail).toHaveAttribute('href', 'mailto:voltik.startup@gmail.com');
     expect(await axeViolations(container)).toEqual([]);
   });
 
-  it('opens with the professional profile picked when coming from /medicos', () => {
+  it('still opens with the professional profile picked from a ?perfil=profissional link', () => {
     renderRoute('/registar?perfil=profissional');
     expect(screen.getByLabelText(/Sou profissional de saúde/)).toBeChecked();
-    expect(screen.getByLabelText('Número da cédula profissional')).toBeInTheDocument();
+    expect(screen.getByText('O perfil de profissional é ativado pela equipa Voltik.')).toBeInTheDocument();
   });
 
   it('points companies to the business plan', () => {

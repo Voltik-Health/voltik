@@ -19,15 +19,20 @@ Roughly 8% of men have red-green color vision deficiency, and bright outdoor sun
 |---|---|---|---|---|
 | **In Range** (`70–180 mg/dL`) | `glucose.inRange` | Checkmark (`check`) | `"Tudo bem"` / `"No intervalo"` | Trend arrow + plain text (`"estável"`, `"a descer devagar"`) |
 | **High / Predicted Drop** | `glucose.high` | Warning triangle (`warn`) | `"Atenção"` / `"Valor alto"` / `"Risco de descida"` | Trend arrow + actionable instruction |
-| **Critical / Hypoglycemia** (`< 70` or `< 55 mg/dL`) | `glucose.low` | Alert triangle (`warn`) | `"Risco"` / `"Valor baixo"` | Bold action step (`"Faça uma pausa e coma 15 g de hidratos"`) |
-| **Stale / Disconnected** (`> 10 min`) | `glucose.stale` | Sensor/Clock (`wifioff` / `sensor`) | `"Dados desatualizados"` / `"Sem leitura recente"` | Timestamp of last valid reading (`"há 14 min"`) |
+| **Low / Critical** (below the patient's target, or at/below their critical low) | `glucose.low` | Alert triangle (`warn`) | `"Risco"` / `"Valor baixo"` | Bold action step, in the backend's wording and with no quantities (`"Siga o seu plano para hipoglicemia e volte a medir dentro de 15 minutos."`) |
+| **Stale / Disconnected** (`> 10 min`, see §2.1) | `glucose.stale` | Sensor/Clock (`wifioff` / `sensor`) | `"Dados desatualizados"` / `"Sem leitura recente"` | Timestamp of last valid reading (`"há 14 min"`) |
+
+The limits in this table are **the patient's own**, read from the API (`patients.target_min_mg_dl`, `target_max_mg_dl`, `critical_low_mg_dl`, `critical_high_mg_dl`). The values in `tokens.json` (`70–180`, `55`, `250`) are only the defaults of a new patient.
 
 ---
 
 ## 2. Mandatory Clinical UI Safety Rules
 
 1. **10-Minute Stale Data Rule:** If the latest glucose reading is older than **10 minutes**, `CurrentGlucose` **MUST NOT** render the green `"Tudo bem"` state or a saturated gradient gauge. It must switch to the `stale` visual state, display `"Dados desatualizados"` alongside how many minutes ago the reading was captured, and announce the stale status to screen readers.
-2. **Non-Dismissible Critical Thresholds:** Personal target ranges (default `70–180 mg/dL`) are configurable by the patient/clinician, but urgent clinical thresholds (**`< 55 mg/dL`** severe hypoglycemia and **`> 250 mg/dL`** severe hyperglycemia) are fixed safety rails and can never be muted in app settings.
+   - *Two different things:* this is a display rule of the apps (`staleReadingMinutes: 10`). It is **not** the backend's sensor disconnection: a CGM sensor with no data for **20 minutes** (`SensorSilence`) is marked disconnected and raises a `sensor_disconnected` alert (SRS UC092), and from then on the app shows `"Sem dados recentes"` with the sensor state (SRS, current glucose view, A1).
+2. **Critical Limits Are Per Patient, and Their Alerts Can't Be Muted:** Every patient has their own target range and critical limits (`patients.target_min/max_mg_dl` and `critical_low/high_mg_dl`; defaults `70–180`, `55` and `250 mg/dL`), editable by the patient (UC049) within the database rule `critical_low < target_min < target_max < critical_high`. The backend raises the critical alerts at those limits, and they can never be muted in app settings.
+   - The apps **must colour glucose with the limits the API returns** for that patient, never with constants. The `default*` values in `tokens.json` are only for screens with no patient yet (onboarding, mockups).
+   - Reports and statistics are different: they use the **fixed bands of the international consensus**, `54`, `70`, `180` and `250 mg/dL` (contract 0.3.1), so they compare across patients.
 3. **Iris Non-Prescriptive Boundary:** Whenever Iris insights or reports are rendered, UI copy must preserve consultative framing and never display automated insulin unit dosing instructions; medical disclaimer copy (*"A Voltik não é um dispositivo médico"*) must appear in the public Landing Page footer and in app Settings.
 4. **Offline-First Transparency:** When network connectivity is lost, show a persistent non-blocking status banner (`"Sem rede · Os alertas e as leituras continuam ativos"`) rather than blocking the screen with a fatal error modal.
 

@@ -67,6 +67,22 @@
   color: var(--v-text-primary);
 }
 
+/* The forecast is experimental (SRS RNF07): said right under the promise. */
+.hero__experimental {
+  display: flex;
+  gap: var(--v-space-2);
+  align-items: flex-start;
+  max-width: 36rem;
+  margin-top: var(--v-space-4);
+  color: var(--v-feedback-info-fg);
+  font-size: 1rem;
+}
+
+.hero__experimental svg {
+  flex: none;
+  margin-top: 0.15em;
+}
+
 .hero__actions {
   display: flex;
   flex-wrap: wrap;
@@ -461,6 +477,11 @@
   font-family: var(--v-font-display);
   font-size: 17px;
   line-height: 1.25;
+}
+
+.app-sheet__note {
+  color: #3c5068;
+  font-size: 11.5px;
 }
 
 .app-sheet__actions {

@@ -14,6 +14,7 @@ import {
   UsersIcon,
   VoltikMark,
 } from '../components/icons';
+import { CONTACT_EMAIL } from '../components/SiteFooter';
 import { ROLE_IDS, roles, type RoleId } from '../features/auth/roles';
 import { useCopy, type Localized } from '../features/i18n/useLocale';
 import './AuthPage.css';
@@ -47,18 +48,10 @@ const pt = {
   rolesLegend: 'Como vai usar a Voltik?',
   detailsTitle: 'Com esta conta:',
   pro: {
-    name: 'Nome profissional',
-    namePlaceholder: 'Ex.: Ana Ribeiro',
-    licence: 'Número da cédula profissional',
-    licenceHint: 'O número atribuído pela sua Ordem profissional.',
-    licencePlaceholder: 'Ex.: 12345',
-    specialty: 'Especialidade',
-    specialtyPlaceholder: 'Ex.: Endocrinologia',
-    workplace: 'Local de trabalho (opcional)',
-    workplacePlaceholder: 'Ex.: Unidade de Saúde Familiar de Valongo',
-    verifyStrong: 'A sua conta fica em verificação.',
-    verifyRest:
-      'Confirmamos o nome e a cédula no registo público da sua Ordem profissional. Até lá pode entrar no portal, mas não recebe doentes nem vê dados.',
+    verifyStrong: 'O perfil de profissional é ativado pela equipa Voltik.',
+    verifyBefore: 'Crie a conta e escreva-nos com a sua cédula profissional para',
+    verifyAfter:
+      '. Depois de a confirmarmos junto da Ordem, ativamos o perfil. Até lá, a conta não vê dados de nenhum doente.',
     learnMore: 'Saber mais',
   },
   providersSignup: 'Criar conta com',
@@ -80,7 +73,7 @@ const pt = {
   privacy: 'Política de privacidade',
   asideTitle: 'Como funciona o círculo de cuidado',
   asideLede:
-    'A Voltik foi pensada para não estar sozinho. Quem tem diabetes decide quem acompanha os seus valores e que alertas cada pessoa recebe.',
+    'A Voltik foi pensada para não estar sozinho. Quem tem diabetes decide quem o acompanha e o que cada pessoa pode ver.',
   careSteps: [
     { strong: 'A pessoa com diabetes cria a conta', rest: 'e liga o sensor ao telemóvel.' },
     {
@@ -89,12 +82,12 @@ const pt = {
     },
     {
       strong: 'Quem é convidado cria conta com esse código',
-      rest: 'e passa a receber os alertas combinados, por exemplo uma descida durante a noite.',
+      rest: 'e passa a receber os alertas, com o nível de acesso que a pessoa escolheu.',
     },
     { strong: 'O acesso pode ser retirado a qualquer momento', rest: ', sem ter de dar explicações.' },
   ],
   asideBusiness:
-    'No plano empresarial, a empresa vê apenas números agregados e anónimos. Os valores de cada pessoa nunca lhe aparecem.',
+    'No plano empresarial, a empresa só gere lugares e códigos: não sabe quem os usa e não vê nenhum dado de saúde.',
   asideDeviceStrong: 'A Voltik não é um dispositivo médico',
   asideDeviceRest: 'e não substitui o seu médico. Numa emergência, ligue 112.',
 };
@@ -112,18 +105,10 @@ const en: typeof pt = {
   rolesLegend: 'How will you use Voltik?',
   detailsTitle: 'With this account:',
   pro: {
-    name: 'Professional name',
-    namePlaceholder: 'E.g. Ana Ribeiro',
-    licence: 'Professional licence number',
-    licenceHint: 'The number issued by your professional council.',
-    licencePlaceholder: 'E.g. 12345',
-    specialty: 'Specialty',
-    specialtyPlaceholder: 'E.g. Endocrinology',
-    workplace: 'Workplace (optional)',
-    workplacePlaceholder: 'E.g. Valongo Family Health Unit',
-    verifyStrong: 'Your account will be verified first.',
-    verifyRest:
-      'We check your name and licence in your professional council’s public register. Until then you can sign in to the portal, but you will not receive patients or see any data.',
+    verifyStrong: 'The Voltik team activates professional profiles.',
+    verifyBefore: 'Create your account and send us your professional licence at',
+    verifyAfter:
+      '. Once we confirm it with your professional council, we activate the profile. Until then, the account sees no patient data.',
     learnMore: 'Learn more',
   },
   providersSignup: 'Create account with',
@@ -145,7 +130,7 @@ const en: typeof pt = {
   privacy: 'Privacy policy',
   asideTitle: 'How the care circle works',
   asideLede:
-    'Voltik is designed so you are not on your own. The person with diabetes decides who follows their values and which alerts each person gets.',
+    'Voltik is designed so you are not on your own. The person with diabetes decides who follows them and what each person can see.',
   careSteps: [
     { strong: 'The person with diabetes creates the account', rest: 'and pairs the sensor with their phone.' },
     {
@@ -154,12 +139,12 @@ const en: typeof pt = {
     },
     {
       strong: 'The invited person creates an account with that code',
-      rest: 'and starts getting the agreed alerts, for example a drop during the night.',
+      rest: 'and starts getting the alerts, with the access level the person chose.',
     },
     { strong: 'Access can be removed at any time', rest: ', with no explanation needed.' },
   ],
   asideBusiness:
-    'On the business plan, the company only sees aggregated, anonymous figures. It never sees anyone’s individual values.',
+    'On the business plan, the company only manages seats and codes: it never knows who uses them and sees no health data.',
   asideDeviceStrong: 'Voltik is not a medical device',
   asideDeviceRest: 'and does not replace your doctor. In an emergency, call 112.',
 };
@@ -189,11 +174,6 @@ export function AuthPage({ mode }: { mode: Mode }) {
   const setChosen = (provider: Provider | null) => setChosenState(provider ? { mode, provider } : null);
   const codeId = useId();
   const codeHintId = useId();
-  const proNameId = useId();
-  const cedulaId = useId();
-  const cedulaHintId = useId();
-  const specialtyId = useId();
-  const workplaceId = useId();
   const selected = roleList.find((r) => r.id === role)!;
 
   return (
@@ -272,41 +252,16 @@ export function AuthPage({ mode }: { mode: Mode }) {
                 </div>
               )}
 
+              {/* Professionals don't sign themselves up (SRS UC039): the Voltik
+                  team checks the licence and activates the profile. */}
               {role === 'profissional' && (
                 <div className="auth__pro">
-                  <div className="auth__field">
-                    <label htmlFor={proNameId}>{t.pro.name}</label>
-                    <input id={proNameId} name="professionalName" autoComplete="name" placeholder={t.pro.namePlaceholder} />
-                  </div>
-                  <div className="auth__field">
-                    <label htmlFor={cedulaId}>{t.pro.licence}</label>
-                    <input
-                      id={cedulaId}
-                      name="cedula"
-                      inputMode="numeric"
-                      autoComplete="off"
-                      placeholder={t.pro.licencePlaceholder}
-                      aria-describedby={cedulaHintId}
-                    />
-                    <small id={cedulaHintId}>{t.pro.licenceHint}</small>
-                  </div>
-                  <div className="auth__field">
-                    <label htmlFor={specialtyId}>{t.pro.specialty}</label>
-                    <input id={specialtyId} name="specialty" autoComplete="off" placeholder={t.pro.specialtyPlaceholder} />
-                  </div>
-                  <div className="auth__field">
-                    <label htmlFor={workplaceId}>{t.pro.workplace}</label>
-                    <input
-                      id={workplaceId}
-                      name="workplace"
-                      autoComplete="organization"
-                      placeholder={t.pro.workplacePlaceholder}
-                    />
-                  </div>
                   <p className="auth__verify">
                     <ShieldIcon width={20} height={20} />
                     <span>
-                      <b>{t.pro.verifyStrong}</b> {t.pro.verifyRest} <Link to="/medicos#verificacao">{t.pro.learnMore}</Link>
+                      <b>{t.pro.verifyStrong}</b> {t.pro.verifyBefore}{' '}
+                      <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>
+                      {t.pro.verifyAfter} <Link to="/medicos#verificacao">{t.pro.learnMore}</Link>
                     </span>
                   </p>
                 </div>

@@ -80,7 +80,8 @@ main {
   flex: 1;
 }
 
-main:focus {
+main:focus,
+h1[tabindex='-1']:focus:not(:focus-visible) {
   outline: none;
 }
 
@@ -584,7 +585,7 @@ a:hover {
 }
 
 .lang-switch button {
-  min-height: 42px;
+  min-height: var(--v-touch-min);
   padding: 0 14px;
   border: 0;
   border-radius: calc(var(--v-radius-sm) - 3px);
@@ -848,7 +849,7 @@ a:hover {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  min-height: 44px;
+  min-height: var(--v-touch-min);
   color: #ffffff;
   text-decoration: none;
 }
@@ -900,7 +901,7 @@ a:hover {
 .site-footer__legal a {
   display: inline-flex;
   align-items: center;
-  min-height: 44px;
+  min-height: var(--v-touch-min);
   color: #c6d6e3;
   text-decoration: none;
 }

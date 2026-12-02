@@ -16,6 +16,19 @@ def changedAndroid = false
 def changedIOS = false
 def isFullBuild = false
 
+// Splits `git diff --name-only` output into paths.
+@NonCPS
+def changedPaths(String out) {
+    return out.readLines().collect { it.trim() }.findAll { it }
+}
+
+// True when a path starts with one of the prefixes. A prefix match, so
+// 'api/' is the top-level contract folder and never apps/web/src/api/.
+@NonCPS
+def touches(List paths, List prefixes) {
+    return paths.any { p -> prefixes.any { prefix -> p.startsWith(prefix) } }
+}
+
 pipeline {
     agent any
 
@@ -59,30 +72,69 @@ pipeline {
                         echo "🚀 FULL BUILD ENABLED: All modules will be validated."
                     }
 
-                    def diff = sh(script: 'git diff --name-only HEAD~1 HEAD 2>/dev/null || git status --porcelain', returnStdout: true)
-                    echo "📝 Detected changes:\n${diff}"
+                    // What changed, against the right base. Not HEAD~1: when a PR is
+                    // up to date with its target, Jenkins' merge is a fast-forward and
+                    // HEAD~1 is just the PR's previous commit; a "rebase and merge" of
+                    // several commits into a branch hides all but the last one too.
+                    //   - a PR: everything since it left its target branch;
+                    //   - a branch: everything since its last successful build.
+                    // If the base can't be found, every module is checked.
+                    def paths = []
+                    if (!isFullBuild) {
+                        def base = null
+                        if (env.CHANGE_ID) {
+                            def haveTarget = sh(script: 'git rev-parse --verify --quiet "refs/remotes/origin/$CHANGE_TARGET" >/dev/null', returnStatus: true) == 0
+                            if (!haveTarget) {
+                                try {
+                                    withCredentials([gitUsernamePassword(credentialsId: 'github-credentials', gitToolName: 'Default')]) {
+                                        sh 'git fetch --no-tags --quiet origin "+refs/heads/$CHANGE_TARGET:refs/remotes/origin/$CHANGE_TARGET"'
+                                    }
+                                    haveTarget = true
+                                } catch (Throwable e) {
+                                    // Also an unknown step (an old Git plugin): fall back to a full build.
+                                    echo "⚠️ Could not fetch the target branch ${env.CHANGE_TARGET}: ${e.message}"
+                                }
+                            }
+                            if (haveTarget) {
+                                base = "origin/${env.CHANGE_TARGET}..."
+                            }
+                        } else if (env.GIT_PREVIOUS_SUCCESSFUL_COMMIT &&
+                                   sh(script: 'git cat-file -e "$GIT_PREVIOUS_SUCCESSFUL_COMMIT^{commit}" 2>/dev/null', returnStatus: true) == 0) {
+                            base = "${env.GIT_PREVIOUS_SUCCESSFUL_COMMIT}.."
+                        }
 
-                    if (isFullBuild || diff.contains('backend/') || diff.contains('api/')) {
+                        if (base == null) {
+                            isFullBuild = true
+                            echo "🚀 No base to compare with (first build, or the target branch is missing): all modules will be validated."
+                        } else {
+                            withEnv(["DIFF_RANGE=${base}HEAD"]) {
+                                paths = changedPaths(sh(script: 'git diff --name-only "$DIFF_RANGE"', returnStdout: true))
+                            }
+                            echo "📝 Changed since ${base}HEAD (${paths.size()} files):\n${paths.join('\n')}"
+                        }
+                    }
+
+                    if (isFullBuild || touches(paths, ['backend/', 'api/'])) {
                         changedApi = true
                         echo "  ✔ Module API (Go): ACTIVATED"
                     }
-                    if (isFullBuild || diff.contains('database/')) {
+                    if (isFullBuild || touches(paths, ['database/'])) {
                         changedDb = true
                         echo "  ✔ Module Database: ACTIVATED"
                     }
-                    if (isFullBuild || diff.contains('apps/web/') || diff.contains('docs/design/tokens.json')) {
+                    if (isFullBuild || touches(paths, ['apps/web/', 'docs/design/tokens.json'])) {
                         changedWeb = true
                         echo "  ✔ Module Web (React): ACTIVATED"
                     }
-                    if (isFullBuild || diff.contains('ml/')) {
+                    if (isFullBuild || touches(paths, ['ml/'])) {
                         changedML = true
                         echo "  ✔ Module ML (FastAPI / Iris): ACTIVATED"
                     }
-                    if (isFullBuild || diff.contains('apps/android/')) {
+                    if (isFullBuild || touches(paths, ['apps/android/'])) {
                         changedAndroid = true
                         echo "  ✔ Module Android: ACTIVATED"
                     }
-                    if (isFullBuild || diff.contains('apps/ios/')) {
+                    if (isFullBuild || touches(paths, ['apps/ios/'])) {
                         changedIOS = true
                         echo "  ✔ Module iOS: ACTIVATED"
                     }
@@ -249,9 +301,14 @@ pipeline {
                     def targetChannel = '#deployments'
                     def notifyEnv = isTargetPR ? (env.CHANGE_TARGET == 'main' ? 'production' : 'staging') : targetEnv
                     def liveUrl = (notifyEnv == 'production') ? 'https://voltik-cgm.duckdns.org/' : 'https://voltik-cgm-staging.duckdns.org/'
+                    // A PR that touched no tested module ran no checks: say so instead of "passed".
+                    def ranChecks = (changedDb && (config?.modules?.database?.enabled ?: false)) ||
+                                    (changedApi && (config?.modules?.backend_api?.enabled ?: false)) ||
+                                    (changedWeb && (config?.modules?.web?.enabled ?: false)) ||
+                                    (changedML && (config?.modules?.ml_service?.enabled ?: false))
                     def header = isDeployBranch
                         ? ((notifyEnv == 'production') ? '🎉 *PRODUCTION DEPLOYED:*' : '🚀 *STAGING DEPLOYED:*')
-                        : "✅ *PR #${env.CHANGE_ID} CHECKS PASSED:*"
+                        : (ranChecks ? "✅ *PR #${env.CHANGE_ID} CHECKS PASSED:*" : "ℹ️ *PR #${env.CHANGE_ID}: NO MODULE CHANGED, NO CHECKS RAN:*")
                     def notifyScript = "${env.INFRA_DIR}/Jenkins/scripts/notify-slack.sh"
                     def sentViaCard = false
 
@@ -273,7 +330,11 @@ pipeline {
                             def modulesStatus = "db:${dbState},api:${apiState},web:${webState},ml:${mlState}"
                             def summaryMsg = isDeployBranch
                                 ? "Voltik ${notifyEnv} updated and verified healthy."
-                                : "All CI checks passed for PR #${env.CHANGE_ID} targeting ${env.CHANGE_TARGET}."
+                                : (ranChecks
+                                    ? "All CI checks passed for PR #${env.CHANGE_ID} targeting ${env.CHANGE_TARGET}."
+                                    : "No module changed in PR #${env.CHANGE_ID} targeting ${env.CHANGE_TARGET}: no checks ran.")
+                            // INFO, not SUCCESS, so the card doesn't say "CI Checks Passed".
+                            def notifyStatus = (isDeployBranch || ranChecks) ? 'SUCCESS' : 'INFO'
 
                             withCredentials([string(credentialsId: 'slack-token', variable: 'SLACK_AUTH')]) {
                                 withEnv([
@@ -286,9 +347,10 @@ pipeline {
                                     "PIPELINE_IS_DEPLOY=${isDeployBranch}",
                                     "PIPELINE_COMMIT_SUBJECT=${commitSubject}",
                                     "PIPELINE_MSG=${summaryMsg}",
-                                    "PIPELINE_DURATION=${durationStr}"
+                                    "PIPELINE_DURATION=${durationStr}",
+                                    "NOTIFY_STATUS=${notifyStatus}"
                                 ]) {
-                                    sh 'bash "$NOTIFY_SCRIPT" SUCCESS "$TARGET_ENV" all "$PIPELINE_MSG" "" "$PIPELINE_DURATION"'
+                                    sh 'bash "$NOTIFY_SCRIPT" "$NOTIFY_STATUS" "$TARGET_ENV" all "$PIPELINE_MSG" "" "$PIPELINE_DURATION"'
                                 }
                             }
                             sentViaCard = true
@@ -304,7 +366,7 @@ pipeline {
                                 : "${header} Target: `${env.CHANGE_TARGET}` (${env.BRANCH_NAME})"
                             slackSend(
                                 channel: targetChannel,
-                                color: 'good',
+                                color: (isDeployBranch || ranChecks) ? 'good' : '#3182CE',
                                 message: fallbackMsg
                             )
                         } catch (Exception ex) {
