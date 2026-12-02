@@ -216,9 +216,13 @@
     <string name="home_next_meal">Next meal</string>
     <string name="home_nothing_planned">Nothing planned</string>
     <string name="iris_talk">Talk to Iris</string>
-    <string name="alert_ate">I have eaten</string>
+    <string name="alert_confirm">Confirm</string>
+    <string name="alert_log_carbs">Log carbs</string>
     <string name="alert_details">See details</string>
-    <string name="alert_ack_toast">Logged: 15 g of carbs. Check again in 15 minutes.</string>
+    <string name="alert_hypo_suggestion">Having about %1$d g of fast-acting carbohydrates may help you avoid the hypo.</string>
+    <string name="alert_follow_plan">Follow the plan agreed with your doctor.</string>
+    <string name="alert_ack_toast">Alert confirmed. Check again in 15 minutes.</string>
+    <string name="alert_ack_toast_short">Alert confirmed.</string>
     <string name="alerts_empty">No alerts in this period.</string>
     <string name="recent_alerts">Recent alerts</string>
     <string name="meal_breakfast">Breakfast</string>
@@ -348,6 +352,9 @@
     <string name="profile_account_demo">Example data · nothing is sent</string>
     <string name="profile_notifications">Notifications</string>
     <string name="profile_notifications_locked">Critical alerts cannot be turned off</string>
+    <string name="dnd_warning">Critical alerts may not ring while Do Not Disturb is on.</string>
+    <string name="dnd_why">At night, a hypo has to wake you up. Give Voltik Do Not Disturb access so that only critical alerts ring while it is on. Other notices stay silent.</string>
+    <string name="dnd_allow">Allow</string>
     <string name="not_medical_device">**Voltik is not a medical device** and does not replace your doctor. In an emergency, call 112.</string>
     <string name="profile_theme">Appearance</string>
     <string name="profile_language">Language</string>

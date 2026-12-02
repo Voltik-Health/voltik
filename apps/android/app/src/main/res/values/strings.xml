@@ -216,9 +216,14 @@
     <string name="home_next_meal">Próxima refeição</string>
     <string name="home_nothing_planned">Nada planeado</string>
     <string name="iris_talk">Falar com a Iris</string>
-    <string name="alert_ate">Já comi</string>
+    <string name="alert_confirm">Confirmar</string>
+    <string name="alert_log_carbs">Registar hidratos</string>
     <string name="alert_details">Ver detalhes</string>
-    <string name="alert_ack_toast">Registado: 15 g de hidratos. Volte a medir daqui a 15 minutos.</string>
+    <!-- A suggestion, never an order (RNF07). %1$d: the patient's amount, 15 g by default. -->
+    <string name="alert_hypo_suggestion">Se ingerir cerca de %1$d g de hidratos de absorção rápida, poderá evitar a hipoglicemia.</string>
+    <string name="alert_follow_plan">Siga o plano combinado com o seu médico.</string>
+    <string name="alert_ack_toast">Alerta confirmado. Volte a medir daqui a 15 minutos.</string>
+    <string name="alert_ack_toast_short">Alerta confirmado.</string>
     <string name="alerts_empty">Sem alertas neste período.</string>
     <string name="recent_alerts">Alertas recentes</string>
     <string name="meal_breakfast">Pequeno-almoço</string>
@@ -348,6 +353,9 @@
     <string name="profile_account_demo">Dados de exemplo · nada é enviado</string>
     <string name="profile_notifications">Notificações</string>
     <string name="profile_notifications_locked">Os alertas críticos não podem ser desligados</string>
+    <string name="dnd_warning">Os alertas críticos podem não tocar com o modo Não incomodar.</string>
+    <string name="dnd_why">À noite, uma hipoglicemia tem de acordar quem dorme. Dê à Voltik acesso ao modo Não incomodar para que só os alertas críticos toquem com ele ligado. Os outros avisos continuam em silêncio.</string>
+    <string name="dnd_allow">Permitir</string>
     <string name="not_medical_device">**A Voltik não é um dispositivo médico** e não substitui o seu médico. Numa emergência, ligue 112.</string>
     <string name="profile_theme">Aspeto</string>
     <string name="profile_language">Idioma</string>

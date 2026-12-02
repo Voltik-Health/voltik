@@ -302,6 +302,7 @@ private fun PatientAlerts(env: AppEnv) {
     val scope = rememberCoroutineScope()
     val toaster = LocalToaster.current
     val ackText = stringResource(R.string.alert_ack_toast)
+    val ackShort = stringResource(R.string.alert_ack_toast_short)
     val errorText = stringResource(R.string.error_offline_body)
     LaunchedEffect(env.ready.mode) {
         if (env.isDemo) delay(15_000)
@@ -317,13 +318,19 @@ private fun PatientAlerts(env: AppEnv) {
     alert?.let { a ->
         AlertSheet(
             alert = a,
-            onAte = {
+            onConfirm = {
                 alert = null
                 scope.launch {
                     val ack = env.repos.alerts.acknowledge(a.id)
-                    val carbs = env.repos.diary.quickCarbs(15, env.clock.instant(), "alert-${a.id}")
-                    toaster.show(if (ack.isSuccess && carbs.isSuccess) ackText else errorText)
+                    // "Volte a medir" only makes sense for a glucose alert, not a sensor one.
+                    val glucose = a.type.endsWith("_low") || a.type.endsWith("_high")
+                    toaster.show(if (ack.isFailure) errorText else if (glucose) ackText else ackShort)
                 }
+            },
+            onLogCarbs = {
+                alert = null
+                scope.launch { env.repos.alerts.acknowledge(a.id) }
+                env.go(AddMealRoute(env.today.toEpochDay(), com.voltikhealth.app.domain.MealSlot.Snack.name))
             },
             onDetails = {
                 alert = null

@@ -30,6 +30,11 @@ import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import com.voltikhealth.app.push.Notifications
+import com.voltikhealth.app.ui.kit.Note
+import com.voltikhealth.app.ui.kit.NoteText
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -94,9 +99,24 @@ import kotlinx.coroutines.launch
 // Pieces shared by several profiles: the alert sheet, the teleconsultation, conversations,
 // the profile card and the alert list.
 
-/** The prototype's alert sheet: what is about to happen and what to do now. Never a dose. */
+/**
+ * Carbohydrates suggested for a low until the patient profile has its own amount
+ * (the API has none yet; children often use less). Only ever shown as a suggestion.
+ */
+const val DEFAULT_HYPO_CARBS_G = 15
+
+/** A low has happened or is predicted: the only alerts where carbohydrates are suggested. */
+fun Alert.isLow(): Boolean = type == "critical_low" || type == "predicted_low"
+
+/**
+ * The prototype's alert sheet: what is about to happen and what the person may do.
+ * Never a dose, and never an order (RNF07): for a low it suggests carbohydrates and
+ * points to the plan agreed with the doctor. "Confirmar" only acknowledges the alert;
+ * nothing is logged for the person. For a low, "Registar hidratos" opens the normal
+ * diary entry, where the person picks what and how much they ate.
+ */
 @Composable
-fun AlertSheet(alert: Alert, onAte: () -> Unit, onDetails: () -> Unit, onDismiss: () -> Unit) {
+fun AlertSheet(alert: Alert, onConfirm: () -> Unit, onLogCarbs: () -> Unit, onDetails: () -> Unit, onDismiss: () -> Unit) {
     val c = VoltikTheme.colors
     val critical = alert.severity == AlertSeverity.Critical
     Sheet(onDismiss) {
@@ -106,9 +126,15 @@ fun AlertSheet(alert: Alert, onAte: () -> Unit, onDetails: () -> Unit, onDismiss
         ) { Icon(VoltikIcons.Warn, null, Modifier.size(34.dp), tint = if (critical) c.low.fg else c.high.fg) }
         Display(alert.title, 22, Modifier.padding(bottom = 8.dp))
         Body(alert.message, Modifier.padding(bottom = 6.dp), size = 18, lineHeight = 1.45)
-        alert.suggestedAction?.let { Body(richText("**$it**"), Modifier.padding(bottom = 18.dp), size = 18) }
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            VButton(stringResource(R.string.alert_ate), onAte, Modifier.weight(1f), icon = VoltikIcons.Check)
+        val low = alert.isLow()
+        if (low) Body(stringResource(R.string.alert_hypo_suggestion, DEFAULT_HYPO_CARBS_G), Modifier.padding(bottom = 6.dp), size = 18, lineHeight = 1.45)
+        // The API's own wording (iris_suggested_action), the same as the push; for a low
+        // without it, the reminder of the plan agreed with the doctor.
+        val action = alert.suggestedAction ?: if (low) stringResource(R.string.alert_follow_plan) else null
+        action?.let { Body(richText("**$it**"), Modifier.padding(bottom = 18.dp), size = 18) }
+        VButton(stringResource(R.string.alert_confirm), onConfirm, icon = VoltikIcons.Check, full = true)
+        Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            if (low) VButton(stringResource(R.string.alert_log_carbs), onLogCarbs, Modifier.weight(1f), variant = BtnVariant.Soft)
             VButton(stringResource(R.string.alert_details), onDetails, Modifier.weight(1f), variant = BtnVariant.Soft)
         }
     }
@@ -319,6 +345,7 @@ fun AccountBlock() {
     val themeLabels = listOf(stringResource(R.string.theme_system), stringResource(R.string.theme_light), stringResource(R.string.theme_dark))
     val lang = AppCompatDelegate.getApplicationLocales().toLanguageTags()
     val english = lang.startsWith("en")
+    DndAccessNote()
     VList(Modifier.padding(top = 14.dp, bottom = 14.dp)) {
         row { Li(stringResource(R.string.profile_account), stringResource(if (env.isDemo) R.string.profile_account_demo else R.string.profile_account_google)) }
         row { Li(stringResource(R.string.profile_notifications), critical, lead = { LeadIcon(VoltikIcons.Bell) }, onClick = { toaster.show(critical) }) }
@@ -338,6 +365,35 @@ fun AccountBlock() {
     Column(Modifier.fillMaxWidth().padding(top = 18.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Body(richText(stringResource(R.string.not_medical_device)), size = 14, color = VoltikTheme.colors.textMuted, align = androidx.compose.ui.text.style.TextAlign.Center)
         Muted("Voltik ${com.voltikhealth.app.BuildConfig.VERSION_NAME}", Modifier.padding(top = 6.dp), size = 13)
+    }
+}
+
+/**
+ * Critical alerts ring with the alarm sound, which "Não incomodar" (Do Not Disturb)
+ * lets through by default; stricter settings only let them through if the person
+ * gives the app Do Not Disturb access. Until then, this says why it matters and
+ * opens the system screen to grant it. Checked again whenever the screen returns,
+ * so it goes away once granted.
+ */
+@Composable
+private fun DndAccessNote() {
+    val context = LocalContext.current
+    var granted by remember { mutableStateOf(Notifications.canBypassDnd(context)) }
+    LifecycleResumeEffect(Unit) {
+        granted = Notifications.canBypassDnd(context)
+        onPauseOrDispose {}
+    }
+    if (granted) return
+    val warning = stringResource(R.string.dnd_warning)
+    val why = stringResource(R.string.dnd_why)
+    Note(VoltikIcons.Bell, Modifier.padding(top = 14.dp), risk = true) {
+        NoteText(richText("**$warning** $why"), risk = true)
+        VButton(
+            stringResource(R.string.dnd_allow),
+            { runCatching { context.startActivity(Notifications.dndAccessSettings()) } },
+            Modifier.padding(top = 10.dp),
+            small = true,
+        )
     }
 }
 

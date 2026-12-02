@@ -90,8 +90,6 @@ interface DiaryRepository {
     suspend fun markEaten(date: LocalDate, itemId: String): Result<Unit>
     suspend fun addInsulin(at: Instant, units: Double, kind: InsulinKind, idempotencyKey: String): Result<Unit>
     suspend fun addActivity(name: String, startedAt: Instant, minutes: Int, intensity: Intensity, idempotencyKey: String): Result<Unit>
-    /** After "Já comi" on a predicted-low alert: 15 g of carbohydrates eaten now. */
-    suspend fun quickCarbs(grams: Int, at: Instant, idempotencyKey: String): Result<Unit>
 }
 
 interface ReportRepository {

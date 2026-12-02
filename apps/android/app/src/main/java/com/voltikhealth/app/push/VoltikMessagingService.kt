@@ -8,6 +8,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * Receives Firebase Cloud Messaging pushes. The API (DVT-79) sends data messages
@@ -16,6 +18,13 @@ import kotlinx.coroutines.launch
  */
 class VoltikMessagingService : FirebaseMessagingService() {
     override fun onMessageReceived(message: RemoteMessage) {
+        // No one signed in (sign-out, account deletion, example data): a push that
+        // still arrives belongs to the previous account. Drop it, so a shared or
+        // handed-over phone never shows that person's alerts. This runs on a
+        // background thread, so a short blocking read of the session is fine.
+        val container = (application as VoltikApplication).container
+        val allowed = runBlocking { withTimeoutOrNull(2_000) { container.session.receivesAlerts() } ?: false }
+        if (!allowed) return
         val data = message.data
         val title = data["title"] ?: message.notification?.title ?: return
         val body = data["body"] ?: message.notification?.body ?: ""

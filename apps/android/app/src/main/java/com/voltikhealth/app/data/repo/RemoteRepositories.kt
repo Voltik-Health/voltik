@@ -243,20 +243,6 @@ class RemoteDiaryRepository(private val api: VoltikApi, private val clock: Clock
         Unit
     }
 
-    override suspend fun quickCarbs(grams: Int, at: Instant, idempotencyKey: String): Result<Unit> = apiCall {
-        api.createMeal(
-            MealCreateDto(
-                idempotencyKey = idempotencyKey,
-                mealType = "other",
-                status = "eaten",
-                eatenAt = at.toString(),
-                totalCarbsG = grams.toDouble(),
-                notes = "Hidratos rápidos depois de um alerta",
-            ),
-        )
-        Unit
-    }
-
     /** The usual time of each meal, or now if that is still to come today (the API refuses the future). */
     private fun eatenAt(date: LocalDate, slot: MealSlot): Instant {
         val usual = when (slot) {

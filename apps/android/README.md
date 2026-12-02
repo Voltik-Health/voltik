@@ -124,8 +124,20 @@ settings, Android apps, both app ids) and put it in `app/`. The file is in
 (`BuildConfig.FIREBASE_CONFIGURED`). The API sends the pushes with the service
 account in `FIREBASE_CREDENTIALS_BASE64` (kept in Bitwarden, never in Git).
 
-Two notification channels: **Alertas críticos** (high importance) and **Outros
+Two notification channels: **Alertas críticos** (`critical_alerts_v2`) and **Outros
 avisos**. Health details are hidden on the lock screen.
+
+- Critical alerts ring with the **alarm** sound (`USAGE_ALARM`), which "Não
+  incomodar" lets through by default. The profile explains why and opens the
+  system screen to grant Do Not Disturb access; once granted, the critical
+  channel also bypasses stricter Do Not Disturb settings.
+- Every alert notification has **Confirmar**: it acknowledges the alert
+  (`POST /v1/me/alerts/{id}/acknowledge`) through WorkManager, which waits for a
+  network, so the SMS escalation to caregivers stops without opening the app.
+- On **sign-out** and **account deletion** the app tells the API to drop the
+  push token and deletes the FCM token, and pushes that still arrive with no one
+  signed in are dropped. When a session only **expires**, alerts keep arriving:
+  the phone still belongs to the same person.
 
 ## Layout of the code
 

@@ -6,6 +6,9 @@
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <!-- Android 13+: asked from the app, only when the person turns alerts on. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Lets critical alerts ring with "Não incomodar" on. Granted by the person in the
+         system settings, after the app explains why (profile). -->
+    <uses-permission android:name="android.permission.ACCESS_NOTIFICATION_POLICY" />
 
     <application
         android:name=".VoltikApplication"
@@ -40,6 +43,12 @@
                 <action android:name="com.google.firebase.MESSAGING_EVENT" />
             </intent-filter>
         </service>
+
+        <!-- "Confirmar" on an alert notification. Not exported: only our own
+             PendingIntent can reach it. -->
+        <receiver
+            android:name=".push.AlertActionReceiver"
+            android:exported="false" />
 
         <meta-data
             android:name="com.google.firebase.messaging.default_notification_channel_id"

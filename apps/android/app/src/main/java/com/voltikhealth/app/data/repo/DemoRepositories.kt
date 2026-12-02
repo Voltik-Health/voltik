@@ -225,7 +225,7 @@ class DemoData(private val clock: Clock = Clock.systemDefaultZone()) {
     private fun shortDate(d: LocalDate) = "${d.dayOfMonth} ${MON[d.monthValue - 1]}"
 
     fun recentAlerts(): List<AlertItem> = listOf(
-        AlertItem("Hoje, 10:12", "Risco de descida previsto", "Comeu 15 g de hidratos. Valor estabilizou em 96 mg/dL.", AlertLevel.Warn),
+        AlertItem("Hoje, 10:12", "Risco de descida previsto", "Alerta confirmado. Valor estabilizou em 96 mg/dL.", AlertLevel.Warn),
         AlertItem("Ontem, 16:40", "Valor baixo", "68 mg/dL durante trabalho intenso. Recuperado em 20 min.", AlertLevel.Risk),
         AlertItem("${shortDate(day(-3))}, 22:05", "Valor alto", "212 mg/dL depois do jantar.", AlertLevel.Warn),
         AlertItem("${shortDate(day(-4))}, 11:30", "Sem ligação ao sensor", "8 min sem leituras. Ligação retomada.", AlertLevel.Plain),
@@ -238,7 +238,8 @@ class DemoData(private val clock: Clock = Clock.systemDefaultZone()) {
         severity = AlertSeverity.Warning,
         title = "Risco de hipoglicemia em cerca de 25 minutos",
         message = "Com o ritmo de trabalho atual, a glicemia vai descer.",
-        suggestedAction = "Faça uma pausa e coma 15 g de hidratos, por exemplo uma maçã ou um pacote de bolachas.",
+        // The API's wording for a predicted low (iris_suggested_action, DVT-79).
+        suggestedAction = "Siga o seu plano para hipoglicemia e volte a medir dentro de 15 minutos.",
         triggeredAt = clock.instant(),
         pending = true,
     )
@@ -482,8 +483,6 @@ fun demoRepositories(data: DemoData = DemoData()): Repositories {
                 Result.success(data.addInsulin(at, units, kind))
             override suspend fun addActivity(name: String, startedAt: Instant, minutes: Int, intensity: Intensity, idempotencyKey: String) =
                 Result.success(data.addActivity(name, startedAt, minutes, intensity))
-            override suspend fun quickCarbs(grams: Int, at: Instant, idempotencyKey: String) =
-                Result.success(data.addFood(at.atZone(ZoneId.systemDefault()).toLocalDate(), MealSlot.Other, data.foods.first { it.name == "Maçã" }, 1.0, true))
         },
         reports = object : ReportRepository {
             override suspend fun reports() = Result.success(data.reports)

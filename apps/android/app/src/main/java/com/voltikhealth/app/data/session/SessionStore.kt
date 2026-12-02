@@ -58,6 +58,7 @@ class SessionStore(private val store: DataStore<Preferences>, private val cipher
             it[MODE] = SessionMode.Api.name
             it[TOKEN] = sealed
             if (expiresAt != null) it[EXPIRES] = expiresAt.toString() else it.remove(EXPIRES)
+            it.remove(ALERTS_KEPT)
         }
     }
 
@@ -71,15 +72,38 @@ class SessionStore(private val store: DataStore<Preferences>, private val cipher
         }
     }
 
-    suspend fun clear() {
+    /**
+     * Ends the session. [keepAlerts] is for a session that only expired (7 days,
+     * or a 401): the phone still belongs to the same person, so their alerts keep
+     * reaching it until they sign in again. A sign-out or an account deletion
+     * passes false, and from then on this phone shows none of that account's pushes.
+     */
+    suspend fun clear(keepAlerts: Boolean = false) {
         currentToken = null
         store.edit {
             it.remove(MODE)
             it.remove(TOKEN)
             it.remove(EXPIRES)
             it.remove(DEMO_ROLE)
-            it.remove(PUSH_TOKEN_ID)
+            if (keepAlerts) {
+                it[ALERTS_KEPT] = "true"
+            } else {
+                it.remove(ALERTS_KEPT)
+                it.remove(PUSH_TOKEN_ID)
+            }
         }
+    }
+
+    /**
+     * Whether an alert push may be shown: someone is signed in to the API, or the
+     * last API session only expired (see [clear]). After a sign-out, an account
+     * deletion or with only the example data, pushes are dropped, so a phone
+     * handed to someone else never shows the previous person's glucose.
+     */
+    suspend fun receivesAlerts(): Boolean {
+        val p = store.data.first()
+        val apiSession = p[MODE] == SessionMode.Api.name && p[TOKEN] != null
+        return apiSession || p[ALERTS_KEPT] == "true"
     }
 
     suspend fun setTheme(mode: ThemeMode) = store.edit { it[THEME] = mode.name }
@@ -97,5 +121,6 @@ class SessionStore(private val store: DataStore<Preferences>, private val cipher
         val THEME = stringPreferencesKey("theme_mode")
         val PUSH_TOKEN_ID = stringPreferencesKey("push_token_id")
         val DEMO_ROLE = stringPreferencesKey("demo_role")
+        val ALERTS_KEPT = stringPreferencesKey("alerts_kept_after_expiry")
     }
 }

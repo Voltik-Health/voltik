@@ -82,6 +82,13 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    override fun onResume() {
+        super.onResume()
+        // Re-submits the channels: once the person grants "Não incomodar" access in the
+        // system settings, Android applies the critical channel's bypass on this call.
+        Notifications.createChannels(this)
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)

@@ -80,7 +80,8 @@ class RootViewModel(private val container: AppContainer) : ViewModel(), RootActi
         }
         viewModelScope.launch {
             container.sessionExpired.collect {
-                if (_state.value !is RootState.SignedOut) endSession(Notice.SessionExpired, unregisterPush = false)
+                // Only expired: the phone keeps getting this person's alerts (SessionStore.clear).
+                if (_state.value !is RootState.SignedOut) endSession(Notice.SessionExpired, End.Expired)
             }
         }
     }
@@ -90,7 +91,7 @@ class RootViewModel(private val container: AppContainer) : ViewModel(), RootActi
         when {
             session == null -> loadJob = viewModelScope.launch { holdSplash(); if (_state.value !is RootState.SignedOut) _state.value = RootState.SignedOut() }
             session.mode == SessionMode.Demo && !BuildConfig.DEMO_ALLOWED -> viewModelScope.launch { container.session.clear() }
-            !session.isValid(container.clock.instant()) -> viewModelScope.launch { endSession(Notice.SessionExpired, unregisterPush = false) }
+            !session.isValid(container.clock.instant()) -> viewModelScope.launch { endSession(Notice.SessionExpired, End.Expired) }
             else -> loadJob = viewModelScope.launch { load(session) }
         }
     }
@@ -122,7 +123,7 @@ class RootViewModel(private val container: AppContainer) : ViewModel(), RootActi
 
     private suspend fun fail(error: Throwable) {
         holdSplash()
-        if (error is AppError.SignedOut) endSession(Notice.SessionExpired, unregisterPush = false)
+        if (error is AppError.SignedOut) endSession(Notice.SessionExpired, End.Expired)
         else _state.value = RootState.LoadFailed(error as? AppError ?: AppError.Server)
     }
 
@@ -159,23 +160,33 @@ class RootViewModel(private val container: AppContainer) : ViewModel(), RootActi
     }
 
     override fun signOut() {
-        viewModelScope.launch { endSession(null, unregisterPush = true) }
+        viewModelScope.launch { endSession(null, End.SignedOut) }
     }
 
     /** GDPR erasure (DELETE /v1/me). The session ends only if the API accepted it. */
     override suspend fun deleteAccount(): Result<Unit> {
         val ready = _state.value as? RootState.Ready ?: return Result.failure(IllegalStateException())
-        return ready.repos.account.deleteAccount().onSuccess { endSession(Notice.AccountDeleted, unregisterPush = false) }
+        return ready.repos.account.deleteAccount().onSuccess { endSession(Notice.AccountDeleted, End.AccountDeleted) }
     }
 
     override fun setTheme(mode: ThemeMode) {
         viewModelScope.launch { container.session.setTheme(mode) }
     }
 
-    private suspend fun endSession(notice: Notice?, unregisterPush: Boolean) {
-        if (unregisterPush) push.unregister()
+    /** Why a session ends, which decides what happens to this phone's alerts. */
+    private enum class End { SignedOut, AccountDeleted, Expired }
+
+    private suspend fun endSession(notice: Notice?, why: End) {
+        val wasApi = container.session.session.first()?.mode == SessionMode.Api
+        when (why) {
+            // The session still works: tell the API, then delete the FCM token too.
+            End.SignedOut -> if (wasApi) push.forgetPhone(tellApi = true)
+            // The account is gone, so the API can't be told: deleting the FCM token is enough.
+            End.AccountDeleted -> push.forgetPhone(tellApi = false)
+            End.Expired -> Unit
+        }
         _state.update { RootState.SignedOut(notice) }
-        container.session.clear()
+        container.session.clear(keepAlerts = why == End.Expired)
         container.forgetDemo()
     }
 
