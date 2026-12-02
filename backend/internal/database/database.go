@@ -48,6 +48,13 @@ func IsUniqueViolation(err error, constraint string) bool {
 }
 
 // IsForeignKeyViolation reports whether err is a foreign key violation (e.g. ON DELETE RESTRICT).
+// IsInvalidText reports text PostgreSQL cannot store, such as the NUL
+// character (22021, character_not_in_repertoire).
+func IsInvalidText(err error) bool {
+	var pgErr *pgconn.PgError
+	return errors.As(err, &pgErr) && pgErr.Code == "22021"
+}
+
 func IsForeignKeyViolation(err error) bool {
 	var pgErr *pgconn.PgError
 	return errors.As(err, &pgErr) && pgErr.Code == "23503"
