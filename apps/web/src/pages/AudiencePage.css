@@ -1,0 +1,301 @@
+/* /medicos and /empresas: one hero, a few blocks and a closing call to
+   action, in the same visual language as the landing page. */
+.aud {
+  width: 100%;
+  max-width: calc(var(--v-page-max) + 2 * var(--v-gutter));
+  margin: 0 auto;
+  padding: 0 max(var(--v-gutter), env(safe-area-inset-right)) clamp(3.5rem, 9vw, 6rem)
+    max(var(--v-gutter), env(safe-area-inset-left));
+}
+
+.aud__hero {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--v-space-8);
+  padding: clamp(2.5rem, 7vw, 5rem) 0 clamp(1.5rem, 4vw, 2.5rem);
+}
+
+@media (min-width: 60rem) {
+  .aud__hero {
+    grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+    align-items: center;
+    gap: var(--v-space-16);
+  }
+}
+
+.aud__tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 14px 6px 10px;
+  border: 1px solid color-mix(in srgb, var(--v-interactive) 30%, transparent);
+  border-radius: var(--v-radius-pill);
+  background: color-mix(in srgb, var(--v-interactive) 8%, transparent);
+  color: var(--v-interactive);
+  font-family: var(--v-font-display);
+  font-size: 0.875rem;
+  font-weight: 700;
+}
+
+.aud__hero h1 {
+  margin-top: var(--v-space-5);
+  font-size: clamp(2.125rem, 1.4rem + 3.4vw, 3.5rem);
+  font-weight: 800;
+  line-height: 1.08;
+  letter-spacing: -0.03em;
+}
+
+.aud__lede {
+  max-width: 36rem;
+  margin-top: var(--v-space-5);
+  color: var(--v-text-secondary);
+  font-size: clamp(1.0625rem, 1rem + 0.35vw, 1.1875rem);
+}
+
+.aud__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--v-space-3);
+  margin-top: var(--v-space-8);
+}
+
+@media (max-width: 30rem) {
+  .aud__actions .button {
+    width: 100%;
+    white-space: normal;
+  }
+}
+
+/* Hero side: a short checklist */
+.aud__checks {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.aud__checks li {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: var(--v-space-3);
+  padding: var(--v-space-4) 0;
+  border-bottom: 1px solid var(--v-border);
+  color: var(--v-text-secondary);
+}
+
+.aud__checks li:first-child {
+  padding-top: 0;
+}
+
+.aud__checks strong {
+  color: var(--v-text-primary);
+}
+
+.aud__check {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  margin-top: 1px;
+  border-radius: 8px;
+  background: var(--v-grad-brand);
+  color: #08243a;
+}
+
+/* Blocks */
+.aud__section {
+  padding-top: clamp(3rem, 8vw, 5.5rem);
+}
+
+.aud__head {
+  max-width: 44rem;
+  margin: 0 auto;
+  text-align: center;
+}
+
+.aud__head h2 {
+  font-size: clamp(1.75rem, 1.25rem + 2vw, 2.5rem);
+}
+
+.aud__head p {
+  margin-top: var(--v-space-3);
+  color: var(--v-text-secondary);
+  font-size: 1.125rem;
+}
+
+.aud__grid {
+  display: grid;
+  gap: var(--v-space-4);
+  margin-top: var(--v-space-10);
+}
+
+@media (min-width: 52rem) {
+  .aud__grid--2 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.aud__card {
+  display: grid;
+  align-content: start;
+  gap: var(--v-space-3);
+  padding: clamp(1.25rem, 4vw, 2rem);
+  border: 1px solid var(--v-border);
+  border-radius: var(--v-radius-lg);
+  background: var(--v-surface);
+  box-shadow: var(--v-shadow-soft);
+}
+
+.aud__card h3 {
+  font-size: clamp(1.1875rem, 1.05rem + 0.5vw, 1.375rem);
+  font-weight: 800;
+}
+
+.aud__card p,
+.aud__card li {
+  color: var(--v-text-secondary);
+}
+
+.aud__icon {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  background: var(--v-grad-brand);
+  color: #08243a;
+}
+
+/* Numbered steps (real sequences) */
+.aud__steps {
+  display: grid;
+  gap: var(--v-space-3);
+  max-width: 48rem;
+  margin: var(--v-space-10) auto 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: aud;
+}
+
+.aud__steps li {
+  position: relative;
+  padding: var(--v-space-4) var(--v-space-5) var(--v-space-4) 4rem;
+  border: 1px solid var(--v-border);
+  border-radius: var(--v-radius-md);
+  background: var(--v-surface);
+  color: var(--v-text-secondary);
+  counter-increment: aud;
+}
+
+.aud__steps li::before {
+  content: counter(aud);
+  position: absolute;
+  top: 1rem;
+  left: 1.1rem;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 9px;
+  background: var(--v-action-primary-bg);
+  color: var(--v-action-primary-fg);
+  font-family: var(--v-font-display);
+  font-weight: 800;
+}
+
+.aud__steps b {
+  display: block;
+  color: var(--v-text-primary);
+  font-family: var(--v-font-display);
+  font-size: 1.0625rem;
+}
+
+/* Sees / never sees */
+.aud__list {
+  display: grid;
+  gap: var(--v-space-3);
+  margin: var(--v-space-2) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.aud__list li {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: var(--v-space-3);
+}
+
+.aud__list svg {
+  margin-top: 3px;
+}
+
+.aud__list--yes svg {
+  color: var(--v-glucose-in-range-fg);
+}
+
+.aud__list--no svg {
+  color: var(--v-glucose-low-fg);
+}
+
+.aud__note {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: var(--v-space-3);
+  max-width: 48rem;
+  margin: var(--v-space-6) auto 0;
+  padding: var(--v-space-4) var(--v-space-5);
+  border: 1px solid var(--v-feedback-info-border);
+  border-radius: var(--v-radius-md);
+  background: var(--v-feedback-info-bg);
+  color: var(--v-feedback-info-fg);
+}
+
+.aud__note svg {
+  margin-top: 2px;
+}
+
+/* Closing band (stays light in both themes, like the landing page's) */
+.aud__closing {
+  display: grid;
+  justify-items: center;
+  gap: var(--v-space-4);
+  margin-top: clamp(3rem, 8vw, 5.5rem);
+  padding: clamp(2.5rem, 7vw, 4rem) clamp(0.75rem, 4vw, 3rem);
+  border-radius: var(--v-radius-hero);
+  background:
+    radial-gradient(60% 90% at 0% 100%, rgb(79 207 176 / 0.5), transparent 70%),
+    radial-gradient(60% 90% at 100% 0%, rgb(125 185 236 / 0.55), transparent 70%),
+    linear-gradient(135deg, #d9f3ec 0%, #dcebf8 100%);
+  text-align: center;
+}
+
+.aud__closing h2 {
+  max-width: 32rem;
+  color: #0b2545;
+  font-size: clamp(1.625rem, 1.25rem + 1.6vw, 2.25rem);
+}
+
+.aud__closing p {
+  max-width: 34rem;
+  color: #22374f;
+  font-size: 1.0625rem;
+}
+
+.aud__closing .button {
+  white-space: normal;
+}
+
+.aud__closing .button--start,
+.aud__closing .button--start:hover {
+  background: #0b2545;
+  color: #ffffff;
+}
+
+.aud__closing .button__arrow {
+  background: #ffffff;
+  color: #0b2545;
+}
+
+.aud__closing a:not(.button) {
+  color: #0b2545;
+  font-weight: 700;
+}

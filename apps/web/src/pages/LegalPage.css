@@ -1,0 +1,113 @@
+.legal {
+  display: grid;
+  gap: var(--v-space-6);
+  width: 100%;
+  max-width: calc(60rem + 2 * var(--v-gutter));
+  margin: 0 auto;
+  padding: clamp(1.5rem, 5vw, 3.5rem) max(var(--v-gutter), env(safe-area-inset-right)) clamp(3rem, 8vw, 5rem)
+    max(var(--v-gutter), env(safe-area-inset-left));
+}
+
+@media (min-width: 52rem) {
+  .legal {
+    grid-template-columns: 14rem minmax(0, 1fr);
+    align-items: start;
+  }
+
+  .legal__nav {
+    position: sticky;
+    top: 6.5rem;
+    flex-direction: column;
+  }
+}
+
+.legal__nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.legal__nav a {
+  display: flex;
+  align-items: center;
+  min-height: var(--v-touch-min);
+  padding: 0 14px;
+  border-radius: var(--v-radius-sm);
+  color: var(--v-text-secondary);
+  font-family: var(--v-font-display);
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.legal__nav a:hover {
+  background: var(--v-surface-muted);
+  color: var(--v-text-primary);
+}
+
+.legal__nav a[aria-current='page'] {
+  background: var(--v-surface);
+  color: var(--v-text-primary);
+  box-shadow: inset 0 0 0 1px var(--v-border);
+}
+
+.legal__doc {
+  padding: clamp(1.5rem, 5vw, 3rem);
+  border: 1px solid var(--v-border);
+  border-radius: var(--v-radius-hero);
+  background: var(--v-surface);
+}
+
+.legal__doc h1 {
+  font-size: clamp(1.875rem, 1.5rem + 1.6vw, 2.5rem);
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+
+.legal__intro {
+  margin-top: var(--v-space-2);
+  color: var(--v-text-secondary);
+  font-size: 1.125rem;
+}
+
+.legal__meta {
+  margin-top: var(--v-space-4);
+  padding: var(--v-space-3) var(--v-space-4);
+  border-radius: var(--v-radius-sm);
+  background: var(--v-feedback-info-bg);
+  color: var(--v-feedback-info-fg);
+  font-size: 0.9375rem;
+}
+
+.legal__body {
+  max-width: 42rem;
+  margin-top: var(--v-space-6);
+  color: var(--v-text-secondary);
+}
+
+.legal__body h2 {
+  margin-top: var(--v-space-8);
+  font-size: 1.25rem;
+  letter-spacing: -0.01em;
+}
+
+.legal__body p,
+.legal__body ul {
+  margin-top: var(--v-space-3);
+}
+
+.legal__body ul {
+  display: grid;
+  gap: var(--v-space-2);
+  padding-left: 1.25rem;
+}
+
+.legal__body strong {
+  color: var(--v-text-primary);
+}
+
+.legal__body code {
+  padding: 1px 6px;
+  border-radius: 6px;
+  background: var(--v-surface-muted);
+  font-size: 0.9em;
+}

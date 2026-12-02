@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024" role="img" aria-labelledby="irisRingWhiteTitle">
+  <title id="irisRingWhiteTitle">Iris Ring (White)</title>
+  <path
+    d="M 652.0 202.5 A 340 340 0 1 0 812.3 353.3"
+    fill="none"
+    stroke="#FFFFFF"
+    stroke-width="42"
+    stroke-linecap="round"
+  />
+  <circle cx="746.5" cy="264.5" r="42" fill="#FFFFFF"/>
+</svg>
