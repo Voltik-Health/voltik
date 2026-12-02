@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024" role="img" aria-labelledby="voltikMarkTitle">
+  <title id="voltikMarkTitle">Voltik Mark</title>
+  <defs>
+    <linearGradient id="voltikMarkGrad" x1="0.18" y1="0.72" x2="0.82" y2="0.28">
+      <stop offset="0%" stop-color="#4FCFB0"/>
+      <stop offset="100%" stop-color="#7DB9EC"/>
+    </linearGradient>
+  </defs>
+  <path
+    d="M 237.4 354.4 L 474.6 703.9 L 563.5 529.2 Q 586.9 491.7 632.1 491.7 L 786.6 491.7"
+    fill="none"
+    stroke="url(#voltikMarkGrad)"
+    stroke-width="61"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+  />
+  <circle cx="736.6" cy="338.8" r="48.4" fill="#4FCFB0"/>
+</svg>

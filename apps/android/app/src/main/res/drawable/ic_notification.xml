@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Status bar icon: the mark in white (Android tints it). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp"
+    android:viewportWidth="1024" android:viewportHeight="1024">
+    <group android:pivotX="512" android:pivotY="512" android:scaleX="1.25" android:scaleY="1.25">
+        <path android:pathData="M 237.4 354.4 L 474.6 703.9 L 563.5 529.2 Q 586.9 491.7 632.1 491.7 L 786.6 491.7" android:strokeColor="#FFFFFFFF" android:strokeWidth="70"
+            android:strokeLineCap="round" android:strokeLineJoin="round" />
+        <path android:pathData="M 688.2 338.8 a 48.4 48.4 0 1 0 96.8 0 a 48.4 48.4 0 1 0 -96.8 0 Z" android:fillColor="#FFFFFFFF" />
+    </group>
+</vector>

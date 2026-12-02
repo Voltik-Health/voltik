@@ -1,0 +1,70 @@
+# Voltik web
+
+Public landing page (DVT-80) and, later, the portal for patients, caregivers and clinicians (DVT-83).
+
+React 19 + Vite + TypeScript, React Router. Styles are plain CSS on top of the design tokens.
+
+## Run it
+
+```bash
+cd apps/web
+npm ci
+npm run dev        # http://localhost:5173
+```
+
+`/v1` is proxied to the Prism mock on `localhost:4010` (see `api/README.md`).
+Set `VOLTIK_API_PROXY=https://voltik-cgm-staging.duckdns.org` to use staging instead.
+
+## Checks (same commands as CI in voltik-infra `deploy_config.json`)
+
+```bash
+npx tsc --noEmit
+npm run lint
+npm test -- --run
+npm run build
+```
+
+## Design tokens
+
+`src/styles/tokens.css` is generated from `docs/design/tokens.json` by `npm run tokens`
+(`dev` and `build` run it first). Never edit it by hand. It is committed because the
+Docker build only sees `apps/web`; a unit test fails if the committed copy is stale.
+
+## Languages
+
+The site is in Portuguese (Portugal, the default) and English. The header has a
+language menu next to the theme toggle; the choice is saved in the browser
+(`voltik-locale`) and applied as `<html lang>` before the first paint (`index.html`).
+
+Each page keeps its texts next to it as `const pt = {...}` and `const en: typeof pt = {...}`,
+read with `useCopy(copy)` (`src/features/i18n`). The type makes a missing English text
+a compile error, and `i18n.test.tsx` renders every route in English and fails if any
+Portuguese is left or if the two versions differ in structure. To change a text, change
+it in both objects.
+
+## Team photos
+
+`public/team/*.jpg`, portraits cropped to 4:5 (800x1000 px), referenced from `team` in
+`src/features/landing/content.tsx`. Strip location metadata before adding a photo.
+
+## Routes
+
+| Path      | Page                                                        |
+|-----------|-------------------------------------------------------------|
+| `/`       | Landing page                                                |
+| `/registar` | Sign-up ("Começar agora"): profile choice (diabetes, caregiver, health professional), care-circle explanation and external providers. |
+| `/entrar` | Sign-in with Google, Microsoft, Apple or Facebook only. No provider is live yet: each says it is unavailable. DVT-83 wires Google OIDC. |
+| `/familias` | For families and caregivers: how to start with an invite code, what they see, what to do when an alert arrives. |
+| `/medicos` | For health professionals: portal, how patients connect, licence (cédula) verification. CTA opens `/registar?perfil=profissional`. |
+| `/empresas` | Business plan: how it works, what the company sees and never sees, contact by email. |
+| `/termos`, `/privacidade`, `/seguranca`, `/cookies` | Provisional legal pages (`src/features/legal/docs.tsx`). Review before launch. |
+| anything else | 404                                                     |
+
+## Docker
+
+`Dockerfile` builds the static site and serves it with unprivileged nginx on port 3000
+(`nginx.conf`: SPA fallback, long cache for hashed assets, no cache for `index.html`).
+TLS and security headers stay in voltik-porteiro.
+
+The app calls the API on the relative path `/v1`, so the `VITE_*` variables in the
+compose files are not needed: Vite reads them only at build time, never at runtime.

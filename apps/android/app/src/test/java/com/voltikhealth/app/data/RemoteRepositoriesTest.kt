@@ -1,0 +1,191 @@
+package com.voltikhealth.app.data
+
+import com.voltikhealth.app.data.api.ApiClient
+import com.voltikhealth.app.data.api.AppError
+import com.voltikhealth.app.data.api.VoltikApi
+import com.voltikhealth.app.data.repo.RemoteAccountRepository
+import com.voltikhealth.app.data.repo.RemoteGlucoseRepository
+import com.voltikhealth.app.data.session.SessionStore
+import com.voltikhealth.app.data.session.TokenCipher
+import com.voltikhealth.app.FIXED_CLOCK
+import com.voltikhealth.app.NOW
+import com.voltikhealth.app.data.repo.RemoteDiaryRepository
+import com.voltikhealth.app.data.repo.RemoteIrisRepository
+import com.voltikhealth.app.domain.Food
+import com.voltikhealth.app.domain.MealSlot
+import com.voltikhealth.app.domain.Period
+import com.voltikhealth.app.domain.Thresholds
+import java.time.LocalDate
+import kotlinx.coroutines.test.runTest
+import mockwebserver3.MockResponse
+import mockwebserver3.MockWebServer
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import androidx.datastore.preferences.core.PreferenceDataStoreFactory
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import java.time.Duration
+
+/** The repositories against a fake API server: real HTTP, real JSON. */
+class RemoteRepositoriesTest {
+    @get:Rule val tmp = TemporaryFolder()
+    private val server = MockWebServer()
+    private var unauthorized = 0
+    private var token: String? = "session-token"
+    private lateinit var api: VoltikApi
+
+    @Before fun setUp() {
+        server.start()
+        api = ApiClient.create(server.url("/").toString(), { token }, { unauthorized++ }, "test")
+    }
+
+    @After fun tearDown() = server.close()
+
+    private fun json(code: Int, body: String = "") =
+        MockResponse.Builder().code(code).apply { if (body.isNotEmpty()) addHeader("Content-Type", "application/json").body(body) }.build()
+
+    private fun sessionStore() = SessionStore(
+        PreferenceDataStoreFactory.create(scope = CoroutineScope(Dispatchers.IO + SupervisorJob())) { tmp.newFile("s.preferences_pb").also { it.delete() } },
+        object : TokenCipher {
+            override fun encrypt(plain: String) = "enc:$plain"
+            override fun decrypt(stored: String) = stored.removePrefix("enc:")
+        },
+    )
+
+    @Test fun `sends the bearer token and the user agent`() = runTest {
+        server.enqueue(json(200, """{"id":"u1","full_name":"Ana","account_status":"active"}"""))
+        RemoteAccountRepository(api, sessionStore()).me().getOrThrow()
+        val request = server.takeRequest()
+        assertEquals("Bearer session-token", request.headers["Authorization"])
+        assertEquals("test", request.headers["User-Agent"])
+        assertEquals("/v1/me", request.url.encodedPath)
+    }
+
+    @Test fun `401 ends the session, except on sign-in`() = runTest {
+        server.enqueue(json(401, """{"code":"unauthenticated","message":"x"}"""))
+        val result = RemoteAccountRepository(api, sessionStore()).me()
+        assertEquals(AppError.SignedOut, result.exceptionOrNull())
+        assertEquals(1, unauthorized)
+
+        server.enqueue(json(401, """{"code":"invalid_provider_token","message":"x"}"""))
+        RemoteAccountRepository(api, sessionStore()).signInWithGoogle("bad")
+        assertEquals(1, unauthorized)
+    }
+
+    @Test fun `sign-in stores the session`() = runTest {
+        val store = sessionStore()
+        server.enqueue(
+            json(200, """{"access_token":"new-token","token_type":"Bearer","expires_at":"2026-12-04T14:05:00Z",
+                "user":{"id":"u1","full_name":"Ana","account_status":"active"}}"""),
+        )
+        token = null
+        val user = RemoteAccountRepository(api, store).signInWithGoogle("google-id-token").getOrThrow()
+        assertEquals("Ana", user.fullName)
+        assertEquals("new-token", store.currentToken)
+        assertTrue(server.takeRequest().body!!.utf8().contains("\"id_token\":\"google-id-token\""))
+    }
+
+    @Test fun `no patient profile yet is null, not an error`() = runTest {
+        server.enqueue(json(404, """{"code":"patient_profile_not_found","message":"x"}"""))
+        assertNull(RemoteAccountRepository(api, sessionStore()).patient().getOrThrow())
+    }
+
+    @Test fun `onboarding sends both consents`() = runTest {
+        server.enqueue(
+            json(201, """{"id":"p1","birth_date":"1968-03-02","diabetes_type":"type_1",
+                "target_min_mg_dl":70,"target_max_mg_dl":180,"critical_low_mg_dl":55,"critical_high_mg_dl":250}"""),
+        )
+        RemoteAccountRepository(api, sessionStore()).completeOnboarding(
+            com.voltikhealth.app.domain.NewPatient(java.time.LocalDate.of(1968, 3, 2), com.voltikhealth.app.domain.DiabetesType.Type1, null, " ", 80, 170),
+        ).getOrThrow()
+        val body = server.takeRequest().body!!.utf8()
+        assertTrue(body.contains("\"target_min_mg_dl\":80"))
+        assertTrue(body.contains("\"target_max_mg_dl\":170"))
+        assertTrue(body.contains("\"terms_of_service\""))
+        assertTrue(body.contains("\"health_data_processing\""))
+        assertTrue(!body.contains("occupation"))
+    }
+
+    @Test fun `latest reading 204 means none yet`() = runTest {
+        server.enqueue(MockResponse.Builder().code(204).build())
+        assertNull(RemoteGlucoseRepository(api, FIXED_CLOCK).latest().getOrThrow())
+    }
+
+    @Test fun `range follows the cursor`() = runTest {
+        server.enqueue(json(200, """{"items":[{"id":1,"measured_at":"2026-11-27T13:00:00Z","value_mg_dl":100,"source":"cgm_sensor"}],"next_cursor":"c2"}"""))
+        server.enqueue(json(200, """{"items":[{"id":2,"measured_at":"2026-11-27T13:05:00Z","value_mg_dl":110,"source":"cgm_sensor"}]}"""))
+        val list = RemoteGlucoseRepository(api, FIXED_CLOCK).range(NOW.minus(Duration.ofHours(2)), NOW).getOrThrow()
+        assertEquals(listOf(100, 110), list.map { it.valueMgDl })
+        server.takeRequest()
+        assertEquals("c2", server.takeRequest().url.queryParameter("cursor"))
+    }
+
+    @Test fun `a rejected manual reading is an error`() = runTest {
+        server.enqueue(json(200, """{"inserted":0,"duplicates":0,"rejected":[{"index":0,"code":"value_out_of_range"}]}"""))
+        val result = RemoteGlucoseRepository(api, FIXED_CLOCK).addManual(600, NOW, "k1")
+        assertTrue(result.exceptionOrNull() is AppError.Rejected)
+    }
+
+    @Test fun `server errors and offline map to calm errors`() = runTest {
+        server.enqueue(json(503, """{"code":"service_unavailable","message":"x"}"""))
+        assertEquals(AppError.Server, RemoteGlucoseRepository(api, FIXED_CLOCK).latest().exceptionOrNull())
+        server.close()
+        assertEquals(AppError.Offline, RemoteGlucoseRepository(api, FIXED_CLOCK).latest().exceptionOrNull())
+    }
+
+    @Test fun `target range is a PATCH of the patient`() = runTest {
+        server.enqueue(json(200, """{"id":"p1","birth_date":"1968-03-02","diabetes_type":"type_1","target_min_mg_dl":80,"target_max_mg_dl":170,"critical_low_mg_dl":55,"critical_high_mg_dl":250}"""))
+        val p = RemoteAccountRepository(api, sessionStore()).updateThresholds(Thresholds(80, 170)).getOrThrow()
+        val req = server.takeRequest()
+        assertEquals("PATCH", req.method)
+        assertEquals("/v1/me/patient", req.url.encodedPath)
+        assertTrue(req.body!!.utf8().contains("\"target_min_mg_dl\":80"))
+        assertEquals(170, p.thresholds.targetMax)
+    }
+
+    @Test fun `diary day joins meals, insulin and activity of that day`() = runTest {
+        server.enqueue(json(200, """{"items":[{"id":"m1","meal_type":"lunch","meal_date":"2026-11-27","status":"eaten","total_carbs_g":65,
+            "items":[{"id":"i1","food_name":"Arroz de pato","serving_description":"prato","serving_quantity":1,"carbs_g":65}]},
+            {"id":"m2","meal_type":"dinner","meal_date":"2026-11-27","status":"cancelled","items":[]}]}"""))
+        server.enqueue(json(200, """{"items":[{"id":"l1","insulin_type":"rapid_bolus","dose_units":8,"administered_at":"2026-11-27T12:50:00Z"}]}"""))
+        server.enqueue(json(200, """{"items":[{"id":"a1","activity_name":"Obra","started_at":"2026-11-27T08:00:00Z","duration_minutes":270,"intensity":"vigorous"}]}"""))
+        val d = RemoteDiaryRepository(api, FIXED_CLOCK).day(LocalDate.of(2026, 11, 27)).getOrThrow()
+        val first = server.takeRequest()
+        assertEquals("/v1/me/meals", first.url.encodedPath)
+        assertEquals("2026-11-27", first.url.queryParameter("date"))
+        assertEquals(65.0, d.carbs, 0.0)
+        assertTrue(d.meals[MealSlot.Dinner].isNullOrEmpty())
+        assertEquals(8.0, d.insulinUnits, 0.0)
+        assertEquals(270, d.activeMinutes)
+    }
+
+    @Test fun `food search needs two letters and a new meal is one serving`() = runTest {
+        val repo = RemoteDiaryRepository(api, FIXED_CLOCK)
+        assertTrue(repo.foods("a").getOrThrow().isEmpty())
+        assertEquals(0, server.requestCount)
+        server.enqueue(json(201, """{"id":"m9","meal_type":"afternoon_snack","meal_date":"2026-11-27","status":"planned","items":[]}"""))
+        repo.addFood(LocalDate.of(2026, 11, 27), MealSlot.Snack, Food("f", "Maçã", "unidade", 15.0, "s1"), 1.5, eaten = false, idempotencyKey = "k").getOrThrow()
+        val body = server.takeRequest().body!!.utf8()
+        assertTrue(body, body.contains("\"meal_type\":\"afternoon_snack\""))
+        assertTrue(body, body.contains("\"status\":\"planned\""))
+        assertTrue(body, body.contains("\"serving_id\":\"s1\""))
+        assertFalse(body, body.contains("eaten_at"))
+    }
+
+    @Test fun `stats without readings are null`() = runTest {
+        server.enqueue(json(200, """{"readings_count":0,"coverage_percent":0}"""))
+        assertNull(RemoteGlucoseRepository(api, FIXED_CLOCK).stats(Period.Day, LocalDate.of(2026, 11, 27), LocalDate.of(2026, 11, 27)).getOrThrow())
+    }
+
+    @Test fun `what the API does not have yet says so`() = runTest {
+        assertEquals(AppError.NotFound, RemoteIrisRepository.greeting().exceptionOrNull())
+    }
+}

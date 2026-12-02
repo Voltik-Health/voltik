@@ -16,6 +16,19 @@ def changedAndroid = false
 def changedIOS = false
 def isFullBuild = false
 
+// Splits `git diff --name-only` output into paths.
+@NonCPS
+def changedPaths(String out) {
+    return out.readLines().collect { it.trim() }.findAll { it }
+}
+
+// True when a path starts with one of the prefixes. A prefix match, so
+// 'api/' is the top-level contract folder and never apps/web/src/api/.
+@NonCPS
+def touches(List paths, List prefixes) {
+    return paths.any { p -> prefixes.any { prefix -> p.startsWith(prefix) } }
+}
+
 pipeline {
     agent any
 
@@ -59,30 +72,69 @@ pipeline {
                         echo "🚀 FULL BUILD ENABLED: All modules will be validated."
                     }
 
-                    def diff = sh(script: 'git diff --name-only HEAD~1 HEAD 2>/dev/null || git status --porcelain', returnStdout: true)
-                    echo "📝 Detected changes:\n${diff}"
+                    // What changed, against the right base. Not HEAD~1: when a PR is
+                    // up to date with its target, Jenkins' merge is a fast-forward and
+                    // HEAD~1 is just the PR's previous commit; a "rebase and merge" of
+                    // several commits into a branch hides all but the last one too.
+                    //   - a PR: everything since it left its target branch;
+                    //   - a branch: everything since its last successful build.
+                    // If the base can't be found, every module is checked.
+                    def paths = []
+                    if (!isFullBuild) {
+                        def base = null
+                        if (env.CHANGE_ID) {
+                            def haveTarget = sh(script: 'git rev-parse --verify --quiet "refs/remotes/origin/$CHANGE_TARGET" >/dev/null', returnStatus: true) == 0
+                            if (!haveTarget) {
+                                try {
+                                    withCredentials([gitUsernamePassword(credentialsId: 'github-credentials', gitToolName: 'Default')]) {
+                                        sh 'git fetch --no-tags --quiet origin "+refs/heads/$CHANGE_TARGET:refs/remotes/origin/$CHANGE_TARGET"'
+                                    }
+                                    haveTarget = true
+                                } catch (Throwable e) {
+                                    // Also an unknown step (an old Git plugin): fall back to a full build.
+                                    echo "⚠️ Could not fetch the target branch ${env.CHANGE_TARGET}: ${e.message}"
+                                }
+                            }
+                            if (haveTarget) {
+                                base = "origin/${env.CHANGE_TARGET}..."
+                            }
+                        } else if (env.GIT_PREVIOUS_SUCCESSFUL_COMMIT &&
+                                   sh(script: 'git cat-file -e "$GIT_PREVIOUS_SUCCESSFUL_COMMIT^{commit}" 2>/dev/null', returnStatus: true) == 0) {
+                            base = "${env.GIT_PREVIOUS_SUCCESSFUL_COMMIT}.."
+                        }
 
-                    if (isFullBuild || diff.contains('backend/') || diff.contains('api/')) {
+                        if (base == null) {
+                            isFullBuild = true
+                            echo "🚀 No base to compare with (first build, or the target branch is missing): all modules will be validated."
+                        } else {
+                            withEnv(["DIFF_RANGE=${base}HEAD"]) {
+                                paths = changedPaths(sh(script: 'git diff --name-only "$DIFF_RANGE"', returnStdout: true))
+                            }
+                            echo "📝 Changed since ${base}HEAD (${paths.size()} files):\n${paths.join('\n')}"
+                        }
+                    }
+
+                    if (isFullBuild || touches(paths, ['backend/', 'api/'])) {
                         changedApi = true
                         echo "  ✔ Module API (Go): ACTIVATED"
                     }
-                    if (isFullBuild || diff.contains('database/')) {
+                    if (isFullBuild || touches(paths, ['database/'])) {
                         changedDb = true
                         echo "  ✔ Module Database: ACTIVATED"
                     }
-                    if (isFullBuild || diff.contains('apps/web/')) {
+                    if (isFullBuild || touches(paths, ['apps/web/', 'docs/design/tokens.json'])) {
                         changedWeb = true
                         echo "  ✔ Module Web (React): ACTIVATED"
                     }
-                    if (isFullBuild || diff.contains('ml/')) {
+                    if (isFullBuild || touches(paths, ['ml/'])) {
                         changedML = true
                         echo "  ✔ Module ML (FastAPI / Iris): ACTIVATED"
                     }
-                    if (isFullBuild || diff.contains('apps/android/')) {
+                    if (isFullBuild || touches(paths, ['apps/android/'])) {
                         changedAndroid = true
                         echo "  ✔ Module Android: ACTIVATED"
                     }
-                    if (isFullBuild || diff.contains('apps/ios/')) {
+                    if (isFullBuild || touches(paths, ['apps/ios/'])) {
                         changedIOS = true
                         echo "  ✔ Module iOS: ACTIVATED"
                     }
@@ -128,6 +180,12 @@ pipeline {
                             echo "🧪 Running Web portal tests..."
                             dir(config.modules.web.dir) {
                                 sh config.modules.web.install_cmd
+                                if (config.modules.web.typecheck_cmd) {
+                                    sh config.modules.web.typecheck_cmd
+                                }
+                                if (config.modules.web.lint_cmd) {
+                                    sh config.modules.web.lint_cmd
+                                }
                                 sh config.modules.web.test_cmd
                             }
                         }
@@ -166,7 +224,8 @@ pipeline {
             steps {
                 script {
                     currentStage = env.STAGE_NAME
-                    def imageTag = (targetEnv == 'production') ? 'prod-blue' : 'staging'
+                    def shortSha = sh(script: 'git rev-parse --short=7 HEAD', returnStdout: true).trim()
+                    def imageTag = (targetEnv == 'production') ? "prod-${shortSha}" : 'staging'
 
                     if (changedApi && config.modules.backend_api.enabled) {
                         echo "🐳 Building Backend API image (voltik-api:${imageTag})..."
@@ -202,19 +261,22 @@ pipeline {
                 script {
                     currentStage = env.STAGE_NAME
 
+                    def shortSha = sh(script: 'git rev-parse --short=7 HEAD', returnStdout: true).trim()
+                    def deployTag = (targetEnv == 'production') ? "prod-${shortSha}" : 'staging'
+
                     if (changedDb && config.modules.database.enabled) {
                         echo "🚀 Applying database migrations (${targetEnv})..."
                         sh "bash ${env.INFRA_DIR}/Jenkins/scripts/deploy.sh ${targetEnv} db"
                     }
 
                     if (changedApi && config.modules.backend_api.enabled) {
-                        echo "🚀 Deploying Backend API service (${targetEnv})..."
-                        sh "bash ${env.INFRA_DIR}/Jenkins/scripts/deploy.sh ${targetEnv} api"
+                        echo "🚀 Deploying Backend API service (${targetEnv}, tag ${deployTag})..."
+                        sh "bash ${env.INFRA_DIR}/Jenkins/scripts/deploy.sh ${targetEnv} api ${deployTag}"
                     }
 
                     if (changedWeb && config.modules.web.enabled) {
-                        echo "🚀 Deploying Web Portal service (${targetEnv})..."
-                        sh "bash ${env.INFRA_DIR}/Jenkins/scripts/deploy.sh ${targetEnv} web"
+                        echo "🚀 Deploying Web Portal service (${targetEnv}, tag ${deployTag})..."
+                        sh "bash ${env.INFRA_DIR}/Jenkins/scripts/deploy.sh ${targetEnv} web ${deployTag}"
                     }
 
                     if (changedML && config.modules.ml_service.enabled) {
@@ -233,28 +295,86 @@ pipeline {
         success {
             echo "✅ SUCCESS: Voltik pipeline completed successfully for [${targetEnv.toUpperCase()}]!"
             script {
-                def isDeployBranch = (env.BRANCH_NAME == 'staging' || env.BRANCH_NAME == 'main')
-                if (isDeployBranch) {
-                    def liveUrl = (targetEnv == 'production') ? 'https://voltik-cgm.duckdns.org/' : 'https://voltik-cgm-staging.duckdns.org/'
-                    def header = (targetEnv == 'production') ? '🎉 *PRODUCTION DEPLOYED:*' : '🚀 *STAGING DEPLOYED:*'
-                    try {
-                        slackSend(
-                            channel: '#deployments',
-                            color: 'good',
-                            message: "${header} Voltik ${targetEnv.capitalize()} updated successfully!\n• *Branch:* `${env.BRANCH_NAME}`\n• *Live URL:* ${liveUrl}"
-                        )
-                    } catch (Exception e) {
-                        echo "⚠️ slackSend step failed, trying script: ${e.message}"
+                def isDeployBranch = (env.CHANGE_ID == null && (env.BRANCH_NAME == 'staging' || env.BRANCH_NAME == 'main'))
+                def isTargetPR = (env.CHANGE_ID != null && (env.CHANGE_TARGET == 'staging' || env.CHANGE_TARGET == 'main'))
+                if (isDeployBranch || isTargetPR) {
+                    def targetChannel = '#deployments'
+                    def notifyEnv = isTargetPR ? (env.CHANGE_TARGET == 'main' ? 'production' : 'staging') : targetEnv
+                    def liveUrl = (notifyEnv == 'production') ? 'https://voltik-cgm.duckdns.org/' : 'https://voltik-cgm-staging.duckdns.org/'
+                    // A PR that touched no tested module ran no checks: say so instead of "passed".
+                    def ranChecks = (changedDb && (config?.modules?.database?.enabled ?: false)) ||
+                                    (changedApi && (config?.modules?.backend_api?.enabled ?: false)) ||
+                                    (changedWeb && (config?.modules?.web?.enabled ?: false)) ||
+                                    (changedML && (config?.modules?.ml_service?.enabled ?: false))
+                    def header = isDeployBranch
+                        ? ((notifyEnv == 'production') ? '🎉 *PRODUCTION DEPLOYED:*' : '🚀 *STAGING DEPLOYED:*')
+                        : (ranChecks ? "✅ *PR #${env.CHANGE_ID} CHECKS PASSED:*" : "ℹ️ *PR #${env.CHANGE_ID}: NO MODULE CHANGED, NO CHECKS RAN:*")
+                    def notifyScript = "${env.INFRA_DIR}/Jenkins/scripts/notify-slack.sh"
+                    def sentViaCard = false
+
+                    if (fileExists(notifyScript)) {
                         try {
+                            def durationStr = (currentBuild.durationString ?: 'N/A').replace(' and counting', '').trim()
+                            def commitSubject = sh(script: "git log -1 --pretty=format:'%s' 2>/dev/null || echo ''", returnStdout: true).trim()
+                            def triggerMode = env.CHANGE_ID ? "Pull Request #${env.CHANGE_ID}" : (isFullBuild ? 'Full Release Build' : 'Incremental CI/CD')
+
+                            def dbEnabled = config?.modules?.database?.enabled ?: false
+                            def apiEnabled = config?.modules?.backend_api?.enabled ?: false
+                            def webEnabled = config?.modules?.web?.enabled ?: false
+                            def mlEnabled = config?.modules?.ml_service?.enabled ?: false
+
+                            def dbState = !dbEnabled ? 'disabled' : (changedDb ? (isDeployBranch ? 'deployed' : 'passed') : 'skipped')
+                            def apiState = !apiEnabled ? 'disabled' : (changedApi ? (isDeployBranch ? 'healthy' : 'passed') : 'skipped')
+                            def webState = !webEnabled ? 'disabled' : (changedWeb ? (isDeployBranch ? 'deployed' : 'passed') : 'skipped')
+                            def mlState = !mlEnabled ? 'disabled' : (changedML ? (isDeployBranch ? 'deployed' : 'skipped') : 'skipped')
+                            def modulesStatus = "db:${dbState},api:${apiState},web:${webState},ml:${mlState}"
+                            def summaryMsg = isDeployBranch
+                                ? "Voltik ${notifyEnv} updated and verified healthy."
+                                : (ranChecks
+                                    ? "All CI checks passed for PR #${env.CHANGE_ID} targeting ${env.CHANGE_TARGET}."
+                                    : "No module changed in PR #${env.CHANGE_ID} targeting ${env.CHANGE_TARGET}: no checks ran.")
+                            // INFO, not SUCCESS, so the card doesn't say "CI Checks Passed".
+                            def notifyStatus = (isDeployBranch || ranChecks) ? 'SUCCESS' : 'INFO'
+
                             withCredentials([string(credentialsId: 'slack-token', variable: 'SLACK_AUTH')]) {
-                                sh "bash ${env.INFRA_DIR}/Jenkins/scripts/notify-slack.sh SUCCESS 'Deployment completed for ${targetEnv}'"
+                                withEnv([
+                                    "NOTIFY_SCRIPT=${notifyScript}",
+                                    "TARGET_ENV=${notifyEnv}",
+                                    "SLACK_CHANNEL=${targetChannel}",
+                                    "PIPELINE_STAGE=${currentStage}",
+                                    "PIPELINE_MODULES=${modulesStatus}",
+                                    "PIPELINE_TRIGGER=${triggerMode}",
+                                    "PIPELINE_IS_DEPLOY=${isDeployBranch}",
+                                    "PIPELINE_COMMIT_SUBJECT=${commitSubject}",
+                                    "PIPELINE_MSG=${summaryMsg}",
+                                    "PIPELINE_DURATION=${durationStr}",
+                                    "NOTIFY_STATUS=${notifyStatus}"
+                                ]) {
+                                    sh 'bash "$NOTIFY_SCRIPT" "$NOTIFY_STATUS" "$TARGET_ENV" all "$PIPELINE_MSG" "" "$PIPELINE_DURATION"'
+                                }
                             }
+                            sentViaCard = true
+                        } catch (Exception e) {
+                            echo "⚠️ notify-slack.sh failed, falling back to slackSend: ${e.message}"
+                        }
+                    }
+
+                    if (!sentViaCard) {
+                        try {
+                            def fallbackMsg = isDeployBranch
+                                ? "${header} Voltik ${notifyEnv.capitalize()} updated successfully!\n• *Branch:* `${env.BRANCH_NAME}`\n• *Live URL:* ${liveUrl}"
+                                : "${header} Target: `${env.CHANGE_TARGET}` (${env.BRANCH_NAME})"
+                            slackSend(
+                                channel: targetChannel,
+                                color: (isDeployBranch || ranChecks) ? 'good' : '#3182CE',
+                                message: fallbackMsg
+                            )
                         } catch (Exception ex) {
                             echo "⚠️ Fallback notification error: ${ex.message}"
                         }
                     }
                 } else {
-                    echo "ℹ️ Feature branch [${env.BRANCH_NAME}] passed all checks. Silent success (no Slack notification sent)."
+                    echo "ℹ️ Branch [${env.BRANCH_NAME}] is not staging/main or a PR targeting them. Silent success (no Slack notification sent)."
                 }
             }
             cleanWs()
@@ -262,24 +382,67 @@ pipeline {
         failure {
             echo "❌ FAILURE: Pipeline failed at stage: ${currentStage}!"
             script {
-                def isDeployBranch = (env.BRANCH_NAME == 'staging' || env.BRANCH_NAME == 'main')
-                def targetChannel = isDeployBranch ? '#deployments' : '#voltik-dev'
-                def errorHeader = isDeployBranch ? "🚨 *DEPLOYMENT FAILED [${targetEnv.toUpperCase()}]:*" : "❌ *CI TESTS FAILED:*"
-                try {
-                    slackSend(
-                        channel: targetChannel,
-                        color: 'danger',
-                        message: "${errorHeader} Pipeline failed at stage: *${currentStage}*!\n• *Branch:* `${env.BRANCH_NAME}`"
-                    )
-                } catch (Exception e) {
-                    echo "⚠️ slackSend step failed, trying script: ${e.message}"
-                    try {
-                        withCredentials([string(credentialsId: 'slack-token', variable: 'SLACK_AUTH')]) {
-                            sh "SLACK_CHANNEL='${targetChannel}' bash ${env.INFRA_DIR}/Jenkins/scripts/notify-slack.sh FAILURE '${currentStage}'"
+                def isDeployBranch = (env.CHANGE_ID == null && (env.BRANCH_NAME == 'staging' || env.BRANCH_NAME == 'main'))
+                def isTargetPR = (env.CHANGE_ID != null && (env.CHANGE_TARGET == 'staging' || env.CHANGE_TARGET == 'main'))
+                if (isDeployBranch || isTargetPR) {
+                    def targetChannel = '#deployments'
+                    def notifyEnv = isTargetPR ? (env.CHANGE_TARGET == 'main' ? 'production' : 'staging') : targetEnv
+                    def errorHeader = isDeployBranch ? "🚨 *DEPLOYMENT FAILED [${notifyEnv.toUpperCase()}]:*" : "❌ *PR #${env.CHANGE_ID} TESTS FAILED:*"
+                    def notifyScript = "${env.INFRA_DIR}/Jenkins/scripts/notify-slack.sh"
+                    def sentViaCard = false
+
+                    if (fileExists(notifyScript)) {
+                        try {
+                            def durationStr = (currentBuild.durationString ?: 'N/A').replace(' and counting', '').trim()
+                            def commitSubject = sh(script: "git log -1 --pretty=format:'%s' 2>/dev/null || echo ''", returnStdout: true).trim()
+                            def triggerMode = env.CHANGE_ID ? "Pull Request #${env.CHANGE_ID}" : (isFullBuild ? 'Full Release Build' : 'Incremental CI/CD')
+
+                            def dbEnabled = config?.modules?.database?.enabled ?: false
+                            def apiEnabled = config?.modules?.backend_api?.enabled ?: false
+                            def webEnabled = config?.modules?.web?.enabled ?: false
+                            def mlEnabled = config?.modules?.ml_service?.enabled ?: false
+
+                            def dbState = !dbEnabled ? 'disabled' : (currentStage == 'Test: Database' ? 'failed' : (changedDb ? 'passed' : 'skipped'))
+                            def apiState = !apiEnabled ? 'disabled' : (currentStage == 'Test: Backend Go API' ? 'failed' : (changedApi ? 'passed' : 'skipped'))
+                            def webState = !webEnabled ? 'disabled' : (currentStage == 'Test: Web Portal' ? 'failed' : (changedWeb ? 'passed' : 'skipped'))
+                            def mlState = !mlEnabled ? 'disabled' : (currentStage == 'Test: ML Service' ? 'failed' : (changedML ? 'passed' : 'skipped'))
+                            def modulesStatus = "db:${dbState},api:${apiState},web:${webState},ml:${mlState}"
+
+                            withCredentials([string(credentialsId: 'slack-token', variable: 'SLACK_AUTH')]) {
+                                withEnv([
+                                    "NOTIFY_SCRIPT=${notifyScript}",
+                                    "TARGET_ENV=${notifyEnv}",
+                                    "SLACK_CHANNEL=${targetChannel}",
+                                    "PIPELINE_STAGE=${currentStage}",
+                                    "PIPELINE_MODULES=${modulesStatus}",
+                                    "PIPELINE_TRIGGER=${triggerMode}",
+                                    "PIPELINE_IS_DEPLOY=${isDeployBranch}",
+                                    "PIPELINE_COMMIT_SUBJECT=${commitSubject}",
+                                    "PIPELINE_MSG=Pipeline failed at stage: ${currentStage}",
+                                    "PIPELINE_DURATION=${durationStr}"
+                                ]) {
+                                    sh 'bash "$NOTIFY_SCRIPT" FAILURE "$TARGET_ENV" all "$PIPELINE_MSG" "" "$PIPELINE_DURATION"'
+                                }
+                            }
+                            sentViaCard = true
+                        } catch (Exception e) {
+                            echo "⚠️ notify-slack.sh failed, falling back to slackSend: ${e.message}"
                         }
-                    } catch (Exception ex) {
-                        echo "⚠️ Fallback notification error: ${ex.message}"
                     }
+
+                    if (!sentViaCard) {
+                        try {
+                            slackSend(
+                                channel: targetChannel,
+                                color: 'danger',
+                                message: "${errorHeader} Pipeline failed at stage: *${currentStage}*!\n• *Branch:* `${env.BRANCH_NAME}`"
+                            )
+                        } catch (Exception ex) {
+                            echo "⚠️ Fallback notification error: ${ex.message}"
+                        }
+                    }
+                } else {
+                    echo "ℹ️ Branch [${env.BRANCH_NAME}] is not staging/main or a PR targeting them. Silent failure (no Slack notification sent)."
                 }
             }
             cleanWs()

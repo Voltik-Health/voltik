@@ -1,6 +1,9 @@
 // Entry point of the Voltik API: reads the configuration, opens the database
 // pool, wires the layers (handler → service → repository) and serves HTTP.
-// It also runs the daily retention job (internal/retention).
+// It also runs the background jobs: the daily retention job
+// (internal/retention), the push and SMS outboxes, the alert escalation, the
+// sensor monitor, the photo analysis, the post-meal impact, the weekly
+// reports and, in staging, the CGM simulator.
 package main
 
 import (
@@ -10,6 +13,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"sync"
 	"syscall"
 	"time"
 
@@ -17,10 +21,16 @@ import (
 	"github.com/voltik/voltik/backend/internal/config"
 	"github.com/voltik/voltik/backend/internal/database"
 	"github.com/voltik/voltik/backend/internal/domain"
+	"github.com/voltik/voltik/backend/internal/gemini"
 	"github.com/voltik/voltik/backend/internal/handler"
+	"github.com/voltik/voltik/backend/internal/jobs"
+	"github.com/voltik/voltik/backend/internal/openfoodfacts"
+	"github.com/voltik/voltik/backend/internal/push"
 	"github.com/voltik/voltik/backend/internal/repository"
 	"github.com/voltik/voltik/backend/internal/retention"
 	"github.com/voltik/voltik/backend/internal/service"
+	"github.com/voltik/voltik/backend/internal/simulator"
+	"github.com/voltik/voltik/backend/internal/sms"
 )
 
 // version is set at build time: -ldflags "-X main.version=<commit>"
@@ -56,6 +66,43 @@ func main() {
 		log.Info("sign-in provider configured", "provider", provider)
 	}
 
+	// Health data (DVT-79)
+	var sender push.Sender = push.Disabled{}
+	if len(cfg.FirebaseCredentials) > 0 {
+		fcm, err := push.NewFCM(ctx, cfg.FirebaseCredentials)
+		if err != nil {
+			log.Error("invalid Firebase credentials", "error", err)
+			os.Exit(1)
+		}
+		sender = fcm
+	} else {
+		log.Warn("push notifications are off: set FIREBASE_CREDENTIALS_FILE or FIREBASE_CREDENTIALS_BASE64")
+	}
+	outbox := push.NewOutbox(store, sender, log)
+	ai := gemini.New(cfg.GeminiAPIKey, cfg.GeminiModel)
+	if !ai.Configured() {
+		log.Warn("meal photo analysis and report summaries are off: set GEMINI_API_KEY")
+	}
+	var smsSender sms.Sender = sms.Log{Logger: log}
+	twilioToken := ""
+	if cfg.SMSProvider == "twilio" {
+		smsSender = sms.Twilio{AccountSID: cfg.TwilioAccountSID, AuthToken: cfg.TwilioAuthToken, From: cfg.TwilioFrom,
+			StatusCallback: cfg.PublicURL + "/v1/webhooks/sms"}
+		twilioToken = cfg.TwilioAuthToken
+	}
+	log.Info("escalation texts", "sms_provider", smsSender.Name())
+	if smsSender.Name() == "log" && cfg.Environment == "production" {
+		log.Error("escalation texts are NOT sent: SMS_PROVIDER=log in production, so every escalation SMS is recorded as failed; set SMS_PROVIDER=twilio")
+	}
+	files := service.NewFiles(cfg.JWTSecret, cfg.PublicURL, store)
+	health := service.NewHealth(store, outbox, service.NoPredictions{}, log)
+	alerts := service.NewAlerts(store, outbox, outbox, log)
+	foods := service.NewFoods(store, openfoodfacts.New(cfg.OpenFoodFactsUserAgent), log)
+	diary := service.NewDiary(store, ai, outbox, log)
+	photos := jobs.NewTrigger()
+	diary.SetAnalysisWaker(photos)
+	history := service.NewHistory(store, ai, outbox, files, log)
+
 	router := handler.NewRouter(handler.Deps{
 		Log:         log,
 		Environment: cfg.Environment,
@@ -68,16 +115,58 @@ func main() {
 		Account:     service.NewAccounts(store),
 		Patients:    service.NewPatients(store),
 		Consents:    service.NewConsents(store),
+
+		PublicURL:       cfg.PublicURL,
+		HealthData:      health,
+		Alerts:          alerts,
+		Foods:           foods,
+		Diary:           diary,
+		History:         history,
+		Files:           files,
+		SMSReceipts:     store,
+		TwilioAuthToken: twilioToken,
 	})
 
-	go retention.NewJob(store, log).Schedule(ctx)
+	// The background work stops with ctx. On shutdown the API waits for it
+	// (up to the shutdown timeout), so a job is not cut in the middle.
+	var background sync.WaitGroup
+	start := func(job func()) {
+		background.Add(1)
+		go func() {
+			defer background.Done()
+			job()
+		}()
+	}
+	start(func() { retention.NewJob(store, log).Schedule(ctx) })
+	start(func() { outbox.Run(ctx) })
+	smsOutbox := sms.NewOutbox(store, smsSender, log)
+	start(func() {
+		jobs.Every(ctx, log, "escalation", 30*time.Second, func(ctx context.Context) {
+			alerts.Escalate(ctx)
+			smsOutbox.Drain(ctx)
+		})
+	})
+	start(func() { jobs.Every(ctx, log, "sensor-monitor", 5*time.Minute, alerts.CheckSensors) })
+	start(func() { jobs.EveryOrWake(ctx, log, "photo-analysis", 15*time.Second, photos, diary.AnalyzePhotos) })
+	start(func() { jobs.Every(ctx, log, "post-meal-impact", 5*time.Minute, diary.ComputeImpacts) })
+	start(func() { jobs.Every(ctx, log, "weekly-reports", 10*time.Minute, history.WeeklyReports) })
+	if cfg.SimulatorEnabled {
+		traces, err := simulator.LoadTraces()
+		if err != nil {
+			log.Error("simulator: could not load the traces", "error", err)
+			os.Exit(1)
+		}
+		sim := simulator.New(store, health, traces, log)
+		start(func() { jobs.Every(ctx, log, "simulator", time.Minute, sim.Tick) })
+		log.Info("CGM simulator on", "traces", len(traces))
+	}
 
 	srv := &http.Server{
 		Addr:              ":" + cfg.Port,
 		Handler:           router,
 		ReadHeaderTimeout: 10 * time.Second,
 		ReadTimeout:       30 * time.Second,
-		WriteTimeout:      30 * time.Second,
+		WriteTimeout:      60 * time.Second, // a report with the Iris summary and its PDF can take a while
 		IdleTimeout:       120 * time.Second,
 	}
 	go func() {
@@ -92,6 +181,16 @@ func main() {
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
 	_ = srv.Shutdown(shutdownCtx)
+	finished := make(chan struct{})
+	go func() {
+		background.Wait()
+		close(finished)
+	}()
+	select {
+	case <-finished:
+	case <-shutdownCtx.Done():
+		log.Warn("background jobs still running at shutdown; their claims expire and another instance takes them")
+	}
 	log.Info("API stopped")
 }
 
