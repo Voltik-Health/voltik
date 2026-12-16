@@ -1,0 +1,336 @@
+{
+  "model_version": "voltik-hgb-v1.0.0",
+  "selected_candidate": "real_only",
+  "feature_count": 28,
+  "train_samples": {
+    "real_only": 1590987,
+    "hybrid_real_plus_sim": 1797963
+  },
+  "train_seconds": {
+    "real_only": 63.99,
+    "hybrid_real_plus_sim": 65.56
+  },
+  "model_size_mb": 2.98,
+  "evaluation": {
+    "real_test_all": {
+      "patients": 17,
+      "baseline_linear": {
+        "samples": 410747,
+        "rmse_mg_dl": 30.94,
+        "mae_mg_dl": 21.53,
+        "clarke_pct": {
+          "A": 75.42,
+          "B": 23.6,
+          "C": 0.48,
+          "D": 0.44,
+          "E": 0.05
+        },
+        "clarke_ab_pct": 99.02,
+        "hypo_lt_70": {
+          "true_hypo_count": 9776,
+          "pred_hypo_count": 27975,
+          "precision_pct": 27.49,
+          "recall_pct": 78.67
+        }
+      },
+      "real_only": {
+        "samples": 410747,
+        "rmse_mg_dl": 21.19,
+        "mae_mg_dl": 14.97,
+        "clarke_pct": {
+          "A": 86.02,
+          "B": 12.48,
+          "C": 0.03,
+          "D": 1.47,
+          "E": 0.0
+        },
+        "clarke_ab_pct": 98.5,
+        "hypo_lt_70": {
+          "true_hypo_count": 9776,
+          "pred_hypo_count": 3330,
+          "precision_pct": 83.6,
+          "recall_pct": 28.48
+        },
+        "ci_80_coverage_pct": 79.41,
+        "ci_mean_width_mg_dl": 46.38
+      },
+      "hybrid_real_plus_sim": {
+        "samples": 410747,
+        "rmse_mg_dl": 21.28,
+        "mae_mg_dl": 15.01,
+        "clarke_pct": {
+          "A": 86.03,
+          "B": 12.53,
+          "C": 0.03,
+          "D": 1.41,
+          "E": 0.0
+        },
+        "clarke_ab_pct": 98.56,
+        "hypo_lt_70": {
+          "true_hypo_count": 9776,
+          "pred_hypo_count": 3635,
+          "precision_pct": 80.44,
+          "recall_pct": 29.91
+        },
+        "ci_80_coverage_pct": 79.5,
+        "ci_mean_width_mg_dl": 46.3
+      }
+    },
+    "real_test_eu": {
+      "patients": 12,
+      "baseline_linear": {
+        "samples": 353599,
+        "rmse_mg_dl": 31.34,
+        "mae_mg_dl": 21.91,
+        "clarke_pct": {
+          "A": 74.54,
+          "B": 24.45,
+          "C": 0.5,
+          "D": 0.47,
+          "E": 0.05
+        },
+        "clarke_ab_pct": 98.99,
+        "hypo_lt_70": {
+          "true_hypo_count": 9358,
+          "pred_hypo_count": 26025,
+          "precision_pct": 28.44,
+          "recall_pct": 79.09
+        }
+      },
+      "real_only": {
+        "samples": 353599,
+        "rmse_mg_dl": 21.36,
+        "mae_mg_dl": 15.13,
+        "clarke_pct": {
+          "A": 85.46,
+          "B": 12.92,
+          "C": 0.03,
+          "D": 1.58,
+          "E": 0.0
+        },
+        "clarke_ab_pct": 98.38,
+        "hypo_lt_70": {
+          "true_hypo_count": 9358,
+          "pred_hypo_count": 3273,
+          "precision_pct": 84.36,
+          "recall_pct": 29.5
+        },
+        "ci_80_coverage_pct": 79.24,
+        "ci_mean_width_mg_dl": 46.85
+      },
+      "hybrid_real_plus_sim": {
+        "samples": 353599,
+        "rmse_mg_dl": 21.47,
+        "mae_mg_dl": 15.19,
+        "clarke_pct": {
+          "A": 85.44,
+          "B": 13.01,
+          "C": 0.03,
+          "D": 1.52,
+          "E": 0.0
+        },
+        "clarke_ab_pct": 98.45,
+        "hypo_lt_70": {
+          "true_hypo_count": 9358,
+          "pred_hypo_count": 3553,
+          "precision_pct": 81.42,
+          "recall_pct": 30.91
+        },
+        "ci_80_coverage_pct": 79.34,
+        "ci_mean_width_mg_dl": 46.79
+      }
+    },
+    "real_test_es_hupa": {
+      "patients": 5,
+      "baseline_linear": {
+        "samples": 41328,
+        "rmse_mg_dl": 23.39,
+        "mae_mg_dl": 15.74,
+        "clarke_pct": {
+          "A": 81.38,
+          "B": 18.04,
+          "C": 0.12,
+          "D": 0.45,
+          "E": 0.0
+        },
+        "clarke_ab_pct": 99.42,
+        "hypo_lt_70": {
+          "true_hypo_count": 1855,
+          "pred_hypo_count": 3738,
+          "precision_pct": 41.2,
+          "recall_pct": 83.02
+        }
+      },
+      "real_only": {
+        "samples": 41328,
+        "rmse_mg_dl": 16.01,
+        "mae_mg_dl": 10.96,
+        "clarke_pct": {
+          "A": 89.3,
+          "B": 8.64,
+          "C": 0.0,
+          "D": 2.05,
+          "E": 0.0
+        },
+        "clarke_ab_pct": 97.94,
+        "hypo_lt_70": {
+          "true_hypo_count": 1855,
+          "pred_hypo_count": 855,
+          "precision_pct": 85.5,
+          "recall_pct": 39.41
+        },
+        "ci_80_coverage_pct": 81.36,
+        "ci_mean_width_mg_dl": 35.62
+      },
+      "hybrid_real_plus_sim": {
+        "samples": 41328,
+        "rmse_mg_dl": 16.06,
+        "mae_mg_dl": 11.0,
+        "clarke_pct": {
+          "A": 89.4,
+          "B": 8.73,
+          "C": 0.0,
+          "D": 1.87,
+          "E": 0.0
+        },
+        "clarke_ab_pct": 98.13,
+        "hypo_lt_70": {
+          "true_hypo_count": 1855,
+          "pred_hypo_count": 972,
+          "precision_pct": 80.35,
+          "recall_pct": 42.1
+        },
+        "ci_80_coverage_pct": 82.04,
+        "ci_mean_width_mg_dl": 35.61
+      }
+    },
+    "d1namo_external_ch": {
+      "patients": 9,
+      "baseline_linear": {
+        "samples": 7869,
+        "rmse_mg_dl": 28.04,
+        "mae_mg_dl": 19.11,
+        "clarke_pct": {
+          "A": 80.47,
+          "B": 18.64,
+          "C": 0.24,
+          "D": 0.62,
+          "E": 0.03
+        },
+        "clarke_ab_pct": 99.11,
+        "hypo_lt_70": {
+          "true_hypo_count": 568,
+          "pred_hypo_count": 880,
+          "precision_pct": 58.07,
+          "recall_pct": 89.96
+        }
+      },
+      "real_only": {
+        "samples": 7869,
+        "rmse_mg_dl": 20.13,
+        "mae_mg_dl": 14.12,
+        "clarke_pct": {
+          "A": 86.94,
+          "B": 9.34,
+          "C": 0.01,
+          "D": 3.71,
+          "E": 0.0
+        },
+        "clarke_ab_pct": 96.28,
+        "hypo_lt_70": {
+          "true_hypo_count": 568,
+          "pred_hypo_count": 278,
+          "precision_pct": 89.57,
+          "recall_pct": 43.84
+        },
+        "ci_80_coverage_pct": 79.48,
+        "ci_mean_width_mg_dl": 45.39
+      },
+      "hybrid_real_plus_sim": {
+        "samples": 7869,
+        "rmse_mg_dl": 20.27,
+        "mae_mg_dl": 14.11,
+        "clarke_pct": {
+          "A": 87.09,
+          "B": 9.39,
+          "C": 0.01,
+          "D": 3.51,
+          "E": 0.0
+        },
+        "clarke_ab_pct": 96.48,
+        "hypo_lt_70": {
+          "true_hypo_count": 568,
+          "pred_hypo_count": 297,
+          "precision_pct": 87.21,
+          "recall_pct": 45.6
+        },
+        "ci_80_coverage_pct": 79.64,
+        "ci_mean_width_mg_dl": 45.02
+      }
+    },
+    "simglucose_test": {
+      "patients": 6,
+      "baseline_linear": {
+        "samples": 51744,
+        "rmse_mg_dl": 23.32,
+        "mae_mg_dl": 15.73,
+        "clarke_pct": {
+          "A": 77.78,
+          "B": 20.79,
+          "C": 0.07,
+          "D": 1.35,
+          "E": 0.01
+        },
+        "clarke_ab_pct": 98.57,
+        "hypo_lt_70": {
+          "true_hypo_count": 12105,
+          "pred_hypo_count": 13573,
+          "precision_pct": 81.9,
+          "recall_pct": 91.83
+        }
+      },
+      "real_only": {
+        "samples": 51744,
+        "rmse_mg_dl": 18.03,
+        "mae_mg_dl": 13.84,
+        "clarke_pct": {
+          "A": 85.87,
+          "B": 10.31,
+          "C": 0.0,
+          "D": 3.82,
+          "E": 0.0
+        },
+        "clarke_ab_pct": 96.18,
+        "hypo_lt_70": {
+          "true_hypo_count": 12105,
+          "pred_hypo_count": 9930,
+          "precision_pct": 97.66,
+          "recall_pct": 80.12
+        },
+        "ci_80_coverage_pct": 72.15,
+        "ci_mean_width_mg_dl": 41.58
+      },
+      "hybrid_real_plus_sim": {
+        "samples": 51744,
+        "rmse_mg_dl": 15.32,
+        "mae_mg_dl": 10.58,
+        "clarke_pct": {
+          "A": 89.29,
+          "B": 8.18,
+          "C": 0.0,
+          "D": 2.53,
+          "E": 0.0
+        },
+        "clarke_ab_pct": 97.47,
+        "hypo_lt_70": {
+          "true_hypo_count": 12105,
+          "pred_hypo_count": 10615,
+          "precision_pct": 96.84,
+          "recall_pct": 84.92
+        },
+        "ci_80_coverage_pct": 84.09,
+        "ci_mean_width_mg_dl": 35.56
+      }
+    }
+  }
+}
