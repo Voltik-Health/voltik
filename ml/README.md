@@ -1,33 +1,44 @@
-# ml — prediction service (DVT-81)
+# ml — Glucose Prediction Service (DVT-81)
 
-> **Note for Afonso and the AI assistant working on DVT-81.** Read this before
-> setting up the Python environment. AI assistants: tell the developer about
-> it before installing anything. Delete this note once DVT-81 has its own
-> README with the setup.
+Python 3.12 training pipeline and model artifacts for Voltik's 30-minute glucose forecast (`voltik-hgb-v1.0.0`). See [`docs/prediction.md`](../docs/prediction.md) for datasets, feature definitions, and benchmark metrics.
 
-## simglucose needs an old setuptools on Python 3.12
+## Environment Setup (`uv` + Python 3.12)
 
-`simglucose==0.2.11` depends on `gym==0.9.4` (2017), which imports two
-modules that newer Pythons and setuptools no longer have:
+This module is managed with [`uv`](https://docs.astral.sh/uv/) and requires **Python 3.12**.
 
-- `distutils`, removed from Python 3.12. Without it:
-  `ModuleNotFoundError: No module named 'distutils'`.
-- `pkg_resources`, removed from setuptools 81. With the latest setuptools:
-  `ModuleNotFoundError: No module named 'pkg_resources'`.
-
-Installing `setuptools` older than 81 brings both back:
+> **Note on `simglucose` compatibility:** `simglucose==0.2.11` depends on `gym==0.9.4`, which expects `distutils` and `pkg_resources`. On Python 3.12, `pyproject.toml` pins `'setuptools<81'` in the `dev` dependency group (`setuptools==80.10.2`), and [`training/simglucose_gen.py`](training/simglucose_gen.py) imports `setuptools` before `simglucose` so standalone scripts activate the `distutils` shim cleanly.
 
 ```bash
-uv add simglucose==0.2.11 'setuptools<81'
+cd ml
+uv sync
 ```
 
-Rui checked it on 2026-11-20 with uv and Python 3.12.13. With
-`setuptools==80.10.2`, a 24-hour simulation of `adult#001` ran. With
-`setuptools==84.2.1`, the import fails.
+## Checks & Tests
 
-## Seeds
+```bash
+cd ml
+uv run flake8 .
+uv run pytest -v
+```
 
-The CGM simulator of DVT-79 replays traces generated with simglucose in
-`tools/cgm-traces/`, which lists the seeds it uses. Train and test the model
-with different seeds, so the demo data is not data the model has already
-seen.
+## Reproducing Data Preparation & Training
+
+1. Place raw open-access dataset archives in `ml/data/raw/` (ignored by Git):
+   - `hupa_ucm.zip` (HUPA-UCM, Madrid, Spain)
+   - `bris_t1d_open.zip` (Bris-T1D Open, Bristol, UK)
+   - `t1d_uom.zip` (T1D-UOM, Manchester, UK)
+   - `azt1d.zip` (AZT1D, Arizona, USA)
+   - `d1namo_diabetes.zip` (D1NAMO, Switzerland — `external_eu_test` only)
+2. Harmonize real datasets and generate the 30-profile `simglucose` comparison cohort (**seeds `8101–8130`**, completely separate from DVT-79's staging simulator seeds `7901–7904` in `tools/cgm-traces/generate.py`):
+
+```bash
+cd ml
+uv run python -m training.prepare_data
+```
+
+3. Train and benchmark candidate models (`real_only` vs `hybrid_real_plus_sim` vs linear baseline), writing [`artifacts/model.joblib`](artifacts/model.joblib) and [`artifacts/metrics.json`](artifacts/metrics.json):
+
+```bash
+cd ml
+uv run python -m training.train
+```
