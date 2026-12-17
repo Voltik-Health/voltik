@@ -22,6 +22,12 @@ type CareStore interface {
 	ExpireCareInvites(ctx context.Context, now time.Time) (int64, error)
 	FailedCodes(ctx context.Context, userID uuid.UUID, kind string, since time.Time) (int, time.Time, error)
 	RecordFailedCode(ctx context.Context, userID uuid.UUID, kind string) error
+
+	CareTeam(ctx context.Context, patientID uuid.UUID) (domain.CareTeam, error)
+	UpdateCaregiver(ctx context.Context, patientID, linkID uuid.UUID, c domain.CaregiverChange) (domain.CaregiverLink, bool, error)
+	RevokeCaregiver(ctx context.Context, patientID, linkID uuid.UUID, reason *string, actor uuid.UUID, meta domain.RequestMeta) (uuid.UUID, bool, error)
+	LeaveCaregiving(ctx context.Context, userID, linkID uuid.UUID, meta domain.RequestMeta) (uuid.UUID, uuid.UUID, error)
+	EndAssignment(ctx context.Context, a domain.Account, assignmentID uuid.UUID, transfer bool, today time.Time) (domain.EndedFollowUp, error)
 }
 
 // Care runs the care team (DVT-87): invites, the caregivers' and clinicians'
@@ -169,4 +175,81 @@ func (c *Care) failedCode(ctx context.Context, userID uuid.UUID, kind string, er
 		return rerr
 	}
 	return err
+}
+
+// --- The patient's care team (UC063–UC065, UC140) -----------------------------
+
+// Team returns the patient's caregivers and clinicians.
+func (c *Care) Team(ctx context.Context, a domain.Account) (domain.CareTeam, error) {
+	pid, err := patientOf(a)
+	if err != nil {
+		return domain.CareTeam{}, err
+	}
+	return c.store.CareTeam(ctx, pid)
+}
+
+// UpdateCaregiver changes a caregiver's level or relationship (UC063). The
+// caregiver is told when the level changes.
+func (c *Care) UpdateCaregiver(ctx context.Context, a domain.Account, linkID uuid.UUID, change domain.CaregiverChange) (domain.CaregiverLink, error) {
+	pid, err := patientOf(a)
+	if err != nil {
+		return domain.CaregiverLink{}, err
+	}
+	change.Normalize()
+	if err := change.Validate(); err != nil {
+		return domain.CaregiverLink{}, err
+	}
+	link, levelChanged, err := c.store.UpdateCaregiver(ctx, pid, linkID, change)
+	if err != nil {
+		return domain.CaregiverLink{}, err
+	}
+	if levelChanged {
+		c.tell(link.UserID, CareEventPermissionChanged, pid)
+	}
+	return link, nil
+}
+
+// RevokeCaregiver ends a caregiver's access at once (UC064).
+func (c *Care) RevokeCaregiver(ctx context.Context, a domain.Account, linkID uuid.UUID, reason *string, meta domain.RequestMeta) error {
+	pid, err := patientOf(a)
+	if err != nil {
+		return err
+	}
+	reason, err = domain.RevocationReason(reason)
+	if err != nil {
+		return err
+	}
+	caregiver, revoked, err := c.store.RevokeCaregiver(ctx, pid, linkID, reason, a.ID, meta)
+	if err != nil {
+		return err
+	}
+	if revoked {
+		c.tell(caregiver, CareEventCaregiverRevoked, pid)
+	}
+	return nil
+}
+
+// LeaveCaregiving ends the caller's own link (UC065); the patient is told.
+func (c *Care) LeaveCaregiving(ctx context.Context, a domain.Account, linkID uuid.UUID, meta domain.RequestMeta) error {
+	pid, patientUser, err := c.store.LeaveCaregiving(ctx, a.ID, linkID, meta)
+	if err != nil {
+		return err
+	}
+	c.tell(patientUser, CareEventCaregiverLeft, pid)
+	return nil
+}
+
+// EndAssignment ends or transfers a clinical follow-up (UC140); the other
+// side is told (both, when an admin ends it).
+func (c *Care) EndAssignment(ctx context.Context, a domain.Account, assignmentID uuid.UUID, transfer bool) error {
+	ended, err := c.store.EndAssignment(ctx, a, assignmentID, transfer, domain.LisbonDate(c.now()))
+	if err != nil {
+		return err
+	}
+	for _, user := range []uuid.UUID{ended.PatientUserID, ended.ProfessionalUserID} {
+		if user != a.ID {
+			c.tell(user, CareEventFollowUpEnded, ended.PatientID)
+		}
+	}
+	return nil
 }

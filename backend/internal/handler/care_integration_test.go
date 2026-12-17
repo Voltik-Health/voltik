@@ -169,3 +169,161 @@ func TestWrongCodesAreLimited(t *testing.T) {
 	dbtest.Exec(t, `UPDATE failed_code_attempts SET attempted_at = attempted_at - interval '61 minutes' WHERE user_id = $1`, anaID)
 	ana.must(200, "POST", "/v1/care-invites/accept", `{"code":"`+code+`"}`)
 }
+
+// accept makes the client a caregiver or a clinician of the patient and
+// returns the acceptance.
+func accept(c *client, patient *client, body string) map[string]any {
+	c.t.Helper()
+	return c.must(200, "POST", "/v1/care-invites/accept", `{"code":"`+invite(patient, body)+`"}`)
+}
+
+// audited counts the audit rows of the operation on the patient by the actor.
+func audited(t *testing.T, operation, patientID, actor string) int {
+	t.Helper()
+	return dbtest.Count(t, `SELECT count(*) FROM data_access_audit_log
+		WHERE operation = $1 AND target_patient_id = $2 AND actor_user_id = $3`, operation, patientID, actor)
+}
+
+func TestCareTeam(t *testing.T) {
+	api := newFullAPI(t)
+	manuel := signUpPatient(t, api, "manuel", "1968-03-02")
+	joana := signUpPatient(t, api, "joana", "1990-05-01")
+	ana, anaID := signIn(t, api, "ana")
+	rita, ritaID := signIn(t, api, "rita")
+	pid := patientID(manuel)
+	manuelID := manuel.must(200, "GET", "/v1/me", "")["id"].(string)
+	makeClinician(t, ritaID)
+
+	if team := manuel.must(200, "GET", "/v1/me/care-team", ""); len(team["caregivers"].([]any)) != 0 || len(team["clinicians"].([]any)) != 0 {
+		t.Fatalf("no one follows manuel yet: %v", team)
+	}
+	accept(ana, manuel, `{"invite_type":"caregiver","permission_level":"alerts_only","relationship":"Filha"}`)
+	accept(rita, manuel, `{"invite_type":"health_professional"}`)
+
+	team := manuel.must(200, "GET", "/v1/me/care-team", "")
+	caregivers, clinicians := team["caregivers"].([]any), team["clinicians"].([]any)
+	if len(caregivers) != 1 || len(clinicians) != 1 {
+		t.Fatalf("team: %v", team)
+	}
+	link := caregivers[0].(map[string]any)
+	if link["user_id"] != anaID || link["full_name"] != "Test ana" || link["relationship"] != "Filha" || link["permission_level"] != "alerts_only" ||
+		link["status"] != "active" || link["linked_at"] == nil || link["revoked_at"] != nil || link["revocation_reason"] != nil {
+		t.Fatalf("caregiver: %v", link)
+	}
+	followUp := clinicians[0].(map[string]any)
+	if followUp["full_name"] != "Test rita" || followUp["specialty"] != "endocrinology" || followUp["specialty_label"] != "Endocrinologia e Nutrição" ||
+		followUp["status"] != "active" || followUp["start_date"] == nil || followUp["end_date"] != nil || followUp["institution"] != nil {
+		t.Fatalf("clinician: %v", followUp)
+	}
+	expectCode(t, ana, 404, "patient_profile_not_found", "GET", "/v1/me/care-team", "")
+
+	// The patient changes the level and the relationship (UC063).
+	path := "/v1/me/caregivers/" + id(link)
+	expectCode(t, manuel, 400, "invalid_request", "PATCH", path, `{}`)
+	expectCode(t, manuel, 400, "validation_failed", "PATCH", path, `{"permission_level":"everything"}`)
+	expectCode(t, manuel, 400, "validation_failed", "PATCH", path, `{"relationship":"`+strings.Repeat("x", 51)+`"}`)
+	expectCode(t, joana, 404, "not_found", "PATCH", path, `{"permission_level":"full_access"}`)
+	expectCode(t, ana, 404, "patient_profile_not_found", "PATCH", path, `{"permission_level":"full_access"}`)
+	changed := manuel.must(200, "PATCH", path, `{"permission_level":"full_access"}`)
+	if changed["permission_level"] != "full_access" || changed["relationship"] != "Filha" || changed["full_name"] != "Test ana" {
+		t.Fatalf("the level changes and the relationship stays: %v", changed)
+	}
+	if changed = manuel.must(200, "PATCH", path, `{"relationship":null}`); changed["relationship"] != nil || changed["permission_level"] != "full_access" {
+		t.Fatalf("the relationship is cleared: %v", changed)
+	}
+
+	// The patient revokes the caregiver (UC064): at once, recorded, and only once.
+	expectCode(t, joana, 404, "not_found", "POST", path+"/revoke", "")
+	expectCode(t, manuel, 400, "validation_failed", "POST", path+"/revoke", `{"reason":"`+strings.Repeat("x", 256)+`"}`)
+	manuel.must(204, "POST", path+"/revoke", `{"reason":"  Mudou de casa "}`)
+	if n := dbtest.Count(t, `SELECT count(*) FROM caregiver_links WHERE id = $1 AND status = 'revoked'
+		AND revoked_at IS NOT NULL AND revocation_reason = 'Mudou de casa'`, id(link)); n != 1 {
+		t.Fatal("ana no longer follows manuel")
+	}
+	manuel.must(204, "POST", path+"/revoke", "")
+	if n := audited(t, "caregiver_revoked", pid, manuelID); n != 1 {
+		t.Fatalf("one audit row, not %d", n)
+	}
+	expectCode(t, manuel, 409, "invalid_state", "PATCH", path, `{"permission_level":"alerts_only"}`)
+	link = manuel.must(200, "GET", "/v1/me/care-team", "")["caregivers"].([]any)[0].(map[string]any)
+	if link["status"] != "revoked" || link["revoked_at"] == nil || link["revocation_reason"] != "Mudou de casa" {
+		t.Fatalf("the history keeps the revoked caregiver: %v", link)
+	}
+
+	// Without a body there is no reason.
+	accept(ana, manuel, `{"invite_type":"caregiver","permission_level":"alerts_only"}`)
+	manuel.must(204, "POST", path+"/revoke", "")
+	if n := dbtest.Count(t, `SELECT count(*) FROM caregiver_links WHERE id = $1 AND status = 'revoked' AND revocation_reason IS NULL`, id(link)); n != 1 {
+		t.Fatal("revoked without a reason")
+	}
+}
+
+func TestLeaveCaregiving(t *testing.T) {
+	api := newFullAPI(t)
+	manuel := signUpPatient(t, api, "manuel", "1968-03-02")
+	ana, anaID := signIn(t, api, "ana")
+	bruno, _ := signIn(t, api, "bruno")
+	pid := patientID(manuel)
+
+	path := "/v1/caregiving/" + accept(ana, manuel, `{"invite_type":"caregiver","permission_level":"full_access"}`)["link_id"].(string)
+	expectCode(t, bruno, 404, "not_found", "DELETE", path, "")
+	expectCode(t, manuel, 404, "not_found", "DELETE", path, "") // the patient revokes instead
+	ana.must(204, "DELETE", path, "")
+	if n := dbtest.Count(t, `SELECT count(*) FROM caregiver_links WHERE caregiver_user_id = $1 AND status = 'revoked'
+		AND revocation_reason = 'Saída do cuidador'`, anaID); n != 1 {
+		t.Fatal("ana left")
+	}
+	if n := audited(t, "caregiver_revoked", pid, anaID); n != 1 {
+		t.Fatalf("one audit row, not %d", n)
+	}
+	expectCode(t, ana, 404, "not_found", "DELETE", path, "")
+}
+
+func TestEndAssignment(t *testing.T) {
+	api := newFullAPI(t)
+	manuel := signUpPatient(t, api, "manuel", "1968-03-02")
+	rita, ritaID := signIn(t, api, "rita")
+	ana, anaID := signIn(t, api, "ana")
+	pid := patientID(manuel)
+	makeClinician(t, ritaID)
+
+	assignment := accept(rita, manuel, `{"invite_type":"health_professional"}`)["assignment_id"].(string)
+	path := "/v1/assignments/" + assignment + "/end"
+	for _, when := range []string{"now() - interval '1 day'", "now() + interval '2 days'"} {
+		dbtest.Exec(t, `INSERT INTO teleconsultations (assignment_id, scheduled_at) VALUES ($1, `+when+`)`, assignment)
+	}
+
+	// Only the patient, the clinician and an admin may end it; anyone else gets 404.
+	expectCode(t, ana, 404, "not_found", "POST", path, "")
+	manuel.must(204, "POST", path, "")
+	if n := dbtest.Count(t, `SELECT count(*) FROM patient_professional_assignments WHERE id = $1 AND status = 'completed'
+		AND end_date IS NOT NULL AND end_date >= start_date`, assignment); n != 1 {
+		t.Fatal("the follow-up is completed")
+	}
+	if n := dbtest.Count(t, `SELECT count(*) FROM teleconsultations WHERE assignment_id = $1 AND status = 'cancelled' AND scheduled_at > now()`, assignment); n != 1 {
+		t.Fatal("the next consultation is cancelled")
+	}
+	if n := dbtest.Count(t, `SELECT count(*) FROM teleconsultations WHERE assignment_id = $1 AND status = 'scheduled' AND scheduled_at < now()`, assignment); n != 1 {
+		t.Fatal("the past one is left as it was")
+	}
+	expectCode(t, rita, 409, "invalid_state", "POST", path, "")
+	followUp := manuel.must(200, "GET", "/v1/me/care-team", "")["clinicians"].([]any)[0].(map[string]any)
+	if followUp["status"] != "completed" || followUp["end_date"] == nil {
+		t.Fatalf("the history keeps the follow-up: %v", followUp)
+	}
+
+	// A new invite starts it again; the clinician transfers it.
+	accept(rita, manuel, `{"invite_type":"health_professional"}`)
+	rita.must(204, "POST", path, `{"transfer":true}`)
+	if n := dbtest.Count(t, `SELECT count(*) FROM patient_professional_assignments WHERE id = $1 AND status = 'transferred'`, assignment); n != 1 {
+		t.Fatal("the follow-up is transferred")
+	}
+
+	// A platform admin may end it too.
+	accept(rita, manuel, `{"invite_type":"health_professional"}`)
+	dbtest.Exec(t, `UPDATE users SET is_platform_admin = true WHERE id = $1`, anaID)
+	ana.must(204, "POST", path, "")
+	if n := dbtest.Count(t, `SELECT count(*) FROM patient_professional_assignments WHERE patient_id = $1 AND status = 'completed'`, pid); n != 1 {
+		t.Fatal("the admin ended it")
+	}
+}

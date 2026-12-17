@@ -213,6 +213,27 @@ func (e AlertType) Valid() bool {
 	}
 }
 
+// Defines values for AssignmentStatus.
+const (
+	AssignmentStatusActive      AssignmentStatus = "active"
+	AssignmentStatusCompleted   AssignmentStatus = "completed"
+	AssignmentStatusTransferred AssignmentStatus = "transferred"
+)
+
+// Valid indicates whether the value is a known member of the AssignmentStatus enum.
+func (e AssignmentStatus) Valid() bool {
+	switch e {
+	case AssignmentStatusActive:
+		return true
+	case AssignmentStatusCompleted:
+		return true
+	case AssignmentStatusTransferred:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for CareInviteType.
 const (
 	CareInviteTypeCaregiver          CareInviteType = "caregiver"
@@ -246,6 +267,24 @@ func (e CarePermission) Valid() bool {
 	case AlertsOnly:
 		return true
 	case FullAccess:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for CaregiverLinkStatus.
+const (
+	CaregiverLinkStatusActive  CaregiverLinkStatus = "active"
+	CaregiverLinkStatusRevoked CaregiverLinkStatus = "revoked"
+)
+
+// Valid indicates whether the value is a known member of the CaregiverLinkStatus enum.
+func (e CaregiverLinkStatus) Valid() bool {
+	switch e {
+	case CaregiverLinkStatusActive:
+		return true
+	case CaregiverLinkStatusRevoked:
 		return true
 	default:
 		return false
@@ -1086,6 +1125,15 @@ type AppleSignInRequest struct {
 	IdToken string `json:"id_token"`
 }
 
+// AssignmentEnd defines model for AssignmentEnd.
+type AssignmentEnd struct {
+	// Transfer `true` when another clinician takes over: the follow-up ends as `transferred` instead of `completed`.
+	Transfer *bool `json:"transfer,omitempty"`
+}
+
+// AssignmentStatus defines model for AssignmentStatus.
+type AssignmentStatus string
+
 // BatchResult Outcome of a batch upload. `inserted + duplicates + rejected` adds up to the batch size.
 type BatchResult struct {
 	// Duplicates Items whose `idempotency_key` was already stored. Nothing changed for them.
@@ -1146,6 +1194,52 @@ type CareInviteType string
 // activity, reports and emergency contacts.
 type CarePermission string
 
+// CareTeam defines model for CareTeam.
+type CareTeam struct {
+	Caregivers []CaregiverLink       `json:"caregivers"`
+	Clinicians []ClinicianAssignment `json:"clinicians"`
+}
+
+// CaregiverLink defines model for CaregiverLink.
+type CaregiverLink struct {
+	FullName string `json:"full_name"`
+
+	// Id The link, for `PATCH /v1/me/caregivers/{link_id}` and the revocation.
+	Id       openapi_types.UUID           `json:"id"`
+	LinkedAt nullable.Nullable[time.Time] `json:"linked_at"`
+
+	// PermissionLevel What a caregiver sees of the patient. `alerts_only`: the alerts,
+	// without glucose values. `alerts_and_values`: also the glucose, the
+	// chart and the heart rate. `full_access`: also the meals, insulin,
+	// activity, reports and emergency contacts.
+	PermissionLevel  CarePermission               `json:"permission_level"`
+	Relationship     nullable.Nullable[string]    `json:"relationship"`
+	RevocationReason nullable.Nullable[string]    `json:"revocation_reason"`
+	RevokedAt        nullable.Nullable[time.Time] `json:"revoked_at"`
+
+	// Status `revoked` also covers a caregiver who left.
+	Status CaregiverLinkStatus `json:"status"`
+	UserId openapi_types.UUID  `json:"user_id"`
+}
+
+// CaregiverLinkStatus `revoked` also covers a caregiver who left.
+type CaregiverLinkStatus string
+
+// CaregiverRevocation defines model for CaregiverRevocation.
+type CaregiverRevocation struct {
+	Reason nullable.Nullable[string] `json:"reason,omitempty"`
+}
+
+// CaregiverUpdate defines model for CaregiverUpdate.
+type CaregiverUpdate struct {
+	// PermissionLevel What a caregiver sees of the patient. `alerts_only`: the alerts,
+	// without glucose values. `alerts_and_values`: also the glucose, the
+	// chart and the heart rate. `full_access`: also the meals, insulin,
+	// activity, reports and emergency contacts.
+	PermissionLevel *CarePermission           `json:"permission_level,omitempty"`
+	Relationship    nullable.Nullable[string] `json:"relationship,omitempty"`
+}
+
 // ClinicalReport defines model for ClinicalReport.
 type ClinicalReport struct {
 	CoefficientOfVariationPercent nullable.Nullable[float64] `json:"coefficient_of_variation_percent"`
@@ -1194,6 +1288,23 @@ type ClinicalReport struct {
 
 	// WorkImpactAnalysis How glucose related to the working day, by Iris.
 	WorkImpactAnalysis nullable.Nullable[string] `json:"work_impact_analysis"`
+}
+
+// ClinicianAssignment defines model for ClinicianAssignment.
+type ClinicianAssignment struct {
+	EndDate  nullable.Nullable[openapi_types.Date] `json:"end_date"`
+	FullName string                                `json:"full_name"`
+
+	// Id The follow-up, for `POST /v1/assignments/{assignment_id}/end`.
+	Id             openapi_types.UUID        `json:"id"`
+	Institution    nullable.Nullable[string] `json:"institution"`
+	ProfessionalId openapi_types.UUID        `json:"professional_id"`
+
+	// Specialty Code of the specialty, e.g. `endocrinology`.
+	Specialty      string             `json:"specialty"`
+	SpecialtyLabel string             `json:"specialty_label"`
+	StartDate      openapi_types.Date `json:"start_date"`
+	Status         AssignmentStatus   `json:"status"`
 }
 
 // Consent defines model for Consent.
@@ -2161,6 +2272,9 @@ type ActivityId = openapi_types.UUID
 // AlertId defines model for AlertId.
 type AlertId = openapi_types.UUID
 
+// AssignmentId defines model for AssignmentId.
+type AssignmentId = openapi_types.UUID
+
 // Barcode defines model for Barcode.
 type Barcode = string
 
@@ -2188,6 +2302,9 @@ type InsulinLogId = openapi_types.UUID
 
 // InviteId defines model for InviteId.
 type InviteId = openapi_types.UUID
+
+// LinkId defines model for LinkId.
+type LinkId = openapi_types.UUID
 
 // ListLimit defines model for ListLimit.
 type ListLimit = int
@@ -2432,6 +2549,9 @@ type AddFoodServingJSONRequestBody = ServingInput
 // UpdateFoodServingJSONRequestBody defines body for UpdateFoodServing for application/json ContentType.
 type UpdateFoodServingJSONRequestBody = ServingUpdate
 
+// EndAssignmentJSONRequestBody defines body for EndAssignment for application/json ContentType.
+type EndAssignmentJSONRequestBody = AssignmentEnd
+
 // SignInWithAppleJSONRequestBody defines body for SignInWithApple for application/json ContentType.
 type SignInWithAppleJSONRequestBody = AppleSignInRequest
 
@@ -2467,6 +2587,12 @@ type ResolveAlertJSONRequestBody = AlertResolution
 
 // CreateCareInviteJSONRequestBody defines body for CreateCareInvite for application/json ContentType.
 type CreateCareInviteJSONRequestBody = CareInviteCreate
+
+// UpdateCaregiverJSONRequestBody defines body for UpdateCaregiver for application/json ContentType.
+type UpdateCaregiverJSONRequestBody = CaregiverUpdate
+
+// RevokeCaregiverJSONRequestBody defines body for RevokeCaregiver for application/json ContentType.
+type RevokeCaregiverJSONRequestBody = CaregiverRevocation
 
 // AcceptConsentJSONRequestBody defines body for AcceptConsent for application/json ContentType.
 type AcceptConsentJSONRequestBody = ConsentAcceptance
@@ -2569,6 +2695,9 @@ type ServerInterface interface {
 	// VerifyFood Mark a food as verified
 	// (POST /v1/admin/foods/{food_id}/verify)
 	VerifyFood(w http.ResponseWriter, r *http.Request, foodId FoodId)
+	// EndAssignment End or transfer a clinical follow-up
+	// (POST /v1/assignments/{assignment_id}/end)
+	EndAssignment(w http.ResponseWriter, r *http.Request, assignmentId AssignmentId)
 	// SignInWithApple Sign in with Apple
 	// (POST /v1/auth/apple)
 	SignInWithApple(w http.ResponseWriter, r *http.Request)
@@ -2584,6 +2713,9 @@ type ServerInterface interface {
 	// AcceptCareInvite Accept an invite
 	// (POST /v1/care-invites/accept)
 	AcceptCareInvite(w http.ResponseWriter, r *http.Request)
+	// LeaveCaregiving Stop following a patient
+	// (DELETE /v1/caregiving/{link_id})
+	LeaveCaregiving(w http.ResponseWriter, r *http.Request, linkId LinkId)
 	// ListFoodCategories List the food categories
 	// (GET /v1/food-categories)
 	ListFoodCategories(w http.ResponseWriter, r *http.Request)
@@ -2644,6 +2776,15 @@ type ServerInterface interface {
 	// CancelCareInvite Cancel an invite
 	// (DELETE /v1/me/care-invites/{invite_id})
 	CancelCareInvite(w http.ResponseWriter, r *http.Request, inviteId InviteId)
+	// GetCareTeam The patient's caregivers and clinicians
+	// (GET /v1/me/care-team)
+	GetCareTeam(w http.ResponseWriter, r *http.Request)
+	// UpdateCaregiver Change a caregiver's permission level or relationship
+	// (PATCH /v1/me/caregivers/{link_id})
+	UpdateCaregiver(w http.ResponseWriter, r *http.Request, linkId LinkId)
+	// RevokeCaregiver Revoke a caregiver
+	// (POST /v1/me/caregivers/{link_id}/revoke)
+	RevokeCaregiver(w http.ResponseWriter, r *http.Request, linkId LinkId)
 	// ListConsents List the user's consents
 	// (GET /v1/me/consents)
 	ListConsents(w http.ResponseWriter, r *http.Request)
@@ -3183,6 +3324,32 @@ func (siw *ServerInterfaceWrapper) VerifyFood(w http.ResponseWriter, r *http.Req
 	handler.ServeHTTP(w, r)
 }
 
+// EndAssignment operation middleware
+func (siw *ServerInterfaceWrapper) EndAssignment(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "assignment_id" -------------
+	var assignmentId AssignmentId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "assignment_id", r.PathValue("assignment_id"), &assignmentId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "assignment_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.EndAssignment(w, r, assignmentId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // SignInWithApple operation middleware
 func (siw *ServerInterfaceWrapper) SignInWithApple(w http.ResponseWriter, r *http.Request) {
 
@@ -3244,6 +3411,32 @@ func (siw *ServerInterfaceWrapper) AcceptCareInvite(w http.ResponseWriter, r *ht
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.AcceptCareInvite(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// LeaveCaregiving operation middleware
+func (siw *ServerInterfaceWrapper) LeaveCaregiving(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "link_id" -------------
+	var linkId LinkId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "link_id", r.PathValue("link_id"), &linkId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "link_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.LeaveCaregiving(w, r, linkId)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -3769,6 +3962,72 @@ func (siw *ServerInterfaceWrapper) CancelCareInvite(w http.ResponseWriter, r *ht
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.CancelCareInvite(w, r, inviteId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetCareTeam operation middleware
+func (siw *ServerInterfaceWrapper) GetCareTeam(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetCareTeam(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// UpdateCaregiver operation middleware
+func (siw *ServerInterfaceWrapper) UpdateCaregiver(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "link_id" -------------
+	var linkId LinkId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "link_id", r.PathValue("link_id"), &linkId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "link_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UpdateCaregiver(w, r, linkId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// RevokeCaregiver operation middleware
+func (siw *ServerInterfaceWrapper) RevokeCaregiver(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "link_id" -------------
+	var linkId LinkId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "link_id", r.PathValue("link_id"), &linkId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "link_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RevokeCaregiver(w, r, linkId)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -5249,6 +5508,11 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/me/care-invites", wrapper.CreateCareInvite)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/me/care-invites/{invite_id}", wrapper.CancelCareInvite)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/care-invites/accept", wrapper.AcceptCareInvite)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/me/care-team", wrapper.GetCareTeam)
+	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/v1/me/caregivers/{link_id}", wrapper.UpdateCaregiver)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/me/caregivers/{link_id}/revoke", wrapper.RevokeCaregiver)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/caregiving/{link_id}", wrapper.LeaveCaregiving)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/assignments/{assignment_id}/end", wrapper.EndAssignment)
 
 	return m
 }
@@ -6368,6 +6632,79 @@ func (response VerifyFood404JSONResponse) VisitVerifyFoodResponse(w http.Respons
 	return err
 }
 
+type EndAssignmentRequestObject struct {
+	AssignmentId AssignmentId `json:"assignment_id"`
+	Body         *EndAssignmentJSONRequestBody
+}
+
+type EndAssignmentResponseObject interface {
+	VisitEndAssignmentResponse(w http.ResponseWriter) error
+}
+
+type EndAssignment204Response struct {
+}
+
+func (response EndAssignment204Response) VisitEndAssignmentResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type EndAssignment400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response EndAssignment400JSONResponse) VisitEndAssignmentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type EndAssignment401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response EndAssignment401JSONResponse) VisitEndAssignmentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type EndAssignment404JSONResponse Error
+
+func (response EndAssignment404JSONResponse) VisitEndAssignmentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type EndAssignment409JSONResponse Error
+
+func (response EndAssignment409JSONResponse) VisitEndAssignmentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type SignInWithAppleRequestObject struct {
 	Body *SignInWithAppleJSONRequestBody
 }
@@ -6857,6 +7194,64 @@ func (response AcceptCareInvite429JSONResponse) VisitAcceptCareInviteResponse(w 
 		w.Header().Set("Retry-After", fmt.Sprint(*response.Headers.RetryAfter))
 	}
 	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type LeaveCaregivingRequestObject struct {
+	LinkId LinkId `json:"link_id"`
+}
+
+type LeaveCaregivingResponseObject interface {
+	VisitLeaveCaregivingResponse(w http.ResponseWriter) error
+}
+
+type LeaveCaregiving204Response struct {
+}
+
+func (response LeaveCaregiving204Response) VisitLeaveCaregivingResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type LeaveCaregiving400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response LeaveCaregiving400JSONResponse) VisitLeaveCaregivingResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type LeaveCaregiving401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response LeaveCaregiving401JSONResponse) VisitLeaveCaregivingResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type LeaveCaregiving404JSONResponse Error
+
+func (response LeaveCaregiving404JSONResponse) VisitLeaveCaregivingResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -8063,6 +8458,193 @@ func (response CancelCareInvite409JSONResponse) VisitCancelCareInviteResponse(w 
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetCareTeamRequestObject struct {
+}
+
+type GetCareTeamResponseObject interface {
+	VisitGetCareTeamResponse(w http.ResponseWriter) error
+}
+
+type GetCareTeam200JSONResponse CareTeam
+
+func (response GetCareTeam200JSONResponse) VisitGetCareTeamResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetCareTeam401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response GetCareTeam401JSONResponse) VisitGetCareTeamResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetCareTeam404JSONResponse struct{ NoPatientProfileJSONResponse }
+
+func (response GetCareTeam404JSONResponse) VisitGetCareTeamResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateCaregiverRequestObject struct {
+	LinkId LinkId `json:"link_id"`
+	Body   *UpdateCaregiverJSONRequestBody
+}
+
+type UpdateCaregiverResponseObject interface {
+	VisitUpdateCaregiverResponse(w http.ResponseWriter) error
+}
+
+type UpdateCaregiver200JSONResponse CaregiverLink
+
+func (response UpdateCaregiver200JSONResponse) VisitUpdateCaregiverResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateCaregiver400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response UpdateCaregiver400JSONResponse) VisitUpdateCaregiverResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateCaregiver401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response UpdateCaregiver401JSONResponse) VisitUpdateCaregiverResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateCaregiver404JSONResponse Error
+
+func (response UpdateCaregiver404JSONResponse) VisitUpdateCaregiverResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateCaregiver409JSONResponse Error
+
+func (response UpdateCaregiver409JSONResponse) VisitUpdateCaregiverResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RevokeCaregiverRequestObject struct {
+	LinkId LinkId `json:"link_id"`
+	Body   *RevokeCaregiverJSONRequestBody
+}
+
+type RevokeCaregiverResponseObject interface {
+	VisitRevokeCaregiverResponse(w http.ResponseWriter) error
+}
+
+type RevokeCaregiver204Response struct {
+}
+
+func (response RevokeCaregiver204Response) VisitRevokeCaregiverResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type RevokeCaregiver400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response RevokeCaregiver400JSONResponse) VisitRevokeCaregiverResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RevokeCaregiver401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response RevokeCaregiver401JSONResponse) VisitRevokeCaregiverResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RevokeCaregiver404JSONResponse Error
+
+func (response RevokeCaregiver404JSONResponse) VisitRevokeCaregiverResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -11342,6 +11924,9 @@ type StrictServerInterface interface {
 	// VerifyFood Mark a food as verified
 	// (POST /v1/admin/foods/{food_id}/verify)
 	VerifyFood(ctx context.Context, request VerifyFoodRequestObject) (VerifyFoodResponseObject, error)
+	// EndAssignment End or transfer a clinical follow-up
+	// (POST /v1/assignments/{assignment_id}/end)
+	EndAssignment(ctx context.Context, request EndAssignmentRequestObject) (EndAssignmentResponseObject, error)
 	// SignInWithApple Sign in with Apple
 	// (POST /v1/auth/apple)
 	SignInWithApple(ctx context.Context, request SignInWithAppleRequestObject) (SignInWithAppleResponseObject, error)
@@ -11357,6 +11942,9 @@ type StrictServerInterface interface {
 	// AcceptCareInvite Accept an invite
 	// (POST /v1/care-invites/accept)
 	AcceptCareInvite(ctx context.Context, request AcceptCareInviteRequestObject) (AcceptCareInviteResponseObject, error)
+	// LeaveCaregiving Stop following a patient
+	// (DELETE /v1/caregiving/{link_id})
+	LeaveCaregiving(ctx context.Context, request LeaveCaregivingRequestObject) (LeaveCaregivingResponseObject, error)
 	// ListFoodCategories List the food categories
 	// (GET /v1/food-categories)
 	ListFoodCategories(ctx context.Context, request ListFoodCategoriesRequestObject) (ListFoodCategoriesResponseObject, error)
@@ -11417,6 +12005,15 @@ type StrictServerInterface interface {
 	// CancelCareInvite Cancel an invite
 	// (DELETE /v1/me/care-invites/{invite_id})
 	CancelCareInvite(ctx context.Context, request CancelCareInviteRequestObject) (CancelCareInviteResponseObject, error)
+	// GetCareTeam The patient's caregivers and clinicians
+	// (GET /v1/me/care-team)
+	GetCareTeam(ctx context.Context, request GetCareTeamRequestObject) (GetCareTeamResponseObject, error)
+	// UpdateCaregiver Change a caregiver's permission level or relationship
+	// (PATCH /v1/me/caregivers/{link_id})
+	UpdateCaregiver(ctx context.Context, request UpdateCaregiverRequestObject) (UpdateCaregiverResponseObject, error)
+	// RevokeCaregiver Revoke a caregiver
+	// (POST /v1/me/caregivers/{link_id}/revoke)
+	RevokeCaregiver(ctx context.Context, request RevokeCaregiverRequestObject) (RevokeCaregiverResponseObject, error)
 	// ListConsents List the user's consents
 	// (GET /v1/me/consents)
 	ListConsents(ctx context.Context, request ListConsentsRequestObject) (ListConsentsResponseObject, error)
@@ -11985,6 +12582,42 @@ func (sh *strictHandler) VerifyFood(w http.ResponseWriter, r *http.Request, food
 	}
 }
 
+// EndAssignment operation middleware
+func (sh *strictHandler) EndAssignment(w http.ResponseWriter, r *http.Request, assignmentId AssignmentId) {
+	var request EndAssignmentRequestObject
+
+	request.AssignmentId = assignmentId
+
+	var body EndAssignmentJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		if !errors.Is(err, io.EOF) {
+			sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+			return
+		}
+	} else {
+		request.Body = &body
+	}
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.EndAssignment(ctx, request.(EndAssignmentRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "EndAssignment")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(EndAssignmentResponseObject); ok {
+		if err := validResponse.VisitEndAssignmentResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // SignInWithApple operation middleware
 func (sh *strictHandler) SignInWithApple(w http.ResponseWriter, r *http.Request) {
 	var request SignInWithAppleRequestObject
@@ -12133,6 +12766,32 @@ func (sh *strictHandler) AcceptCareInvite(w http.ResponseWriter, r *http.Request
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(AcceptCareInviteResponseObject); ok {
 		if err := validResponse.VisitAcceptCareInviteResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// LeaveCaregiving operation middleware
+func (sh *strictHandler) LeaveCaregiving(w http.ResponseWriter, r *http.Request, linkId LinkId) {
+	var request LeaveCaregivingRequestObject
+
+	request.LinkId = linkId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.LeaveCaregiving(ctx, request.(LeaveCaregivingRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "LeaveCaregiving")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(LeaveCaregivingResponseObject); ok {
+		if err := validResponse.VisitLeaveCaregivingResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -12682,6 +13341,99 @@ func (sh *strictHandler) CancelCareInvite(w http.ResponseWriter, r *http.Request
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(CancelCareInviteResponseObject); ok {
 		if err := validResponse.VisitCancelCareInviteResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetCareTeam operation middleware
+func (sh *strictHandler) GetCareTeam(w http.ResponseWriter, r *http.Request) {
+	var request GetCareTeamRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetCareTeam(ctx, request.(GetCareTeamRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetCareTeam")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetCareTeamResponseObject); ok {
+		if err := validResponse.VisitGetCareTeamResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// UpdateCaregiver operation middleware
+func (sh *strictHandler) UpdateCaregiver(w http.ResponseWriter, r *http.Request, linkId LinkId) {
+	var request UpdateCaregiverRequestObject
+
+	request.LinkId = linkId
+
+	var body UpdateCaregiverJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.UpdateCaregiver(ctx, request.(UpdateCaregiverRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "UpdateCaregiver")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(UpdateCaregiverResponseObject); ok {
+		if err := validResponse.VisitUpdateCaregiverResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// RevokeCaregiver operation middleware
+func (sh *strictHandler) RevokeCaregiver(w http.ResponseWriter, r *http.Request, linkId LinkId) {
+	var request RevokeCaregiverRequestObject
+
+	request.LinkId = linkId
+
+	var body RevokeCaregiverJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		if !errors.Is(err, io.EOF) {
+			sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+			return
+		}
+	} else {
+		request.Body = &body
+	}
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.RevokeCaregiver(ctx, request.(RevokeCaregiverRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "RevokeCaregiver")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(RevokeCaregiverResponseObject); ok {
+		if err := validResponse.VisitRevokeCaregiverResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

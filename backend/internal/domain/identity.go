@@ -33,4 +33,7 @@ const (
 	AuditAccountDeletionRequest = "account_deletion_requested"
 	AuditReportPDFExport        = "report_pdf_export"
 	AuditFoodDiaryView          = "food_diary_view"
+
+	// The care team (DVT-87).
+	AuditCaregiverRevoked = "caregiver_revoked"
 )

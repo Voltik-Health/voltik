@@ -207,3 +207,191 @@ func (s *Store) RecordFailedCode(ctx context.Context, userID uuid.UUID, kind str
 	_, err := s.pool.Exec(ctx, `INSERT INTO failed_code_attempts (user_id, code_kind) VALUES ($1, $2)`, userID, kind)
 	return err
 }
+
+// --- The patient's care team (UC063–UC065, UC140) -----------------------------
+
+const caregiverLinkColumns = `cl.id, cl.patient_id, cl.caregiver_user_id, u.full_name, cl.relationship, cl.permission_level,
+	cl.status, cl.linked_at, cl.revoked_at, cl.revocation_reason`
+
+func scanCaregiverLink(row pgx.Row) (domain.CaregiverLink, error) {
+	var l domain.CaregiverLink
+	err := row.Scan(&l.ID, &l.PatientID, &l.UserID, &l.FullName, &l.Relationship, &l.PermissionLevel,
+		&l.Status, &l.LinkedAt, &l.RevokedAt, &l.RevocationReason)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return l, domain.ErrNotFound
+	}
+	return l, err
+}
+
+const assignmentColumns = `a.id, a.patient_id, a.professional_id, h.user_id, u.full_name, ms.code, ms.label, h.institution,
+	a.status, a.start_date, a.end_date`
+
+const assignmentJoins = `
+	  JOIN health_professionals h ON h.id = a.professional_id
+	  JOIN users u ON u.id = h.user_id
+	  JOIN medical_specialties ms ON ms.id = h.specialty_id`
+
+func scanAssignment(row pgx.Row) (domain.ClinicianAssignment, error) {
+	var a domain.ClinicianAssignment
+	err := row.Scan(&a.ID, &a.PatientID, &a.ProfessionalID, &a.ProfessionalUserID, &a.FullName, &a.Specialty, &a.SpecialtyLabel,
+		&a.Institution, &a.Status, &a.StartDate, &a.EndDate)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return a, domain.ErrNotFound
+	}
+	return a, err
+}
+
+// CareTeam returns the patient's caregivers and clinicians: the active ones
+// first, then the history. Caregivers whose account is being deleted are left out.
+func (s *Store) CareTeam(ctx context.Context, patientID uuid.UUID) (domain.CareTeam, error) {
+	rows, err := s.pool.Query(ctx, `
+		SELECT `+caregiverLinkColumns+`
+		  FROM caregiver_links cl
+		  JOIN users u ON u.id = cl.caregiver_user_id AND u.deleted_at IS NULL
+		 WHERE cl.patient_id = $1 AND cl.status IN ('active', 'revoked')
+		 ORDER BY cl.status = 'active' DESC, COALESCE(cl.revoked_at, cl.linked_at) DESC, cl.id`, patientID)
+	if err != nil {
+		return domain.CareTeam{}, err
+	}
+	caregivers, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (domain.CaregiverLink, error) { return scanCaregiverLink(row) })
+	if err != nil {
+		return domain.CareTeam{}, err
+	}
+	rows, err = s.pool.Query(ctx, `
+		SELECT `+assignmentColumns+` FROM patient_professional_assignments a`+assignmentJoins+`
+		 WHERE a.patient_id = $1
+		 ORDER BY a.status = 'active' DESC, a.start_date DESC, a.id`, patientID)
+	if err != nil {
+		return domain.CareTeam{}, err
+	}
+	clinicians, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (domain.ClinicianAssignment, error) { return scanAssignment(row) })
+	if err != nil {
+		return domain.CareTeam{}, err
+	}
+	return domain.CareTeam{Caregivers: caregivers, Clinicians: clinicians}, nil
+}
+
+// UpdateCaregiver changes the level or the relationship of an active link
+// (UC063), and says whether the level changed.
+func (s *Store) UpdateCaregiver(ctx context.Context, patientID, linkID uuid.UUID, c domain.CaregiverChange) (domain.CaregiverLink, bool, error) {
+	var out domain.CaregiverLink
+	var levelChanged bool
+	err := database.WithTx(ctx, s.pool, func(tx pgx.Tx) error {
+		var status, level string
+		err := tx.QueryRow(ctx, `SELECT status, permission_level FROM caregiver_links WHERE id = $1 AND patient_id = $2 FOR UPDATE`,
+			linkID, patientID).Scan(&status, &level)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return domain.ErrNotFound
+		}
+		if err != nil {
+			return err
+		}
+		if status != domain.LinkActive {
+			return domain.InvalidState("This caregiver no longer follows you. Send a new invite instead.")
+		}
+		levelChanged = c.PermissionLevel != nil && *c.PermissionLevel != level
+		out, err = scanCaregiverLink(tx.QueryRow(ctx, `
+			WITH changed AS (
+			    UPDATE caregiver_links
+			       SET permission_level = COALESCE($3, permission_level),
+			           relationship = CASE WHEN $4 THEN $5 ELSE relationship END
+			     WHERE id = $1 AND patient_id = $2
+			     RETURNING *)
+			SELECT `+caregiverLinkColumns+` FROM changed cl JOIN users u ON u.id = cl.caregiver_user_id`,
+			linkID, patientID, c.PermissionLevel, c.SetRelationship, c.Relationship))
+		return err
+	})
+	return out, levelChanged, err
+}
+
+// RevokeCaregiver ends an active link at the patient's request (UC064) and
+// records caregiver_revoked. It returns the caregiver, and false when the
+// link had already ended.
+func (s *Store) RevokeCaregiver(ctx context.Context, patientID, linkID uuid.UUID, reason *string, actor uuid.UUID, meta domain.RequestMeta) (uuid.UUID, bool, error) {
+	var caregiver uuid.UUID
+	var revoked bool
+	err := database.WithTx(ctx, s.pool, func(tx pgx.Tx) error {
+		var status string
+		err := tx.QueryRow(ctx, `SELECT caregiver_user_id, status FROM caregiver_links WHERE id = $1 AND patient_id = $2 FOR UPDATE`,
+			linkID, patientID).Scan(&caregiver, &status)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return domain.ErrNotFound
+		}
+		if err != nil || status == domain.LinkRevoked {
+			return err
+		}
+		if _, err := tx.Exec(ctx, `
+			UPDATE caregiver_links SET status = 'revoked', revoked_at = now(), revocation_reason = $2 WHERE id = $1`,
+			linkID, reason); err != nil {
+			return err
+		}
+		revoked = true
+		return insertAudit(ctx, tx, audit{actor: &actor, patient: &patientID, operation: domain.AuditCaregiverRevoked, meta: meta})
+	})
+	return caregiver, revoked, err
+}
+
+// LeaveCaregiving ends the caller's own active link (UC065) and records
+// caregiver_revoked. It returns the patient and the patient's user.
+func (s *Store) LeaveCaregiving(ctx context.Context, userID, linkID uuid.UUID, meta domain.RequestMeta) (uuid.UUID, uuid.UUID, error) {
+	var patientID, patientUserID uuid.UUID
+	err := database.WithTx(ctx, s.pool, func(tx pgx.Tx) error {
+		err := tx.QueryRow(ctx, `
+			UPDATE caregiver_links cl SET status = 'revoked', revoked_at = now(), revocation_reason = $3
+			  FROM patients p
+			 WHERE cl.id = $1 AND cl.caregiver_user_id = $2 AND cl.status = 'active' AND p.id = cl.patient_id
+			RETURNING cl.patient_id, p.user_id`, linkID, userID, domain.ReasonCaregiverLeft).Scan(&patientID, &patientUserID)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return domain.ErrNotFound
+		}
+		if err != nil {
+			return err
+		}
+		return insertAudit(ctx, tx, audit{actor: &userID, patient: &patientID, operation: domain.AuditCaregiverRevoked, meta: meta})
+	})
+	return patientID, patientUserID, err
+}
+
+// EndAssignment ends an active follow-up at the request of its patient, its
+// clinician or a platform admin (UC140): the future consultations are
+// cancelled, and the follow-up is completed or transferred with today as its
+// end. Anyone else gets ErrNotFound.
+func (s *Store) EndAssignment(ctx context.Context, a domain.Account, assignmentID uuid.UUID, transfer bool, today time.Time) (domain.EndedFollowUp, error) {
+	var out domain.EndedFollowUp
+	err := database.WithTx(ctx, s.pool, func(tx pgx.Tx) error {
+		var status string
+		err := tx.QueryRow(ctx, `
+			SELECT a.status, a.patient_id, p.user_id, h.user_id
+			  FROM patient_professional_assignments a
+			  JOIN patients p ON p.id = a.patient_id
+			  JOIN health_professionals h ON h.id = a.professional_id
+			 WHERE a.id = $1 FOR UPDATE OF a`, assignmentID).
+			Scan(&status, &out.PatientID, &out.PatientUserID, &out.ProfessionalUserID)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return domain.ErrNotFound
+		}
+		if err != nil {
+			return err
+		}
+		if a.ID != out.PatientUserID && a.ID != out.ProfessionalUserID && !a.HasRole(domain.RoleAdmin) {
+			return domain.ErrNotFound
+		}
+		if status != domain.AssignmentActive {
+			return domain.InvalidState("This follow-up has already ended.")
+		}
+		if _, err := tx.Exec(ctx, `
+			UPDATE teleconsultations SET status = 'cancelled'
+			 WHERE assignment_id = $1 AND status = 'scheduled' AND scheduled_at > now()`, assignmentID); err != nil {
+			return err
+		}
+		end := domain.AssignmentCompleted
+		if transfer {
+			end = domain.AssignmentTransferred
+		}
+		_, err = tx.Exec(ctx, `
+			UPDATE patient_professional_assignments SET status = $2, end_date = GREATEST(start_date, $3::date) WHERE id = $1`,
+			assignmentID, end, today)
+		return err
+	})
+	return out, err
+}
