@@ -50,6 +50,9 @@ type CareStore interface {
 	UpdateEmergencyContact(ctx context.Context, patientID, contactID uuid.UUID, apply func(*domain.EmergencyContact) error) (domain.EmergencyContact, error)
 	DeleteEmergencyContact(ctx context.Context, patientID, contactID uuid.UUID) error
 	ReorderEmergencyContacts(ctx context.Context, patientID uuid.UUID, ids []uuid.UUID) ([]domain.EmergencyContact, error)
+
+	RedeemCompanyCode(ctx context.Context, patientID uuid.UUID, code string, today time.Time) error
+	License(ctx context.Context, patientID uuid.UUID, today time.Time) (domain.License, error)
 }
 
 // Care runs the care team (DVT-87): invites, the caregivers' and clinicians'

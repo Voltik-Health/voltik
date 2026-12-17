@@ -103,6 +103,12 @@ func errorResponse(err error) (int, api.Error) {
 		status, code, message = http.StatusConflict, "contact_limit_reached", "You can have at most 10 emergency contacts."
 	case errors.Is(err, domain.ErrListOutdated):
 		status, code, message = http.StatusConflict, "list_outdated", "The list of contacts changed. Reload it and try again."
+	case errors.Is(err, domain.ErrCodeNotFound):
+		status, code, message = http.StatusNotFound, "code_not_found", "This company code does not exist."
+	case errors.Is(err, domain.ErrCodeUnavailable):
+		status, code, message = http.StatusConflict, "code_unavailable", "This company code can no longer be used."
+	case errors.Is(err, domain.ErrAlreadyLicensed):
+		status, code, message = http.StatusConflict, "already_licensed", "You already have a company licence."
 	case errors.Is(err, domain.ErrUnsupportedMediaType):
 		status, code, message = http.StatusUnsupportedMediaType, "unsupported_media_type", "Send a JPEG, PNG or WebP image."
 	case errors.Is(err, domain.ErrProviderUnavailable):

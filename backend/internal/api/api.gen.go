@@ -684,6 +684,27 @@ func (e InsulinType) Valid() bool {
 	}
 }
 
+// Defines values for LicenseSource.
+const (
+	Company      LicenseSource = "company"
+	Free         LicenseSource = "free"
+	Subscription LicenseSource = "subscription"
+)
+
+// Valid indicates whether the value is a known member of the LicenseSource enum.
+func (e LicenseSource) Valid() bool {
+	switch e {
+	case Company:
+		return true
+	case Free:
+		return true
+	case Subscription:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for MealCreateStatus.
 const (
 	MealCreateStatusEaten   MealCreateStatus = "eaten"
@@ -918,6 +939,30 @@ const (
 func (e SessionTokenType) Valid() bool {
 	switch e {
 	case Bearer:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for SubscriptionSummaryStatus.
+const (
+	SubscriptionSummaryStatusActive         SubscriptionSummaryStatus = "active"
+	SubscriptionSummaryStatusCancelled      SubscriptionSummaryStatus = "cancelled"
+	SubscriptionSummaryStatusExpired        SubscriptionSummaryStatus = "expired"
+	SubscriptionSummaryStatusPaymentPending SubscriptionSummaryStatus = "payment_pending"
+)
+
+// Valid indicates whether the value is a known member of the SubscriptionSummaryStatus enum.
+func (e SubscriptionSummaryStatus) Valid() bool {
+	switch e {
+	case SubscriptionSummaryStatusActive:
+		return true
+	case SubscriptionSummaryStatusCancelled:
+		return true
+	case SubscriptionSummaryStatusExpired:
+		return true
+	case SubscriptionSummaryStatusPaymentPending:
 		return true
 	default:
 		return false
@@ -1417,6 +1462,16 @@ type ClinicianPatient struct {
 // ClinicianPatientList defines model for ClinicianPatientList.
 type ClinicianPatientList struct {
 	Items []ClinicianPatient `json:"items"`
+}
+
+// CompanyLicense defines model for CompanyLicense.
+type CompanyLicense struct {
+	ActivatedAt time.Time `json:"activated_at"`
+
+	// Active `false` once the contract has ended or the company is suspended: the licence no longer counts.
+	Active          bool               `json:"active"`
+	CompanyName     string             `json:"company_name"`
+	ContractEndDate openapi_types.Date `json:"contract_end_date"`
 }
 
 // Consent defines model for Consent.
@@ -2041,6 +2096,29 @@ type InsulinReason string
 // InsulinType defines model for InsulinType.
 type InsulinType string
 
+// License defines model for License.
+type License struct {
+	// Company The company licence, if the patient redeemed a code.
+	Company nullable.Nullable[CompanyLicense] `json:"company"`
+
+	// PlanLabel Name of the plan in force, e.g. `Plano Empresarial`.
+	PlanLabel string `json:"plan_label"`
+
+	// Source Where the plan in force comes from.
+	Source LicenseSource `json:"source"`
+
+	// Subscription The active subscription that covers the patient as a beneficiary, if any.
+	Subscription nullable.Nullable[SubscriptionSummary] `json:"subscription"`
+}
+
+// LicenseRedemption defines model for LicenseRedemption.
+type LicenseRedemption struct {
+	Code string `json:"code"`
+}
+
+// LicenseSource Where the plan in force comes from.
+type LicenseSource string
+
 // ManualGlucoseReadingCreate defines model for ManualGlucoseReadingCreate.
 type ManualGlucoseReadingCreate struct {
 	// IdempotencyKey Unique key created on the phone, e.g. a UUID.
@@ -2505,6 +2583,19 @@ type Session struct {
 // SessionTokenType defines model for Session.TokenType.
 type SessionTokenType string
 
+// SubscriptionSummary defines model for SubscriptionSummary.
+type SubscriptionSummary struct {
+	EndAt nullable.Nullable[time.Time] `json:"end_at"`
+
+	// PlanCode e.g. `premium_family`.
+	PlanCode  string                    `json:"plan_code"`
+	PlanLabel string                    `json:"plan_label"`
+	Status    SubscriptionSummaryStatus `json:"status"`
+}
+
+// SubscriptionSummaryStatus defines model for SubscriptionSummary.Status.
+type SubscriptionSummaryStatus string
+
 // Therapy defines model for Therapy.
 type Therapy string
 
@@ -2968,6 +3059,9 @@ type CreateInsulinLogJSONRequestBody = InsulinLogCreate
 // UpdateInsulinLogJSONRequestBody defines body for UpdateInsulinLog for application/json ContentType.
 type UpdateInsulinLogJSONRequestBody = InsulinLogUpdate
 
+// RedeemLicenseJSONRequestBody defines body for RedeemLicense for application/json ContentType.
+type RedeemLicenseJSONRequestBody = LicenseRedemption
+
 // CreateMealJSONRequestBody defines body for CreateMeal for application/json ContentType.
 type CreateMealJSONRequestBody = MealCreate
 
@@ -3222,6 +3316,12 @@ type ServerInterface interface {
 	// UpdateInsulinLog Correct an insulin dose
 	// (PATCH /v1/me/insulin-logs/{insulin_log_id})
 	UpdateInsulinLog(w http.ResponseWriter, r *http.Request, insulinLogId InsulinLogId)
+	// GetLicense Where the patient's access comes from
+	// (GET /v1/me/license)
+	GetLicense(w http.ResponseWriter, r *http.Request)
+	// RedeemLicense Redeem a company code
+	// (POST /v1/me/license)
+	RedeemLicense(w http.ResponseWriter, r *http.Request)
 	// ListMeals List the meals of a day or a range of days
 	// (GET /v1/me/meals)
 	ListMeals(w http.ResponseWriter, r *http.Request, params ListMealsParams)
@@ -5192,6 +5292,34 @@ func (siw *ServerInterfaceWrapper) UpdateInsulinLog(w http.ResponseWriter, r *ht
 	handler.ServeHTTP(w, r)
 }
 
+// GetLicense operation middleware
+func (siw *ServerInterfaceWrapper) GetLicense(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetLicense(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// RedeemLicense operation middleware
+func (siw *ServerInterfaceWrapper) RedeemLicense(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RedeemLicense(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListMeals operation middleware
 func (siw *ServerInterfaceWrapper) ListMeals(w http.ResponseWriter, r *http.Request) {
 
@@ -6494,6 +6622,8 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/me/emergency-contacts/{contact_id}", wrapper.DeleteEmergencyContact)
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/v1/me/emergency-contacts/{contact_id}", wrapper.UpdateEmergencyContact)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/patients/{patient_id}/emergency-contacts", wrapper.ListPatientEmergencyContacts)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/me/license", wrapper.GetLicense)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/me/license", wrapper.RedeemLicense)
 
 	return m
 }
@@ -11542,6 +11672,150 @@ func (response UpdateInsulinLog404JSONResponse) VisitUpdateInsulinLogResponse(w 
 	return err
 }
 
+type GetLicenseRequestObject struct {
+}
+
+type GetLicenseResponseObject interface {
+	VisitGetLicenseResponse(w http.ResponseWriter) error
+}
+
+type GetLicense200JSONResponse License
+
+func (response GetLicense200JSONResponse) VisitGetLicenseResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetLicense401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response GetLicense401JSONResponse) VisitGetLicenseResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetLicense404JSONResponse struct{ NoPatientProfileJSONResponse }
+
+func (response GetLicense404JSONResponse) VisitGetLicenseResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RedeemLicenseRequestObject struct {
+	Body *RedeemLicenseJSONRequestBody
+}
+
+type RedeemLicenseResponseObject interface {
+	VisitRedeemLicenseResponse(w http.ResponseWriter) error
+}
+
+type RedeemLicense200JSONResponse License
+
+func (response RedeemLicense200JSONResponse) VisitRedeemLicenseResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RedeemLicense400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response RedeemLicense400JSONResponse) VisitRedeemLicenseResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RedeemLicense401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response RedeemLicense401JSONResponse) VisitRedeemLicenseResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RedeemLicense404JSONResponse Error
+
+func (response RedeemLicense404JSONResponse) VisitRedeemLicenseResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RedeemLicense409JSONResponse Error
+
+func (response RedeemLicense409JSONResponse) VisitRedeemLicenseResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RedeemLicense429JSONResponse struct{ RateLimitedJSONResponse }
+
+func (response RedeemLicense429JSONResponse) VisitRedeemLicenseResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.RetryAfter != nil {
+		w.Header().Set("Retry-After", fmt.Sprint(*response.Headers.RetryAfter))
+	}
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListMealsRequestObject struct {
 	Params ListMealsParams
 }
@@ -14009,6 +14283,12 @@ type StrictServerInterface interface {
 	// UpdateInsulinLog Correct an insulin dose
 	// (PATCH /v1/me/insulin-logs/{insulin_log_id})
 	UpdateInsulinLog(ctx context.Context, request UpdateInsulinLogRequestObject) (UpdateInsulinLogResponseObject, error)
+	// GetLicense Where the patient's access comes from
+	// (GET /v1/me/license)
+	GetLicense(ctx context.Context, request GetLicenseRequestObject) (GetLicenseResponseObject, error)
+	// RedeemLicense Redeem a company code
+	// (POST /v1/me/license)
+	RedeemLicense(ctx context.Context, request RedeemLicenseRequestObject) (RedeemLicenseResponseObject, error)
 	// ListMeals List the meals of a day or a range of days
 	// (GET /v1/me/meals)
 	ListMeals(ctx context.Context, request ListMealsRequestObject) (ListMealsResponseObject, error)
@@ -16203,6 +16483,61 @@ func (sh *strictHandler) UpdateInsulinLog(w http.ResponseWriter, r *http.Request
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(UpdateInsulinLogResponseObject); ok {
 		if err := validResponse.VisitUpdateInsulinLogResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetLicense operation middleware
+func (sh *strictHandler) GetLicense(w http.ResponseWriter, r *http.Request) {
+	var request GetLicenseRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetLicense(ctx, request.(GetLicenseRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetLicense")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetLicenseResponseObject); ok {
+		if err := validResponse.VisitGetLicenseResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// RedeemLicense operation middleware
+func (sh *strictHandler) RedeemLicense(w http.ResponseWriter, r *http.Request) {
+	var request RedeemLicenseRequestObject
+
+	var body RedeemLicenseJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.RedeemLicense(ctx, request.(RedeemLicenseRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "RedeemLicense")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(RedeemLicenseResponseObject); ok {
+		if err := validResponse.VisitRedeemLicenseResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
