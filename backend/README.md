@@ -73,11 +73,14 @@ The API also runs these jobs. Each one is safe with several instances: the work 
 | Job | Every | What it does |
 |---|---|---|
 | Push outbox | 2 s, and at once after an alert | Sends the pending alert pushes in batches of 5; retries up to 5 times, then gives up and escalates; deactivates dead tokens |
-| Escalation | 30 s | Texts caregivers and emergency contacts about critical alerts nobody acknowledged, then sends the texts (not those of an alert closed meanwhile) |
+| Escalation | 30 s | Texts caregivers and emergency contacts about critical alerts nobody acknowledged, then sends the texts (not those of an alert closed meanwhile). The same outbox sends the notice to a new emergency contact, unless the contact was removed or changed first |
 | Sensor monitor | 5 min | Sensors without data for 20 minutes, about to expire or expired |
 | Photo analysis | 15 s, and at once after an upload | Analyses meal photos with Gemini |
 | Post-meal impact | 5 min | Glucose change in the 2 hours after each meal |
 | Weekly reports | 10 min | On Mondays from 06:00 (Portugal), last week's report for each patient who has readings. The report is saved first (which claims it), then Iris writes its summary |
+| Care invites | 1 h | Removes the invites not accepted within 72 hours, which frees their codes, and forgets the wrong codes older than a day |
+| Simulator | 1 min | Readings of the demo sensors (only with `SIMULATOR_ENABLED=true`) |
+| Retention | daily, 03:00 UTC | Erases the accounts deleted 30 days ago |
 
 On SIGTERM (a deployment), the API stops taking new work, lets each job finish what it is doing, gives back the pushes and texts it claimed and did not try, and waits up to 15 seconds.
 
@@ -88,10 +91,11 @@ On SIGTERM (a deployment), the API stops taking new work, lets each job finish w
 | Meal photos | 5 per meal; 30 per patient in 24 hours | 409 `invalid_state`; 429 `rate_limited` |
 | Reports | 20 per patient in 24 hours | 429 `rate_limited` |
 | Barcode lookups in Open Food Facts | 30 per user per hour (in memory, per instance) | 429 `rate_limited` |
+| Pending care invites | 10 per patient | 409 `invite_limit_reached` |
+| Emergency contacts | 10 per patient | 409 `contact_limit_reached` |
+| Wrong codes (care invites, company codes) | 10 of each kind per user in an hour | 429 `rate_limited` |
 
 A 429 carries `Retry-After` in seconds.
-| Simulator | 1 min | Readings of the demo sensors (only with `SIMULATOR_ENABLED=true`) |
-| Retention | daily, 03:00 UTC | Erases the accounts deleted 30 days ago |
 
 ## Testing with a real CGM sensor
 
@@ -136,9 +140,10 @@ go generate ./...      # runs oapi-codegen v2.8.2 with internal/api/oapi-codegen
 
 - **Who is calling.** The session token only carries the user id. On every request the middleware reads the account and works out its roles from the data, so a deleted or suspended account stops working at once.
 - **Patient data** is always the caller's own: `/v1/me/...` endpoints never take a patient id.
+- **Followed patients.** Caregivers and clinicians read a patient's data under `/v1/patients/{patient_id}/...`. The access check and the audit row are written in one transaction (`Store.OpenPatient`). A patient the caller cannot see answers 404, the same as one that does not exist. What a caregiver sees depends on the level: `alerts_only` gets the alerts without glucose values, `alerts_and_values` adds the values, and `full_access` adds the diary, the reports and the emergency contacts. Clinicians see the clinical record of the patients they follow ([ADR 0010](../docs/adr/0010-care-team-access-and-audit.md)).
 - **Errors** always have the shape `{code, message, details}`. `handler/errors.go` maps each domain error to its code.
 - **Logs** are one JSON line per request (method, path, status, duration, request id). Bodies, tokens, emails and user ids are never logged.
-- **Audit log.** Consent changes and deletion requests write a row to `data_access_audit_log` in the same transaction. The caller's IP is the `X-Real-IP` header set by Nginx, trusted only when the request comes from a private address.
+- **Audit log.** Consent changes, deletion requests and every read of a followed patient's data write a row to `data_access_audit_log` in the same transaction. The caller's IP is the `X-Real-IP` header set by Nginx, trusted only when the request comes from a private address.
 - **Emails** are only kept when the provider verified them. An account can have no email.
 - **Health data** is written once: batches are idempotent through `idempotency_key`, and only manual readings can be corrected. Days are calendar days in Portugal (`domain.Lisbon`).
 - **Alerts never block the readings.** A failure to raise an alert, push or ask Iris is logged; the readings are already stored (RNF09).
