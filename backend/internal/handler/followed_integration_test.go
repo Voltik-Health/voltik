@@ -60,6 +60,15 @@ func TestCaregiverSeesWhatTheLevelAllows(t *testing.T) {
 	f := newFollowedPatients(t)
 	bruno, _ := signIn(t, f.api, "bruno")
 
+	// A caregiver who joined with a code gets the push of a critical alert,
+	// at every level.
+	for _, alert := range []string{f.manuelAlert, f.rosaAlert} {
+		if n := dbtest.Count(t, `SELECT count(*) FROM alert_recipients WHERE alert_id = $1 AND user_id = $2 AND channel = 'push'`,
+			alert, f.anaID); n != 1 {
+			t.Fatalf("ana gets the push of alert %s", alert)
+		}
+	}
+
 	// The list: Rosa first (a pending critical alert), then Manuel.
 	list := items(f.ana.must(200, "GET", "/v1/caregiving/patients", ""))
 	if len(list) != 2 {
