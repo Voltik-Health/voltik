@@ -1,0 +1,172 @@
+package service
+
+import (
+	"context"
+	"crypto/rand"
+	"errors"
+	"io"
+	"log/slog"
+	"time"
+
+	"github.com/google/uuid"
+
+	"github.com/voltik/voltik/backend/internal/domain"
+)
+
+// CareStore is what the care team needs from the database.
+type CareStore interface {
+	CreateCareInvite(ctx context.Context, patientID uuid.UUID, n domain.NewCareInvite, code string, expiresAt time.Time) (domain.CareInvite, error)
+	ListPendingInvites(ctx context.Context, patientID uuid.UUID) ([]domain.CareInvite, error)
+	CancelCareInvite(ctx context.Context, patientID, inviteID uuid.UUID) error
+	AcceptCareInvite(ctx context.Context, userID uuid.UUID, code string, today time.Time) (domain.AcceptedInvite, error)
+	ExpireCareInvites(ctx context.Context, now time.Time) (int64, error)
+	FailedCodes(ctx context.Context, userID uuid.UUID, kind string, since time.Time) (int, time.Time, error)
+	RecordFailedCode(ctx context.Context, userID uuid.UUID, kind string) error
+}
+
+// Care runs the care team (DVT-87): invites, the caregivers' and clinicians'
+// access to a patient, emergency contacts and the company licence.
+type Care struct {
+	store    CareStore
+	notifier Notifier
+	log      *slog.Logger
+	now      func() time.Time
+	random   io.Reader    // the source of the invite codes
+	async    func(func()) // runs the notifications in the background (synchronous in tests)
+}
+
+func NewCare(store CareStore, notifier Notifier, log *slog.Logger) *Care {
+	return &Care{store: store, notifier: notifier, log: log, now: time.Now, random: rand.Reader, async: func(f func()) { go f() }}
+}
+
+// Pushes about the care team (care_team_changed in the contract).
+const (
+	PushCareTeamChanged = "care_team_changed"
+
+	CareEventCaregiverJoined   = "caregiver_joined"
+	CareEventClinicianJoined   = "clinician_joined"
+	CareEventCaregiverLeft     = "caregiver_left"
+	CareEventFollowUpEnded     = "follow_up_ended"
+	CareEventPermissionChanged = "permission_changed"
+	CareEventCaregiverRevoked  = "caregiver_revoked"
+)
+
+// tell sends a care_team_changed push to the user, in the background.
+func (c *Care) tell(userID uuid.UUID, event string, patientID uuid.UUID) {
+	c.async(func() {
+		c.notifier.Notify(context.Background(), []uuid.UUID{userID}, map[string]string{
+			"type": PushCareTeamChanged, "event": event, "patient_id": patientID.String(),
+		})
+	})
+}
+
+// --- Invites (UC055–UC061) ---------------------------------------------------
+
+// CreateInvite gives the patient a code for a caregiver or a clinician.
+func (c *Care) CreateInvite(ctx context.Context, a domain.Account, n domain.NewCareInvite) (domain.CareInvite, error) {
+	pid, err := patientOf(a)
+	if err != nil {
+		return domain.CareInvite{}, err
+	}
+	n.Normalize()
+	if err := n.Validate(); err != nil {
+		return domain.CareInvite{}, err
+	}
+	for range domain.InviteCodeTries {
+		code, err := domain.NewInviteCode(c.random)
+		if err != nil {
+			return domain.CareInvite{}, err
+		}
+		inv, err := c.store.CreateCareInvite(ctx, pid, n, code, c.now().Add(domain.InviteValidity))
+		if errors.Is(err, domain.ErrInviteCodeTaken) {
+			continue
+		}
+		return inv, err
+	}
+	return domain.CareInvite{}, errors.New("care invite: every code drawn was taken")
+}
+
+// ListInvites returns the patient's pending invites.
+func (c *Care) ListInvites(ctx context.Context, a domain.Account) ([]domain.CareInvite, error) {
+	pid, err := patientOf(a)
+	if err != nil {
+		return nil, err
+	}
+	return c.store.ListPendingInvites(ctx, pid)
+}
+
+// CancelInvite deletes a pending invite.
+func (c *Care) CancelInvite(ctx context.Context, a domain.Account, inviteID uuid.UUID) error {
+	pid, err := patientOf(a)
+	if err != nil {
+		return err
+	}
+	return c.store.CancelCareInvite(ctx, pid, inviteID)
+}
+
+// AcceptInvite links the caller to the patient of the code, and tells the patient.
+func (c *Care) AcceptInvite(ctx context.Context, a domain.Account, code string) (domain.AcceptedInvite, error) {
+	code = domain.NormalizeCode(code)
+	if code == "" {
+		return domain.AcceptedInvite{}, domain.Invalid("code", "must not be blank")
+	}
+	if err := c.checkFailedCodes(ctx, a.ID, domain.CodeKindCareInvite); err != nil {
+		return domain.AcceptedInvite{}, err
+	}
+	if !domain.ValidInviteCode(code) {
+		return domain.AcceptedInvite{}, c.failedCode(ctx, a.ID, domain.CodeKindCareInvite, domain.ErrInviteNotFound)
+	}
+	acc, err := c.store.AcceptCareInvite(ctx, a.ID, code, domain.LisbonDate(c.now()))
+	if errors.Is(err, domain.ErrInviteNotFound) {
+		return domain.AcceptedInvite{}, c.failedCode(ctx, a.ID, domain.CodeKindCareInvite, err)
+	}
+	if err != nil {
+		return domain.AcceptedInvite{}, err
+	}
+	event := CareEventCaregiverJoined
+	if acc.Type == domain.InviteProfessional {
+		event = CareEventClinicianJoined
+	}
+	c.tell(acc.PatientUserID, event, acc.PatientID)
+	return acc, nil
+}
+
+// ExpireInvites is the hourly job of UC061.
+func (c *Care) ExpireInvites(ctx context.Context) {
+	n, err := c.store.ExpireCareInvites(ctx, c.now())
+	if err != nil {
+		c.log.Error("care invites: could not expire them", "error", err)
+		return
+	}
+	if n > 0 {
+		c.log.Info("care invites expired", "count", n)
+	}
+}
+
+// --- Wrong codes (UC034 A4) --------------------------------------------------
+
+// checkFailedCodes answers 429 while the user has 10 wrong codes of the kind
+// in the last hour, until the oldest of them is an hour old.
+func (c *Care) checkFailedCodes(ctx context.Context, userID uuid.UUID, kind string) error {
+	now := c.now()
+	n, oldest, err := c.store.FailedCodes(ctx, userID, kind, now.Add(-domain.FailedCodeWindow))
+	if err != nil {
+		return err
+	}
+	if n < domain.MaxFailedCodes {
+		return nil
+	}
+	wait := oldest.Add(domain.FailedCodeWindow).Sub(now)
+	if wait < time.Second {
+		wait = time.Second
+	}
+	return domain.RateLimited("Too many wrong codes. Try again later.", wait)
+}
+
+// failedCode records the wrong code and returns err.
+func (c *Care) failedCode(ctx context.Context, userID uuid.UUID, kind string, err error) error {
+	if rerr := c.store.RecordFailedCode(ctx, userID, kind); rerr != nil {
+		return rerr
+	}
+	return err
+}

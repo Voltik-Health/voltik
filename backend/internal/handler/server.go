@@ -64,6 +64,9 @@ type Deps struct {
 	Files           *service.Files
 	SMSReceipts     SMSReceipts
 	TwilioAuthToken string // checks the signature of the SMS receipts; empty without Twilio
+
+	// Care team (DVT-87)
+	Care *service.Care
 }
 
 // Server implements api.StrictServerInterface.
@@ -86,6 +89,8 @@ type Server struct {
 	files           *service.Files
 	smsReceipts     SMSReceipts
 	twilioAuthToken string
+
+	care *service.Care
 }
 
 var _ api.StrictServerInterface = (*Server)(nil)
@@ -113,6 +118,8 @@ func NewRouter(d Deps) http.Handler {
 		files:           d.Files,
 		smsReceipts:     d.SMSReceipts,
 		twilioAuthToken: d.TwilioAuthToken,
+
+		care: d.Care,
 	}
 	badRequestHandler := func(w http.ResponseWriter, r *http.Request, err error) {
 		s.writeError(w, r, &badRequest{message: "The request is not valid: " + err.Error()})

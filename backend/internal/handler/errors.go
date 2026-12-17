@@ -93,6 +93,12 @@ func errorResponse(err error) (int, api.Error) {
 		status, code, message = http.StatusConflict, "analysis_not_ready", "The analysis of this photo has not finished."
 	case errors.Is(err, domain.ErrPayloadTooLarge), errors.As(err, &tooLarge):
 		status, code, message = http.StatusRequestEntityTooLarge, "payload_too_large", "The upload is too large."
+	case errors.Is(err, domain.ErrInviteNotFound):
+		status, code, message = http.StatusNotFound, "invite_not_found", "This code is not valid or has expired. Ask the patient for a new one."
+	case errors.Is(err, domain.ErrSelfLink):
+		status, code, message = http.StatusUnprocessableEntity, "self_link", "You cannot follow yourself."
+	case errors.Is(err, domain.ErrInviteLimitReached):
+		status, code, message = http.StatusConflict, "invite_limit_reached", "You can have at most 10 pending invites."
 	case errors.Is(err, domain.ErrUnsupportedMediaType):
 		status, code, message = http.StatusUnsupportedMediaType, "unsupported_media_type", "Send a JPEG, PNG or WebP image."
 	case errors.Is(err, domain.ErrProviderUnavailable):
