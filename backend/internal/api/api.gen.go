@@ -1872,7 +1872,10 @@ type NightscoutSecret struct {
 // Patient defines model for Patient.
 type Patient struct {
 	BirthDate openapi_types.Date `json:"birth_date"`
-	CreatedAt time.Time          `json:"created_at"`
+
+	// ClinicalNotes Notes of the patient's clinician (`PATCH /v1/patients/{patient_id}/clinical-notes`). Read-only for the patient.
+	ClinicalNotes nullable.Nullable[string] `json:"clinical_notes"`
+	CreatedAt     time.Time                 `json:"created_at"`
 
 	// CriticalHighMgDl At or above this value the API raises a `critical_high` alert.
 	CriticalHighMgDl int `json:"critical_high_mg_dl"`
