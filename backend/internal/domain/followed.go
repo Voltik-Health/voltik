@@ -144,12 +144,13 @@ type ClinicianPatient struct {
 type PatientView int
 
 const (
-	ViewDashboard      PatientView = iota // the caregiver's dashboard
-	ViewClinicalRecord                    // the clinician's record
-	ViewAlerts                            // the alert history
-	ViewReports                           // the list of reports
-	ViewReportPDF                         // the PDF of a report
-	ViewNewReport                         // a report the clinician generates
+	ViewDashboard         PatientView = iota // the caregiver's dashboard
+	ViewClinicalRecord                       // the clinician's record
+	ViewAlerts                               // the alert history
+	ViewReports                              // the list of reports
+	ViewReportPDF                            // the PDF of a report
+	ViewNewReport                            // a report the clinician generates
+	ViewEmergencyContacts                    // the emergency contacts
 )
 
 // PatientAccess is how a user reaches a patient who is not themselves: an
@@ -183,6 +184,8 @@ func (p PatientAccess) Open(view PatientView) ([]string, error) {
 		return []string{AuditReportPDFExport}, nil
 	case view == ViewNewReport && clinician:
 		return nil, nil
+	case view == ViewEmergencyContacts && fullAccess:
+		return []string{AuditEmergencyContactView}, nil
 	}
 	return nil, ErrNotFound
 }

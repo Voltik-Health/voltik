@@ -661,8 +661,10 @@ func (s *Store) EscalateNext(ctx context.Context, now time.Time) (found bool, er
 
 // ClaimSMSJobs takes up to limit pending SMS that are due, leased for 2
 // minutes, after giving up the texts already tried MaxSMSAttempts times.
-// Each job says when it must not be sent any more: its alert was closed, or
-// the caregiver's link was revoked meanwhile.
+// Each job says when it must not be sent any more: its alert was closed, the
+// caregiver's link was revoked, or (for the notice to a new emergency
+// contact, which has no alert) the contact was removed, turned the texts off
+// or changed number meanwhile.
 func (s *Store) ClaimSMSJobs(ctx context.Context, now time.Time, limit int) ([]domain.SMSJob, error) {
 	if _, err := s.pool.Exec(ctx, `
 		WITH gave_up AS (
@@ -679,17 +681,20 @@ func (s *Store) ClaimSMSJobs(ctx context.Context, now time.Time, limit int) ([]d
 		    UPDATE sms_messages m SET next_attempt_at = $1::timestamptz + interval '2 minutes', attempts = m.attempts + 1
 		     WHERE m.id IN (SELECT id FROM sms_messages WHERE status = 'pending' AND next_attempt_at <= $1 AND attempts < $3
 		                     ORDER BY created_at LIMIT $2 FOR UPDATE SKIP LOCKED)
-		    RETURNING m.id, m.alert_id, m.alert_recipient_id, m.phone, m.body, m.attempts, m.created_at)
+		    RETURNING m.id, m.purpose, m.alert_id, m.alert_recipient_id, m.emergency_contact_id, m.phone, m.body, m.attempts, m.created_at)
 		SELECT c.id, c.phone, c.body, c.attempts,
-		       CASE WHEN a.ack_status <> 'pending' THEN 'The alert was closed before the text was sent.'
+		       CASE WHEN c.purpose = 'contact_notice' AND (ec.id IS NULL OR NOT ec.notify_by_sms OR ec.phone <> c.phone)
+		                 THEN 'The contact was removed or changed before the text was sent.'
+		            WHEN a.ack_status <> 'pending' THEN 'The alert was closed before the text was sent.'
 		            WHEN r.id IS NOT NULL AND NOT EXISTS (
 		                     SELECT 1 FROM caregiver_links cl
 		                      WHERE cl.patient_id = `+alertPatient+` AND cl.caregiver_user_id = r.user_id AND cl.status = 'active')
 		                 THEN 'The caregiver no longer follows the patient.'
 		            ELSE '' END
 		  FROM claimed c
-		  JOIN alerts a ON a.id = c.alert_id`+alertSources+`
+		  LEFT JOIN alerts a ON a.id = c.alert_id`+alertSources+`
 		  LEFT JOIN alert_recipients r ON r.id = c.alert_recipient_id
+		  LEFT JOIN emergency_contacts ec ON ec.id = c.emergency_contact_id
 		 ORDER BY c.created_at`, now, limit, domain.MaxSMSAttempts)
 	if err != nil {
 		return nil, err

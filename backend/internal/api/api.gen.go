@@ -1510,6 +1510,52 @@ type DeviceType string
 // DiabetesType defines model for DiabetesType.
 type DiabetesType string
 
+// EmergencyContact defines model for EmergencyContact.
+type EmergencyContact struct {
+	// CallPriority 1 gets the first text.
+	CallPriority int                `json:"call_priority"`
+	CreatedAt    time.Time          `json:"created_at"`
+	FullName     string             `json:"full_name"`
+	Id           openapi_types.UUID `json:"id"`
+
+	// NotifyBySms Whether the contact gets the escalation texts.
+	NotifyBySms bool `json:"notify_by_sms"`
+
+	// Phone E.164, e.g. `+351912345678`.
+	Phone        string                    `json:"phone"`
+	Relationship nullable.Nullable[string] `json:"relationship"`
+	UpdatedAt    time.Time                 `json:"updated_at"`
+}
+
+// EmergencyContactCreate defines model for EmergencyContactCreate.
+type EmergencyContactCreate struct {
+	FullName    string `json:"full_name"`
+	NotifyBySms *bool  `json:"notify_by_sms,omitempty"`
+
+	// Phone E.164, e.g. `+351912345678`.
+	Phone        string                    `json:"phone"`
+	Relationship nullable.Nullable[string] `json:"relationship,omitempty"`
+}
+
+// EmergencyContactList defines model for EmergencyContactList.
+type EmergencyContactList struct {
+	Items []EmergencyContact `json:"items"`
+}
+
+// EmergencyContactOrder defines model for EmergencyContactOrder.
+type EmergencyContactOrder struct {
+	// ContactIds Every contact of the patient, in the new order.
+	ContactIds []openapi_types.UUID `json:"contact_ids"`
+}
+
+// EmergencyContactUpdate defines model for EmergencyContactUpdate.
+type EmergencyContactUpdate struct {
+	FullName     *string                   `json:"full_name,omitempty"`
+	NotifyBySms  *bool                     `json:"notify_by_sms,omitempty"`
+	Phone        *string                   `json:"phone,omitempty"`
+	Relationship nullable.Nullable[string] `json:"relationship,omitempty"`
+}
+
 // Error Body of every 4xx and 5xx response.
 type Error struct {
 	// Code Stable, machine-readable code. See the table in the API description.
@@ -2484,6 +2530,9 @@ type ComponentId = openapi_types.UUID
 // `external_ai_processing` is needed to use Iris.
 type ConsentTypePath = ConsentType
 
+// ContactId defines model for ContactId.
+type ContactId = openapi_types.UUID
+
 // Cursor defines model for Cursor.
 type Cursor = string
 
@@ -2892,6 +2941,15 @@ type ReplaceSensorJSONRequestBody = DeviceCreate
 // UpdateDeviceStatusJSONRequestBody defines body for UpdateDeviceStatus for application/json ContentType.
 type UpdateDeviceStatusJSONRequestBody = DeviceStatusUpdate
 
+// CreateEmergencyContactJSONRequestBody defines body for CreateEmergencyContact for application/json ContentType.
+type CreateEmergencyContactJSONRequestBody = EmergencyContactCreate
+
+// ReorderEmergencyContactsJSONRequestBody defines body for ReorderEmergencyContacts for application/json ContentType.
+type ReorderEmergencyContactsJSONRequestBody = EmergencyContactOrder
+
+// UpdateEmergencyContactJSONRequestBody defines body for UpdateEmergencyContact for application/json ContentType.
+type UpdateEmergencyContactJSONRequestBody = EmergencyContactUpdate
+
 // CreateGlucoseReadingJSONRequestBody defines body for CreateGlucoseReading for application/json ContentType.
 type CreateGlucoseReadingJSONRequestBody = ManualGlucoseReadingCreate
 
@@ -3107,6 +3165,21 @@ type ServerInterface interface {
 	// UpdateDeviceStatus Report the state of a device
 	// (PATCH /v1/me/devices/{device_id}/status)
 	UpdateDeviceStatus(w http.ResponseWriter, r *http.Request, deviceId DeviceId)
+	// ListEmergencyContacts List the patient's emergency contacts
+	// (GET /v1/me/emergency-contacts)
+	ListEmergencyContacts(w http.ResponseWriter, r *http.Request)
+	// CreateEmergencyContact Add an emergency contact
+	// (POST /v1/me/emergency-contacts)
+	CreateEmergencyContact(w http.ResponseWriter, r *http.Request)
+	// ReorderEmergencyContacts Change the order of the emergency contacts
+	// (PUT /v1/me/emergency-contacts/order)
+	ReorderEmergencyContacts(w http.ResponseWriter, r *http.Request)
+	// DeleteEmergencyContact Remove an emergency contact
+	// (DELETE /v1/me/emergency-contacts/{contact_id})
+	DeleteEmergencyContact(w http.ResponseWriter, r *http.Request, contactId ContactId)
+	// UpdateEmergencyContact Change an emergency contact
+	// (PATCH /v1/me/emergency-contacts/{contact_id})
+	UpdateEmergencyContact(w http.ResponseWriter, r *http.Request, contactId ContactId)
 	// ListGlucoseReadings List glucose readings in a time range
 	// (GET /v1/me/glucose-readings)
 	ListGlucoseReadings(w http.ResponseWriter, r *http.Request, params ListGlucoseReadingsParams)
@@ -3230,6 +3303,9 @@ type ServerInterface interface {
 	// GetPatientDashboard A followed patient's dashboard, for caregivers
 	// (GET /v1/patients/{patient_id}/dashboard)
 	GetPatientDashboard(w http.ResponseWriter, r *http.Request, patientId PatientId, params GetPatientDashboardParams)
+	// ListPatientEmergencyContacts A followed patient's emergency contacts
+	// (GET /v1/patients/{patient_id}/emergency-contacts)
+	ListPatientEmergencyContacts(w http.ResponseWriter, r *http.Request, patientId PatientId)
 	// ListPatientReports A followed patient's reports
 	// (GET /v1/patients/{patient_id}/reports)
 	ListPatientReports(w http.ResponseWriter, r *http.Request, patientId PatientId, params ListPatientReportsParams)
@@ -4585,6 +4661,100 @@ func (siw *ServerInterfaceWrapper) UpdateDeviceStatus(w http.ResponseWriter, r *
 	handler.ServeHTTP(w, r)
 }
 
+// ListEmergencyContacts operation middleware
+func (siw *ServerInterfaceWrapper) ListEmergencyContacts(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListEmergencyContacts(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreateEmergencyContact operation middleware
+func (siw *ServerInterfaceWrapper) CreateEmergencyContact(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateEmergencyContact(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ReorderEmergencyContacts operation middleware
+func (siw *ServerInterfaceWrapper) ReorderEmergencyContacts(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ReorderEmergencyContacts(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DeleteEmergencyContact operation middleware
+func (siw *ServerInterfaceWrapper) DeleteEmergencyContact(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "contact_id" -------------
+	var contactId ContactId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "contact_id", r.PathValue("contact_id"), &contactId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "contact_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeleteEmergencyContact(w, r, contactId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// UpdateEmergencyContact operation middleware
+func (siw *ServerInterfaceWrapper) UpdateEmergencyContact(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "contact_id" -------------
+	var contactId ContactId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "contact_id", r.PathValue("contact_id"), &contactId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "contact_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UpdateEmergencyContact(w, r, contactId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListGlucoseReadings operation middleware
 func (siw *ServerInterfaceWrapper) ListGlucoseReadings(w http.ResponseWriter, r *http.Request) {
 
@@ -5921,6 +6091,32 @@ func (siw *ServerInterfaceWrapper) GetPatientDashboard(w http.ResponseWriter, r 
 	handler.ServeHTTP(w, r)
 }
 
+// ListPatientEmergencyContacts operation middleware
+func (siw *ServerInterfaceWrapper) ListPatientEmergencyContacts(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "patient_id" -------------
+	var patientId PatientId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "patient_id", r.PathValue("patient_id"), &patientId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "patient_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListPatientEmergencyContacts(w, r, patientId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListPatientReports operation middleware
 func (siw *ServerInterfaceWrapper) ListPatientReports(w http.ResponseWriter, r *http.Request) {
 
@@ -6292,6 +6488,12 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/patients/{patient_id}/alerts", wrapper.ListPatientAlerts)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/patients/{patient_id}/reports", wrapper.ListPatientReports)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/patients/{patient_id}/reports", wrapper.CreatePatientReport)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/me/emergency-contacts", wrapper.ListEmergencyContacts)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/me/emergency-contacts", wrapper.CreateEmergencyContact)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/me/emergency-contacts/order", wrapper.ReorderEmergencyContacts)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/me/emergency-contacts/{contact_id}", wrapper.DeleteEmergencyContact)
+	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/v1/me/emergency-contacts/{contact_id}", wrapper.UpdateEmergencyContact)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/patients/{patient_id}/emergency-contacts", wrapper.ListPatientEmergencyContacts)
 
 	return m
 }
@@ -10084,6 +10286,334 @@ func (response UpdateDeviceStatus404JSONResponse) VisitUpdateDeviceStatusRespons
 	return err
 }
 
+type ListEmergencyContactsRequestObject struct {
+}
+
+type ListEmergencyContactsResponseObject interface {
+	VisitListEmergencyContactsResponse(w http.ResponseWriter) error
+}
+
+type ListEmergencyContacts200JSONResponse EmergencyContactList
+
+func (response ListEmergencyContacts200JSONResponse) VisitListEmergencyContactsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListEmergencyContacts401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response ListEmergencyContacts401JSONResponse) VisitListEmergencyContactsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListEmergencyContacts404JSONResponse struct{ NoPatientProfileJSONResponse }
+
+func (response ListEmergencyContacts404JSONResponse) VisitListEmergencyContactsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateEmergencyContactRequestObject struct {
+	Body *CreateEmergencyContactJSONRequestBody
+}
+
+type CreateEmergencyContactResponseObject interface {
+	VisitCreateEmergencyContactResponse(w http.ResponseWriter) error
+}
+
+type CreateEmergencyContact201JSONResponse EmergencyContact
+
+func (response CreateEmergencyContact201JSONResponse) VisitCreateEmergencyContactResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateEmergencyContact400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response CreateEmergencyContact400JSONResponse) VisitCreateEmergencyContactResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateEmergencyContact401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response CreateEmergencyContact401JSONResponse) VisitCreateEmergencyContactResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateEmergencyContact404JSONResponse struct{ NoPatientProfileJSONResponse }
+
+func (response CreateEmergencyContact404JSONResponse) VisitCreateEmergencyContactResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateEmergencyContact409JSONResponse Error
+
+func (response CreateEmergencyContact409JSONResponse) VisitCreateEmergencyContactResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReorderEmergencyContactsRequestObject struct {
+	Body *ReorderEmergencyContactsJSONRequestBody
+}
+
+type ReorderEmergencyContactsResponseObject interface {
+	VisitReorderEmergencyContactsResponse(w http.ResponseWriter) error
+}
+
+type ReorderEmergencyContacts200JSONResponse EmergencyContactList
+
+func (response ReorderEmergencyContacts200JSONResponse) VisitReorderEmergencyContactsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReorderEmergencyContacts400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response ReorderEmergencyContacts400JSONResponse) VisitReorderEmergencyContactsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReorderEmergencyContacts401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response ReorderEmergencyContacts401JSONResponse) VisitReorderEmergencyContactsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReorderEmergencyContacts404JSONResponse struct{ NoPatientProfileJSONResponse }
+
+func (response ReorderEmergencyContacts404JSONResponse) VisitReorderEmergencyContactsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReorderEmergencyContacts409JSONResponse Error
+
+func (response ReorderEmergencyContacts409JSONResponse) VisitReorderEmergencyContactsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteEmergencyContactRequestObject struct {
+	ContactId ContactId `json:"contact_id"`
+}
+
+type DeleteEmergencyContactResponseObject interface {
+	VisitDeleteEmergencyContactResponse(w http.ResponseWriter) error
+}
+
+type DeleteEmergencyContact204Response struct {
+}
+
+func (response DeleteEmergencyContact204Response) VisitDeleteEmergencyContactResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type DeleteEmergencyContact400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response DeleteEmergencyContact400JSONResponse) VisitDeleteEmergencyContactResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteEmergencyContact401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response DeleteEmergencyContact401JSONResponse) VisitDeleteEmergencyContactResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteEmergencyContact404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response DeleteEmergencyContact404JSONResponse) VisitDeleteEmergencyContactResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateEmergencyContactRequestObject struct {
+	ContactId ContactId `json:"contact_id"`
+	Body      *UpdateEmergencyContactJSONRequestBody
+}
+
+type UpdateEmergencyContactResponseObject interface {
+	VisitUpdateEmergencyContactResponse(w http.ResponseWriter) error
+}
+
+type UpdateEmergencyContact200JSONResponse EmergencyContact
+
+func (response UpdateEmergencyContact200JSONResponse) VisitUpdateEmergencyContactResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateEmergencyContact400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response UpdateEmergencyContact400JSONResponse) VisitUpdateEmergencyContactResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateEmergencyContact401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response UpdateEmergencyContact401JSONResponse) VisitUpdateEmergencyContactResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateEmergencyContact404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response UpdateEmergencyContact404JSONResponse) VisitUpdateEmergencyContactResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListGlucoseReadingsRequestObject struct {
 	Params ListGlucoseReadingsParams
 }
@@ -12908,6 +13438,70 @@ func (response GetPatientDashboard404JSONResponse) VisitGetPatientDashboardRespo
 	return err
 }
 
+type ListPatientEmergencyContactsRequestObject struct {
+	PatientId PatientId `json:"patient_id"`
+}
+
+type ListPatientEmergencyContactsResponseObject interface {
+	VisitListPatientEmergencyContactsResponse(w http.ResponseWriter) error
+}
+
+type ListPatientEmergencyContacts200JSONResponse EmergencyContactList
+
+func (response ListPatientEmergencyContacts200JSONResponse) VisitListPatientEmergencyContactsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListPatientEmergencyContacts400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response ListPatientEmergencyContacts400JSONResponse) VisitListPatientEmergencyContactsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListPatientEmergencyContacts401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response ListPatientEmergencyContacts401JSONResponse) VisitListPatientEmergencyContactsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListPatientEmergencyContacts404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response ListPatientEmergencyContacts404JSONResponse) VisitListPatientEmergencyContactsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListPatientReportsRequestObject struct {
 	PatientId PatientId `json:"patient_id"`
 	Params    ListPatientReportsParams
@@ -13358,6 +13952,21 @@ type StrictServerInterface interface {
 	// UpdateDeviceStatus Report the state of a device
 	// (PATCH /v1/me/devices/{device_id}/status)
 	UpdateDeviceStatus(ctx context.Context, request UpdateDeviceStatusRequestObject) (UpdateDeviceStatusResponseObject, error)
+	// ListEmergencyContacts List the patient's emergency contacts
+	// (GET /v1/me/emergency-contacts)
+	ListEmergencyContacts(ctx context.Context, request ListEmergencyContactsRequestObject) (ListEmergencyContactsResponseObject, error)
+	// CreateEmergencyContact Add an emergency contact
+	// (POST /v1/me/emergency-contacts)
+	CreateEmergencyContact(ctx context.Context, request CreateEmergencyContactRequestObject) (CreateEmergencyContactResponseObject, error)
+	// ReorderEmergencyContacts Change the order of the emergency contacts
+	// (PUT /v1/me/emergency-contacts/order)
+	ReorderEmergencyContacts(ctx context.Context, request ReorderEmergencyContactsRequestObject) (ReorderEmergencyContactsResponseObject, error)
+	// DeleteEmergencyContact Remove an emergency contact
+	// (DELETE /v1/me/emergency-contacts/{contact_id})
+	DeleteEmergencyContact(ctx context.Context, request DeleteEmergencyContactRequestObject) (DeleteEmergencyContactResponseObject, error)
+	// UpdateEmergencyContact Change an emergency contact
+	// (PATCH /v1/me/emergency-contacts/{contact_id})
+	UpdateEmergencyContact(ctx context.Context, request UpdateEmergencyContactRequestObject) (UpdateEmergencyContactResponseObject, error)
 	// ListGlucoseReadings List glucose readings in a time range
 	// (GET /v1/me/glucose-readings)
 	ListGlucoseReadings(ctx context.Context, request ListGlucoseReadingsRequestObject) (ListGlucoseReadingsResponseObject, error)
@@ -13481,6 +14090,9 @@ type StrictServerInterface interface {
 	// GetPatientDashboard A followed patient's dashboard, for caregivers
 	// (GET /v1/patients/{patient_id}/dashboard)
 	GetPatientDashboard(ctx context.Context, request GetPatientDashboardRequestObject) (GetPatientDashboardResponseObject, error)
+	// ListPatientEmergencyContacts A followed patient's emergency contacts
+	// (GET /v1/patients/{patient_id}/emergency-contacts)
+	ListPatientEmergencyContacts(ctx context.Context, request ListPatientEmergencyContactsRequestObject) (ListPatientEmergencyContactsResponseObject, error)
 	// ListPatientReports A followed patient's reports
 	// (GET /v1/patients/{patient_id}/reports)
 	ListPatientReports(ctx context.Context, request ListPatientReportsRequestObject) (ListPatientReportsResponseObject, error)
@@ -15059,6 +15671,151 @@ func (sh *strictHandler) UpdateDeviceStatus(w http.ResponseWriter, r *http.Reque
 	}
 }
 
+// ListEmergencyContacts operation middleware
+func (sh *strictHandler) ListEmergencyContacts(w http.ResponseWriter, r *http.Request) {
+	var request ListEmergencyContactsRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ListEmergencyContacts(ctx, request.(ListEmergencyContactsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListEmergencyContacts")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListEmergencyContactsResponseObject); ok {
+		if err := validResponse.VisitListEmergencyContactsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CreateEmergencyContact operation middleware
+func (sh *strictHandler) CreateEmergencyContact(w http.ResponseWriter, r *http.Request) {
+	var request CreateEmergencyContactRequestObject
+
+	var body CreateEmergencyContactJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.CreateEmergencyContact(ctx, request.(CreateEmergencyContactRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CreateEmergencyContact")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CreateEmergencyContactResponseObject); ok {
+		if err := validResponse.VisitCreateEmergencyContactResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ReorderEmergencyContacts operation middleware
+func (sh *strictHandler) ReorderEmergencyContacts(w http.ResponseWriter, r *http.Request) {
+	var request ReorderEmergencyContactsRequestObject
+
+	var body ReorderEmergencyContactsJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ReorderEmergencyContacts(ctx, request.(ReorderEmergencyContactsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ReorderEmergencyContacts")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ReorderEmergencyContactsResponseObject); ok {
+		if err := validResponse.VisitReorderEmergencyContactsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DeleteEmergencyContact operation middleware
+func (sh *strictHandler) DeleteEmergencyContact(w http.ResponseWriter, r *http.Request, contactId ContactId) {
+	var request DeleteEmergencyContactRequestObject
+
+	request.ContactId = contactId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.DeleteEmergencyContact(ctx, request.(DeleteEmergencyContactRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DeleteEmergencyContact")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DeleteEmergencyContactResponseObject); ok {
+		if err := validResponse.VisitDeleteEmergencyContactResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// UpdateEmergencyContact operation middleware
+func (sh *strictHandler) UpdateEmergencyContact(w http.ResponseWriter, r *http.Request, contactId ContactId) {
+	var request UpdateEmergencyContactRequestObject
+
+	request.ContactId = contactId
+
+	var body UpdateEmergencyContactJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.UpdateEmergencyContact(ctx, request.(UpdateEmergencyContactRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "UpdateEmergencyContact")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(UpdateEmergencyContactResponseObject); ok {
+		if err := validResponse.VisitUpdateEmergencyContactResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // ListGlucoseReadings operation middleware
 func (sh *strictHandler) ListGlucoseReadings(w http.ResponseWriter, r *http.Request, params ListGlucoseReadingsParams) {
 	var request ListGlucoseReadingsRequestObject
@@ -16221,6 +16978,32 @@ func (sh *strictHandler) GetPatientDashboard(w http.ResponseWriter, r *http.Requ
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GetPatientDashboardResponseObject); ok {
 		if err := validResponse.VisitGetPatientDashboardResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListPatientEmergencyContacts operation middleware
+func (sh *strictHandler) ListPatientEmergencyContacts(w http.ResponseWriter, r *http.Request, patientId PatientId) {
+	var request ListPatientEmergencyContactsRequestObject
+
+	request.PatientId = patientId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ListPatientEmergencyContacts(ctx, request.(ListPatientEmergencyContactsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListPatientEmergencyContacts")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListPatientEmergencyContactsResponseObject); ok {
+		if err := validResponse.VisitListPatientEmergencyContactsResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

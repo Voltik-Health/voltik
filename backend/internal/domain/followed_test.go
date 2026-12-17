@@ -37,6 +37,9 @@ func TestPatientAccessOpen(t *testing.T) {
 		{"caregiver new report", caregiver(AccessFullAccess), ViewNewReport, nil},
 		{"clinician and caregiver record", both, ViewClinicalRecord, []string{AuditRealtimeGlucoseView, AuditFoodDiaryView}},
 		{"stranger alerts", none, ViewAlerts, nil},
+		{"full_access contacts", caregiver(AccessFullAccess), ViewEmergencyContacts, []string{AuditEmergencyContactView}},
+		{"alerts_and_values contacts", caregiver(AccessAlertsAndValues), ViewEmergencyContacts, nil},
+		{"clinician contacts", clinician, ViewEmergencyContacts, nil},
 	} {
 		got, err := c.acc.Open(c.view)
 		if c.want == nil {

@@ -44,6 +44,12 @@ type CareStore interface {
 	ListActivities(ctx context.Context, patientID uuid.UUID, from, to time.Time) ([]domain.Activity, error)
 	ListReports(ctx context.Context, patientID uuid.UUID, limit int, cursor string) ([]domain.Report, string, error)
 	CountReportsSince(ctx context.Context, patientID uuid.UUID, since time.Time) (int, error)
+
+	ListEmergencyContacts(ctx context.Context, patientID uuid.UUID) ([]domain.EmergencyContact, error)
+	CreateEmergencyContact(ctx context.Context, c domain.EmergencyContact) (domain.EmergencyContact, error)
+	UpdateEmergencyContact(ctx context.Context, patientID, contactID uuid.UUID, apply func(*domain.EmergencyContact) error) (domain.EmergencyContact, error)
+	DeleteEmergencyContact(ctx context.Context, patientID, contactID uuid.UUID) error
+	ReorderEmergencyContacts(ctx context.Context, patientID uuid.UUID, ids []uuid.UUID) ([]domain.EmergencyContact, error)
 }
 
 // Care runs the care team (DVT-87): invites, the caregivers' and clinicians'

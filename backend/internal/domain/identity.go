@@ -36,8 +36,9 @@ const (
 
 	// The care team (DVT-87). A read of a patient's data by a caregiver or a
 	// clinician is recorded in the same transaction as the access check.
-	AuditCaregiverRevoked    = "caregiver_revoked"
-	AuditRealtimeGlucoseView = "realtime_glucose_view"
-	AuditReportView          = "report_view"
-	AuditClinicalNotesChange = "clinical_notes_change"
+	AuditCaregiverRevoked     = "caregiver_revoked"
+	AuditRealtimeGlucoseView  = "realtime_glucose_view"
+	AuditReportView           = "report_view"
+	AuditClinicalNotesChange  = "clinical_notes_change"
+	AuditEmergencyContactView = "emergency_contacts_view"
 )
