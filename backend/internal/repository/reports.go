@@ -13,14 +13,14 @@ import (
 )
 
 const reportColumns = `
-	r.id, r.patient_id, r.period_type, r.start_date, r.end_date, r.generated_by_role, r.target_min_mg_dl, r.target_max_mg_dl,
+	r.id, r.patient_id, r.assignment_id, r.period_type, r.start_date, r.end_date, r.generated_by_role, r.target_min_mg_dl, r.target_max_mg_dl,
 	r.coverage_percent, r.time_in_range_percent, r.time_below_range_percent, r.time_above_range_percent,
 	r.time_below_54_percent, r.time_above_250_percent, r.time_in_target_percent, r.mean_glucose_mg_dl, r.std_dev_mg_dl, r.coefficient_of_variation_percent, r.gmi_percent,
 	r.hypo_episodes, r.hyper_episodes, r.iris_summary, r.work_impact_analysis, r.pdf_file_id, r.created_at`
 
 func scanReport(row pgx.Row) (domain.Report, error) {
 	var r domain.Report
-	err := row.Scan(&r.ID, &r.PatientID, &r.PeriodType, &r.StartDate, &r.EndDate, &r.GeneratedByRole, &r.TargetMin, &r.TargetMax,
+	err := row.Scan(&r.ID, &r.PatientID, &r.AssignmentID, &r.PeriodType, &r.StartDate, &r.EndDate, &r.GeneratedByRole, &r.TargetMin, &r.TargetMax,
 		&r.CoveragePercent, &r.TimeInRange, &r.TimeBelowRange, &r.TimeAboveRange,
 		&r.TimeBelow54, &r.TimeAbove250, &r.TimeInTarget, &r.MeanMgDl, &r.StdDevMgDl, &r.CoefficientOfVar, &r.GMIPercent,
 		&r.HypoEpisodes, &r.HyperEpisodes, &r.IrisSummary, &r.WorkImpactAnalysis, &r.PDFFileID, &r.CreatedAt)
@@ -40,13 +40,13 @@ func (s *Store) CreateReport(ctx context.Context, r domain.Report) (domain.Repor
 		       target_min_mg_dl, target_max_mg_dl, coverage_percent, time_in_range_percent, time_below_range_percent,
 		       time_above_range_percent, time_below_54_percent, time_above_250_percent, time_in_target_percent,
 		       mean_glucose_mg_dl, std_dev_mg_dl, coefficient_of_variation_percent,
-		       gmi_percent, hypo_episodes, hyper_episodes, iris_summary, work_impact_analysis)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22)
+		       gmi_percent, hypo_episodes, hyper_episodes, iris_summary, work_impact_analysis, assignment_id)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23)
 		RETURNING id`,
 		r.PatientID, r.PeriodType, r.StartDate, r.EndDate, r.GeneratedByRole, r.TargetMin, r.TargetMax, r.CoveragePercent,
 		r.TimeInRange, r.TimeBelowRange, r.TimeAboveRange, r.TimeBelow54, r.TimeAbove250, r.TimeInTarget,
 		r.MeanMgDl, r.StdDevMgDl, r.CoefficientOfVar,
-		r.GMIPercent, r.HypoEpisodes, r.HyperEpisodes, r.IrisSummary, r.WorkImpactAnalysis).Scan(&id)
+		r.GMIPercent, r.HypoEpisodes, r.HyperEpisodes, r.IrisSummary, r.WorkImpactAnalysis, r.AssignmentID).Scan(&id)
 	if database.IsUniqueViolation(err, "uq_clinical_reports_weekly") {
 		return domain.Report{}, domain.ErrReportExists
 	}
@@ -79,6 +79,13 @@ func (s *Store) CountReportsSince(ctx context.Context, patientID uuid.UUID, sinc
 func (s *Store) GetReport(ctx context.Context, patientID, id uuid.UUID) (domain.Report, error) {
 	return scanReport(s.pool.QueryRow(ctx, `SELECT `+reportColumns+` FROM clinical_reports r
 		 WHERE r.id = $1 AND r.patient_id = $2 AND r.deleted_at IS NULL`, id, patientID))
+}
+
+// ReportByID reads a live report of any patient: the caller checks who may
+// see it (UC148).
+func (s *Store) ReportByID(ctx context.Context, id uuid.UUID) (domain.Report, error) {
+	return scanReport(s.pool.QueryRow(ctx, `SELECT `+reportColumns+` FROM clinical_reports r
+		 WHERE r.id = $1 AND r.deleted_at IS NULL`, id))
 }
 
 // ListReports returns one page of the patient's live reports, newest first (UC149).
@@ -161,13 +168,6 @@ func (s *Store) SetReportPDF(ctx context.Context, patientID, reportID uuid.UUID,
 		return err
 	})
 	return fileID, err
-}
-
-// RecordReportExport writes report_pdf_export to the audit log (UC148).
-func (s *Store) RecordReportExport(ctx context.Context, actor, patientID uuid.UUID, meta domain.RequestMeta) error {
-	return database.WithTx(ctx, s.pool, func(tx pgx.Tx) error {
-		return insertAudit(ctx, tx, audit{actor: &actor, patient: &patientID, operation: domain.AuditReportPDFExport, meta: meta})
-	})
 }
 
 // PatientCard reads the name, the birth date and the limits of a live patient.

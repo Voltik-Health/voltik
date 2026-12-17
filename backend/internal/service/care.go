@@ -28,12 +28,29 @@ type CareStore interface {
 	RevokeCaregiver(ctx context.Context, patientID, linkID uuid.UUID, reason *string, actor uuid.UUID, meta domain.RequestMeta) (uuid.UUID, bool, error)
 	LeaveCaregiving(ctx context.Context, userID, linkID uuid.UUID, meta domain.RequestMeta) (uuid.UUID, uuid.UUID, error)
 	EndAssignment(ctx context.Context, a domain.Account, assignmentID uuid.UUID, transfer bool, today time.Time) (domain.EndedFollowUp, error)
+
+	ListFollowedPatients(ctx context.Context, userID uuid.UUID, q domain.PatientListQuery, now time.Time, meta domain.RequestMeta) ([]domain.FollowedPatient, error)
+	ListClinicianPatients(ctx context.Context, userID uuid.UUID, q domain.PatientListQuery, now time.Time, meta domain.RequestMeta) ([]domain.ClinicianPatient, error)
+	OpenPatient(ctx context.Context, userID, patientID uuid.UUID, view domain.PatientView, meta domain.RequestMeta) (domain.PatientAccess, error)
+	PatientProfile(ctx context.Context, patientID uuid.UUID) (domain.Patient, error)
+	UpdateClinicalNotes(ctx context.Context, userID, patientID uuid.UUID, notes *string, meta domain.RequestMeta) (*string, time.Time, error)
+	NextConsultation(ctx context.Context, assignmentID uuid.UUID, now time.Time) (*time.Time, error)
+	ListAlerts(ctx context.Context, patientID uuid.UUID, f domain.AlertFilter) ([]domain.Alert, string, error)
+	LatestReading(ctx context.Context, patientID uuid.UUID) (domain.GlucoseReading, error)
+	GlucoseSeries(ctx context.Context, patientID uuid.UUID, from, to time.Time, bucket time.Duration) ([]domain.SeriesPoint, error)
+	LatestHeartRate(ctx context.Context, patientID uuid.UUID) (domain.HeartRateSample, error)
+	ListMeals(ctx context.Context, patientID uuid.UUID, from, to time.Time) ([]domain.Meal, error)
+	ListInsulinLogs(ctx context.Context, patientID uuid.UUID, from, to time.Time) ([]domain.InsulinLog, []domain.InsulinDailyTotal, error)
+	ListActivities(ctx context.Context, patientID uuid.UUID, from, to time.Time) ([]domain.Activity, error)
+	ListReports(ctx context.Context, patientID uuid.UUID, limit int, cursor string) ([]domain.Report, string, error)
+	CountReportsSince(ctx context.Context, patientID uuid.UUID, since time.Time) (int, error)
 }
 
 // Care runs the care team (DVT-87): invites, the caregivers' and clinicians'
 // access to a patient, emergency contacts and the company licence.
 type Care struct {
 	store    CareStore
+	history  *History // the statistics and the reports of the patients clinicians follow
 	notifier Notifier
 	log      *slog.Logger
 	now      func() time.Time
@@ -41,8 +58,9 @@ type Care struct {
 	async    func(func()) // runs the notifications in the background (synchronous in tests)
 }
 
-func NewCare(store CareStore, notifier Notifier, log *slog.Logger) *Care {
-	return &Care{store: store, notifier: notifier, log: log, now: time.Now, random: rand.Reader, async: func(f func()) { go f() }}
+func NewCare(store CareStore, history *History, notifier Notifier, log *slog.Logger) *Care {
+	return &Care{store: store, history: history, notifier: notifier, log: log, now: time.Now, random: rand.Reader,
+		async: func(f func()) { go f() }}
 }
 
 // Pushes about the care team (care_team_changed in the contract).

@@ -185,28 +185,28 @@ func (e AlertSeverity) Valid() bool {
 
 // Defines values for AlertType.
 const (
-	CriticalHigh       AlertType = "critical_high"
-	CriticalLow        AlertType = "critical_low"
-	PredictedHigh      AlertType = "predicted_high"
-	PredictedLow       AlertType = "predicted_low"
-	SensorDisconnected AlertType = "sensor_disconnected"
-	SensorExpiring     AlertType = "sensor_expiring"
+	AlertTypeCriticalHigh       AlertType = "critical_high"
+	AlertTypeCriticalLow        AlertType = "critical_low"
+	AlertTypePredictedHigh      AlertType = "predicted_high"
+	AlertTypePredictedLow       AlertType = "predicted_low"
+	AlertTypeSensorDisconnected AlertType = "sensor_disconnected"
+	AlertTypeSensorExpiring     AlertType = "sensor_expiring"
 )
 
 // Valid indicates whether the value is a known member of the AlertType enum.
 func (e AlertType) Valid() bool {
 	switch e {
-	case CriticalHigh:
+	case AlertTypeCriticalHigh:
 		return true
-	case CriticalLow:
+	case AlertTypeCriticalLow:
 		return true
-	case PredictedHigh:
+	case AlertTypePredictedHigh:
 		return true
-	case PredictedLow:
+	case AlertTypePredictedLow:
 		return true
-	case SensorDisconnected:
+	case AlertTypeSensorDisconnected:
 		return true
-	case SensorExpiring:
+	case AlertTypeSensorExpiring:
 		return true
 	default:
 		return false
@@ -501,6 +501,33 @@ func (e Gender) Valid() bool {
 	}
 }
 
+// Defines values for GlucoseRangeStatus.
+const (
+	GlucoseRangeStatusCriticalHigh GlucoseRangeStatus = "critical_high"
+	GlucoseRangeStatusCriticalLow  GlucoseRangeStatus = "critical_low"
+	GlucoseRangeStatusHigh         GlucoseRangeStatus = "high"
+	GlucoseRangeStatusInRange      GlucoseRangeStatus = "in_range"
+	GlucoseRangeStatusLow          GlucoseRangeStatus = "low"
+)
+
+// Valid indicates whether the value is a known member of the GlucoseRangeStatus enum.
+func (e GlucoseRangeStatus) Valid() bool {
+	switch e {
+	case GlucoseRangeStatusCriticalHigh:
+		return true
+	case GlucoseRangeStatusCriticalLow:
+		return true
+	case GlucoseRangeStatusHigh:
+		return true
+	case GlucoseRangeStatusInRange:
+		return true
+	case GlucoseRangeStatusLow:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for GlucoseResolution.
 const (
 	N15m GlucoseResolution = "15m"
@@ -762,6 +789,27 @@ func (e MetricUnit) Valid() bool {
 	case G:
 		return true
 	case Ml:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for PatientListFilter.
+const (
+	All        PatientListFilter = "all"
+	OutOfRange PatientListFilter = "out_of_range"
+	WithAlerts PatientListFilter = "with_alerts"
+)
+
+// Valid indicates whether the value is a known member of the PatientListFilter enum.
+func (e PatientListFilter) Valid() bool {
+	switch e {
+	case All:
+		return true
+	case OutOfRange:
+		return true
+	case WithAlerts:
 		return true
 	default:
 		return false
@@ -1240,6 +1288,41 @@ type CaregiverUpdate struct {
 	Relationship    nullable.Nullable[string] `json:"relationship,omitempty"`
 }
 
+// ClinicalNotes defines model for ClinicalNotes.
+type ClinicalNotes struct {
+	ClinicalNotes nullable.Nullable[string] `json:"clinical_notes"`
+	UpdatedAt     time.Time                 `json:"updated_at"`
+}
+
+// ClinicalNotesUpdate defines model for ClinicalNotesUpdate.
+type ClinicalNotesUpdate struct {
+	ClinicalNotes nullable.Nullable[string] `json:"clinical_notes"`
+}
+
+// ClinicalRecord defines model for ClinicalRecord.
+type ClinicalRecord struct {
+	Activities []Activity `json:"activities"`
+	Age        int        `json:"age"`
+
+	// Alerts The alerts triggered in the range, newest first, at most 200.
+	Alerts              []Alert                           `json:"alerts"`
+	AssignmentId        openapi_types.UUID                `json:"assignment_id"`
+	AssignmentStartDate openapi_types.Date                `json:"assignment_start_date"`
+	From                time.Time                         `json:"from"`
+	FullName            string                            `json:"full_name"`
+	GlucoseSeries       GlucoseSeries                     `json:"glucose_series"`
+	InsulinLogs         []InsulinLog                      `json:"insulin_logs"`
+	LatestReport        nullable.Nullable[ClinicalReport] `json:"latest_report"`
+
+	// Meals The meals of the days in the range.
+	Meals              []Meal                       `json:"meals"`
+	NextConsultationAt nullable.Nullable[time.Time] `json:"next_consultation_at"`
+	PatientId          openapi_types.UUID           `json:"patient_id"`
+	Profile            Patient                      `json:"profile"`
+	Stats              GlucoseStats                 `json:"stats"`
+	To                 time.Time                    `json:"to"`
+}
+
 // ClinicalReport defines model for ClinicalReport.
 type ClinicalReport struct {
 	CoefficientOfVariationPercent nullable.Nullable[float64] `json:"coefficient_of_variation_percent"`
@@ -1305,6 +1388,35 @@ type ClinicianAssignment struct {
 	SpecialtyLabel string             `json:"specialty_label"`
 	StartDate      openapi_types.Date `json:"start_date"`
 	Status         AssignmentStatus   `json:"status"`
+}
+
+// ClinicianPatient defines model for ClinicianPatient.
+type ClinicianPatient struct {
+	Age          int                `json:"age"`
+	AssignmentId openapi_types.UUID `json:"assignment_id"`
+
+	// CriticalAlerts7d Critical alerts of the last 7 days.
+	CriticalAlerts7d   int                                `json:"critical_alerts_7d"`
+	DiabetesType       DiabetesType                       `json:"diabetes_type"`
+	FullName           string                             `json:"full_name"`
+	LatestGlucose      nullable.Nullable[GlucoseSnapshot] `json:"latest_glucose"`
+	NextConsultationAt nullable.Nullable[time.Time]       `json:"next_consultation_at"`
+	PatientId          openapi_types.UUID                 `json:"patient_id"`
+	PendingAlerts      int                                `json:"pending_alerts"`
+
+	// StartDate When the follow-up started.
+	StartDate openapi_types.Date `json:"start_date"`
+
+	// TimeBelowRangePercent Over the last 14 days, below 70 mg/dL. `null` without readings.
+	TimeBelowRangePercent nullable.Nullable[float32] `json:"time_below_range_percent"`
+
+	// TimeInRangePercent Over the last 14 days, 70–180 mg/dL. `null` without readings.
+	TimeInRangePercent nullable.Nullable[float32] `json:"time_in_range_percent"`
+}
+
+// ClinicianPatientList defines model for ClinicianPatientList.
+type ClinicianPatientList struct {
+	Items []ClinicianPatient `json:"items"`
 }
 
 // Consent defines model for Consent.
@@ -1432,6 +1544,35 @@ type FileLink struct {
 
 	// Url Works without the `Authorization` header until `expires_at`.
 	Url string `json:"url"`
+}
+
+// FollowedPatient defines model for FollowedPatient.
+type FollowedPatient struct {
+	FullName string `json:"full_name"`
+
+	// LatestGlucose The patient's latest reading, however old. `null` with `alerts_only` or without readings.
+	LatestGlucose nullable.Nullable[GlucoseSnapshot] `json:"latest_glucose"`
+
+	// LinkId The caregiver's link, for `DELETE /v1/caregiving/{link_id}`.
+	LinkId                openapi_types.UUID `json:"link_id"`
+	LinkedAt              time.Time          `json:"linked_at"`
+	PatientId             openapi_types.UUID `json:"patient_id"`
+	PendingAlerts         int                `json:"pending_alerts"`
+	PendingCriticalAlerts int                `json:"pending_critical_alerts"`
+
+	// PermissionLevel What a caregiver sees of the patient. `alerts_only`: the alerts,
+	// without glucose values. `alerts_and_values`: also the glucose, the
+	// chart and the heart rate. `full_access`: also the meals, insulin,
+	// activity, reports and emergency contacts.
+	PermissionLevel CarePermission `json:"permission_level"`
+
+	// RecentSeries The last 3 hours in 15-minute buckets, for a small chart. `null` with `alerts_only`.
+	RecentSeries nullable.Nullable[[]GlucoseSeriesPoint] `json:"recent_series"`
+}
+
+// FollowedPatientList defines model for FollowedPatientList.
+type FollowedPatientList struct {
+	Items []FollowedPatient `json:"items"`
 }
 
 // Food defines model for Food.
@@ -1565,6 +1706,17 @@ type FoodType string
 // Gender defines model for Gender.
 type Gender string
 
+// GlucoseLimits defines model for GlucoseLimits.
+type GlucoseLimits struct {
+	CriticalHighMgDl int `json:"critical_high_mg_dl"`
+	CriticalLowMgDl  int `json:"critical_low_mg_dl"`
+	TargetMaxMgDl    int `json:"target_max_mg_dl"`
+	TargetMinMgDl    int `json:"target_min_mg_dl"`
+}
+
+// GlucoseRangeStatus The glucose compared with the patient's own limits.
+type GlucoseRangeStatus string
+
 // GlucoseReading defines model for GlucoseReading.
 type GlucoseReading struct {
 	// CreatedAt When the reading reached the server. Later than `measured_at` for readings sent from the offline queue.
@@ -1650,6 +1802,19 @@ type GlucoseSeriesPoint struct {
 	MeanMgDl      int       `json:"mean_mg_dl"`
 	MinMgDl       int       `json:"min_mg_dl"`
 	ReadingsCount int       `json:"readings_count"`
+}
+
+// GlucoseSnapshot defines model for GlucoseSnapshot.
+type GlucoseSnapshot struct {
+	MeasuredAt time.Time `json:"measured_at"`
+
+	// RangeStatus The glucose compared with the patient's own limits.
+	RangeStatus GlucoseRangeStatus `json:"range_status"`
+
+	// Trend Direction and speed of change reported by the source. `unknown` when the
+	// source gives no trend, e.g. a finger-prick meter.
+	Trend     GlucoseTrend `json:"trend"`
+	ValueMgDl int          `json:"value_mg_dl"`
 }
 
 // GlucoseSource Where the reading came from. CGM simulator and Dexcom: `cgm_sensor`.
@@ -2136,6 +2301,37 @@ type PatientCreate struct {
 	WeightKg             *float64 `json:"weight_kg,omitempty"`
 }
 
+// PatientDashboard defines model for PatientDashboard.
+type PatientDashboard struct {
+	Activities nullable.Nullable[[]Activity] `json:"activities"`
+
+	// Alerts The alerts triggered in the range, newest first, at most 100.
+	Alerts          []Alert                            `json:"alerts"`
+	From            time.Time                          `json:"from"`
+	FullName        string                             `json:"full_name"`
+	GlucoseSeries   nullable.Nullable[GlucoseSeries]   `json:"glucose_series"`
+	InsulinLogs     nullable.Nullable[[]InsulinLog]    `json:"insulin_logs"`
+	LatestGlucose   nullable.Nullable[GlucoseSnapshot] `json:"latest_glucose"`
+	LatestHeartRate nullable.Nullable[HeartRateSample] `json:"latest_heart_rate"`
+	Limits          nullable.Nullable[GlucoseLimits]   `json:"limits"`
+
+	// Meals The meals of the days in the range.
+	Meals     nullable.Nullable[[]Meal] `json:"meals"`
+	PatientId openapi_types.UUID        `json:"patient_id"`
+
+	// PermissionLevel What a caregiver sees of the patient. `alerts_only`: the alerts,
+	// without glucose values. `alerts_and_values`: also the glucose, the
+	// chart and the heart rate. `full_access`: also the meals, insulin,
+	// activity, reports and emergency contacts.
+	PermissionLevel CarePermission `json:"permission_level"`
+	To              time.Time      `json:"to"`
+}
+
+// PatientListFilter `with_alerts`: only patients with pending alerts. `out_of_range`: only
+// patients whose latest glucose is outside their target range, never
+// the ones followed with `alerts_only`. `all` when left out.
+type PatientListFilter string
+
 // PatientUpdate Only the fields sent are changed. `null` clears an optional field.
 type PatientUpdate struct {
 	// BirthDate Between 1900-01-01 and today.
@@ -2312,6 +2508,23 @@ type ListLimit = int
 // MealId defines model for MealId.
 type MealId = openapi_types.UUID
 
+// NameSearch defines model for NameSearch.
+type NameSearch = string
+
+// OptionalFrom defines model for OptionalFrom.
+type OptionalFrom = time.Time
+
+// OptionalTo defines model for OptionalTo.
+type OptionalTo = time.Time
+
+// PatientId defines model for PatientId.
+type PatientId = openapi_types.UUID
+
+// PatientListFilterParam `with_alerts`: only patients with pending alerts. `out_of_range`: only
+// patients whose latest glucose is outside their target range, never
+// the ones followed with `alerts_only`. `all` when left out.
+type PatientListFilterParam = PatientListFilter
+
 // PhotoId defines model for PhotoId.
 type PhotoId = openapi_types.UUID
 
@@ -2403,6 +2616,14 @@ type ListFoodsForReviewParams struct {
 
 	// Cursor The `next_cursor` of the previous page. Leave it out to get the first page.
 	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
+}
+
+// ListFollowedPatientsParams defines parameters for ListFollowedPatients.
+type ListFollowedPatientsParams struct {
+	Filter *PatientListFilterParam `form:"filter,omitempty" json:"filter,omitempty"`
+
+	// Q Only patients whose name contains this text, in upper or lower case.
+	Q *NameSearch `form:"q,omitempty" json:"q,omitempty"`
 }
 
 // SearchFoodsParams defines parameters for SearchFoods.
@@ -2526,6 +2747,71 @@ type GetGlucoseStatsParams struct {
 
 	// To End of the range, exclusive (RFC 3339). Must be after `from`.
 	To RangeTo `form:"to" json:"to"`
+}
+
+// ListPatientAlertsParams defines parameters for ListPatientAlerts.
+type ListPatientAlertsParams struct {
+	// AckStatus Only alerts in this state.
+	AckStatus *AlertAckStatus `form:"ack_status,omitempty" json:"ack_status,omitempty"`
+
+	// From Only alerts triggered at or after this instant.
+	From *time.Time `form:"from,omitempty" json:"from,omitempty"`
+
+	// To Only alerts triggered before this instant.
+	To *time.Time `form:"to,omitempty" json:"to,omitempty"`
+
+	// AlertType Only alerts of this type.
+	AlertType *AlertType `form:"alert_type,omitempty" json:"alert_type,omitempty"`
+
+	// Severity Only alerts of this severity.
+	Severity *AlertSeverity `form:"severity,omitempty" json:"severity,omitempty"`
+
+	// Limit Maximum number of items in the page.
+	Limit *ListLimit `form:"limit,omitempty" json:"limit,omitempty"`
+
+	// Cursor The `next_cursor` of the previous page. Leave it out to get the first page.
+	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
+}
+
+// GetClinicalRecordParams defines parameters for GetClinicalRecord.
+type GetClinicalRecordParams struct {
+	// From Start of the range, inclusive (RFC 3339). Left out, the default range ends at `to`.
+	From *OptionalFrom `form:"from,omitempty" json:"from,omitempty"`
+
+	// To End of the range, exclusive (RFC 3339). Now when left out.
+	To *OptionalTo `form:"to,omitempty" json:"to,omitempty"`
+
+	// Resolution Length of the buckets of `glucose_series`. `1h` when left out.
+	Resolution *GlucoseResolution `form:"resolution,omitempty" json:"resolution,omitempty"`
+}
+
+// GetPatientDashboardParams defines parameters for GetPatientDashboard.
+type GetPatientDashboardParams struct {
+	// From Start of the range, inclusive (RFC 3339). Left out, the default range ends at `to`.
+	From *OptionalFrom `form:"from,omitempty" json:"from,omitempty"`
+
+	// To End of the range, exclusive (RFC 3339). Now when left out.
+	To *OptionalTo `form:"to,omitempty" json:"to,omitempty"`
+
+	// Resolution Length of the buckets of `glucose_series`.
+	Resolution *GlucoseResolution `form:"resolution,omitempty" json:"resolution,omitempty"`
+}
+
+// ListPatientReportsParams defines parameters for ListPatientReports.
+type ListPatientReportsParams struct {
+	// Limit Maximum number of items in the page.
+	Limit *ListLimit `form:"limit,omitempty" json:"limit,omitempty"`
+
+	// Cursor The `next_cursor` of the previous page. Leave it out to get the first page.
+	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
+}
+
+// ListClinicianPatientsParams defines parameters for ListClinicianPatients.
+type ListClinicianPatientsParams struct {
+	Filter *PatientListFilterParam `form:"filter,omitempty" json:"filter,omitempty"`
+
+	// Q Only patients whose name contains this text, in upper or lower case.
+	Q *NameSearch `form:"q,omitempty" json:"q,omitempty"`
 }
 
 // CreateFoodCategoryJSONRequestBody defines body for CreateFoodCategory for application/json ContentType.
@@ -2654,6 +2940,12 @@ type RegisterPushTokenJSONRequestBody = PushTokenRegistration
 // CreateReportJSONRequestBody defines body for CreateReport for application/json ContentType.
 type CreateReportJSONRequestBody = ReportCreate
 
+// UpdateClinicalNotesJSONRequestBody defines body for UpdateClinicalNotes for application/json ContentType.
+type UpdateClinicalNotesJSONRequestBody = ClinicalNotesUpdate
+
+// CreatePatientReportJSONRequestBody defines body for CreatePatientReport for application/json ContentType.
+type CreatePatientReportJSONRequestBody = ReportCreate
+
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
 	// CreateFoodCategory Create a food category
@@ -2713,6 +3005,9 @@ type ServerInterface interface {
 	// AcceptCareInvite Accept an invite
 	// (POST /v1/care-invites/accept)
 	AcceptCareInvite(w http.ResponseWriter, r *http.Request)
+	// ListFollowedPatients The patients the caregiver follows
+	// (GET /v1/caregiving/patients)
+	ListFollowedPatients(w http.ResponseWriter, r *http.Request, params ListFollowedPatientsParams)
 	// LeaveCaregiving Stop following a patient
 	// (DELETE /v1/caregiving/{link_id})
 	LeaveCaregiving(w http.ResponseWriter, r *http.Request, linkId LinkId)
@@ -2923,6 +3218,27 @@ type ServerInterface interface {
 	// GetGlucoseStats Glucose metrics for a period
 	// (GET /v1/me/stats)
 	GetGlucoseStats(w http.ResponseWriter, r *http.Request, params GetGlucoseStatsParams)
+	// ListPatientAlerts A followed patient's alerts
+	// (GET /v1/patients/{patient_id}/alerts)
+	ListPatientAlerts(w http.ResponseWriter, r *http.Request, patientId PatientId, params ListPatientAlertsParams)
+	// UpdateClinicalNotes Write a patient's clinical notes
+	// (PATCH /v1/patients/{patient_id}/clinical-notes)
+	UpdateClinicalNotes(w http.ResponseWriter, r *http.Request, patientId PatientId)
+	// GetClinicalRecord A patient's clinical record, for their clinician
+	// (GET /v1/patients/{patient_id}/clinical-record)
+	GetClinicalRecord(w http.ResponseWriter, r *http.Request, patientId PatientId, params GetClinicalRecordParams)
+	// GetPatientDashboard A followed patient's dashboard, for caregivers
+	// (GET /v1/patients/{patient_id}/dashboard)
+	GetPatientDashboard(w http.ResponseWriter, r *http.Request, patientId PatientId, params GetPatientDashboardParams)
+	// ListPatientReports A followed patient's reports
+	// (GET /v1/patients/{patient_id}/reports)
+	ListPatientReports(w http.ResponseWriter, r *http.Request, patientId PatientId, params ListPatientReportsParams)
+	// CreatePatientReport Generate a report as the patient's clinician
+	// (POST /v1/patients/{patient_id}/reports)
+	CreatePatientReport(w http.ResponseWriter, r *http.Request, patientId PatientId)
+	// ListClinicianPatients The clinician's patients
+	// (GET /v1/professional/patients)
+	ListClinicianPatients(w http.ResponseWriter, r *http.Request, params ListClinicianPatientsParams)
 	// ExportReportPdf Get a link to the report's PDF
 	// (GET /v1/reports/{report_id}/pdf)
 	ExportReportPdf(w http.ResponseWriter, r *http.Request, reportId ReportId)
@@ -3411,6 +3727,52 @@ func (siw *ServerInterfaceWrapper) AcceptCareInvite(w http.ResponseWriter, r *ht
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.AcceptCareInvite(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListFollowedPatients operation middleware
+func (siw *ServerInterfaceWrapper) ListFollowedPatients(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListFollowedPatientsParams
+
+	// ------------- Optional query parameter "filter" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "filter", r.URL.Query(), &params.Filter, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "filter"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "filter", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "q" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "q", r.URL.Query(), &params.Q, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "q"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "q", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListFollowedPatients(w, r, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -5277,6 +5639,415 @@ func (siw *ServerInterfaceWrapper) GetGlucoseStats(w http.ResponseWriter, r *htt
 	handler.ServeHTTP(w, r)
 }
 
+// ListPatientAlerts operation middleware
+func (siw *ServerInterfaceWrapper) ListPatientAlerts(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "patient_id" -------------
+	var patientId PatientId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "patient_id", r.PathValue("patient_id"), &patientId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "patient_id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListPatientAlertsParams
+
+	// ------------- Optional query parameter "ack_status" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "ack_status", r.URL.Query(), &params.AckStatus, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "ack_status"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "ack_status", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "from" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "from", r.URL.Query(), &params.From, runtime.BindQueryParameterOptions{Type: "string", Format: "date-time"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "from"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "from", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "to" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "to", r.URL.Query(), &params.To, runtime.BindQueryParameterOptions{Type: "string", Format: "date-time"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "to"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "to", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "alert_type" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "alert_type", r.URL.Query(), &params.AlertType, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "alert_type"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "alert_type", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "severity" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "severity", r.URL.Query(), &params.Severity, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "severity"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "severity", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "cursor" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "cursor", r.URL.Query(), &params.Cursor, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "cursor"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "cursor", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListPatientAlerts(w, r, patientId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// UpdateClinicalNotes operation middleware
+func (siw *ServerInterfaceWrapper) UpdateClinicalNotes(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "patient_id" -------------
+	var patientId PatientId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "patient_id", r.PathValue("patient_id"), &patientId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "patient_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UpdateClinicalNotes(w, r, patientId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetClinicalRecord operation middleware
+func (siw *ServerInterfaceWrapper) GetClinicalRecord(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "patient_id" -------------
+	var patientId PatientId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "patient_id", r.PathValue("patient_id"), &patientId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "patient_id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetClinicalRecordParams
+
+	// ------------- Optional query parameter "from" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "from", r.URL.Query(), &params.From, runtime.BindQueryParameterOptions{Type: "string", Format: "date-time"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "from"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "from", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "to" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "to", r.URL.Query(), &params.To, runtime.BindQueryParameterOptions{Type: "string", Format: "date-time"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "to"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "to", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "resolution" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "resolution", r.URL.Query(), &params.Resolution, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "resolution"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "resolution", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetClinicalRecord(w, r, patientId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetPatientDashboard operation middleware
+func (siw *ServerInterfaceWrapper) GetPatientDashboard(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "patient_id" -------------
+	var patientId PatientId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "patient_id", r.PathValue("patient_id"), &patientId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "patient_id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetPatientDashboardParams
+
+	// ------------- Optional query parameter "from" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "from", r.URL.Query(), &params.From, runtime.BindQueryParameterOptions{Type: "string", Format: "date-time"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "from"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "from", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "to" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "to", r.URL.Query(), &params.To, runtime.BindQueryParameterOptions{Type: "string", Format: "date-time"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "to"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "to", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "resolution" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "resolution", r.URL.Query(), &params.Resolution, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "resolution"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "resolution", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetPatientDashboard(w, r, patientId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListPatientReports operation middleware
+func (siw *ServerInterfaceWrapper) ListPatientReports(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "patient_id" -------------
+	var patientId PatientId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "patient_id", r.PathValue("patient_id"), &patientId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "patient_id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListPatientReportsParams
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "cursor" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "cursor", r.URL.Query(), &params.Cursor, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "cursor"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "cursor", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListPatientReports(w, r, patientId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreatePatientReport operation middleware
+func (siw *ServerInterfaceWrapper) CreatePatientReport(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "patient_id" -------------
+	var patientId PatientId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "patient_id", r.PathValue("patient_id"), &patientId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "patient_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreatePatientReport(w, r, patientId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListClinicianPatients operation middleware
+func (siw *ServerInterfaceWrapper) ListClinicianPatients(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListClinicianPatientsParams
+
+	// ------------- Optional query parameter "filter" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "filter", r.URL.Query(), &params.Filter, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "filter"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "filter", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "q" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "q", r.URL.Query(), &params.Q, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "q"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "q", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListClinicianPatients(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ExportReportPdf operation middleware
 func (siw *ServerInterfaceWrapper) ExportReportPdf(w http.ResponseWriter, r *http.Request) {
 
@@ -5513,6 +6284,14 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/me/caregivers/{link_id}/revoke", wrapper.RevokeCaregiver)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/caregiving/{link_id}", wrapper.LeaveCaregiving)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/assignments/{assignment_id}/end", wrapper.EndAssignment)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/caregiving/patients", wrapper.ListFollowedPatients)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/professional/patients", wrapper.ListClinicianPatients)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/patients/{patient_id}/dashboard", wrapper.GetPatientDashboard)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/patients/{patient_id}/clinical-record", wrapper.GetClinicalRecord)
+	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/v1/patients/{patient_id}/clinical-notes", wrapper.UpdateClinicalNotes)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/patients/{patient_id}/alerts", wrapper.ListPatientAlerts)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/patients/{patient_id}/reports", wrapper.ListPatientReports)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/patients/{patient_id}/reports", wrapper.CreatePatientReport)
 
 	return m
 }
@@ -7194,6 +7973,56 @@ func (response AcceptCareInvite429JSONResponse) VisitAcceptCareInviteResponse(w 
 		w.Header().Set("Retry-After", fmt.Sprint(*response.Headers.RetryAfter))
 	}
 	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListFollowedPatientsRequestObject struct {
+	Params ListFollowedPatientsParams
+}
+
+type ListFollowedPatientsResponseObject interface {
+	VisitListFollowedPatientsResponse(w http.ResponseWriter) error
+}
+
+type ListFollowedPatients200JSONResponse FollowedPatientList
+
+func (response ListFollowedPatients200JSONResponse) VisitListFollowedPatientsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListFollowedPatients400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response ListFollowedPatients400JSONResponse) VisitListFollowedPatientsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListFollowedPatients401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response ListFollowedPatients401JSONResponse) VisitListFollowedPatientsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -11819,6 +12648,491 @@ func (response GetGlucoseStats404JSONResponse) VisitGetGlucoseStatsResponse(w ht
 	return err
 }
 
+type ListPatientAlertsRequestObject struct {
+	PatientId PatientId `json:"patient_id"`
+	Params    ListPatientAlertsParams
+}
+
+type ListPatientAlertsResponseObject interface {
+	VisitListPatientAlertsResponse(w http.ResponseWriter) error
+}
+
+type ListPatientAlerts200JSONResponse AlertPage
+
+func (response ListPatientAlerts200JSONResponse) VisitListPatientAlertsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListPatientAlerts400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response ListPatientAlerts400JSONResponse) VisitListPatientAlertsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListPatientAlerts401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response ListPatientAlerts401JSONResponse) VisitListPatientAlertsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListPatientAlerts404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response ListPatientAlerts404JSONResponse) VisitListPatientAlertsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateClinicalNotesRequestObject struct {
+	PatientId PatientId `json:"patient_id"`
+	Body      *UpdateClinicalNotesJSONRequestBody
+}
+
+type UpdateClinicalNotesResponseObject interface {
+	VisitUpdateClinicalNotesResponse(w http.ResponseWriter) error
+}
+
+type UpdateClinicalNotes200JSONResponse ClinicalNotes
+
+func (response UpdateClinicalNotes200JSONResponse) VisitUpdateClinicalNotesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateClinicalNotes400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response UpdateClinicalNotes400JSONResponse) VisitUpdateClinicalNotesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateClinicalNotes401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response UpdateClinicalNotes401JSONResponse) VisitUpdateClinicalNotesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateClinicalNotes404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response UpdateClinicalNotes404JSONResponse) VisitUpdateClinicalNotesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetClinicalRecordRequestObject struct {
+	PatientId PatientId `json:"patient_id"`
+	Params    GetClinicalRecordParams
+}
+
+type GetClinicalRecordResponseObject interface {
+	VisitGetClinicalRecordResponse(w http.ResponseWriter) error
+}
+
+type GetClinicalRecord200JSONResponse ClinicalRecord
+
+func (response GetClinicalRecord200JSONResponse) VisitGetClinicalRecordResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetClinicalRecord400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response GetClinicalRecord400JSONResponse) VisitGetClinicalRecordResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetClinicalRecord401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response GetClinicalRecord401JSONResponse) VisitGetClinicalRecordResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetClinicalRecord404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response GetClinicalRecord404JSONResponse) VisitGetClinicalRecordResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetPatientDashboardRequestObject struct {
+	PatientId PatientId `json:"patient_id"`
+	Params    GetPatientDashboardParams
+}
+
+type GetPatientDashboardResponseObject interface {
+	VisitGetPatientDashboardResponse(w http.ResponseWriter) error
+}
+
+type GetPatientDashboard200JSONResponse PatientDashboard
+
+func (response GetPatientDashboard200JSONResponse) VisitGetPatientDashboardResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetPatientDashboard400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response GetPatientDashboard400JSONResponse) VisitGetPatientDashboardResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetPatientDashboard401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response GetPatientDashboard401JSONResponse) VisitGetPatientDashboardResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetPatientDashboard404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response GetPatientDashboard404JSONResponse) VisitGetPatientDashboardResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListPatientReportsRequestObject struct {
+	PatientId PatientId `json:"patient_id"`
+	Params    ListPatientReportsParams
+}
+
+type ListPatientReportsResponseObject interface {
+	VisitListPatientReportsResponse(w http.ResponseWriter) error
+}
+
+type ListPatientReports200JSONResponse ReportPage
+
+func (response ListPatientReports200JSONResponse) VisitListPatientReportsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListPatientReports400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response ListPatientReports400JSONResponse) VisitListPatientReportsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListPatientReports401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response ListPatientReports401JSONResponse) VisitListPatientReportsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListPatientReports404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response ListPatientReports404JSONResponse) VisitListPatientReportsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreatePatientReportRequestObject struct {
+	PatientId PatientId `json:"patient_id"`
+	Body      *CreatePatientReportJSONRequestBody
+}
+
+type CreatePatientReportResponseObject interface {
+	VisitCreatePatientReportResponse(w http.ResponseWriter) error
+}
+
+type CreatePatientReport201JSONResponse ClinicalReport
+
+func (response CreatePatientReport201JSONResponse) VisitCreatePatientReportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreatePatientReport400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response CreatePatientReport400JSONResponse) VisitCreatePatientReportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreatePatientReport401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response CreatePatientReport401JSONResponse) VisitCreatePatientReportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreatePatientReport404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response CreatePatientReport404JSONResponse) VisitCreatePatientReportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreatePatientReport409JSONResponse Error
+
+func (response CreatePatientReport409JSONResponse) VisitCreatePatientReportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreatePatientReport429JSONResponse struct{ RateLimitedJSONResponse }
+
+func (response CreatePatientReport429JSONResponse) VisitCreatePatientReportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.RetryAfter != nil {
+		w.Header().Set("Retry-After", fmt.Sprint(*response.Headers.RetryAfter))
+	}
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListClinicianPatientsRequestObject struct {
+	Params ListClinicianPatientsParams
+}
+
+type ListClinicianPatientsResponseObject interface {
+	VisitListClinicianPatientsResponse(w http.ResponseWriter) error
+}
+
+type ListClinicianPatients200JSONResponse ClinicianPatientList
+
+func (response ListClinicianPatients200JSONResponse) VisitListClinicianPatientsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListClinicianPatients400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response ListClinicianPatients400JSONResponse) VisitListClinicianPatientsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListClinicianPatients401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response ListClinicianPatients401JSONResponse) VisitListClinicianPatientsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListClinicianPatients403JSONResponse Error
+
+func (response ListClinicianPatients403JSONResponse) VisitListClinicianPatientsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ExportReportPdfRequestObject struct {
 	ReportId ReportId `json:"report_id"`
 }
@@ -11942,6 +13256,9 @@ type StrictServerInterface interface {
 	// AcceptCareInvite Accept an invite
 	// (POST /v1/care-invites/accept)
 	AcceptCareInvite(ctx context.Context, request AcceptCareInviteRequestObject) (AcceptCareInviteResponseObject, error)
+	// ListFollowedPatients The patients the caregiver follows
+	// (GET /v1/caregiving/patients)
+	ListFollowedPatients(ctx context.Context, request ListFollowedPatientsRequestObject) (ListFollowedPatientsResponseObject, error)
 	// LeaveCaregiving Stop following a patient
 	// (DELETE /v1/caregiving/{link_id})
 	LeaveCaregiving(ctx context.Context, request LeaveCaregivingRequestObject) (LeaveCaregivingResponseObject, error)
@@ -12152,6 +13469,27 @@ type StrictServerInterface interface {
 	// GetGlucoseStats Glucose metrics for a period
 	// (GET /v1/me/stats)
 	GetGlucoseStats(ctx context.Context, request GetGlucoseStatsRequestObject) (GetGlucoseStatsResponseObject, error)
+	// ListPatientAlerts A followed patient's alerts
+	// (GET /v1/patients/{patient_id}/alerts)
+	ListPatientAlerts(ctx context.Context, request ListPatientAlertsRequestObject) (ListPatientAlertsResponseObject, error)
+	// UpdateClinicalNotes Write a patient's clinical notes
+	// (PATCH /v1/patients/{patient_id}/clinical-notes)
+	UpdateClinicalNotes(ctx context.Context, request UpdateClinicalNotesRequestObject) (UpdateClinicalNotesResponseObject, error)
+	// GetClinicalRecord A patient's clinical record, for their clinician
+	// (GET /v1/patients/{patient_id}/clinical-record)
+	GetClinicalRecord(ctx context.Context, request GetClinicalRecordRequestObject) (GetClinicalRecordResponseObject, error)
+	// GetPatientDashboard A followed patient's dashboard, for caregivers
+	// (GET /v1/patients/{patient_id}/dashboard)
+	GetPatientDashboard(ctx context.Context, request GetPatientDashboardRequestObject) (GetPatientDashboardResponseObject, error)
+	// ListPatientReports A followed patient's reports
+	// (GET /v1/patients/{patient_id}/reports)
+	ListPatientReports(ctx context.Context, request ListPatientReportsRequestObject) (ListPatientReportsResponseObject, error)
+	// CreatePatientReport Generate a report as the patient's clinician
+	// (POST /v1/patients/{patient_id}/reports)
+	CreatePatientReport(ctx context.Context, request CreatePatientReportRequestObject) (CreatePatientReportResponseObject, error)
+	// ListClinicianPatients The clinician's patients
+	// (GET /v1/professional/patients)
+	ListClinicianPatients(ctx context.Context, request ListClinicianPatientsRequestObject) (ListClinicianPatientsResponseObject, error)
 	// ExportReportPdf Get a link to the report's PDF
 	// (GET /v1/reports/{report_id}/pdf)
 	ExportReportPdf(ctx context.Context, request ExportReportPdfRequestObject) (ExportReportPdfResponseObject, error)
@@ -12766,6 +14104,32 @@ func (sh *strictHandler) AcceptCareInvite(w http.ResponseWriter, r *http.Request
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(AcceptCareInviteResponseObject); ok {
 		if err := validResponse.VisitAcceptCareInviteResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListFollowedPatients operation middleware
+func (sh *strictHandler) ListFollowedPatients(w http.ResponseWriter, r *http.Request, params ListFollowedPatientsParams) {
+	var request ListFollowedPatientsRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ListFollowedPatients(ctx, request.(ListFollowedPatientsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListFollowedPatients")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListFollowedPatientsResponseObject); ok {
+		if err := validResponse.VisitListFollowedPatientsResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -14743,6 +16107,206 @@ func (sh *strictHandler) GetGlucoseStats(w http.ResponseWriter, r *http.Request,
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GetGlucoseStatsResponseObject); ok {
 		if err := validResponse.VisitGetGlucoseStatsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListPatientAlerts operation middleware
+func (sh *strictHandler) ListPatientAlerts(w http.ResponseWriter, r *http.Request, patientId PatientId, params ListPatientAlertsParams) {
+	var request ListPatientAlertsRequestObject
+
+	request.PatientId = patientId
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ListPatientAlerts(ctx, request.(ListPatientAlertsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListPatientAlerts")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListPatientAlertsResponseObject); ok {
+		if err := validResponse.VisitListPatientAlertsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// UpdateClinicalNotes operation middleware
+func (sh *strictHandler) UpdateClinicalNotes(w http.ResponseWriter, r *http.Request, patientId PatientId) {
+	var request UpdateClinicalNotesRequestObject
+
+	request.PatientId = patientId
+
+	var body UpdateClinicalNotesJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.UpdateClinicalNotes(ctx, request.(UpdateClinicalNotesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "UpdateClinicalNotes")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(UpdateClinicalNotesResponseObject); ok {
+		if err := validResponse.VisitUpdateClinicalNotesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetClinicalRecord operation middleware
+func (sh *strictHandler) GetClinicalRecord(w http.ResponseWriter, r *http.Request, patientId PatientId, params GetClinicalRecordParams) {
+	var request GetClinicalRecordRequestObject
+
+	request.PatientId = patientId
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetClinicalRecord(ctx, request.(GetClinicalRecordRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetClinicalRecord")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetClinicalRecordResponseObject); ok {
+		if err := validResponse.VisitGetClinicalRecordResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetPatientDashboard operation middleware
+func (sh *strictHandler) GetPatientDashboard(w http.ResponseWriter, r *http.Request, patientId PatientId, params GetPatientDashboardParams) {
+	var request GetPatientDashboardRequestObject
+
+	request.PatientId = patientId
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetPatientDashboard(ctx, request.(GetPatientDashboardRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetPatientDashboard")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetPatientDashboardResponseObject); ok {
+		if err := validResponse.VisitGetPatientDashboardResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListPatientReports operation middleware
+func (sh *strictHandler) ListPatientReports(w http.ResponseWriter, r *http.Request, patientId PatientId, params ListPatientReportsParams) {
+	var request ListPatientReportsRequestObject
+
+	request.PatientId = patientId
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ListPatientReports(ctx, request.(ListPatientReportsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListPatientReports")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListPatientReportsResponseObject); ok {
+		if err := validResponse.VisitListPatientReportsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CreatePatientReport operation middleware
+func (sh *strictHandler) CreatePatientReport(w http.ResponseWriter, r *http.Request, patientId PatientId) {
+	var request CreatePatientReportRequestObject
+
+	request.PatientId = patientId
+
+	var body CreatePatientReportJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.CreatePatientReport(ctx, request.(CreatePatientReportRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CreatePatientReport")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CreatePatientReportResponseObject); ok {
+		if err := validResponse.VisitCreatePatientReportResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListClinicianPatients operation middleware
+func (sh *strictHandler) ListClinicianPatients(w http.ResponseWriter, r *http.Request, params ListClinicianPatientsParams) {
+	var request ListClinicianPatientsRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ListClinicianPatients(ctx, request.(ListClinicianPatientsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListClinicianPatients")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListClinicianPatientsResponseObject); ok {
+		if err := validResponse.VisitListClinicianPatientsResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

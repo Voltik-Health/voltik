@@ -102,7 +102,7 @@ func main() {
 	photos := jobs.NewTrigger()
 	diary.SetAnalysisWaker(photos)
 	history := service.NewHistory(store, ai, outbox, files, log)
-	care := service.NewCare(store, outbox, log)
+	care := service.NewCare(store, history, outbox, log)
 
 	router := handler.NewRouter(handler.Deps{
 		Log:         log,

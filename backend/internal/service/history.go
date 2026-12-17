@@ -33,6 +33,8 @@ type HistoryStore interface {
 	DeleteReport(ctx context.Context, patientID, id uuid.UUID) error
 	SetReportPDF(ctx context.Context, patientID, reportID uuid.UUID, pdf domain.StoredFile) (uuid.UUID, error)
 	WeeklyReportCandidates(ctx context.Context, from, to, startDate time.Time) ([]uuid.UUID, error)
+	ReportByID(ctx context.Context, id uuid.UUID) (domain.Report, error)
+	OpenPatient(ctx context.Context, userID, patientID uuid.UUID, view domain.PatientView, meta domain.RequestMeta) (domain.PatientAccess, error)
 }
 
 // History runs the statistics of a period and the clinical reports
@@ -98,14 +100,15 @@ func (h *History) CreateReport(ctx context.Context, a domain.Account, period str
 	if n >= MaxReportsPerDay {
 		return domain.Report{}, domain.RateLimited("You can create at most 20 reports in 24 hours.", time.Hour)
 	}
-	return h.generate(ctx, pid, a.ID, period, start, end, domain.GeneratedByPatient)
+	return h.generate(ctx, pid, a.ID, nil, period, start, end, domain.GeneratedByPatient)
 }
 
 // generate saves the report first and asks Iris for its summary afterwards:
 // for the weekly reports, saving it is what claims it (the unique index), so
 // two API instances never pay for the same summary. A summary that fails
-// leaves the report without it.
-func (h *History) generate(ctx context.Context, patientID, userID uuid.UUID, period string, start, end time.Time, by string) (domain.Report, error) {
+// leaves the report without it. userID is the patient's user, whose consent
+// decides the summary; assignmentID is the follow-up of a clinician's report.
+func (h *History) generate(ctx context.Context, patientID, userID uuid.UUID, assignmentID *uuid.UUID, period string, start, end time.Time, by string) (domain.Report, error) {
 	from, to := domain.DayStart(start), domain.DayStart(end.AddDate(0, 0, 1))
 	card, err := h.store.PatientCard(ctx, patientID)
 	if err != nil {
@@ -123,7 +126,9 @@ func (h *History) generate(ctx context.Context, patientID, userID uuid.UUID, per
 	if s.ReadingsCount == 0 {
 		return domain.Report{}, domain.ErrNoReadings
 	}
-	r, err := h.store.CreateReport(ctx, domain.ReportFromStats(s, patientID, period, start, end, by))
+	r := domain.ReportFromStats(s, patientID, period, start, end, by)
+	r.AssignmentID = assignmentID
+	r, err = h.store.CreateReport(ctx, r)
 	if err != nil {
 		return domain.Report{}, err
 	}
@@ -247,16 +252,19 @@ func (h *History) DeleteReport(ctx context.Context, a domain.Account, id uuid.UU
 }
 
 // ExportPDF returns a 15-minute link to the report's PDF, generating it the
-// first time (UC148). Clinicians and caregivers export through DVT-87, which
-// also records report_pdf_export in the audit log.
-func (h *History) ExportPDF(ctx context.Context, a domain.Account, id uuid.UUID) (string, time.Time, error) {
-	pid, err := patientOf(a)
+// first time (UC148). The patient exports their own reports; the clinician
+// of an active follow-up and caregivers with full_access export the
+// patient's, and the audit log records report_pdf_export.
+func (h *History) ExportPDF(ctx context.Context, a domain.Account, id uuid.UUID, meta domain.RequestMeta) (string, time.Time, error) {
+	r, err := h.store.ReportByID(ctx, id)
 	if err != nil {
 		return "", time.Time{}, err
 	}
-	r, err := h.store.GetReport(ctx, pid, id)
-	if err != nil {
-		return "", time.Time{}, err
+	pid := r.PatientID
+	if a.PatientID == nil || *a.PatientID != pid {
+		if _, err := h.store.OpenPatient(ctx, a.ID, pid, domain.ViewReportPDF, meta); err != nil {
+			return "", time.Time{}, err
+		}
 	}
 	fileID := r.PDFFileID
 	if fileID == nil {
@@ -306,7 +314,7 @@ func (h *History) WeeklyReports(ctx context.Context) {
 		if err != nil {
 			continue
 		}
-		r, err := h.generate(ctx, pid, card.UserID, domain.PeriodWeek, start, end, domain.GeneratedBySystem)
+		r, err := h.generate(ctx, pid, card.UserID, nil, domain.PeriodWeek, start, end, domain.GeneratedBySystem)
 		switch {
 		case errors.Is(err, domain.ErrReportExists), errors.Is(err, domain.ErrNoReadings):
 			continue

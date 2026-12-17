@@ -78,7 +78,7 @@ func TestCareTellsTheOtherSide(t *testing.T) {
 
 	store := &careFake{link: domain.CaregiverLink{UserID: caregiver}}
 	pushes := &pushLog{}
-	care := NewCare(store, pushes, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	care := NewCare(store, nil, pushes, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	care.async = func(f func()) { f() }
 
 	// Accepting an invite tells the patient who joined.

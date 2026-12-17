@@ -14,7 +14,7 @@ import (
 const patientColumns = `
 	p.id, p.user_id, p.birth_date, g.code, p.occupation, d.code, t.code,
 	p.target_min_mg_dl, p.target_max_mg_dl, p.critical_low_mg_dl, p.critical_high_mg_dl,
-	p.weight_kg, p.height_cm, p.weekly_reports_enabled, p.created_at, p.updated_at`
+	p.weight_kg, p.height_cm, p.weekly_reports_enabled, p.clinical_notes, p.created_at, p.updated_at`
 
 const patientFrom = `
 	  FROM patients p
@@ -26,7 +26,7 @@ func scanPatient(row pgx.Row) (domain.Patient, error) {
 	var p domain.Patient
 	err := row.Scan(&p.ID, &p.UserID, &p.BirthDate, &p.Gender, &p.Occupation, &p.DiabetesType, &p.Therapy,
 		&p.TargetMin, &p.TargetMax, &p.CriticalLow, &p.CriticalHigh,
-		&p.WeightKg, &p.HeightCm, &p.WeeklyReportsEnabled, &p.CreatedAt, &p.UpdatedAt)
+		&p.WeightKg, &p.HeightCm, &p.WeeklyReportsEnabled, &p.ClinicalNotes, &p.CreatedAt, &p.UpdatedAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return domain.Patient{}, domain.ErrPatientProfileNotFound
 	}
@@ -37,6 +37,13 @@ func scanPatient(row pgx.Row) (domain.Patient, error) {
 func (s *Store) GetPatient(ctx context.Context, userID uuid.UUID) (domain.Patient, error) {
 	return scanPatient(s.pool.QueryRow(ctx,
 		`SELECT `+patientColumns+patientFrom+` WHERE p.user_id = $1 AND p.deleted_at IS NULL`, userID))
+}
+
+// PatientProfile reads a live patient profile by its id, for the patient's
+// clinician (the caller checks the access).
+func (s *Store) PatientProfile(ctx context.Context, patientID uuid.UUID) (domain.Patient, error) {
+	return scanPatient(s.pool.QueryRow(ctx,
+		`SELECT `+patientColumns+patientFrom+` WHERE p.id = $1 AND p.deleted_at IS NULL`, patientID))
 }
 
 // enumIDs turns the codes of a patient into the ids of the enumeration tables.
