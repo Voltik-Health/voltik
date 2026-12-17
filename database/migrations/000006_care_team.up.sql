@@ -1,0 +1,56 @@
+-- =============================================================================
+-- 000006 · Care team (DVT-87). Run as voltik_migrations.
+-- =============================================================================
+-- The care team tables (care_invites, caregiver_links,
+-- patient_professional_assignments, emergency_contacts, company_invite_codes)
+-- already exist since 000002. This migration only adds what the API needs on
+-- top of them.
+BEGIN;
+
+-- ---------------------------------------------------------------------------
+-- 1. sms_messages: texts that are not part of an alert escalation
+-- ---------------------------------------------------------------------------
+-- A new emergency contact gets a text that tells them who added them (UC050).
+-- It goes through the same outbox as the escalation texts, without an alert.
+ALTER TABLE sms_messages
+    ADD COLUMN purpose VARCHAR(20) NOT NULL DEFAULT 'escalation'
+        CHECK (purpose IN ('escalation', 'contact_notice')),
+    ALTER COLUMN alert_id DROP NOT NULL,
+    ALTER COLUMN escalation_step DROP NOT NULL,
+    ADD CONSTRAINT ck_sms_purpose CHECK (
+           (purpose = 'escalation' AND alert_id IS NOT NULL AND escalation_step IS NOT NULL)
+        OR (purpose = 'contact_notice' AND alert_id IS NULL AND escalation_step IS NULL
+            AND alert_recipient_id IS NULL));
+
+-- ---------------------------------------------------------------------------
+-- 2. How a caregiver is related to the patient
+-- ---------------------------------------------------------------------------
+-- An optional label the patient gives ("Filha"), shown only to the patient.
+-- The invite carries it and accepting the invite copies it to the link.
+ALTER TABLE care_invites
+    ADD COLUMN relationship VARCHAR(50) CHECK (btrim(relationship) <> ''),
+    ADD CONSTRAINT ck_care_invite_relationship CHECK (relationship IS NULL OR invite_type = 'caregiver');
+ALTER TABLE caregiver_links
+    ADD COLUMN relationship VARCHAR(50) CHECK (btrim(relationship) <> '');
+
+-- ---------------------------------------------------------------------------
+-- 3. failed_code_attempts: wrong codes typed by a user
+-- ---------------------------------------------------------------------------
+-- 10 wrong codes of a kind in an hour block that kind for the rest of the
+-- hour (UC034 A4), so codes cannot be guessed. The hourly job deletes the
+-- rows older than a day.
+CREATE TABLE failed_code_attempts (
+    id BIGSERIAL PRIMARY KEY,
+    user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    code_kind VARCHAR(20) NOT NULL CHECK (code_kind IN ('care_invite', 'company_licence')),
+    attempted_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX idx_failed_code_attempts_user ON failed_code_attempts (user_id, code_kind, attempted_at);
+CREATE INDEX idx_failed_code_attempts_attempted_at ON failed_code_attempts (attempted_at);
+
+-- ---------------------------------------------------------------------------
+-- 4. Company codes are looked up without regard to case (UC034)
+-- ---------------------------------------------------------------------------
+CREATE INDEX idx_company_invite_codes_code_upper ON company_invite_codes (upper(code));
+
+COMMIT;
