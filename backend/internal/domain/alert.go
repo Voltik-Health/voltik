@@ -58,14 +58,15 @@ const (
 	SensorExpiryNotice = 24 * time.Hour
 )
 
-// What a person may see of an alert: the patient sees everything, and a
-// caregiver what the permission of their active link allows
-// (caregiver_links.permission_level).
+// What a person may see of an alert: the patient and their clinician see
+// everything, and a caregiver what the permission of their active link
+// allows (caregiver_links.permission_level).
 const (
 	AccessPatient         = "patient"
 	AccessAlertsOnly      = "alerts_only"
 	AccessAlertsAndValues = "alerts_and_values"
 	AccessFullAccess      = "full_access"
+	AccessClinician       = "clinician"
 )
 
 // Alert is a row of alerts, with the patient found through its source.

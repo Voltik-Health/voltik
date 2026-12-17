@@ -524,7 +524,7 @@ func (s *Server) ExportReportPdf(ctx context.Context, req api.ExportReportPdfReq
 	if err != nil {
 		return nil, err
 	}
-	url, expires, err := s.history.ExportPDF(ctx, a, req.ReportId)
+	url, expires, err := s.history.ExportPDF(ctx, a, req.ReportId, requestMeta(ctx))
 	if err != nil {
 		return nil, err
 	}

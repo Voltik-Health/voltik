@@ -102,6 +102,7 @@ func main() {
 	photos := jobs.NewTrigger()
 	diary.SetAnalysisWaker(photos)
 	history := service.NewHistory(store, ai, outbox, files, log)
+	care := service.NewCare(store, history, outbox, log)
 
 	router := handler.NewRouter(handler.Deps{
 		Log:         log,
@@ -125,6 +126,8 @@ func main() {
 		Files:           files,
 		SMSReceipts:     store,
 		TwilioAuthToken: twilioToken,
+
+		Care: care,
 	})
 
 	// The background work stops with ctx. On shutdown the API waits for it
@@ -150,6 +153,7 @@ func main() {
 	start(func() { jobs.EveryOrWake(ctx, log, "photo-analysis", 15*time.Second, photos, diary.AnalyzePhotos) })
 	start(func() { jobs.Every(ctx, log, "post-meal-impact", 5*time.Minute, diary.ComputeImpacts) })
 	start(func() { jobs.Every(ctx, log, "weekly-reports", 10*time.Minute, history.WeeklyReports) })
+	start(func() { jobs.Every(ctx, log, "care-invites", time.Hour, care.ExpireInvites) })
 	if cfg.SimulatorEnabled {
 		traces, err := simulator.LoadTraces()
 		if err != nil {

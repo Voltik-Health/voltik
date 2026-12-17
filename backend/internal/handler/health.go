@@ -134,10 +134,7 @@ func (s *Server) GetGlucoseSeries(ctx context.Context, req api.GetGlucoseSeriesR
 	if err != nil {
 		return nil, err
 	}
-	out := api.GlucoseSeries{Resolution: resolution, Items: make([]api.GlucoseSeriesPoint, 0, len(points))}
-	for _, p := range points {
-		out.Items = append(out.Items, api.GlucoseSeriesPoint{BucketStart: p.BucketStart.UTC(), MeanMgDl: p.Mean, MinMgDl: p.Min, MaxMgDl: p.Max, ReadingsCount: p.Count})
-	}
+	out := api.GlucoseSeries{Resolution: resolution, Items: toSeriesPoints(points)}
 	return api.GetGlucoseSeries200JSONResponse(out), nil
 }
 

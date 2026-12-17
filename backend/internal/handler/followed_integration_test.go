@@ -1,0 +1,271 @@
+package handler_test
+
+import (
+	"math"
+	"testing"
+	"time"
+
+	"github.com/voltik/voltik/backend/internal/database/dbtest"
+	"github.com/voltik/voltik/backend/internal/domain"
+)
+
+// What caregivers and clinicians see of the patients they follow (DVT-87).
+
+// followedPatients sets up two patients and their care team:
+//   - Manuel Sousa, followed by ana with alerts_only, had a critical high
+//     glucose that he already acknowledged;
+//   - Rosa Gonçalves, followed by ana with full_access and by rita, the
+//     clinician, has a critical low glucose that no one acknowledged.
+type followedPatients struct {
+	api                     testAPI
+	manuel, rosa, ana, rita *client
+	manuelID, rosaID        string // patient ids
+	anaID, ritaID           string // user ids
+	manuelLink, rosaLink    string
+	assignment              string
+	manuelAlert, rosaAlert  string
+	readingsAt              time.Time
+}
+
+func newFollowedPatients(t *testing.T) followedPatients {
+	f := followedPatients{api: newFullAPI(t)}
+	f.manuel = signUpPatient(t, f.api, "manuel", "1968-03-02")
+	f.rosa = signUpPatient(t, f.api, "rosa", "1955-07-19")
+	f.ana, f.anaID = signIn(t, f.api, "ana")
+	f.rita, f.ritaID = signIn(t, f.api, "rita")
+	f.manuelID, f.rosaID = patientID(f.manuel), patientID(f.rosa)
+	dbtest.Exec(t, `UPDATE users SET full_name = 'Manuel Sousa' WHERE id = (SELECT user_id FROM patients WHERE id = $1)`, f.manuelID)
+	dbtest.Exec(t, `UPDATE users SET full_name = 'Rosa Gonçalves' WHERE id = (SELECT user_id FROM patients WHERE id = $1)`, f.rosaID)
+	makeClinician(t, f.ritaID)
+
+	f.manuelLink = accept(f.ana, f.manuel, `{"invite_type":"caregiver","permission_level":"alerts_only"}`)["link_id"].(string)
+	f.rosaLink = accept(f.ana, f.rosa, `{"invite_type":"caregiver","permission_level":"full_access"}`)["link_id"].(string)
+	f.assignment = accept(f.rita, f.rosa, `{"invite_type":"health_professional"}`)["assignment_id"].(string)
+
+	f.readingsAt = time.Now().UTC().Truncate(time.Second)
+	manuelSensor := id(f.manuel.must(201, "POST", "/v1/me/devices", `{"device_type":"cgm_sensor","brand_model":"Libre","serial_or_mac":"S-M"}`))
+	rosaSensor := id(f.rosa.must(201, "POST", "/v1/me/devices", `{"device_type":"cgm_sensor","brand_model":"Libre","serial_or_mac":"S-R"}`))
+	f.manuel.must(200, "POST", "/v1/me/glucose-readings/batch",
+		`{"readings":[`+readingJSON("m1", f.readingsAt.Add(-2*time.Minute), 320, manuelSensor)+`]}`)
+	f.rosa.must(200, "POST", "/v1/me/glucose-readings/batch", `{"readings":[`+
+		readingJSON("r1", f.readingsAt.Add(-30*time.Minute), 150, rosaSensor)+","+
+		readingJSON("r2", f.readingsAt.Add(-time.Minute), 48, rosaSensor)+`]}`)
+	f.manuelAlert = id(items(f.manuel.must(200, "GET", "/v1/me/alerts", ""))[0].(map[string]any))
+	f.rosaAlert = id(items(f.rosa.must(200, "GET", "/v1/me/alerts", ""))[0].(map[string]any))
+	f.manuel.must(200, "POST", "/v1/me/alerts/"+f.manuelAlert+"/acknowledge", "")
+	return f
+}
+
+func TestCaregiverSeesWhatTheLevelAllows(t *testing.T) {
+	f := newFollowedPatients(t)
+	bruno, _ := signIn(t, f.api, "bruno")
+
+	// A caregiver who joined with a code gets the push of a critical alert,
+	// at every level.
+	for _, alert := range []string{f.manuelAlert, f.rosaAlert} {
+		if n := dbtest.Count(t, `SELECT count(*) FROM alert_recipients WHERE alert_id = $1 AND user_id = $2 AND channel = 'push'`,
+			alert, f.anaID); n != 1 {
+			t.Fatalf("ana gets the push of alert %s", alert)
+		}
+	}
+
+	// The list: Rosa first (a pending critical alert), then Manuel.
+	list := items(f.ana.must(200, "GET", "/v1/caregiving/patients", ""))
+	if len(list) != 2 {
+		t.Fatalf("ana follows two patients: %v", list)
+	}
+	rosa, manuel := list[0].(map[string]any), list[1].(map[string]any)
+	if rosa["full_name"] != "Rosa Gonçalves" || rosa["link_id"] != f.rosaLink || rosa["permission_level"] != "full_access" ||
+		rosa["pending_alerts"] != 1.0 || rosa["pending_critical_alerts"] != 1.0 ||
+		field(rosa["latest_glucose"], "value_mg_dl") != 48.0 || field(rosa["latest_glucose"], "range_status") != "critical_low" ||
+		len(rosa["recent_series"].([]any)) != 2 {
+		t.Fatalf("rosa: %v", rosa)
+	}
+	if manuel["full_name"] != "Manuel Sousa" || manuel["permission_level"] != "alerts_only" || manuel["pending_alerts"] != 0.0 ||
+		manuel["latest_glucose"] != nil || manuel["recent_series"] != nil {
+		t.Fatalf("alerts_only shows no values: %v", manuel)
+	}
+	if audited(t, "realtime_glucose_view", f.rosaID, f.anaID) != 1 || audited(t, "realtime_glucose_view", f.manuelID, f.anaID) != 0 {
+		t.Fatal("the list records the views of the patients whose values it shows")
+	}
+	for query, want := range map[string]int{
+		"?filter=with_alerts": 1, "?filter=out_of_range": 1, "?q=GONCALVES": 1, "?q=sousa": 1, "?q=zz": 0, "?filter=all&q=%20": 2,
+	} {
+		if n := len(items(f.ana.must(200, "GET", "/v1/caregiving/patients"+query, ""))); n != want {
+			t.Errorf("%s: %d patients, want %d", query, n, want)
+		}
+	}
+	expectCode(t, f.ana, 400, "validation_failed", "GET", "/v1/caregiving/patients?filter=everyone", "")
+	if n := len(items(bruno.must(200, "GET", "/v1/caregiving/patients", ""))); n != 0 {
+		t.Fatal("bruno follows no one")
+	}
+
+	// The dashboard with alerts_only: the alerts, without values.
+	d := f.ana.must(200, "GET", "/v1/patients/"+f.manuelID+"/dashboard", "")
+	alerts := d["alerts"].([]any)
+	if d["permission_level"] != "alerts_only" || len(alerts) != 1 || field(alerts[0], "message") != "A glicemia está muito alta." ||
+		field(alerts[0], "source_value_mg_dl") != nil || d["limits"] != nil || d["latest_glucose"] != nil || d["glucose_series"] != nil ||
+		d["latest_heart_rate"] != nil || d["meals"] != nil || d["insulin_logs"] != nil || d["activities"] != nil {
+		t.Fatalf("alerts_only dashboard: %v", d)
+	}
+	if audited(t, "realtime_glucose_view", f.manuelID, f.anaID) != 1 || audited(t, "food_diary_view", f.manuelID, f.anaID) != 0 {
+		t.Fatal("the dashboard is recorded, without the diary")
+	}
+
+	// The dashboard with full_access: everything.
+	d = f.ana.must(200, "GET", "/v1/patients/"+f.rosaID+"/dashboard", "")
+	if field(d["limits"], "target_min_mg_dl") != 70.0 || field(d["latest_glucose"], "value_mg_dl") != 48.0 ||
+		field(d["glucose_series"], "resolution") != "15m" || len(field(d["glucose_series"], "items").([]any)) != 2 ||
+		len(d["alerts"].([]any)) != 1 || field(d["alerts"].([]any)[0], "source_value_mg_dl") != 48.0 ||
+		d["meals"] == nil || len(d["meals"].([]any)) != 0 || d["insulin_logs"] == nil || d["activities"] == nil {
+		t.Fatalf("full_access dashboard: %v", d)
+	}
+	if audited(t, "food_diary_view", f.rosaID, f.anaID) != 1 {
+		t.Fatal("full_access records the diary view")
+	}
+	from := at(f.readingsAt.Add(-15 * 24 * time.Hour))
+	expectCode(t, f.ana, 400, "validation_failed", "GET", "/v1/patients/"+f.rosaID+"/dashboard?from="+from, "")
+	expectCode(t, f.ana, 400, "validation_failed", "GET", "/v1/patients/"+f.rosaID+"/dashboard?resolution=2h", "")
+	if d = f.ana.must(200, "GET", "/v1/patients/"+f.rosaID+"/dashboard?resolution=1h&from="+at(f.readingsAt.Add(-time.Hour)), ""); field(d["glucose_series"], "resolution") != "1h" {
+		t.Fatalf("1h buckets: %v", d)
+	}
+
+	// The alerts of a followed patient.
+	page := items(f.ana.must(200, "GET", "/v1/patients/"+f.manuelID+"/alerts", ""))
+	if len(page) != 1 || field(page[0], "source_value_mg_dl") != nil {
+		t.Fatalf("alerts_only history: %v", page)
+	}
+	expectCode(t, f.ana, 400, "validation_failed", "GET", "/v1/patients/"+f.manuelID+"/alerts?severity=loud", "")
+
+	// No access, no data: strangers, the clinician on the caregivers' dashboard, revoked caregivers.
+	expectCode(t, bruno, 404, "not_found", "GET", "/v1/patients/"+f.rosaID+"/dashboard", "")
+	expectCode(t, bruno, 404, "not_found", "GET", "/v1/patients/"+f.rosaID+"/alerts", "")
+	expectCode(t, f.rita, 404, "not_found", "GET", "/v1/patients/"+f.rosaID+"/dashboard", "")
+	expectCode(t, f.ana, 404, "not_found", "GET", "/v1/patients/"+f.manuelID+"/reports", "")
+	f.manuel.must(204, "POST", "/v1/me/caregivers/"+f.manuelLink+"/revoke", "")
+	expectCode(t, f.ana, 404, "not_found", "GET", "/v1/patients/"+f.manuelID+"/dashboard", "")
+	if n := len(items(f.ana.must(200, "GET", "/v1/caregiving/patients", ""))); n != 1 {
+		t.Fatal("a revoked link leaves the list")
+	}
+}
+
+func TestClinicianSeesTheRecord(t *testing.T) {
+	f := newFollowedPatients(t)
+
+	expectCode(t, f.ana, 403, "forbidden", "GET", "/v1/professional/patients", "")
+	list := items(f.rita.must(200, "GET", "/v1/professional/patients", ""))
+	if len(list) != 1 {
+		t.Fatalf("rita follows rosa: %v", list)
+	}
+	rosa := list[0].(map[string]any)
+	age := float64(domain.AgeOn(time.Date(1955, 7, 19, 0, 0, 0, 0, time.UTC), domain.LisbonDate(time.Now())))
+	below, _ := rosa["time_below_range_percent"].(float64)
+	if rosa["assignment_id"] != f.assignment || rosa["full_name"] != "Rosa Gonçalves" || rosa["age"] != age || rosa["diabetes_type"] != "type_1" ||
+		field(rosa["latest_glucose"], "range_status") != "critical_low" || below < 16 || below > 20 ||
+		math.Abs(rosa["time_in_range_percent"].(float64)+below-100) > 0.01 || rosa["critical_alerts_7d"] != 1.0 || rosa["pending_alerts"] != 1.0 ||
+		rosa["next_consultation_at"] != nil {
+		t.Fatalf("rosa: %v", rosa)
+	}
+	if audited(t, "realtime_glucose_view", f.rosaID, f.ritaID) != 1 {
+		t.Fatal("the list records the view")
+	}
+	for query, want := range map[string]int{"?filter=with_alerts": 1, "?filter=out_of_range": 1, "?q=manuel": 0} {
+		if n := len(items(f.rita.must(200, "GET", "/v1/professional/patients"+query, ""))); n != want {
+			t.Errorf("%s: %d patients, want %d", query, n, want)
+		}
+	}
+
+	// The record.
+	dbtest.Exec(t, `INSERT INTO teleconsultations (assignment_id, scheduled_at) VALUES ($1, now() + interval '3 days')`, f.assignment)
+	seen := audited(t, "realtime_glucose_view", f.rosaID, f.ritaID)
+	r := f.rita.must(200, "GET", "/v1/patients/"+f.rosaID+"/clinical-record", "")
+	alerts := r["alerts"].([]any)
+	if r["assignment_id"] != f.assignment || r["age"] != age || field(r["profile"], "clinical_notes") != nil ||
+		field(r["stats"], "readings_count") != 2.0 || field(r["glucose_series"], "resolution") != "1h" ||
+		len(alerts) != 1 || field(alerts[0], "source_value_mg_dl") != 48.0 || len(r["meals"].([]any)) != 0 ||
+		r["latest_report"] != nil || r["next_consultation_at"] == nil {
+		t.Fatalf("record: %v", r)
+	}
+	if audited(t, "realtime_glucose_view", f.rosaID, f.ritaID) != seen+1 || audited(t, "food_diary_view", f.rosaID, f.ritaID) != 1 {
+		t.Fatal("the record is recorded")
+	}
+	expectCode(t, f.ana, 404, "not_found", "GET", "/v1/patients/"+f.rosaID+"/clinical-record", "")
+	expectCode(t, f.rita, 404, "not_found", "GET", "/v1/patients/"+f.manuelID+"/clinical-record", "")
+	expectCode(t, f.rita, 400, "validation_failed", "GET", "/v1/patients/"+f.rosaID+"/clinical-record?from="+at(f.readingsAt.Add(-91*24*time.Hour)), "")
+	if page := items(f.rita.must(200, "GET", "/v1/patients/"+f.rosaID+"/alerts", "")); len(page) != 1 || field(page[0], "source_value_mg_dl") != 48.0 {
+		t.Fatalf("the clinician sees the values of the alerts: %v", page)
+	}
+
+	// The clinical notes: the clinician writes them, the patient reads them.
+	notes := f.rita.must(200, "PATCH", "/v1/patients/"+f.rosaID+"/clinical-notes", `{"clinical_notes":"  Rever a medicação.\nMarcar análises. "}`)
+	if notes["clinical_notes"] != "Rever a medicação.\nMarcar análises." || notes["updated_at"] == nil {
+		t.Fatalf("notes: %v", notes)
+	}
+	if p := f.rosa.must(200, "GET", "/v1/me/patient", ""); p["clinical_notes"] != "Rever a medicação.\nMarcar análises." {
+		t.Fatalf("rosa reads the notes: %v", p)
+	}
+	expectCode(t, f.rita, 400, "validation_failed", "PATCH", "/v1/patients/"+f.rosaID+"/clinical-notes", `{}`)
+	expectCode(t, f.ana, 404, "not_found", "PATCH", "/v1/patients/"+f.rosaID+"/clinical-notes", `{"clinical_notes":"x"}`)
+	if notes = f.rita.must(200, "PATCH", "/v1/patients/"+f.rosaID+"/clinical-notes", `{"clinical_notes":null}`); notes["clinical_notes"] != nil {
+		t.Fatalf("null clears the notes: %v", notes)
+	}
+	if audited(t, "clinical_notes_change", f.rosaID, f.ritaID) != 2 {
+		t.Fatal("each change of the notes is recorded")
+	}
+
+	// When the follow-up ends, the access ends.
+	f.rosa.must(204, "POST", "/v1/assignments/"+f.assignment+"/end", "")
+	expectCode(t, f.rita, 404, "not_found", "GET", "/v1/patients/"+f.rosaID+"/clinical-record", "")
+	expectCode(t, f.rita, 404, "not_found", "PATCH", "/v1/patients/"+f.rosaID+"/clinical-notes", `{"clinical_notes":"x"}`)
+	if n := len(items(f.rita.must(200, "GET", "/v1/professional/patients", ""))); n != 0 {
+		t.Fatal("an ended follow-up leaves the list")
+	}
+}
+
+func TestReportsOfFollowedPatients(t *testing.T) {
+	f := newFollowedPatients(t)
+	bruno, _ := signIn(t, f.api, "bruno")
+	today := domain.LisbonDate(time.Now())
+	period := `{"period_type":"custom","start_date":"` + today.AddDate(0, 0, -1).Format(time.DateOnly) + `","end_date":"` + today.Format(time.DateOnly) + `"}`
+
+	// Only the clinician generates them, as a professional of the follow-up.
+	expectCode(t, f.ana, 404, "not_found", "POST", "/v1/patients/"+f.rosaID+"/reports", period)
+	report := f.rita.must(201, "POST", "/v1/patients/"+f.rosaID+"/reports", period)
+	if report["generated_by_role"] != "professional" {
+		t.Fatalf("report: %v", report)
+	}
+	if n := dbtest.Count(t, `SELECT count(*) FROM clinical_reports WHERE id = $1 AND assignment_id = $2`, id(report), f.assignment); n != 1 {
+		t.Fatal("the report belongs to the follow-up")
+	}
+	if r := f.rita.must(200, "GET", "/v1/patients/"+f.rosaID+"/clinical-record", ""); field(r["latest_report"], "id") != id(report) {
+		t.Fatalf("the record shows the latest report: %v", r["latest_report"])
+	}
+
+	// The clinician and full_access caregivers read them and export the PDF.
+	for _, c := range []*client{f.rita, f.ana} {
+		if list := items(c.must(200, "GET", "/v1/patients/"+f.rosaID+"/reports", "")); len(list) != 1 {
+			t.Fatalf("reports: %v", list)
+		}
+		if link := c.must(200, "GET", "/v1/reports/"+id(report)+"/pdf", ""); link["url"] == nil {
+			t.Fatalf("PDF: %v", link)
+		}
+	}
+	if audited(t, "report_view", f.rosaID, f.anaID) != 1 || audited(t, "report_pdf_export", f.rosaID, f.anaID) != 1 ||
+		audited(t, "report_pdf_export", f.rosaID, f.ritaID) != 1 {
+		t.Fatal("reading and exporting are recorded")
+	}
+	rosaUser := f.rosa.must(200, "GET", "/v1/me", "")["id"].(string)
+	f.rosa.must(200, "GET", "/v1/reports/"+id(report)+"/pdf", "")
+	if audited(t, "report_pdf_export", f.rosaID, rosaUser) != 0 {
+		t.Fatal("the patient's own export is not recorded")
+	}
+	expectCode(t, bruno, 404, "not_found", "GET", "/v1/reports/"+id(report)+"/pdf", "")
+	expectCode(t, f.manuel, 404, "not_found", "GET", "/v1/reports/"+id(report)+"/pdf", "")
+	expectCode(t, bruno, 404, "not_found", "GET", "/v1/patients/"+f.rosaID+"/reports", "")
+
+	// The clinician's reports count towards the patient's 20 a day.
+	dbtest.Exec(t, `INSERT INTO clinical_reports (patient_id, period_type, start_date, end_date, generated_by_role,
+		time_in_range_percent, time_below_range_percent, time_above_range_percent, mean_glucose_mg_dl)
+		SELECT $1, 'day', $2::date, $2::date, 'patient', 75, 25, 0, 112 FROM generate_series(1, 19)`, f.rosaID, today)
+	expectCode(t, f.rita, 429, "rate_limited", "POST", "/v1/patients/"+f.rosaID+"/reports", period)
+}

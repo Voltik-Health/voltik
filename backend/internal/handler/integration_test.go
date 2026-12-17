@@ -52,6 +52,7 @@ type testAPI struct {
 	alerts  *service.Alerts
 	diary   *service.Diary
 	history *service.History
+	care    *service.Care
 }
 
 const testSecret = "0123456789abcdef0123456789abcdef"
@@ -62,12 +63,14 @@ func newFullAPI(t *testing.T) testAPI {
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
 	files := service.NewFiles([]byte(testSecret), "http://voltik.test", store)
 	ai := &cannedAI{}
+	history := service.NewHistory(store, ai, quiet{}, files, log)
 	a := testAPI{
 		store:   store,
 		health:  service.NewHealth(store, quiet{}, service.NoPredictions{}, log),
 		alerts:  service.NewAlerts(store, quiet{}, quiet{}, log),
 		diary:   service.NewDiary(store, ai, quiet{}, log),
-		history: service.NewHistory(store, ai, quiet{}, files, log),
+		history: history,
+		care:    service.NewCare(store, history, quiet{}, log),
 	}
 	a.Handler = handler.NewRouter(handler.Deps{
 		Log:         log,
@@ -89,6 +92,7 @@ func newFullAPI(t *testing.T) testAPI {
 		History:     a.history,
 		Files:       files,
 		SMSReceipts: store,
+		Care:        a.care,
 	})
 	return a
 }
