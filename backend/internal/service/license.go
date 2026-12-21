@@ -2,7 +2,6 @@ package service
 
 import (
 	"context"
-	"errors"
 
 	"github.com/voltik/voltik/backend/internal/domain"
 )
@@ -29,13 +28,9 @@ func (c *Care) RedeemCode(ctx context.Context, a domain.Account, code string) (d
 	if code == "" {
 		return domain.License{}, domain.Invalid("code", "must not be blank")
 	}
-	if err := c.checkFailedCodes(ctx, a.ID, domain.CodeKindCompanyLicence); err != nil {
-		return domain.License{}, err
-	}
-	err = c.store.RedeemCompanyCode(ctx, pid, code, domain.LisbonDate(c.now()))
-	if errors.Is(err, domain.ErrCodeNotFound) || errors.Is(err, domain.ErrCodeUnavailable) {
-		return domain.License{}, c.failedCode(ctx, a.ID, domain.CodeKindCompanyLicence, err)
-	}
+	err = c.tryCode(ctx, a.ID, domain.CodeKindCompanyLicence, func() error {
+		return c.store.RedeemCompanyCode(ctx, pid, code, domain.LisbonDate(c.now()))
+	})
 	if err != nil {
 		return domain.License{}, err
 	}

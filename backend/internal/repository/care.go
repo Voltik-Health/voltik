@@ -152,7 +152,9 @@ func (s *Store) AcceptCareInvite(ctx context.Context, userID uuid.UUID, code str
 			err = tx.QueryRow(ctx, `SELECT id FROM health_professionals WHERE user_id = $1 AND deleted_at IS NULL`, userID).
 				Scan(&professionalID)
 			if errors.Is(err, pgx.ErrNoRows) {
-				return domain.ErrForbidden
+				// The same answer as for a wrong code: whoever guesses codes must not
+				// learn that this one exists.
+				return domain.ErrInviteNotFound
 			}
 			if err != nil {
 				return err
@@ -197,23 +199,38 @@ func (s *Store) ExpireCareInvites(ctx context.Context, now time.Time) (int64, er
 	return tag.RowsAffected(), nil
 }
 
-// FailedCodes counts the user's wrong codes of a kind since the given
-// instant, and returns when the oldest of them was typed.
-func (s *Store) FailedCodes(ctx context.Context, userID uuid.UUID, kind string, since time.Time) (int, time.Time, error) {
-	var n int
-	var oldest *time.Time
-	err := s.pool.QueryRow(ctx, `
-		SELECT count(*), min(attempted_at) FROM failed_code_attempts
-		 WHERE user_id = $1 AND code_kind = $2 AND attempted_at >= $3`, userID, kind, since).Scan(&n, &oldest)
-	if err != nil || oldest == nil {
-		return n, time.Time{}, err
-	}
-	return n, *oldest, nil
+// ReserveCodeAttempt saves that the user is about to try a code of a kind and
+// returns the attempt, or a RateLimitError when the user has no attempts left
+// (domain.CodeAttemptAllowed). The attempts of a user and kind are saved one
+// at a time, so requests at the same time cannot pass the limit.
+func (s *Store) ReserveCodeAttempt(ctx context.Context, userID uuid.UUID, kind string, now time.Time) (int64, error) {
+	var id int64
+	err := database.WithTx(ctx, s.pool, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`, userID.String()+":"+kind); err != nil {
+			return err
+		}
+		// Counted in a second statement, which sees the attempts saved while this
+		// one waited for the lock.
+		var n int
+		var oldest *time.Time
+		err := tx.QueryRow(ctx, `
+			SELECT count(*), min(attempted_at) FROM failed_code_attempts
+			 WHERE user_id = $1 AND code_kind = $2 AND attempted_at > $3`, userID, kind, now.Add(-domain.FailedCodeWindow)).Scan(&n, &oldest)
+		if err != nil {
+			return err
+		}
+		if err := domain.CodeAttemptAllowed(n, oldest, now); err != nil {
+			return err
+		}
+		return tx.QueryRow(ctx, `
+			INSERT INTO failed_code_attempts (user_id, code_kind, attempted_at) VALUES ($1, $2, $3) RETURNING id`, userID, kind, now).Scan(&id)
+	})
+	return id, err
 }
 
-// RecordFailedCode remembers a wrong code.
-func (s *Store) RecordFailedCode(ctx context.Context, userID uuid.UUID, kind string) error {
-	_, err := s.pool.Exec(ctx, `INSERT INTO failed_code_attempts (user_id, code_kind) VALUES ($1, $2)`, userID, kind)
+// ForgetCodeAttempt takes back an attempt: its code was right.
+func (s *Store) ForgetCodeAttempt(ctx context.Context, id int64) error {
+	_, err := s.pool.Exec(ctx, `DELETE FROM failed_code_attempts WHERE id = $1`, id)
 	return err
 }
 

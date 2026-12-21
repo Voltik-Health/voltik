@@ -4505,8 +4505,8 @@ paths:
       summary: Accept an invite
       description: |
         Any signed-in user can accept a caregiver invite, without a patient
-        profile. A health_professional invite needs a Voltik clinician
-        profile (403 `forbidden` otherwise).
+        profile. A health_professional invite is only for users with a Voltik
+        clinician profile: for anyone else the code does not exist (404).
 
         - **Caregiver:** links the caller to the patient with the invite's
           permission level. Someone linked before keeps the same link: a
@@ -4557,18 +4557,8 @@ paths:
           $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthenticated'
-        '403':
-          description: The invite is for a clinician, and the caller has no clinician profile.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
-              example:
-                code: forbidden
-                message: Only Voltik clinicians can accept this invite.
-                details: []
         '404':
-          description: No pending invite has this code.
+          description: No pending invite that the caller can accept has this code.
           content:
             application/json:
               schema:

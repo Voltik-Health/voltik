@@ -3,6 +3,7 @@ package handler_test
 import (
 	"context"
 	"net/http/httptest"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -102,8 +103,13 @@ func TestClinicianInvites(t *testing.T) {
 	rita, ritaID := signIn(t, api, "rita")
 	pid := patientID(manuel)
 
+	// Before Rita is a clinician the code does not exist for them, and it counts
+	// as a wrong one.
 	code := invite(manuel, `{"invite_type":"health_professional"}`)
-	expectCode(t, rita, 403, "forbidden", "POST", "/v1/care-invites/accept", `{"code":"`+code+`"}`)
+	expectCode(t, rita, 404, "invite_not_found", "POST", "/v1/care-invites/accept", `{"code":"`+code+`"}`)
+	if n := dbtest.Count(t, `SELECT count(*) FROM failed_code_attempts WHERE user_id = $1`, ritaID); n != 1 {
+		t.Fatalf("%d wrong codes, want 1", n)
+	}
 	makeClinician(t, ritaID)
 	accepted := rita.must(200, "POST", "/v1/care-invites/accept", `{"code":"`+code+`"}`)
 	if accepted["invite_type"] != "health_professional" || accepted["assignment_id"] == nil || accepted["link_id"] != nil || accepted["permission_level"] != nil {
@@ -170,9 +176,21 @@ func TestWrongCodesAreLimited(t *testing.T) {
 	if rec.Code != 429 || rec.Header().Get("Retry-After") == "" {
 		t.Fatalf("after 10 wrong codes even the right one waits: %d %s", rec.Code, rec.Body.String())
 	}
-	// An hour later the right code works.
+	// An hour later the right code works, and does not count.
 	dbtest.Exec(t, `UPDATE failed_code_attempts SET attempted_at = attempted_at - interval '61 minutes' WHERE user_id = $1`, anaID)
 	ana.must(200, "POST", "/v1/care-invites/accept", `{"code":"`+code+`"}`)
+	if n := dbtest.Count(t, `SELECT count(*) FROM failed_code_attempts WHERE user_id = $1 AND attempted_at > now() - interval '1 hour'`, anaID); n != 0 {
+		t.Fatalf("%d attempts after a right code", n)
+	}
+
+	// Sent at the same time, only 10 codes are tried.
+	joana, _ := signIn(t, api, "joana")
+	if got := atOnce(15, func() int {
+		status, _ := joana.call("POST", "/v1/care-invites/accept", `{"code":"YYYYYYYY"}`)
+		return status
+	}); !slices.Equal(got, slices.Concat(slices.Repeat([]int{404}, 10), slices.Repeat([]int{429}, 5))) {
+		t.Fatalf("15 wrong codes at once: %v", got)
+	}
 }
 
 // accept makes the client a caregiver or a clinician of the patient and

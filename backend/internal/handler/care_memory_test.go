@@ -42,14 +42,21 @@ type memCare struct {
 	used        map[uuid.UUID]bool // invites accepted
 	links       []domain.CaregiverLink
 	assignments []domain.ClinicianAssignment
-	failed      map[string][]time.Time // wrong codes, by user and kind
-	audits      []string               // "operation patient actor"
+	attempts    map[int64]memAttempt // codes tried that were not right
+	lastAttempt int64
+	audits      []string // "operation patient actor"
 	notes       map[uuid.UUID]*string
 	contacts    map[uuid.UUID][]domain.EmergencyContact
 	notices     map[uuid.UUID][]string // the numbers each patient's notices went to
 	reports     map[uuid.UUID][]domain.Report
 	codes       map[string]string // company code → status
 	licensed    map[uuid.UUID]bool
+}
+
+type memAttempt struct {
+	userID uuid.UUID
+	kind   string
+	at     time.Time
 }
 
 func (m *memCare) LoadAccount(_ context.Context, id uuid.UUID) (domain.Account, error) {
@@ -123,7 +130,7 @@ func (m *memCare) AcceptCareInvite(_ context.Context, userID uuid.UUID, code str
 			out.LinkID = &link.ID
 		} else {
 			if !m.accounts[userID].HasRole(domain.RoleHealthProfessional) {
-				return domain.AcceptedInvite{}, domain.ErrForbidden
+				return domain.AcceptedInvite{}, domain.ErrInviteNotFound
 			}
 			a := domain.ClinicianAssignment{ID: uuid.New(), PatientID: p.PatientID, ProfessionalID: uuid.New(), ProfessionalUserID: userID,
 				FullName: m.accounts[userID].FullName, Specialty: "endocrinology", SpecialtyLabel: "Endocrinologia",
@@ -137,25 +144,30 @@ func (m *memCare) AcceptCareInvite(_ context.Context, userID uuid.UUID, code str
 	return domain.AcceptedInvite{}, domain.ErrInviteNotFound
 }
 
-func (m *memCare) FailedCodes(_ context.Context, userID uuid.UUID, kind string, since time.Time) (int, time.Time, error) {
+func (m *memCare) ReserveCodeAttempt(_ context.Context, userID uuid.UUID, kind string, now time.Time) (int64, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	n, oldest := 0, time.Time{}
-	for _, at := range m.failed[userID.String()+kind] {
-		if at.After(since) {
-			if n == 0 || at.Before(oldest) {
-				oldest = at
+	n := 0
+	var oldest *time.Time
+	for _, a := range m.attempts {
+		if a.userID == userID && a.kind == kind && a.at.After(now.Add(-domain.FailedCodeWindow)) {
+			if n++; oldest == nil || a.at.Before(*oldest) {
+				oldest = &a.at
 			}
-			n++
 		}
 	}
-	return n, oldest, nil
+	if err := domain.CodeAttemptAllowed(n, oldest, now); err != nil {
+		return 0, err
+	}
+	m.lastAttempt++
+	m.attempts[m.lastAttempt] = memAttempt{userID, kind, now}
+	return m.lastAttempt, nil
 }
 
-func (m *memCare) RecordFailedCode(_ context.Context, userID uuid.UUID, kind string) error {
+func (m *memCare) ForgetCodeAttempt(_ context.Context, id int64) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	m.failed[userID.String()+kind] = append(m.failed[userID.String()+kind], time.Now())
+	delete(m.attempts, id)
 	return nil
 }
 
@@ -593,7 +605,7 @@ type memAPI struct {
 func newMemAPI(t *testing.T) *memAPI {
 	t.Helper()
 	m := &memCare{accounts: map[uuid.UUID]domain.Account{}, patients: map[uuid.UUID]domain.PatientCard{}, used: map[uuid.UUID]bool{},
-		failed: map[string][]time.Time{}, notes: map[uuid.UUID]*string{}, contacts: map[uuid.UUID][]domain.EmergencyContact{},
+		attempts: map[int64]memAttempt{}, notes: map[uuid.UUID]*string{}, contacts: map[uuid.UUID][]domain.EmergencyContact{},
 		notices: map[uuid.UUID][]string{}, reports: map[uuid.UUID][]domain.Report{},
 		codes: map[string]string{}, licensed: map[uuid.UUID]bool{}}
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
@@ -668,14 +680,25 @@ func TestMemoryCareInvitesAndTeam(t *testing.T) {
 	api.pushes.waitPush(t, manuelAcc.ID, service.CareEventCaregiverJoined)
 	own := invite(manuel, `{"invite_type":"caregiver","permission_level":"alerts_only"}`)
 	expectCode(t, manuel, 422, "self_link", "POST", "/v1/care-invites/accept", `{"code":"`+own+`"}`)
+	if n := len(api.store.attempts); n != 0 {
+		t.Fatalf("%d right codes count as wrong", n)
+	}
+	// For someone who is not a clinician, a clinician's code does not exist.
 	clinicianCode := invite(manuel, `{"invite_type":"health_professional"}`)
-	expectCode(t, ana, 403, "forbidden", "POST", "/v1/care-invites/accept", `{"code":"`+clinicianCode+`"}`)
+	expectCode(t, ana, 404, "invite_not_found", "POST", "/v1/care-invites/accept", `{"code":"`+clinicianCode+`"}`)
+	if n := len(api.store.attempts); n != 1 {
+		t.Fatalf("%d wrong codes, want 1", n)
+	}
 	assignment := rita.must(200, "POST", "/v1/care-invites/accept", `{"code":"`+clinicianCode+`"}`)["assignment_id"].(string)
 	api.pushes.waitPush(t, manuelAcc.ID, service.CareEventClinicianJoined)
 
-	// 10 wrong codes in an hour block even a good one.
-	for range 10 {
-		expectCode(t, joana, 404, "invite_not_found", "POST", "/v1/care-invites/accept", `{"code":"ZZZZ2222"}`)
+	// 10 wrong codes in an hour block even a good one, also when they are sent
+	// at the same time.
+	if got := atOnce(15, func() int {
+		status, _ := joana.call("POST", "/v1/care-invites/accept", `{"code":"ZZZZ2222"}`)
+		return status
+	}); !slices.Equal(got, slices.Concat(slices.Repeat([]int{404}, 10), slices.Repeat([]int{429}, 5))) {
+		t.Fatalf("15 wrong codes at once: %v", got)
 	}
 	good := invite(manuel, `{"invite_type":"caregiver","permission_level":"alerts_only"}`)
 	expectCode(t, joana, 429, "rate_limited", "POST", "/v1/care-invites/accept", `{"code":"`+good+`"}`)

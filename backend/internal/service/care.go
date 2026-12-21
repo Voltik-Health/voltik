@@ -20,8 +20,8 @@ type CareStore interface {
 	CancelCareInvite(ctx context.Context, patientID, inviteID uuid.UUID) error
 	AcceptCareInvite(ctx context.Context, userID uuid.UUID, code string, today time.Time) (domain.AcceptedInvite, error)
 	ExpireCareInvites(ctx context.Context, now time.Time) (int64, error)
-	FailedCodes(ctx context.Context, userID uuid.UUID, kind string, since time.Time) (int, time.Time, error)
-	RecordFailedCode(ctx context.Context, userID uuid.UUID, kind string) error
+	ReserveCodeAttempt(ctx context.Context, userID uuid.UUID, kind string, now time.Time) (int64, error)
+	ForgetCodeAttempt(ctx context.Context, id int64) error
 
 	CareTeam(ctx context.Context, patientID uuid.UUID) (domain.CareTeam, error)
 	UpdateCaregiver(ctx context.Context, patientID, linkID uuid.UUID, c domain.CaregiverChange) (domain.CaregiverLink, bool, error)
@@ -70,6 +70,9 @@ func NewCare(store CareStore, history *History, notifier Notifier, log *slog.Log
 	return &Care{store: store, history: history, notifier: notifier, log: log, now: time.Now, random: rand.Reader,
 		async: func(f func()) { go f() }}
 }
+
+// forgetTimeout is how long taking back a code attempt may last.
+const forgetTimeout = 5 * time.Second
 
 // Pushes about the care team (care_team_changed in the contract).
 const (
@@ -142,16 +145,14 @@ func (c *Care) AcceptInvite(ctx context.Context, a domain.Account, code string) 
 	if code == "" {
 		return domain.AcceptedInvite{}, domain.Invalid("code", "must not be blank")
 	}
-	if err := c.checkFailedCodes(ctx, a.ID, domain.CodeKindCareInvite); err != nil {
-		return domain.AcceptedInvite{}, err
-	}
-	if !domain.ValidInviteCode(code) {
-		return domain.AcceptedInvite{}, c.failedCode(ctx, a.ID, domain.CodeKindCareInvite, domain.ErrInviteNotFound)
-	}
-	acc, err := c.store.AcceptCareInvite(ctx, a.ID, code, domain.LisbonDate(c.now()))
-	if errors.Is(err, domain.ErrInviteNotFound) {
-		return domain.AcceptedInvite{}, c.failedCode(ctx, a.ID, domain.CodeKindCareInvite, err)
-	}
+	var acc domain.AcceptedInvite
+	err := c.tryCode(ctx, a.ID, domain.CodeKindCareInvite, func() (err error) {
+		if !domain.ValidInviteCode(code) {
+			return domain.ErrInviteNotFound
+		}
+		acc, err = c.store.AcceptCareInvite(ctx, a.ID, code, domain.LisbonDate(c.now()))
+		return err
+	})
 	if err != nil {
 		return domain.AcceptedInvite{}, err
 	}
@@ -177,28 +178,24 @@ func (c *Care) ExpireInvites(ctx context.Context) {
 
 // --- Wrong codes (UC034 A4) --------------------------------------------------
 
-// checkFailedCodes answers 429 while the user has 10 wrong codes of the kind
-// in the last hour, until the oldest of them is an hour old.
-func (c *Care) checkFailedCodes(ctx context.Context, userID uuid.UUID, kind string) error {
-	now := c.now()
-	n, oldest, err := c.store.FailedCodes(ctx, userID, kind, now.Add(-domain.FailedCodeWindow))
+// tryCode runs try, which looks for a code, as one of the 10 attempts a user
+// has in an hour (429 when there are none left). The attempt is saved before
+// the code is tried, so requests at the same time cannot pass the limit, and
+// taken back only when the code was right. An attempt whose answer never came
+// (the caller left, the database failed) counts as a wrong code.
+func (c *Care) tryCode(ctx context.Context, userID uuid.UUID, kind string, try func() error) error {
+	attempt, err := c.store.ReserveCodeAttempt(ctx, userID, kind, c.now())
 	if err != nil {
 		return err
 	}
-	if n < domain.MaxFailedCodes {
-		return nil
-	}
-	wait := oldest.Add(domain.FailedCodeWindow).Sub(now)
-	if wait < time.Second {
-		wait = time.Second
-	}
-	return domain.RateLimited("Too many wrong codes. Try again later.", wait)
-}
-
-// failedCode records the wrong code and returns err.
-func (c *Care) failedCode(ctx context.Context, userID uuid.UUID, kind string, err error) error {
-	if rerr := c.store.RecordFailedCode(ctx, userID, kind); rerr != nil {
-		return rerr
+	err = try()
+	if err == nil || errors.Is(err, domain.ErrSelfLink) || errors.Is(err, domain.ErrAlreadyLicensed) {
+		// Even if the caller has left: the code was used, so it must not count.
+		ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), forgetTimeout)
+		defer cancel()
+		if ferr := c.store.ForgetCodeAttempt(ctx, attempt); ferr != nil {
+			c.log.Warn("codes: a right code still counts as an attempt", "kind", kind, "error", ferr)
+		}
 	}
 	return err
 }

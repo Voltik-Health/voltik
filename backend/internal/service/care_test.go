@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"errors"
 	"io"
 	"log/slog"
 	"slices"
@@ -23,14 +24,31 @@ type careFake struct {
 	revoked      bool
 	left         [2]uuid.UUID // the patient and the patient's user
 	ended        domain.EndedFollowUp
+	attempts     int    // codes that count towards the limit
+	acceptErr    error  // the answer of AcceptCareInvite
+	onAccept     func() // runs while the code is tried
 }
 
-func (f *careFake) FailedCodes(context.Context, uuid.UUID, string, time.Time) (int, time.Time, error) {
-	return 0, time.Time{}, nil
+func (f *careFake) ReserveCodeAttempt(context.Context, uuid.UUID, string, time.Time) (int64, error) {
+	f.attempts++
+	return 1, nil
+}
+
+func (f *careFake) ForgetCodeAttempt(ctx context.Context, _ int64) error {
+	if ctx.Err() == nil {
+		f.attempts--
+	}
+	return ctx.Err()
 }
 
 func (f *careFake) AcceptCareInvite(context.Context, uuid.UUID, string, time.Time) (domain.AcceptedInvite, error) {
-	return f.accepted, nil
+	if f.attempts == 0 {
+		panic("the code is tried before the attempt is saved")
+	}
+	if f.onAccept != nil {
+		f.onAccept()
+	}
+	return f.accepted, f.acceptErr
 }
 
 func (f *careFake) UpdateCaregiver(context.Context, uuid.UUID, uuid.UUID, domain.CaregiverChange) (domain.CaregiverLink, bool, error) {
@@ -68,6 +86,40 @@ func (p *pushLog) expect(t *testing.T, want ...string) {
 		t.Fatalf("pushes = %q, want %q", *p, want)
 	}
 	*p = nil
+}
+
+// An attempt is saved before the code is tried, and only a right code takes it
+// back: also when the caller leaves in the middle.
+func TestCodeAttempts(t *testing.T) {
+	unavailable := errors.New("the database is gone")
+	for _, c := range []struct {
+		answer error
+		counts int
+	}{
+		{nil, 0},
+		{domain.ErrSelfLink, 0}, // the patient's own code
+		{domain.ErrInviteNotFound, 1},
+		{context.Canceled, 1},
+		{unavailable, 1},
+	} {
+		ctx, leave := context.WithCancel(context.Background())
+		store := &careFake{acceptErr: c.answer, onAccept: leave}
+		care := NewCare(store, nil, &pushLog{}, slog.New(slog.NewTextHandler(io.Discard, nil)))
+		care.async = func(f func()) { f() }
+		if _, err := care.AcceptInvite(ctx, domain.Account{User: domain.User{ID: uuid.New()}}, "ABCD2345"); !errors.Is(err, c.answer) {
+			t.Errorf("answer %v, want %v", err, c.answer)
+		}
+		if store.attempts != c.counts {
+			t.Errorf("%v: %d attempts count, want %d", c.answer, store.attempts, c.counts)
+		}
+	}
+
+	// A code that cannot be one is not looked for, and counts all the same.
+	store := &careFake{onAccept: func() { t.Error("looked for in the database") }}
+	care := NewCare(store, nil, &pushLog{}, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	if _, err := care.AcceptInvite(context.Background(), domain.Account{}, "0000"); !errors.Is(err, domain.ErrInviteNotFound) || store.attempts != 1 {
+		t.Errorf("a code of 4 characters: %v, %d attempts", err, store.attempts)
+	}
 }
 
 func TestCareTellsTheOtherSide(t *testing.T) {

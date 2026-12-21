@@ -45,12 +45,12 @@ Only then does the API read the data. If the audit rows cannot be written, nothi
   - codes have 8 characters and no 0, O, 1 or I;
   - they are valid for 72 hours;
   - a patient has at most 10 pending invites;
-  - a wrong, used or expired code always answers 404 `invite_not_found`.
+  - a wrong, used or expired code always answers 404 `invite_not_found`, and so does a clinician's code used by someone who is not a clinician.
 - **Company codes:**
   - an unknown or revoked code answers 404 `code_not_found`;
   - a used or expired code, or the code of a company that is not active, answers 409 `code_unavailable`;
   - a patient redeems one code only.
-- **Wrong codes:** 10 of a kind in an hour answer 429 until the hour has passed (`failed_code_attempts`). The hourly job forgets the attempts older than a day.
+- **Wrong codes:** 10 of a kind in an hour answer 429 until the hour has passed (`failed_code_attempts`). The attempt is saved before the code is tried and taken back when the code was right, so requests at the same time cannot pass the limit. The hourly job forgets the attempts older than a day.
 
 **Notice to emergency contacts.**
 - These changes queue a text to the contact:

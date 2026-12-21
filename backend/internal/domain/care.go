@@ -52,6 +52,16 @@ const (
 	AssignmentTransferred = "transferred"
 )
 
+// CodeAttemptAllowed checks the limit before one more code is tried: n codes
+// were tried in the last hour, the first of them at oldest. At the limit it
+// is a RateLimitError, until that one is an hour old.
+func CodeAttemptAllowed(n int, oldest *time.Time, now time.Time) error {
+	if n < MaxFailedCodes || oldest == nil {
+		return nil
+	}
+	return RateLimited("Too many wrong codes. Try again later.", max(oldest.Add(FailedCodeWindow).Sub(now), time.Second))
+}
+
 const maxRelationshipLength = 50
 
 // Errors of the care team.

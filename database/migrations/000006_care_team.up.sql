@@ -48,8 +48,9 @@ ALTER TABLE caregiver_links
 -- 3. failed_code_attempts: wrong codes typed by a user
 -- ---------------------------------------------------------------------------
 -- 10 wrong codes of a kind in an hour block that kind for the rest of the
--- hour (UC034 A4), so codes cannot be guessed. The hourly job deletes the
--- rows older than a day.
+-- hour (UC034 A4), so codes cannot be guessed. The row is saved before the
+-- code is tried and deleted when the code was right. The hourly job deletes
+-- the rows older than a day.
 CREATE TABLE failed_code_attempts (
     id BIGSERIAL PRIMARY KEY,
     user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,

@@ -2,8 +2,10 @@ package domain
 
 import (
 	"bytes"
+	"errors"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestInviteCodes(t *testing.T) {
@@ -55,6 +57,28 @@ func TestNormalizeCode(t *testing.T) {
 	for code, valid := range map[string]bool{"K7MQ2XRP": true, "K7MQ2XR": false, "K7MQ2XRP2": false, "K7MQ2XR0": false, "K7MQ2XRI": false} {
 		if ValidInviteCode(code) != valid {
 			t.Errorf("ValidInviteCode(%q) = %v", code, !valid)
+		}
+	}
+}
+
+func TestCodeAttemptAllowed(t *testing.T) {
+	now := time.Date(2026, 11, 20, 10, 0, 0, 0, time.UTC)
+	at := func(ago time.Duration) *time.Time { t := now.Add(-ago); return &t }
+	for _, c := range []struct {
+		n      int
+		oldest *time.Time
+		wait   time.Duration // 0 when the code may be tried
+	}{
+		{0, nil, 0},
+		{MaxFailedCodes - 1, at(20 * time.Minute), 0},
+		{MaxFailedCodes, at(20 * time.Minute), 40 * time.Minute},
+		{MaxFailedCodes + 5, at(time.Minute), 59 * time.Minute},
+		{MaxFailedCodes, at(time.Hour - time.Millisecond), time.Second}, // never "try again in 0 s"
+	} {
+		err := CodeAttemptAllowed(c.n, c.oldest, now)
+		var limited *RateLimitError
+		if errors.As(err, &limited) != (c.wait > 0) || (limited != nil && limited.RetryAfter != c.wait) {
+			t.Errorf("%d attempts, the first at %v: %v, want a wait of %v", c.n, c.oldest, err, c.wait)
 		}
 	}
 }

@@ -8250,20 +8250,6 @@ func (response AcceptCareInvite401JSONResponse) VisitAcceptCareInviteResponse(w 
 	return err
 }
 
-type AcceptCareInvite403JSONResponse Error
-
-func (response AcceptCareInvite403JSONResponse) VisitAcceptCareInviteResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(403)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
 type AcceptCareInvite404JSONResponse Error
 
 func (response AcceptCareInvite404JSONResponse) VisitAcceptCareInviteResponse(w http.ResponseWriter) error {
