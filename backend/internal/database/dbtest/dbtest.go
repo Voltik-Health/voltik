@@ -103,11 +103,15 @@ func checkTestDatabase(ownerURL, apiURL string) error {
 	return nil
 }
 
-func migrateUp(ownerURL string) error {
+// migrations opens the migrations of the repository on the database.
+func migrations(ownerURL string) (*migrate.Migrate, error) {
 	_, file, _, _ := runtime.Caller(0) // backend/internal/database/dbtest/dbtest.go
 	dir := filepath.Join(filepath.Dir(file), "..", "..", "..", "..", "database", "migrations")
-	dbURL := "pgx5://" + strings.SplitN(ownerURL, "://", 2)[1]
-	m, err := migrate.New("file://"+filepath.ToSlash(dir), dbURL)
+	return migrate.New("file://"+filepath.ToSlash(dir), "pgx5://"+strings.SplitN(ownerURL, "://", 2)[1])
+}
+
+func migrateUp(ownerURL string) error {
+	m, err := migrations(ownerURL)
 	if err != nil {
 		return err
 	}
@@ -116,6 +120,23 @@ func migrateUp(ownerURL string) error {
 		return err
 	}
 	return nil
+}
+
+// DownAndUp undoes the newest migration and applies it again, over the rows
+// of the test. API must have been called before.
+func DownAndUp(t *testing.T) {
+	t.Helper()
+	m, err := migrations(os.Getenv(OwnerURLEnv))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer m.Close()
+	if err := m.Steps(-1); err != nil {
+		t.Fatalf("down 1: %v", err)
+	}
+	if err := m.Up(); err != nil {
+		t.Fatalf("up again: %v", err)
+	}
 }
 
 // API empties the database and returns a pool connected as voltik_api.
