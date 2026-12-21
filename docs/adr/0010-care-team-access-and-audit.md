@@ -4,7 +4,7 @@
 - **Date:** 2026-12-17
 
 ## Context
-Caregivers and clinicians see the data of patients other than themselves (UC054–UC067, UC140). The SRS asks for three things:
+Caregivers and clinicians see the data of patients other than themselves (UC055–UC067, UC138–UC140). The SRS asks for three things:
 - access ends at once when the patient revokes a caregiver or a follow-up ends;
 - every read by someone else is recorded in `data_access_audit_log`, in the same transaction, with no access without a record (UC021, RNF04);
 - invite and company codes cannot be guessed (UC034 A4).

@@ -11,7 +11,7 @@ import (
 	"github.com/google/uuid"
 )
 
-// Emergency contacts (UC050–UC053): people without a Voltik account who get
+// Emergency contacts (UC050–UC054): people without a Voltik account who get
 // a text when a critical alert is not acknowledged in time.
 
 // MaxEmergencyContacts is how many emergency contacts a patient can have.

@@ -8,7 +8,7 @@ import (
 	"github.com/voltik/voltik/backend/internal/domain"
 )
 
-// --- Emergency contacts (UC050–UC053) -------------------------------------------
+// --- Emergency contacts (UC050–UC054) -------------------------------------------
 // A new contact, a new number or texts turned on queue a notice to the
 // contact, which the SMS outbox sends within 30 seconds.
 

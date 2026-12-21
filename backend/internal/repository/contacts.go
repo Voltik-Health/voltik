@@ -11,7 +11,7 @@ import (
 	"github.com/voltik/voltik/backend/internal/domain"
 )
 
-// Emergency contacts (UC050–UC053). Every change locks the patient's row, so
+// Emergency contacts (UC050–UC054). Every change locks the patient's row, so
 // two requests never number the contacts at the same time; the unique
 // priority is checked at commit (uq_emergency_contact_priority).
 
@@ -126,7 +126,7 @@ func (s *Store) CreateEmergencyContact(ctx context.Context, c domain.EmergencyCo
 	return c, err
 }
 
-// UpdateEmergencyContact changes a contact (UC051): apply changes and checks
+// UpdateEmergencyContact changes a contact (UC052): apply changes and checks
 // it. A new number, or texts turned on, queues the notice again.
 func (s *Store) UpdateEmergencyContact(ctx context.Context, patientID, contactID uuid.UUID, apply func(*domain.EmergencyContact) error) (domain.EmergencyContact, error) {
 	var c domain.EmergencyContact
@@ -157,7 +157,7 @@ func (s *Store) UpdateEmergencyContact(ctx context.Context, patientID, contactID
 }
 
 // DeleteEmergencyContact removes a contact; the ones after it move up, so the
-// priorities stay 1, 2, 3... (UC052). Its notice is dropped if it was not
+// priorities stay 1, 2, 3... (UC054). Its notice is dropped if it was not
 // tried yet; other texts already queued for it lose their contact (ON DELETE
 // SET NULL).
 func (s *Store) DeleteEmergencyContact(ctx context.Context, patientID, contactID uuid.UUID) error {
