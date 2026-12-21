@@ -150,6 +150,77 @@ func TestCaregiverSeesWhatTheLevelAllows(t *testing.T) {
 	}
 }
 
+// The caregiver's list of alerts: every patient, one page at a time.
+func TestCaregivingAlerts(t *testing.T) {
+	f := newFollowedPatients(t)
+	bruno, _ := signIn(t, f.api, "bruno")
+	const path = "/v1/caregiving/alerts"
+	views := func(rosa, manuel int) {
+		t.Helper()
+		r, m := audited(t, "realtime_glucose_view", f.rosaID, f.anaID), audited(t, "realtime_glucose_view", f.manuelID, f.anaID)
+		if r != rosa || m != manuel {
+			t.Fatalf("recorded %d views of rosa and %d of manuel, want %d and %d", r, m, rosa, manuel)
+		}
+	}
+
+	// A wrong request reads nothing, so nothing is recorded.
+	for _, query := range []string{"?cursor=zz", "?severity=loud", "?limit=0"} {
+		expectCode(t, f.ana, 400, "validation_failed", "GET", path+query, "")
+	}
+	views(0, 0)
+
+	// Newest first: Rosa with the value (full_access), Manuel without it
+	// (alerts_only). Only the patients in the page are recorded.
+	first := f.ana.must(200, "GET", path+"?limit=1", "")
+	rosa := items(first)
+	if len(rosa) != 1 || field(rosa[0], "patient_id") != f.rosaID || field(rosa[0], "patient_full_name") != "Rosa Gonçalves" ||
+		field(field(rosa[0], "alert"), "id") != f.rosaAlert || field(field(rosa[0], "alert"), "source_value_mg_dl") != 48.0 ||
+		first["next_cursor"] == nil {
+		t.Fatalf("first page: %v", first)
+	}
+	views(1, 0)
+	second := f.ana.must(200, "GET", path+"?limit=1&cursor="+first["next_cursor"].(string), "")
+	manuel := items(second)
+	if len(manuel) != 1 || field(manuel[0], "patient_id") != f.manuelID || field(field(manuel[0], "alert"), "id") != f.manuelAlert ||
+		field(field(manuel[0], "alert"), "source_value_mg_dl") != nil ||
+		field(field(manuel[0], "alert"), "message") != "A glicemia está muito alta." ||
+		field(field(field(manuel[0], "alert"), "acknowledged_by"), "full_name") != "Manuel Sousa" || second["next_cursor"] != nil {
+		t.Fatalf("second page: %v", second)
+	}
+	views(1, 1)
+	if n := len(items(f.ana.must(200, "GET", path+"?limit=2", ""))); n != 2 {
+		t.Fatalf("both patients in one page: %d alerts", n)
+	}
+
+	for query, want := range map[string]string{
+		"?ack_status=pending":                            f.rosaID,
+		"?alert_type=critical_high&severity=critical":    f.manuelID,
+		"?from=" + at(f.readingsAt.Add(-90*time.Second)): f.rosaID,
+		"?to=" + at(f.readingsAt.Add(-90*time.Second)):   f.manuelID,
+	} {
+		if list := items(f.ana.must(200, "GET", path+query, "")); len(list) != 1 || field(list[0], "patient_id") != want {
+			t.Errorf("%s: %v", query, list)
+		}
+	}
+
+	// Who follows no one as a caregiver has an empty list, the clinician too.
+	for _, c := range []*client{bruno, f.rita, f.rosa} {
+		if list := items(c.must(200, "GET", path, "")); len(list) != 0 {
+			t.Fatalf("alerts of someone else: %v", list)
+		}
+	}
+
+	// A revoked link and a deleted account leave the list.
+	f.manuel.must(204, "POST", "/v1/me/caregivers/"+f.manuelLink+"/revoke", "")
+	if list := items(f.ana.must(200, "GET", path, "")); len(list) != 1 || field(list[0], "patient_id") != f.rosaID {
+		t.Fatalf("without manuel: %v", list)
+	}
+	f.rosa.must(204, "DELETE", "/v1/me", "")
+	if list := items(f.ana.must(200, "GET", path, "")); len(list) != 0 {
+		t.Fatalf("without rosa: %v", list)
+	}
+}
+
 func TestClinicianSeesTheRecord(t *testing.T) {
 	f := newFollowedPatients(t)
 

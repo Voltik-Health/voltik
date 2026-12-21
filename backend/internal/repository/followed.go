@@ -234,6 +234,58 @@ func belowOf(p domain.ClinicianPatient) float64 {
 	return *p.TimeBelowRange
 }
 
+// ListCaregivingAlerts returns one page of the alerts of every patient the
+// user follows as a caregiver, newest first (UC120). It takes the first page
+// of each patient, through the index of their alerts, and then the newest of
+// them all. It records realtime_glucose_view for every patient in the page.
+func (s *Store) ListCaregivingAlerts(ctx context.Context, userID uuid.UUID, f domain.AlertFilter, meta domain.RequestMeta) ([]domain.FollowedAlert, string, error) {
+	afterAt, afterID, err := alertCursor(f.Cursor)
+	if err != nil {
+		return nil, "", err
+	}
+	var out []domain.FollowedAlert
+	next := ""
+	err = s.readList(ctx, func(tx pgx.Tx) error {
+		rows, err := tx.Query(ctx, `
+			SELECT u.full_name, cl.permission_level, `+alertColumns+`
+			  FROM caregiver_links cl
+			  JOIN patients p ON p.id = cl.patient_id AND p.deleted_at IS NULL
+			  JOIN users u ON u.id = p.user_id AND u.deleted_at IS NULL
+			 CROSS JOIN LATERAL (SELECT a.* FROM alerts a WHERE a.patient_id = p.id`+alertPage+`) a`+alertSources+`
+			 WHERE cl.caregiver_user_id = $1 AND cl.status = 'active'
+			 ORDER BY a.triggered_at DESC, a.id DESC LIMIT $9`,
+			userID, f.AckStatus, f.Type, f.Severity, f.From, f.To, afterAt, afterID, f.Limit+1)
+		if err != nil {
+			return err
+		}
+		out, err = pgx.CollectRows(rows, func(row pgx.CollectableRow) (domain.FollowedAlert, error) {
+			var a domain.FollowedAlert
+			err := row.Scan(append([]any{&a.PatientName, &a.PermissionLevel}, alertFields(&a.Alert)...)...)
+			return a, err
+		})
+		if err != nil {
+			return err
+		}
+		if len(out) > f.Limit {
+			out = out[:f.Limit]
+			last := out[len(out)-1].Alert
+			next = encodeCursor(last.TriggeredAt, last.ID.String())
+		}
+		alerts, patients := make([]domain.Alert, len(out)), make([]uuid.UUID, len(out))
+		for i, a := range out {
+			alerts[i], patients[i] = a.Alert, a.Alert.PatientID
+		}
+		if err := withRecipients(ctx, tx, alerts); err != nil {
+			return err
+		}
+		for i := range out {
+			out[i].Alert = alerts[i]
+		}
+		return insertReads(ctx, tx, userID, patients, domain.AuditRealtimeGlucoseView, meta)
+	})
+	return out, next, err
+}
+
 // OpenPatient checks how the user reaches the patient (an active caregiver
 // link, an active follow-up of theirs) and, in the same transaction, records
 // what the view reads. Without an access that opens the view, ErrNotFound.

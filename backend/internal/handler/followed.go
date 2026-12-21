@@ -135,6 +135,29 @@ func (s *Server) ListFollowedPatients(ctx context.Context, req api.ListFollowedP
 	return api.ListFollowedPatients200JSONResponse(out), nil
 }
 
+func (s *Server) ListCaregivingAlerts(ctx context.Context, req api.ListCaregivingAlertsRequestObject) (api.ListCaregivingAlertsResponseObject, error) {
+	a, err := account(ctx)
+	if err != nil {
+		return nil, err
+	}
+	p := req.Params
+	f, err := alertFilterOf(p.AckStatus, p.From, p.To, p.AlertType, p.Severity, p.Limit, p.Cursor)
+	if err != nil {
+		return nil, err
+	}
+	alerts, next, err := s.care.CaregivingAlerts(ctx, a, f, requestMeta(ctx))
+	if err != nil {
+		return nil, err
+	}
+	out := api.CaregivingAlertPage{Items: make([]api.CaregivingAlert, 0, len(alerts)), NextCursor: nextCursor(next)}
+	for _, al := range alerts {
+		out.Items = append(out.Items, api.CaregivingAlert{
+			PatientId: al.Alert.PatientID, PatientFullName: al.PatientName, Alert: toAlert(al.Alert),
+		})
+	}
+	return api.ListCaregivingAlerts200JSONResponse(out), nil
+}
+
 func (s *Server) ListClinicianPatients(ctx context.Context, req api.ListClinicianPatientsRequestObject) (api.ListClinicianPatientsResponseObject, error) {
 	a, err := account(ctx)
 	if err != nil {
@@ -155,22 +178,13 @@ func (s *Server) ListClinicianPatients(ctx context.Context, req api.ListClinicia
 			AssignmentId: p.AssignmentID, PatientId: p.PatientID, FullName: p.FullName,
 			Age: domain.AgeOn(p.BirthDate, today), DiabetesType: api.DiabetesType(p.DiabetesType), StartDate: dateOf(p.StartDate),
 			LatestGlucose:         toGlucoseSnapshot(p.LatestGlucose),
-			TimeInRangePercent:    nullableOf(float32Of(p.TimeInRange)),
-			TimeBelowRangePercent: nullableOf(float32Of(p.TimeBelowRange)),
+			TimeInRangePercent:    nullableOf(p.TimeInRange),
+			TimeBelowRangePercent: nullableOf(p.TimeBelowRange),
 			CriticalAlerts7d:      p.CriticalAlerts7d, PendingAlerts: p.PendingAlerts,
 			NextConsultationAt: nullableOf(utc(p.NextConsultationAt)),
 		})
 	}
 	return api.ListClinicianPatients200JSONResponse(out), nil
-}
-
-// float32Of is a percentage in the type of the contract.
-func float32Of(v *float64) *float32 {
-	if v == nil {
-		return nil
-	}
-	f := float32(*v)
-	return &f
 }
 
 func (s *Server) GetPatientDashboard(ctx context.Context, req api.GetPatientDashboardRequestObject) (api.GetPatientDashboardResponseObject, error) {

@@ -386,6 +386,23 @@ func (m *memCare) ListAlerts(_ context.Context, patientID uuid.UUID, _ domain.Al
 		AckStatus: "pending", SourceValueMgDl: &v, CreatedAt: time.Now()}}, "", nil
 }
 
+func (m *memCare) ListCaregivingAlerts(ctx context.Context, userID uuid.UUID, f domain.AlertFilter, _ domain.RequestMeta) ([]domain.FollowedAlert, string, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	var out []domain.FollowedAlert
+	for _, l := range m.links {
+		if l.UserID != userID || l.Status != domain.LinkActive {
+			continue
+		}
+		alerts, _, _ := m.ListAlerts(ctx, l.PatientID, f)
+		for _, a := range alerts {
+			out = append(out, domain.FollowedAlert{PatientName: m.patients[l.PatientID].FullName, PermissionLevel: l.PermissionLevel, Alert: a})
+		}
+		m.audit(domain.AuditRealtimeGlucoseView, l.PatientID, userID)
+	}
+	return out, "", nil
+}
+
 func (m *memCare) LatestReading(_ context.Context, patientID uuid.UUID) (domain.GlucoseReading, error) {
 	return domain.GlucoseReading{PatientID: patientID, ValueMgDl: memReading, Trend: "falling", MeasuredAt: time.Now().Add(-time.Minute)}, nil
 }
@@ -854,6 +871,23 @@ func TestMemoryFollowedPatients(t *testing.T) {
 	if a := items(rita.must(200, "GET", patient(rosaID, "alerts"), "")); field(a[0], "source_value_mg_dl") != 48.0 {
 		t.Fatalf("clinician alerts: %v", a)
 	}
+	// The caregiver's list has the alerts of every patient, each one as its level
+	// allows. The clinician follows no one as a caregiver.
+	all := items(ana.must(200, "GET", "/v1/caregiving/alerts", ""))
+	if len(all) != 2 {
+		t.Fatalf("alerts of all the patients: %v", all)
+	}
+	for _, a := range all {
+		value, hidden := field(field(a, "alert"), "source_value_mg_dl"), field(a, "patient_id") == manuelID
+		if hidden != (value == nil) || hidden == strings.Contains(field(field(a, "alert"), "message").(string), "48") ||
+			field(a, "patient_full_name") != map[bool]string{true: "Manuel Sousa", false: "Rosa Gonçalves"}[hidden] {
+			t.Fatalf("alert of a followed patient: %v", a)
+		}
+	}
+	if a := items(rita.must(200, "GET", "/v1/caregiving/alerts", "")); len(a) != 0 {
+		t.Fatalf("rita has a list of alerts: %v", a)
+	}
+	expectCode(t, ana, 400, "validation_failed", "GET", "/v1/caregiving/alerts?severity=loud", "")
 	expectCode(t, bruno, 404, "not_found", "GET", patient(rosaID, "reports"), "")
 	ana.must(200, "GET", patient(rosaID, "reports"), "")
 	rita.must(200, "GET", patient(rosaID, "reports"), "")
@@ -870,7 +904,7 @@ func TestMemoryFollowedPatients(t *testing.T) {
 		want           int
 	}{
 		{domain.AuditRealtimeGlucoseView, manuelPID, anaAcc.ID, 1}, // the dashboard and the alerts
-		{domain.AuditRealtimeGlucoseView, rosaPID, anaAcc.ID, 1},   // the list and the dashboard
+		{domain.AuditRealtimeGlucoseView, rosaPID, anaAcc.ID, 1},   // the lists and the dashboard
 		{domain.AuditFoodDiaryView, rosaPID, anaAcc.ID, 1},
 		{domain.AuditFoodDiaryView, rosaPID, brunoAcc.ID, 0},
 		{domain.AuditRealtimeGlucoseView, rosaPID, brunoAcc.ID, 1},

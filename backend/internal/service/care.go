@@ -36,6 +36,7 @@ type CareStore interface {
 	UpdateClinicalNotes(ctx context.Context, userID, patientID uuid.UUID, notes *string, meta domain.RequestMeta) (*string, time.Time, error)
 	NextConsultation(ctx context.Context, assignmentID uuid.UUID, now time.Time) (*time.Time, error)
 	ListAlerts(ctx context.Context, patientID uuid.UUID, f domain.AlertFilter) ([]domain.Alert, string, error)
+	ListCaregivingAlerts(ctx context.Context, userID uuid.UUID, f domain.AlertFilter, meta domain.RequestMeta) ([]domain.FollowedAlert, string, error)
 	LatestReading(ctx context.Context, patientID uuid.UUID) (domain.GlucoseReading, error)
 	GlucoseSeries(ctx context.Context, patientID uuid.UUID, from, to time.Time, bucket time.Duration) ([]domain.SeriesPoint, error)
 	LatestHeartRate(ctx context.Context, patientID uuid.UUID) (domain.HeartRateSample, error)

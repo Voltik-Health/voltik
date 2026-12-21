@@ -35,6 +35,16 @@ func (c *Care) ClinicianPatients(ctx context.Context, a domain.Account, q domain
 	return c.store.ListClinicianPatients(ctx, a.ID, q, c.now(), meta)
 }
 
+// CaregivingAlerts is the alert history of every patient the user follows as
+// a caregiver (UC120), each alert as the level of its link allows.
+func (c *Care) CaregivingAlerts(ctx context.Context, a domain.Account, f domain.AlertFilter, meta domain.RequestMeta) ([]domain.FollowedAlert, string, error) {
+	items, next, err := c.store.ListCaregivingAlerts(ctx, a.ID, f, meta)
+	for i := range items {
+		items[i].Alert = items[i].Alert.SeenWith(items[i].PermissionLevel)
+	}
+	return items, next, err
+}
+
 // Dashboard is what a caregiver sees of a patient for the range (UC067):
 // the alerts, then the values and the diary as the level allows.
 func (c *Care) Dashboard(ctx context.Context, a domain.Account, patientID uuid.UUID, from, to *time.Time, bucket time.Duration, meta domain.RequestMeta) (domain.PatientDashboard, error) {

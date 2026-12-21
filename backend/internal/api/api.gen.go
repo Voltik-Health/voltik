@@ -1269,7 +1269,7 @@ type CareInviteCreate struct {
 	// activity, reports and emergency contacts.
 	PermissionLevel *CarePermission `json:"permission_level,omitempty"`
 
-	// Relationship How the caregiver is related to the patient, e.g. `Filha`. Shown to the patient only.
+	// Relationship How the caregiver is related to the patient, e.g. `Filha`. Shown to the patient only. A blank text is saved as `null`.
 	Relationship nullable.Nullable[string] `json:"relationship,omitempty"`
 }
 
@@ -1331,6 +1331,21 @@ type CaregiverUpdate struct {
 	// activity, reports and emergency contacts.
 	PermissionLevel *CarePermission           `json:"permission_level,omitempty"`
 	Relationship    nullable.Nullable[string] `json:"relationship,omitempty"`
+}
+
+// CaregivingAlert defines model for CaregivingAlert.
+type CaregivingAlert struct {
+	Alert           Alert              `json:"alert"`
+	PatientFullName string             `json:"patient_full_name"`
+	PatientId       openapi_types.UUID `json:"patient_id"`
+}
+
+// CaregivingAlertPage defines model for CaregivingAlertPage.
+type CaregivingAlertPage struct {
+	Items []CaregivingAlert `json:"items"`
+
+	// NextCursor Cursor for the next page. `null` on the last page.
+	NextCursor nullable.Nullable[string] `json:"next_cursor"`
 }
 
 // ClinicalNotes defines model for ClinicalNotes.
@@ -1453,10 +1468,10 @@ type ClinicianPatient struct {
 	StartDate openapi_types.Date `json:"start_date"`
 
 	// TimeBelowRangePercent Over the last 14 days, below 70 mg/dL. `null` without readings.
-	TimeBelowRangePercent nullable.Nullable[float32] `json:"time_below_range_percent"`
+	TimeBelowRangePercent nullable.Nullable[float64] `json:"time_below_range_percent"`
 
 	// TimeInRangePercent Over the last 14 days, 70–180 mg/dL. `null` without readings.
-	TimeInRangePercent nullable.Nullable[float32] `json:"time_in_range_percent"`
+	TimeInRangePercent nullable.Nullable[float64] `json:"time_in_range_percent"`
 }
 
 // ClinicianPatientList defines model for ClinicianPatientList.
@@ -2722,6 +2737,9 @@ type NoPatientProfile = Error
 // NotFound Body of every 4xx and 5xx response.
 type NotFound = Error
 
+// NotFoundOrNoProfile Body of every 4xx and 5xx response.
+type NotFoundOrNoProfile = Error
+
 // ProviderUnavailable Body of every 4xx and 5xx response.
 type ProviderUnavailable = Error
 
@@ -2750,6 +2768,30 @@ type ListFoodsForReviewParams struct {
 
 	// Q Only foods whose name matches, as in the search.
 	Q *string `form:"q,omitempty" json:"q,omitempty"`
+
+	// Limit Maximum number of items in the page.
+	Limit *ListLimit `form:"limit,omitempty" json:"limit,omitempty"`
+
+	// Cursor The `next_cursor` of the previous page. Leave it out to get the first page.
+	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
+}
+
+// ListCaregivingAlertsParams defines parameters for ListCaregivingAlerts.
+type ListCaregivingAlertsParams struct {
+	// AckStatus Only alerts in this state.
+	AckStatus *AlertAckStatus `form:"ack_status,omitempty" json:"ack_status,omitempty"`
+
+	// From Only alerts triggered at or after this instant.
+	From *time.Time `form:"from,omitempty" json:"from,omitempty"`
+
+	// To Only alerts triggered before this instant.
+	To *time.Time `form:"to,omitempty" json:"to,omitempty"`
+
+	// AlertType Only alerts of this type.
+	AlertType *AlertType `form:"alert_type,omitempty" json:"alert_type,omitempty"`
+
+	// Severity Only alerts of this severity.
+	Severity *AlertSeverity `form:"severity,omitempty" json:"severity,omitempty"`
 
 	// Limit Maximum number of items in the page.
 	Limit *ListLimit `form:"limit,omitempty" json:"limit,omitempty"`
@@ -3157,6 +3199,9 @@ type ServerInterface interface {
 	// AcceptCareInvite Accept an invite
 	// (POST /v1/care-invites/accept)
 	AcceptCareInvite(w http.ResponseWriter, r *http.Request)
+	// ListCaregivingAlerts The alerts of every patient the caregiver follows
+	// (GET /v1/caregiving/alerts)
+	ListCaregivingAlerts(w http.ResponseWriter, r *http.Request, params ListCaregivingAlertsParams)
 	// ListFollowedPatients The patients the caregiver follows
 	// (GET /v1/caregiving/patients)
 	ListFollowedPatients(w http.ResponseWriter, r *http.Request, params ListFollowedPatientsParams)
@@ -3903,6 +3948,117 @@ func (siw *ServerInterfaceWrapper) AcceptCareInvite(w http.ResponseWriter, r *ht
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.AcceptCareInvite(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListCaregivingAlerts operation middleware
+func (siw *ServerInterfaceWrapper) ListCaregivingAlerts(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListCaregivingAlertsParams
+
+	// ------------- Optional query parameter "ack_status" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "ack_status", r.URL.Query(), &params.AckStatus, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "ack_status"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "ack_status", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "from" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "from", r.URL.Query(), &params.From, runtime.BindQueryParameterOptions{Type: "string", Format: "date-time"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "from"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "from", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "to" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "to", r.URL.Query(), &params.To, runtime.BindQueryParameterOptions{Type: "string", Format: "date-time"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "to"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "to", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "alert_type" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "alert_type", r.URL.Query(), &params.AlertType, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "alert_type"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "alert_type", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "severity" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "severity", r.URL.Query(), &params.Severity, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "severity"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "severity", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "cursor" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "cursor", r.URL.Query(), &params.Cursor, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "cursor"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "cursor", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListCaregivingAlerts(w, r, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -6609,6 +6765,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/caregiving/{link_id}", wrapper.LeaveCaregiving)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/assignments/{assignment_id}/end", wrapper.EndAssignment)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/caregiving/patients", wrapper.ListFollowedPatients)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/caregiving/alerts", wrapper.ListCaregivingAlerts)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/professional/patients", wrapper.ListClinicianPatients)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/patients/{patient_id}/dashboard", wrapper.GetPatientDashboard)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/patients/{patient_id}/clinical-record", wrapper.GetClinicalRecord)
@@ -6647,6 +6804,8 @@ type InvalidStateJSONResponse Error
 type NoPatientProfileJSONResponse Error
 
 type NotFoundJSONResponse Error
+
+type NotFoundOrNoProfileJSONResponse Error
 
 type ProviderUnavailableJSONResponse Error
 
@@ -8295,6 +8454,56 @@ func (response AcceptCareInvite429JSONResponse) VisitAcceptCareInviteResponse(w 
 	return err
 }
 
+type ListCaregivingAlertsRequestObject struct {
+	Params ListCaregivingAlertsParams
+}
+
+type ListCaregivingAlertsResponseObject interface {
+	VisitListCaregivingAlertsResponse(w http.ResponseWriter) error
+}
+
+type ListCaregivingAlerts200JSONResponse CaregivingAlertPage
+
+func (response ListCaregivingAlerts200JSONResponse) VisitListCaregivingAlertsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListCaregivingAlerts400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response ListCaregivingAlerts400JSONResponse) VisitListCaregivingAlertsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListCaregivingAlerts401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response ListCaregivingAlerts401JSONResponse) VisitListCaregivingAlertsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListFollowedPatientsRequestObject struct {
 	Params ListFollowedPatientsParams
 }
@@ -9709,7 +9918,9 @@ func (response UpdateCaregiver401JSONResponse) VisitUpdateCaregiverResponse(w ht
 	return err
 }
 
-type UpdateCaregiver404JSONResponse Error
+type UpdateCaregiver404JSONResponse struct {
+	NotFoundOrNoProfileJSONResponse
+}
 
 func (response UpdateCaregiver404JSONResponse) VisitUpdateCaregiverResponse(w http.ResponseWriter) error {
 
@@ -9782,7 +9993,9 @@ func (response RevokeCaregiver401JSONResponse) VisitRevokeCaregiverResponse(w ht
 	return err
 }
 
-type RevokeCaregiver404JSONResponse Error
+type RevokeCaregiver404JSONResponse struct {
+	NotFoundOrNoProfileJSONResponse
+}
 
 func (response RevokeCaregiver404JSONResponse) VisitRevokeCaregiverResponse(w http.ResponseWriter) error {
 
@@ -10651,7 +10864,9 @@ func (response DeleteEmergencyContact401JSONResponse) VisitDeleteEmergencyContac
 	return err
 }
 
-type DeleteEmergencyContact404JSONResponse struct{ NotFoundJSONResponse }
+type DeleteEmergencyContact404JSONResponse struct {
+	NotFoundOrNoProfileJSONResponse
+}
 
 func (response DeleteEmergencyContact404JSONResponse) VisitDeleteEmergencyContactResponse(w http.ResponseWriter) error {
 
@@ -10716,7 +10931,9 @@ func (response UpdateEmergencyContact401JSONResponse) VisitUpdateEmergencyContac
 	return err
 }
 
-type UpdateEmergencyContact404JSONResponse struct{ NotFoundJSONResponse }
+type UpdateEmergencyContact404JSONResponse struct {
+	NotFoundOrNoProfileJSONResponse
+}
 
 func (response UpdateEmergencyContact404JSONResponse) VisitUpdateEmergencyContactResponse(w http.ResponseWriter) error {
 
@@ -14124,6 +14341,9 @@ type StrictServerInterface interface {
 	// AcceptCareInvite Accept an invite
 	// (POST /v1/care-invites/accept)
 	AcceptCareInvite(ctx context.Context, request AcceptCareInviteRequestObject) (AcceptCareInviteResponseObject, error)
+	// ListCaregivingAlerts The alerts of every patient the caregiver follows
+	// (GET /v1/caregiving/alerts)
+	ListCaregivingAlerts(ctx context.Context, request ListCaregivingAlertsRequestObject) (ListCaregivingAlertsResponseObject, error)
 	// ListFollowedPatients The patients the caregiver follows
 	// (GET /v1/caregiving/patients)
 	ListFollowedPatients(ctx context.Context, request ListFollowedPatientsRequestObject) (ListFollowedPatientsResponseObject, error)
@@ -14996,6 +15216,32 @@ func (sh *strictHandler) AcceptCareInvite(w http.ResponseWriter, r *http.Request
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(AcceptCareInviteResponseObject); ok {
 		if err := validResponse.VisitAcceptCareInviteResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListCaregivingAlerts operation middleware
+func (sh *strictHandler) ListCaregivingAlerts(w http.ResponseWriter, r *http.Request, params ListCaregivingAlertsParams) {
+	var request ListCaregivingAlertsRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ListCaregivingAlerts(ctx, request.(ListCaregivingAlertsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListCaregivingAlerts")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListCaregivingAlertsResponseObject); ok {
+		if err := validResponse.VisitListCaregivingAlertsResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

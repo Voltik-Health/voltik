@@ -31,6 +31,7 @@ Repeated reads are one row: a read adds nothing when the same person read the sa
 | Clinician's list | clinician with an active follow-up | `realtime_glucose_view`, for each patient |
 | Clinical record and notes | clinician with an active follow-up | `realtime_glucose_view` and `food_diary_view`; `clinical_notes_change` when the notes change |
 | Alert history | any caregiver (no values with `alerts_only`) or clinician | `realtime_glucose_view` |
+| Alerts of every followed patient | any caregiver, the same way | `realtime_glucose_view`, for each patient in the page |
 | Acknowledging or closing an alert | caregiver who received it | `alert_acknowledged`, `alert_closed`; `realtime_glucose_view` when it was already done |
 | Reports and their PDF | `full_access` caregiver or clinician | `report_view`, `report_pdf_export` |
 | New report | clinician with an active follow-up | `report_view` |

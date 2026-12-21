@@ -72,7 +72,8 @@ info:
       (see `CarePermission`). The patient can change the level or revoke the
       link at any time, and the caregiver can leave.
     - A **clinician** of the Voltik team sees the whole record while the
-      follow-up is active. The patient or the clinician can end it.
+      follow-up is active. The patient, the clinician or a platform admin can
+      end it.
 
     Caregivers read under `/v1/caregiving/` and clinicians under
     `/v1/professional/`; both read a patient's data under
@@ -4667,15 +4668,7 @@ paths:
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '404':
-          description: The link does not exist or belongs to another patient; or the user has no patient profile.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
-              example:
-                code: not_found
-                message: Not found.
-                details: []
+          $ref: '#/components/responses/NotFoundOrNoProfile'
         '409':
           description: The link is no longer active.
           content:
@@ -4716,15 +4709,7 @@ paths:
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '404':
-          description: The link does not exist or belongs to another patient; or the user has no patient profile.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
-              example:
-                code: not_found
-                message: Not found.
-                details: []
+          $ref: '#/components/responses/NotFoundOrNoProfile'
 
   /v1/caregiving/{link_id}:
     delete:
@@ -4761,12 +4746,13 @@ paths:
       operationId: endAssignment
       summary: End or transfer a clinical follow-up
       description: |
-        The patient or the clinician ends the follow-up (`completed`). It can
-        also be marked as `transferred`, when another clinician takes over by
-        accepting a new invite. Future consultations are cancelled. Past
-        consultations, messages and reports stay. The other side gets a
-        `care_team_changed` push, and the audit log records `follow_up_ended`.
-        A new invite reactivates the follow-up.
+        The patient, the clinician or a platform admin ends the follow-up
+        (`completed`). It can also be marked as `transferred`, when another
+        clinician takes over by accepting a new invite. Future consultations
+        are cancelled. Past consultations, messages and reports stay. The
+        other side gets a `care_team_changed` push (both sides, when an admin
+        ends it), and the audit log records `follow_up_ended`. A new invite
+        reactivates the follow-up.
       parameters:
         - $ref: '#/components/parameters/AssignmentId'
       requestBody:
@@ -4785,7 +4771,7 @@ paths:
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '404':
-          description: The follow-up does not exist, or the caller is neither its patient nor its clinician.
+          description: The follow-up does not exist, or the caller is not its patient, its clinician or a platform admin.
           content:
             application/json:
               schema:
@@ -4853,6 +4839,85 @@ paths:
                         readings_count: 3
                     pending_alerts: 0
                     pending_critical_alerts: 0
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+
+  /v1/caregiving/alerts:
+    get:
+      tags: [Followed patients]
+      operationId: listCaregivingAlerts
+      summary: The alerts of every patient the caregiver follows
+      description: |
+        One list with the alerts of all the patients with an active link,
+        newest first. Each alert is shown as the permission level of its link
+        allows: with `alerts_only`, without the glucose value. For every
+        patient with an alert in the page, the audit log records
+        `realtime_glucose_view`.
+
+        A clinician reads the alerts of one patient at a time, with
+        `GET /v1/patients/{patient_id}/alerts`.
+      parameters:
+        - name: ack_status
+          in: query
+          description: Only alerts in this state.
+          schema:
+            $ref: '#/components/schemas/AlertAckStatus'
+        - name: from
+          in: query
+          description: Only alerts triggered at or after this instant.
+          schema:
+            type: string
+            format: date-time
+        - name: to
+          in: query
+          description: Only alerts triggered before this instant.
+          schema:
+            type: string
+            format: date-time
+        - name: alert_type
+          in: query
+          description: Only alerts of this type.
+          schema:
+            $ref: '#/components/schemas/AlertType'
+        - name: severity
+          in: query
+          description: Only alerts of this severity.
+          schema:
+            $ref: '#/components/schemas/AlertSeverity'
+        - $ref: '#/components/parameters/ListLimit'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: One page of alerts. Empty when the user follows no one.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CaregivingAlertPage'
+              example:
+                items:
+                  - patient_id: 30000000-0000-4000-8000-000000000001
+                    patient_full_name: Manuel Sousa
+                    alert:
+                      id: 80000000-0000-4000-8000-000000000002
+                      alert_type: critical_low
+                      severity: critical
+                      title: Glicemia muito baixa
+                      message: Às 17:42 a glicemia estava em 52 mg/dL.
+                      iris_suggested_action: null
+                      triggered_at: '2026-10-15T16:42:00Z'
+                      ack_status: pending
+                      acknowledged_at: null
+                      resolution_notes: null
+                      source_reading_id: 183950
+                      source_prediction_id: null
+                      device_id: null
+                      source_value_mg_dl: 52
+                      acknowledged_by: null
+                      recipients: []
+                      created_at: '2026-10-15T16:42:00Z'
+                next_cursor: null
         '400':
           $ref: '#/components/responses/BadRequest'
         '401':
@@ -5525,7 +5590,7 @@ paths:
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '404':
-          $ref: '#/components/responses/NotFound'
+          $ref: '#/components/responses/NotFoundOrNoProfile'
         '409':
           description: Another contact of the patient has this phone number.
           content:
@@ -5551,7 +5616,7 @@ paths:
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '404':
-          $ref: '#/components/responses/NotFound'
+          $ref: '#/components/responses/NotFoundOrNoProfile'
 
   /v1/patients/{patient_id}/emergency-contacts:
     get:
@@ -6061,6 +6126,25 @@ components:
             code: not_found
             message: Not found.
             details: []
+    NotFoundOrNoProfile:
+      description: The resource does not exist or belongs to someone else, or the user has not completed patient onboarding (`POST /v1/me/patient`).
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          examples:
+            not_found:
+              summary: Unknown resource
+              value:
+                code: not_found
+                message: Not found.
+                details: []
+            patient_profile_not_found:
+              summary: Onboarding not completed
+              value:
+                code: patient_profile_not_found
+                message: Complete onboarding with POST /v1/me/patient first.
+                details: []
     NoPatientProfile:
       description: The user has not completed patient onboarding (`POST /v1/me/patient`).
       content:
@@ -8582,7 +8666,7 @@ components:
         relationship:
           type: [string, 'null']
           maxLength: 50
-          description: How the caregiver is related to the patient, e.g. `Filha`. Shown to the patient only.
+          description: How the caregiver is related to the patient, e.g. `Filha`. Shown to the patient only. A blank text is saved as `null`.
     CareInvite:
       type: object
       required: [id, invite_type, code, permission_level, relationship, expires_at, created_at]
@@ -8823,6 +8907,28 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/FollowedPatient'
+    CaregivingAlert:
+      type: object
+      required: [patient_id, patient_full_name, alert]
+      properties:
+        patient_id:
+          type: string
+          format: uuid
+        patient_full_name:
+          type: string
+        alert:
+          $ref: '#/components/schemas/Alert'
+    CaregivingAlertPage:
+      type: object
+      required: [items, next_cursor]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/CaregivingAlert'
+        next_cursor:
+          type: [string, 'null']
+          description: Cursor for the next page. `null` on the last page.
     ClinicianPatient:
       type: object
       required:
@@ -8861,9 +8967,11 @@ components:
             - type: 'null'
         time_in_range_percent:
           type: [number, 'null']
+          format: double
           description: Over the last 14 days, 70–180 mg/dL. `null` without readings.
         time_below_range_percent:
           type: [number, 'null']
+          format: double
           description: Over the last 14 days, below 70 mg/dL. `null` without readings.
         critical_alerts_7d:
           type: integer

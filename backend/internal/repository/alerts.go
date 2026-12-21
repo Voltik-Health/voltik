@@ -50,11 +50,16 @@ func accessOf(user string) string {
 	                    WHERE cl.patient_id = p.id AND cl.caregiver_user_id = ` + user + ` AND cl.status = 'active') END`
 }
 
+// alertFields are the fields of alertColumns.
+func alertFields(a *domain.Alert) []any {
+	return []any{&a.ID, &a.PatientID, &a.Type, &a.Severity, &a.Title, &a.Message, &a.IrisSuggestedAction,
+		&a.TriggeredAt, &a.AckStatus, &a.AcknowledgedAt, &a.ResolutionNotes,
+		&a.SourceReadingID, &a.SourcePredictionID, &a.DeviceID, &a.SourceValueMgDl, &a.CreatedAt}
+}
+
 func scanAlert(row pgx.Row) (domain.Alert, error) {
 	var a domain.Alert
-	err := row.Scan(&a.ID, &a.PatientID, &a.Type, &a.Severity, &a.Title, &a.Message, &a.IrisSuggestedAction,
-		&a.TriggeredAt, &a.AckStatus, &a.AcknowledgedAt, &a.ResolutionNotes,
-		&a.SourceReadingID, &a.SourcePredictionID, &a.DeviceID, &a.SourceValueMgDl, &a.CreatedAt)
+	err := row.Scan(alertFields(&a)...)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return a, domain.ErrNotFound
 	}
@@ -200,31 +205,42 @@ func (s *Store) RaiseAlert(ctx context.Context, n domain.NewAlert, now time.Time
 	return a, created, err
 }
 
-// ListAlerts returns one page of the patient's alerts, newest first (UC120),
-// through alerts.patient_id (000005) and its index.
-func (s *Store) ListAlerts(ctx context.Context, patientID uuid.UUID, f domain.AlertFilter) ([]domain.Alert, string, error) {
-	var afterAt *time.Time
-	var afterID *uuid.UUID
-	if f.Cursor != "" {
-		t, raw, err := decodeCursor(f.Cursor)
-		if err != nil {
-			return nil, "", err
-		}
-		id, err := uuid.Parse(raw)
-		if err != nil {
-			return nil, "", domain.Invalid("cursor", "is not a cursor returned by the API")
-		}
-		afterAt, afterID = &t, &id
-	}
-	rows, err := s.pool.Query(ctx, alertSelect+`
-		 WHERE a.patient_id = $1
+// alertPage narrows a WHERE on alerts to one page, newest first: the filters
+// are $2 to $6, the last alert of the page before is $7 and $8 (alertCursor),
+// and $9 is the limit plus one, to know whether another page follows.
+const alertPage = `
 		   AND ($2::text IS NULL OR a.ack_status = $2)
 		   AND ($3::text IS NULL OR a.alert_type = $3)
 		   AND ($4::text IS NULL OR a.severity = $4)
 		   AND ($5::timestamptz IS NULL OR a.triggered_at >= $5)
 		   AND ($6::timestamptz IS NULL OR a.triggered_at < $6)
 		   AND ($7::timestamptz IS NULL OR (a.triggered_at, a.id) < ($7, $8))
-		 ORDER BY a.triggered_at DESC, a.id DESC LIMIT $9`,
+		 ORDER BY a.triggered_at DESC, a.id DESC LIMIT $9`
+
+// alertCursor reads the cursor of a page of alerts; both are nil on the first.
+func alertCursor(cursor string) (*time.Time, *uuid.UUID, error) {
+	if cursor == "" {
+		return nil, nil, nil
+	}
+	t, raw, err := decodeCursor(cursor)
+	if err != nil {
+		return nil, nil, err
+	}
+	id, err := uuid.Parse(raw)
+	if err != nil {
+		return nil, nil, domain.Invalid("cursor", "is not a cursor returned by the API")
+	}
+	return &t, &id, nil
+}
+
+// ListAlerts returns one page of the patient's alerts, newest first (UC120),
+// through alerts.patient_id (000005) and its index.
+func (s *Store) ListAlerts(ctx context.Context, patientID uuid.UUID, f domain.AlertFilter) ([]domain.Alert, string, error) {
+	afterAt, afterID, err := alertCursor(f.Cursor)
+	if err != nil {
+		return nil, "", err
+	}
+	rows, err := s.pool.Query(ctx, alertSelect+` WHERE a.patient_id = $1`+alertPage,
 		patientID, f.AckStatus, f.Type, f.Severity, f.From, f.To, afterAt, afterID, f.Limit+1)
 	if err != nil {
 		return nil, "", err

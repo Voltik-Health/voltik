@@ -71,7 +71,7 @@ func insertReads(ctx context.Context, tx pgx.Tx, actor uuid.UUID, patients []uui
 	_, err := tx.Exec(ctx, `
 		INSERT INTO data_access_audit_log (actor_user_id, target_patient_id, operation, ip_address, user_agent)
 		SELECT $1::uuid, p.id, $3::text, $4::inet, $5::text
-		  FROM unnest($2::uuid[]) AS p (id)
+		  FROM (SELECT DISTINCT unnest($2::uuid[]) AS id) p
 		 WHERE NOT EXISTS (
 		       SELECT 1 FROM data_access_audit_log l
 		        WHERE l.actor_user_id = $1::uuid AND l.target_patient_id = p.id AND l.operation = $3::text

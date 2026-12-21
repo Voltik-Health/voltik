@@ -67,6 +67,13 @@ func (q PatientListQuery) Validate() error {
 	return v.OrNil()
 }
 
+// FollowedAlert is an alert in the list of every patient a caregiver follows.
+type FollowedAlert struct {
+	PatientName     string
+	PermissionLevel string // of the caregiver's link to the patient
+	Alert           Alert
+}
+
 // Glucose compared with the patient's own limits.
 const (
 	GlucoseCriticalLow  = "critical_low"
