@@ -27,21 +27,21 @@ func scanInvite(row pgx.Row) (domain.CareInvite, error) {
 	return i, err
 }
 
-// CreateCareInvite saves an invite (UC055, UC056). The patient row is locked
-// so that two requests cannot both pass the limit of pending invites. A code
+// CreateCareInvite saves an invite (UC055, UC056). The patient is locked so
+// that two requests cannot both pass the limit of pending invites. A code
 // already held by another pending invite is ErrInviteCodeTaken.
 func (s *Store) CreateCareInvite(ctx context.Context, patientID uuid.UUID, n domain.NewCareInvite, code string, expiresAt time.Time) (domain.CareInvite, error) {
 	var out domain.CareInvite
 	err := database.WithTx(ctx, s.pool, func(tx pgx.Tx) error {
+		if err := lockPatient(ctx, tx, patientID); err != nil {
+			return err
+		}
+		// Counted in a second statement, which sees the invite of a request that
+		// held the lock until now.
 		var pending int
 		err := tx.QueryRow(ctx, `
-			SELECT (SELECT count(*) FROM care_invites
-			         WHERE patient_id = p.id AND used_at IS NULL AND deleted_at IS NULL AND expires_at > now())
-			  FROM patients p WHERE p.id = $1 AND p.deleted_at IS NULL
-			   FOR NO KEY UPDATE OF p`, patientID).Scan(&pending)
-		if errors.Is(err, pgx.ErrNoRows) {
-			return domain.ErrPatientProfileNotFound
-		}
+			SELECT count(*) FROM care_invites
+			 WHERE patient_id = $1 AND used_at IS NULL AND deleted_at IS NULL AND expires_at > now()`, patientID).Scan(&pending)
 		if err != nil {
 			return err
 		}
@@ -74,27 +74,26 @@ func (s *Store) ListPendingInvites(ctx context.Context, patientID uuid.UUID) ([]
 }
 
 // CancelCareInvite deletes an unused invite (UC058). Its code stops working
-// and becomes free again.
+// and becomes free again. The lock waits for someone who is accepting the
+// invite right now: the patient must know that the link exists.
 func (s *Store) CancelCareInvite(ctx context.Context, patientID, inviteID uuid.UUID) error {
-	var used bool
-	err := s.pool.QueryRow(ctx, `
-		WITH target AS (
-		    SELECT id, used_at IS NOT NULL AS used FROM care_invites
-		     WHERE id = $1 AND patient_id = $2 AND deleted_at IS NULL),
-		cancelled AS (
-		    UPDATE care_invites SET deleted_at = now()
-		     WHERE id IN (SELECT id FROM target WHERE NOT used))
-		SELECT used FROM target`, inviteID, patientID).Scan(&used)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return domain.ErrNotFound
-	}
-	if err != nil {
+	return database.WithTx(ctx, s.pool, func(tx pgx.Tx) error {
+		var used bool
+		err := tx.QueryRow(ctx, `
+			SELECT used_at IS NOT NULL FROM care_invites
+			 WHERE id = $1 AND patient_id = $2 AND deleted_at IS NULL FOR UPDATE`, inviteID, patientID).Scan(&used)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return domain.ErrNotFound
+		}
+		if err != nil {
+			return err
+		}
+		if used {
+			return domain.InvalidState("This invite was already used. Revoke the caregiver or end the follow-up instead.")
+		}
+		_, err = tx.Exec(ctx, `UPDATE care_invites SET deleted_at = now() WHERE id = $1`, inviteID)
 		return err
-	}
-	if used {
-		return domain.InvalidState("This invite was already used. Revoke the caregiver or end the follow-up instead.")
-	}
-	return nil
+	})
 }
 
 // AcceptCareInvite links the caller to the patient of a pending invite

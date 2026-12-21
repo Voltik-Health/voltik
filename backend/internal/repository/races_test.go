@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -56,6 +57,11 @@ func clinicianProfile(t *testing.T, a domain.Account) string {
 	return id
 }
 
+// inviteClinician saves an invite of the patient for a clinician.
+func inviteClinician(s *repository.Store, patientID uuid.UUID, code string) (domain.CareInvite, error) {
+	return s.CreateCareInvite(ctx, patientID, domain.NewCareInvite{Type: domain.InviteProfessional}, code, time.Now().Add(domain.InviteValidity))
+}
+
 // A clinician accepts an invite and deletes the account at the same time:
 // the one that comes second is refused.
 func TestInviteAcceptedWhileTheAccountIsDeleted(t *testing.T) {
@@ -64,7 +70,7 @@ func TestInviteAcceptedWhileTheAccountIsDeleted(t *testing.T) {
 	ana := createAccount(t, s, "microsoft", "ana", nil)
 	profile := clinicianProfile(t, ana)
 	p := createPatient(t, s, createAccount(t, s, "google", "manuel", nil).ID)
-	invite, err := s.CreateCareInvite(ctx, p.ID, domain.NewCareInvite{Type: domain.InviteProfessional}, "ABCDEFGH", time.Now().Add(domain.InviteValidity))
+	invite, err := inviteClinician(s, p.ID, "ABCDEFGH")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -90,5 +96,71 @@ func TestInviteAcceptedWhileTheAccountIsDeleted(t *testing.T) {
 	}, func() error { return s.RequestDeletion(ctx, ana.ID, nil, meta) })
 	if !errors.Is(err, domain.ErrProfessionalHasPatients) {
 		t.Fatalf("the account is deleted with a patient who was just linked: err = %v", err)
+	}
+}
+
+// An invite accepted while the patient cancels it: the patient is told that
+// it was used, and the invite is not deleted.
+func TestInviteCancelledWhileItIsAccepted(t *testing.T) {
+	pool := dbtest.API(t)
+	s := repository.New(pool)
+	ana := createAccount(t, s, "microsoft", "ana", nil)
+	clinicianProfile(t, ana)
+	p := createPatient(t, s, createAccount(t, s, "google", "manuel", nil).ID)
+	invite, err := inviteClinician(s, p.ID, "ABCDEFGH")
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = second(t, pool, func(tx pgx.Tx) error {
+		_, err := tx.Exec(ctx, `UPDATE care_invites SET used_at = now(), used_by_user_id = $2 WHERE id = $1`, invite.ID, ana.ID)
+		return err
+	}, func() error { return s.CancelCareInvite(ctx, p.ID, invite.ID) })
+	var used *domain.StateError
+	if !errors.As(err, &used) {
+		t.Fatalf("cancelling an invite that was just accepted: err = %v", err)
+	}
+	if n := dbtest.Count(t, `SELECT count(*) FROM care_invites WHERE deleted_at IS NOT NULL`); n != 0 {
+		t.Fatal("the accepted invite is kept")
+	}
+
+	// The other way round: a cancelled invite is not accepted.
+	if invite, err = inviteClinician(s, p.ID, "HGFEDCBA"); err != nil {
+		t.Fatal(err)
+	}
+	err = second(t, pool, func(tx pgx.Tx) error {
+		_, err := tx.Exec(ctx, `UPDATE care_invites SET deleted_at = now() WHERE id = $1`, invite.ID)
+		return err
+	}, func() error {
+		_, err := s.AcceptCareInvite(ctx, ana.ID, invite.Code, time.Now())
+		return err
+	})
+	if !errors.Is(err, domain.ErrInviteNotFound) {
+		t.Fatalf("accepting an invite that was just cancelled: err = %v", err)
+	}
+}
+
+// Two invites at the same time cannot both take the last place.
+func TestInviteLimitAtTheSameTime(t *testing.T) {
+	pool := dbtest.API(t)
+	s := repository.New(pool)
+	p := createPatient(t, s, createAccount(t, s, "google", "manuel", nil).ID)
+	for i := range domain.MaxPendingInvites - 1 {
+		if _, err := inviteClinician(s, p.ID, "ABCDEFG"+string(domain.InviteCodeAlphabet[i])); err != nil {
+			t.Fatal(err)
+		}
+	}
+	err := second(t, pool, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, `SELECT 1 FROM patients WHERE id = $1 FOR UPDATE`, p.ID); err != nil {
+			return err
+		}
+		_, err := tx.Exec(ctx, `INSERT INTO care_invites (patient_id, invite_type, code, expires_at)
+			VALUES ($1, 'health_professional', 'HGFEDCBA', now() + interval '72 hours')`, p.ID)
+		return err
+	}, func() error {
+		_, err := inviteClinician(s, p.ID, "ZZZZZZZZ")
+		return err
+	})
+	if !errors.Is(err, domain.ErrInviteLimitReached) {
+		t.Fatalf("the 11th invite: err = %v", err)
 	}
 }
