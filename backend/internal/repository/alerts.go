@@ -38,10 +38,15 @@ const alertSelect = `SELECT ` + alertColumns + ` FROM alerts a` + alertSources
 
 // accessOf is what the user ($user) may see of the alerts of patient p: the
 // patient sees everything, a caregiver what their active link allows, and
-// anyone else nothing (NULL). It needs "patients p" in the FROM clause.
+// anyone else nothing (NULL). An account waiting for deletion ends the access
+// at once, the patient's as well as the caregiver's. Everything that shows,
+// changes or sends an alert to a person uses this rule. It needs "patients p"
+// in the FROM clause.
 func accessOf(user string) string {
-	return `CASE WHEN p.user_id = ` + user + ` THEN 'patient'
+	return `CASE WHEN p.deleted_at IS NOT NULL THEN NULL
+	             WHEN p.user_id = ` + user + ` THEN 'patient'
 	             ELSE (SELECT cl.permission_level FROM caregiver_links cl
+	                     JOIN users cu ON cu.id = cl.caregiver_user_id AND cu.deleted_at IS NULL AND cu.account_status = 'active'
 	                    WHERE cl.patient_id = p.id AND cl.caregiver_user_id = ` + user + ` AND cl.status = 'active') END`
 }
 
@@ -237,19 +242,27 @@ func (s *Store) ListAlerts(ctx context.Context, patientID uuid.UUID, f domain.Al
 	return items, next, withRecipients(ctx, s.pool, items)
 }
 
+// lockedAlert is an alert locked by someone who may act on it.
+type lockedAlert struct {
+	patientID uuid.UUID
+	status    string
+	access    string // what the person may see of it
+}
+
 // lockAlertForRecipient locks the alert and returns its state and what the
 // user may see of it. Only recipients who still have access act on it: the
 // patient, and the caregivers whose link is still active. A caregiver whose
 // link was revoked gets ErrNotFound, like anyone else.
-func lockAlertForRecipient(ctx context.Context, tx pgx.Tx, alertID, userID uuid.UUID) (status, access string, err error) {
+func lockAlertForRecipient(ctx context.Context, tx pgx.Tx, alertID, userID uuid.UUID) (lockedAlert, error) {
+	var l lockedAlert
 	var patientID *uuid.UUID
-	err = tx.QueryRow(ctx, `SELECT a.ack_status, `+alertPatient+` FROM alerts a`+alertSources+`
-		 WHERE a.id = $1 FOR UPDATE OF a`, alertID).Scan(&status, &patientID)
+	err := tx.QueryRow(ctx, `SELECT a.ack_status, `+alertPatient+` FROM alerts a`+alertSources+`
+		 WHERE a.id = $1 FOR UPDATE OF a`, alertID).Scan(&l.status, &patientID)
 	if errors.Is(err, pgx.ErrNoRows) || (err == nil && patientID == nil) {
-		return "", "", domain.ErrNotFound
+		return lockedAlert{}, domain.ErrNotFound
 	}
 	if err != nil {
-		return "", "", err
+		return lockedAlert{}, err
 	}
 	var level *string
 	err = tx.QueryRow(ctx, `
@@ -258,40 +271,64 @@ func lockAlertForRecipient(ctx context.Context, tx pgx.Tx, alertID, userID uuid.
 		 WHERE p.id = $2 AND EXISTS (SELECT 1 FROM alert_recipients r WHERE r.alert_id = $1 AND r.user_id = $3)`,
 		alertID, *patientID, userID).Scan(&level)
 	if errors.Is(err, pgx.ErrNoRows) || (err == nil && level == nil) {
-		return "", "", domain.ErrNotFound
+		return lockedAlert{}, domain.ErrNotFound
 	}
 	if err != nil {
-		return "", "", err
+		return lockedAlert{}, err
 	}
-	return status, *level, nil
+	l.patientID, l.access = *patientID, *level
+	return l, nil
 }
 
-// markHandled records on the user's delivered rows that they acknowledged the alert.
-func markHandled(ctx context.Context, tx pgx.Tx, alertID, userID uuid.UUID) error {
-	_, err := tx.Exec(ctx, `
+// record writes what a caregiver did to the alert in the audit log: the
+// operation when it happened now, or a read when nothing was left to do and
+// the answer only shows the alert. What patients do to their own alerts is
+// not recorded.
+func (l lockedAlert) record(ctx context.Context, tx pgx.Tx, userID uuid.UUID, operation string, done bool, meta domain.RequestMeta) error {
+	if l.access == domain.AccessPatient {
+		return nil
+	}
+	if !done {
+		operation = domain.AuditRealtimeGlucoseView
+	}
+	return insertAudit(ctx, tx, audit{actor: &userID, patient: &l.patientID, operation: operation, meta: meta})
+}
+
+// markHandled records on the user's delivered rows that they acknowledged the
+// alert, and says whether they had not done it before.
+func markHandled(ctx context.Context, tx pgx.Tx, alertID, userID uuid.UUID) (bool, error) {
+	tag, err := tx.Exec(ctx, `
 		UPDATE alert_recipients
 		   SET delivery_status = 'acknowledged', acknowledged_at = now(),
 		       read_at = COALESCE(read_at, now()), delivered_at = COALESCE(delivered_at, now())
 		 WHERE alert_id = $1 AND user_id = $2 AND sent_at IS NOT NULL AND delivery_status <> 'acknowledged'`,
 		alertID, userID)
-	return err
+	return tag.RowsAffected() > 0, err
 }
 
 // AcknowledgeAlert records the user's acknowledgement (UC118). The first one
 // moves a pending alert to acknowledged and stops the escalation; Changed
-// says whether that happened now.
-func (s *Store) AcknowledgeAlert(ctx context.Context, alertID, userID uuid.UUID) (domain.AlertChange, error) {
+// says whether that happened now. A caregiver's acknowledgement goes to the
+// audit log.
+func (s *Store) AcknowledgeAlert(ctx context.Context, alertID, userID uuid.UUID, meta domain.RequestMeta) (domain.AlertChange, error) {
 	var c domain.AlertChange
 	err := database.WithTx(ctx, s.pool, func(tx pgx.Tx) error {
-		status, access, err := lockAlertForRecipient(ctx, tx, alertID, userID)
+		alert, err := lockAlertForRecipient(ctx, tx, alertID, userID)
 		if err != nil {
 			return err
 		}
-		c.Access = access
-		if err := markHandled(ctx, tx, alertID, userID); err != nil {
+		c.Access = alert.access
+		handled, err := markHandled(ctx, tx, alertID, userID)
+		if err != nil {
 			return err
 		}
-		if status != domain.AlertPending {
+		// A caregiver whose push never left has no row to mark, and may still be
+		// the first one to acknowledge the alert.
+		done := handled || alert.status == domain.AlertPending
+		if err := alert.record(ctx, tx, userID, domain.AuditAlertAcknowledged, done, meta); err != nil {
+			return err
+		}
+		if alert.status != domain.AlertPending {
 			return nil
 		}
 		c.Changed = true
@@ -309,22 +346,22 @@ func (s *Store) AcknowledgeAlert(ctx context.Context, alertID, userID uuid.UUID)
 }
 
 // ResolveAlert closes the alert as resolved or dismissed (UC119). A closed
-// alert is returned unchanged.
-func (s *Store) ResolveAlert(ctx context.Context, alertID, userID uuid.UUID, status string, notes *string) (domain.AlertChange, error) {
+// alert is returned unchanged. A caregiver who closes one goes to the audit log.
+func (s *Store) ResolveAlert(ctx context.Context, alertID, userID uuid.UUID, status string, notes *string, meta domain.RequestMeta) (domain.AlertChange, error) {
 	var c domain.AlertChange
 	err := database.WithTx(ctx, s.pool, func(tx pgx.Tx) error {
-		current, access, err := lockAlertForRecipient(ctx, tx, alertID, userID)
+		alert, err := lockAlertForRecipient(ctx, tx, alertID, userID)
 		if err != nil {
 			return err
 		}
-		c.Access = access
-		if current == domain.AlertResolved || current == domain.AlertDismissed {
-			return nil
-		}
-		if err := markHandled(ctx, tx, alertID, userID); err != nil {
+		c.Access = alert.access
+		c.Changed = alert.status != domain.AlertResolved && alert.status != domain.AlertDismissed
+		if err := alert.record(ctx, tx, userID, domain.AuditAlertClosed, c.Changed, meta); err != nil || !c.Changed {
 			return err
 		}
-		c.Changed = true
+		if _, err := markHandled(ctx, tx, alertID, userID); err != nil {
+			return err
+		}
 		_, err = tx.Exec(ctx, `
 			UPDATE alerts SET ack_status = $2, resolution_notes = $3, next_escalation_at = NULL,
 			       acknowledged_at = COALESCE(acknowledged_at, GREATEST(now(), triggered_at))
@@ -668,10 +705,10 @@ func (s *Store) EscalateNext(ctx context.Context, now time.Time) (found bool, er
 // minutes, after giving up the texts already tried MaxSMSAttempts times. The
 // escalations come first: a notice to a new contact must never delay the
 // text of a critical alert.
-// Each job says when it must not be sent any more: its alert was closed, the
-// caregiver's link was revoked, or (for the notice to a new emergency
-// contact, which has no alert) the contact was removed, turned the texts off
-// or changed number meanwhile.
+// Each job says when it must not be sent any more: the patient's account was
+// deleted, its alert was closed, the caregiver's link was revoked, or (for the
+// notice to a new emergency contact, which has no alert) the contact was
+// removed, turned the texts off or changed number meanwhile.
 func (s *Store) ClaimSMSJobs(ctx context.Context, now time.Time, limit int) ([]domain.SMSJob, error) {
 	if _, err := s.pool.Exec(ctx, `
 		WITH gave_up AS (
@@ -688,18 +725,19 @@ func (s *Store) ClaimSMSJobs(ctx context.Context, now time.Time, limit int) ([]d
 		    UPDATE sms_messages m SET next_attempt_at = $1::timestamptz + interval '2 minutes', attempts = m.attempts + 1
 		     WHERE m.id IN (SELECT id FROM sms_messages WHERE status = 'pending' AND next_attempt_at <= $1 AND attempts < $3
 		                     ORDER BY purpose = 'escalation' DESC, created_at LIMIT $2 FOR UPDATE SKIP LOCKED)
-		    RETURNING m.id, m.purpose, m.alert_id, m.alert_recipient_id, m.emergency_contact_id, m.phone, m.body, m.attempts, m.created_at)
+		    RETURNING m.id, m.purpose, m.patient_id, m.alert_id, m.alert_recipient_id, m.emergency_contact_id,
+		              m.phone, m.body, m.attempts, m.created_at)
 		SELECT c.id, c.phone, c.body, c.attempts, c.purpose = 'contact_notice',
-		       CASE WHEN c.purpose = 'contact_notice' AND (ec.id IS NULL OR NOT ec.notify_by_sms OR ec.phone <> c.phone)
+		       CASE WHEN p.deleted_at IS NOT NULL THEN 'The patient''s account was deleted before the text was sent.'
+		            WHEN c.purpose = 'contact_notice' AND (ec.id IS NULL OR NOT ec.notify_by_sms OR ec.phone <> c.phone)
 		                 THEN 'The contact was removed or changed before the text was sent.'
 		            WHEN a.ack_status <> 'pending' THEN 'The alert was closed before the text was sent.'
-		            WHEN r.id IS NOT NULL AND NOT EXISTS (
-		                     SELECT 1 FROM caregiver_links cl
-		                      WHERE cl.patient_id = `+alertPatient+` AND cl.caregiver_user_id = r.user_id AND cl.status = 'active')
+		            WHEN r.id IS NOT NULL AND (`+accessOf("r.user_id")+`) IS NULL
 		                 THEN 'The caregiver no longer follows the patient.'
 		            ELSE '' END
 		  FROM claimed c
 		  LEFT JOIN alerts a ON a.id = c.alert_id`+alertSources+`
+		  LEFT JOIN patients p ON p.id = COALESCE(c.patient_id, `+alertPatient+`)
 		  LEFT JOIN alert_recipients r ON r.id = c.alert_recipient_id
 		  LEFT JOIN emergency_contacts ec ON ec.id = c.emergency_contact_id
 		 ORDER BY c.purpose = 'escalation' DESC, c.created_at`, now, limit, domain.MaxSMSAttempts)

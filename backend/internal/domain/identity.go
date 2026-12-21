@@ -41,4 +41,6 @@ const (
 	AuditReportView           = "report_view"
 	AuditClinicalNotesChange  = "clinical_notes_change"
 	AuditEmergencyContactView = "emergency_contacts_view"
+	AuditAlertAcknowledged    = "alert_acknowledged" // by a caregiver
+	AuditAlertClosed          = "alert_closed"       // by a caregiver
 )

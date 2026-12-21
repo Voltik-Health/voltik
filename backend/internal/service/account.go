@@ -11,7 +11,6 @@ import (
 
 type AccountStore interface {
 	UpdateUser(ctx context.Context, userID uuid.UUID, apply func(*domain.User) error) (domain.User, error)
-	HasActiveFollowUps(ctx context.Context, userID uuid.UUID) (bool, error)
 	RequestDeletion(ctx context.Context, userID uuid.UUID, patientID *uuid.UUID, meta domain.RequestMeta) error
 }
 
@@ -45,17 +44,9 @@ func (s *Accounts) Update(ctx context.Context, a domain.Account, change func(*do
 }
 
 // Delete starts the GDPR erasure of the account (SRS UC016). A clinician who
-// still follows patients cannot: the administration ends the follow-ups first.
+// still follows patients cannot (ErrProfessionalHasPatients): the follow-ups
+// end first.
 func (s *Accounts) Delete(ctx context.Context, a domain.Account, meta domain.RequestMeta) error {
-	if a.HasRole(domain.RoleHealthProfessional) {
-		busy, err := s.store.HasActiveFollowUps(ctx, a.ID)
-		if err != nil {
-			return err
-		}
-		if busy {
-			return domain.ErrProfessionalHasPatients
-		}
-	}
 	return s.store.RequestDeletion(ctx, a.ID, a.PatientID, meta)
 }
 

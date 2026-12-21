@@ -29,9 +29,16 @@ Only then does the API read the data. If the audit rows cannot be written, nothi
 | Clinician's list | clinician with an active follow-up | `realtime_glucose_view`, for each patient |
 | Clinical record and notes | clinician with an active follow-up | `realtime_glucose_view` and `food_diary_view`; `clinical_notes_change` when the notes change |
 | Alert history | any caregiver (no values with `alerts_only`) or clinician | `realtime_glucose_view` |
+| Acknowledging or closing an alert | caregiver who received it | `alert_acknowledged`, `alert_closed`; `realtime_glucose_view` when it was already done |
 | Reports and their PDF | `full_access` caregiver or clinician | `report_view`, `report_pdf_export` |
 | New report | clinician with an active follow-up | `report_view` |
 | Emergency contacts (read-only) | `full_access` caregiver | `emergency_contacts_view` |
+
+**Deleted accounts.** Access ends when the deletion is requested, not when the data is erased 30 days later ([ADR 0006](0006-account-deletion-and-data-retention.md)).
+- **A patient** leaves every list, and the alerts, pushes and texts still waiting are dropped.
+- **A caregiver** gets no more alerts and leaves the patient's care team.
+- **A clinician** ends the follow-ups before deleting the account. Patients who are deleting theirs do not count.
+- One SQL rule (`accessOf`) decides who may see, change or be told about an alert.
 
 **Codes.**
 - **Care invites:**

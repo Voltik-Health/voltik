@@ -15,8 +15,8 @@ import (
 // AlertStore is what the alert service needs from the database.
 type AlertStore interface {
 	ListAlerts(ctx context.Context, patientID uuid.UUID, f domain.AlertFilter) ([]domain.Alert, string, error)
-	AcknowledgeAlert(ctx context.Context, alertID, userID uuid.UUID) (domain.AlertChange, error)
-	ResolveAlert(ctx context.Context, alertID, userID uuid.UUID, status string, notes *string) (domain.AlertChange, error)
+	AcknowledgeAlert(ctx context.Context, alertID, userID uuid.UUID, meta domain.RequestMeta) (domain.AlertChange, error)
+	ResolveAlert(ctx context.Context, alertID, userID uuid.UUID, status string, notes *string, meta domain.RequestMeta) (domain.AlertChange, error)
 	MarkNotification(ctx context.Context, recipientID, userID uuid.UUID, status string) error
 	AlertUsers(ctx context.Context, alertID uuid.UUID, except uuid.UUID) ([]uuid.UUID, error)
 	RaiseAlert(ctx context.Context, n domain.NewAlert, now time.Time) (domain.Alert, bool, error)
@@ -61,8 +61,8 @@ func (s *Alerts) List(ctx context.Context, a domain.Account, f domain.AlertFilte
 // Acknowledge records that the caller, a recipient of the alert who still
 // has access to it, saw it (UC118). A caregiver with alerts_only permission
 // gets the alert without the glucose value.
-func (s *Alerts) Acknowledge(ctx context.Context, a domain.Account, alertID uuid.UUID) (domain.Alert, error) {
-	c, err := s.store.AcknowledgeAlert(ctx, alertID, a.ID)
+func (s *Alerts) Acknowledge(ctx context.Context, a domain.Account, alertID uuid.UUID, meta domain.RequestMeta) (domain.Alert, error) {
+	c, err := s.store.AcknowledgeAlert(ctx, alertID, a.ID, meta)
 	if err != nil {
 		return domain.Alert{}, err
 	}
@@ -73,7 +73,7 @@ func (s *Alerts) Acknowledge(ctx context.Context, a domain.Account, alertID uuid
 }
 
 // Resolve closes the alert as resolved or dismissed (UC119).
-func (s *Alerts) Resolve(ctx context.Context, a domain.Account, alertID uuid.UUID, status string, notes *string) (domain.Alert, error) {
+func (s *Alerts) Resolve(ctx context.Context, a domain.Account, alertID uuid.UUID, status string, notes *string, meta domain.RequestMeta) (domain.Alert, error) {
 	if status != domain.AlertResolved && status != domain.AlertDismissed {
 		return domain.Alert{}, domain.Invalid("status", "must be resolved or dismissed")
 	}
@@ -88,7 +88,7 @@ func (s *Alerts) Resolve(ctx context.Context, a domain.Account, alertID uuid.UUI
 			notes = &trimmed
 		}
 	}
-	c, err := s.store.ResolveAlert(ctx, alertID, a.ID, status, notes)
+	c, err := s.store.ResolveAlert(ctx, alertID, a.ID, status, notes, meta)
 	if err != nil {
 		return domain.Alert{}, err
 	}

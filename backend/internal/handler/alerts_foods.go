@@ -32,7 +32,7 @@ func (s *Server) AcknowledgeAlert(ctx context.Context, req api.AcknowledgeAlertR
 	if err != nil {
 		return nil, err
 	}
-	al, err := s.alerts.Acknowledge(ctx, a, req.AlertId)
+	al, err := s.alerts.Acknowledge(ctx, a, req.AlertId, requestMeta(ctx))
 	if err != nil {
 		return nil, err
 	}
@@ -49,7 +49,7 @@ func (s *Server) ResolveAlert(ctx context.Context, req api.ResolveAlertRequestOb
 	}
 	var notes *string
 	patchValue(req.Body.ResolutionNotes, &notes)
-	al, err := s.alerts.Resolve(ctx, a, req.AlertId, string(req.Body.Status), notes)
+	al, err := s.alerts.Resolve(ctx, a, req.AlertId, string(req.Body.Status), notes, requestMeta(ctx))
 	if err != nil {
 		return nil, err
 	}

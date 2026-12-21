@@ -482,7 +482,8 @@ paths:
         person.
 
         A clinician with active follow-ups gets 409 `professional_has_patients`:
-        the Voltik administration ends the follow-ups first.
+        end them first (`POST /v1/assignments/{assignment_id}/end`). Patients who
+        are deleting their account do not count.
       responses:
         '204':
           description: Account deactivated. It is erased 30 days from now.
@@ -1397,6 +1398,7 @@ paths:
         Marks a pending alert as acknowledged by the caller. It stops the
         escalation, and the other recipients get an `alert_closed` push.
         Acknowledging an alert that is no longer pending returns it unchanged.
+        The audit log records what a caregiver does (`alert_acknowledged`).
       parameters:
         - $ref: '#/components/parameters/AlertId'
       responses:
@@ -1469,6 +1471,7 @@ paths:
         `dismissed` closes a false alarm, e.g. a low reading caused by pressure
         on the sensor. Closing an alert stops its escalation. A closed alert
         never goes back to pending, and closing it again returns it unchanged.
+        The audit log records what a caregiver does (`alert_closed`).
       parameters:
         - $ref: '#/components/parameters/AlertId'
       requestBody:

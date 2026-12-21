@@ -104,9 +104,19 @@ func (s *Store) CancelCareInvite(ctx context.Context, patientID, inviteID uuid.U
 func (s *Store) AcceptCareInvite(ctx context.Context, userID uuid.UUID, code string, today time.Time) (domain.AcceptedInvite, error) {
 	var out domain.AcceptedInvite
 	err := database.WithTx(ctx, s.pool, func(tx pgx.Tx) error {
+		// The caller's account stays live until the link exists: one that is being
+		// deleted at the same time gets no new patient (see RequestDeletion).
+		var live bool
+		err := tx.QueryRow(ctx, `SELECT TRUE FROM users WHERE id = $1 AND deleted_at IS NULL FOR SHARE`, userID).Scan(&live)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return domain.ErrUnauthenticated
+		}
+		if err != nil {
+			return err
+		}
 		var inviteID uuid.UUID
 		var relationship *string
-		err := tx.QueryRow(ctx, `
+		err = tx.QueryRow(ctx, `
 			SELECT i.id, i.invite_type, i.permission_level, i.relationship, p.id, p.user_id, u.full_name
 			  FROM care_invites i
 			  JOIN patients p ON p.id = i.patient_id AND p.deleted_at IS NULL
@@ -272,14 +282,17 @@ func (s *Store) CareTeam(ctx context.Context, patientID uuid.UUID) (domain.CareT
 }
 
 // UpdateCaregiver changes the level or the relationship of an active link
-// (UC063), and says whether the level changed.
+// (UC063), and says whether the level changed. A caregiver who is deleting
+// the account is not in the care team any more: ErrNotFound.
 func (s *Store) UpdateCaregiver(ctx context.Context, patientID, linkID uuid.UUID, c domain.CaregiverChange) (domain.CaregiverLink, bool, error) {
 	var out domain.CaregiverLink
 	var levelChanged bool
 	err := database.WithTx(ctx, s.pool, func(tx pgx.Tx) error {
 		var status, level string
-		err := tx.QueryRow(ctx, `SELECT status, permission_level FROM caregiver_links WHERE id = $1 AND patient_id = $2 FOR UPDATE`,
-			linkID, patientID).Scan(&status, &level)
+		err := tx.QueryRow(ctx, `
+			SELECT cl.status, cl.permission_level FROM caregiver_links cl
+			  JOIN users u ON u.id = cl.caregiver_user_id AND u.deleted_at IS NULL
+			 WHERE cl.id = $1 AND cl.patient_id = $2 FOR UPDATE OF cl`, linkID, patientID).Scan(&status, &level)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return domain.ErrNotFound
 		}
@@ -363,7 +376,7 @@ func (s *Store) EndAssignment(ctx context.Context, a domain.Account, assignmentI
 		err := tx.QueryRow(ctx, `
 			SELECT a.status, a.patient_id, p.user_id, h.user_id
 			  FROM patient_professional_assignments a
-			  JOIN patients p ON p.id = a.patient_id
+			  JOIN patients p ON p.id = a.patient_id AND p.deleted_at IS NULL
 			  JOIN health_professionals h ON h.id = a.professional_id
 			 WHERE a.id = $1 FOR UPDATE OF a`, assignmentID).
 			Scan(&status, &out.PatientID, &out.PatientUserID, &out.ProfessionalUserID)

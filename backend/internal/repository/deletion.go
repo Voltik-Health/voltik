@@ -11,21 +11,14 @@ import (
 	"github.com/voltik/voltik/backend/internal/domain"
 )
 
-// HasActiveFollowUps reports whether the user is a clinician who still follows patients.
-func (s *Store) HasActiveFollowUps(ctx context.Context, userID uuid.UUID) (bool, error) {
-	var has bool
-	err := s.pool.QueryRow(ctx, `
-		SELECT EXISTS (
-		    SELECT 1 FROM health_professionals h
-		      JOIN patient_professional_assignments a ON a.professional_id = h.id
-		     WHERE h.user_id = $1 AND h.deleted_at IS NULL AND a.status = 'active')`, userID).Scan(&has)
-	return has, err
-}
-
 // RequestDeletion starts the GDPR erasure of an account (SRS UC016), in one
 // transaction: the account and the patient profile are deactivated, push
 // notifications stop, paid subscriptions stop renewing, and the request is
 // written to the audit log. The retention job erases it 30 days later.
+//
+// A clinician who still follows patients gets ErrProfessionalHasPatients and
+// nothing changes. Patients who are deleting their account do not count: they
+// already left the clinician's list, so no one could end those follow-ups.
 func (s *Store) RequestDeletion(ctx context.Context, userID uuid.UUID, patientID *uuid.UUID, meta domain.RequestMeta) error {
 	return database.WithTx(ctx, s.pool, func(tx pgx.Tx) error {
 		tag, err := tx.Exec(ctx, `
@@ -36,6 +29,21 @@ func (s *Store) RequestDeletion(ctx context.Context, userID uuid.UUID, patientID
 		}
 		if tag.RowsAffected() == 0 {
 			return domain.ErrNotFound
+		}
+		// After the update above: an invite the clinician is accepting right now
+		// holds the user's row (AcceptCareInvite), so its follow-up is seen here, or
+		// the invite is refused.
+		var followsPatients bool
+		if err := tx.QueryRow(ctx, `
+			SELECT EXISTS (
+			    SELECT 1 FROM health_professionals h
+			      JOIN patient_professional_assignments a ON a.professional_id = h.id AND a.status = 'active'
+			      JOIN patients p ON p.id = a.patient_id AND p.deleted_at IS NULL
+			     WHERE h.user_id = $1 AND h.deleted_at IS NULL)`, userID).Scan(&followsPatients); err != nil {
+			return err
+		}
+		if followsPatients {
+			return domain.ErrProfessionalHasPatients
 		}
 		for _, stmt := range []string{
 			`UPDATE patients SET deleted_at = now() WHERE user_id = $1 AND deleted_at IS NULL`,

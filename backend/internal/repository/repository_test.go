@@ -280,19 +280,29 @@ func TestRequestDeletionHidesTheAccount(t *testing.T) {
 	createAccount(t, s, "microsoft", "manuel", email)
 }
 
-func TestHasActiveFollowUps(t *testing.T) {
+// A clinician deletes the account only when no live patient depends on it. A
+// patient who is deleting theirs does not count, and an account that is being
+// deleted accepts no invite.
+func TestRequestDeletionOfAClinician(t *testing.T) {
 	s := newStore(t)
 	ana := createAccount(t, s, "microsoft", "ana", nil)
 	manuel := createAccount(t, s, "google", "manuel", nil)
 	p := createPatient(t, s, manuel.ID)
-	dbtest.Exec(t, `INSERT INTO health_professionals (id, user_id, license_number, specialty_id)
-	                VALUES ('40000000-0000-4000-8000-000000000001', $1, 'LIC-1', 1)`, ana.ID)
-	if busy, err := s.HasActiveFollowUps(ctx, ana.ID); err != nil || busy {
-		t.Fatalf("no follow-ups yet: %v, %v", busy, err)
+	dbtest.Exec(t, `INSERT INTO patient_professional_assignments (patient_id, professional_id) VALUES ($1, $2)`, p.ID, clinicianProfile(t, ana))
+	if err := s.RequestDeletion(ctx, ana.ID, nil, meta); !errors.Is(err, domain.ErrProfessionalHasPatients) {
+		t.Fatalf("with a follow-up: err = %v", err)
 	}
-	dbtest.Exec(t, `INSERT INTO patient_professional_assignments (patient_id, professional_id)
-	                VALUES ($1, '40000000-0000-4000-8000-000000000001')`, p.ID)
-	if busy, err := s.HasActiveFollowUps(ctx, ana.ID); err != nil || !busy {
-		t.Fatalf("with a follow-up: %v, %v", busy, err)
+	if _, err := s.LoadAccount(ctx, ana.ID); err != nil {
+		t.Fatalf("a refused deletion changes nothing: %v", err)
+	}
+
+	if err := s.RequestDeletion(ctx, manuel.ID, &p.ID, meta); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.RequestDeletion(ctx, ana.ID, nil, meta); err != nil {
+		t.Fatalf("the only patient deleted the account: err = %v", err)
+	}
+	if _, err := s.AcceptCareInvite(ctx, ana.ID, "ABCDEFGH", time.Now()); !errors.Is(err, domain.ErrUnauthenticated) {
+		t.Fatalf("a deleted account accepts an invite: err = %v", err)
 	}
 }

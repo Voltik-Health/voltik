@@ -6,8 +6,13 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/google/uuid"
 
 	"github.com/voltik/voltik/backend/internal/database/dbtest"
+	"github.com/voltik/voltik/backend/internal/push"
+	"github.com/voltik/voltik/backend/internal/sms"
 )
 
 // The care team (DVT-87).
@@ -255,6 +260,58 @@ func TestCareTeam(t *testing.T) {
 	manuel.must(204, "POST", path+"/revoke", "")
 	if n := dbtest.Count(t, `SELECT count(*) FROM caregiver_links WHERE id = $1 AND status = 'revoked' AND revocation_reason IS NULL`, id(link)); n != 1 {
 		t.Fatal("revoked without a reason")
+	}
+
+	// A caregiver who deletes the account has left the care team.
+	bruno, _ := signIn(t, api, "bruno")
+	left := accept(bruno, manuel, `{"invite_type":"caregiver","permission_level":"alerts_only"}`)["link_id"].(string)
+	bruno.must(204, "DELETE", "/v1/me", "")
+	expectCode(t, manuel, 404, "not_found", "PATCH", "/v1/me/caregivers/"+left, `{"permission_level":"full_access"}`)
+}
+
+// A patient who deletes the account takes the alerts away from the caregivers
+// at once, and the pushes and texts still waiting are not sent.
+func TestAlertsOfADeletedPatient(t *testing.T) {
+	api := newFullAPI(t)
+	ctx := context.Background()
+	manuel := signUpPatient(t, api, "manuel", "1968-03-02")
+	ana, anaID := signIn(t, api, "ana")
+	pid := patientID(manuel)
+	accept(ana, manuel, `{"invite_type":"caregiver","permission_level":"alerts_and_values"}`)
+	ana.must(201, "POST", "/v1/me/push-tokens", `{"platform":"android","push_token":"fcm-ana"}`)
+	dbtest.Exec(t, `UPDATE users SET phone = '+351912000001' WHERE id = $1`, anaID)
+
+	// Waiting to go out: the pushes of an alert, the text to Ana and the notice
+	// to a new contact.
+	manuel.must(201, "POST", "/v1/me/emergency-contacts", `{"full_name":"Rosa","phone":"+351913000001"}`)
+	manuel.must(201, "POST", "/v1/me/glucose-readings", `{"idempotency_key":"m1","measured_at":"`+at(time.Now().UTC())+`","value_mg_dl":45}`)
+	alertID := field(items(manuel.must(200, "GET", "/v1/me/alerts", ""))[0], "id").(string)
+	dbtest.Exec(t, `UPDATE alerts SET next_escalation_at = now() - interval '1 second' WHERE next_escalation_at IS NOT NULL`)
+	api.alerts.Escalate(ctx)
+	if n := dbtest.Count(t, `SELECT count(*) FROM sms_messages WHERE status = 'pending'`); n != 2 {
+		t.Fatalf("%d texts waiting, want 2", n)
+	}
+
+	manuel.must(204, "DELETE", "/v1/me", "")
+	expectCode(t, ana, 404, "not_found", "POST", "/v1/me/alerts/"+alertID+"/acknowledge", "")
+	expectCode(t, ana, 404, "not_found", "POST", "/v1/me/alerts/"+alertID+"/resolve", `{"status":"resolved"}`)
+	if n := dbtest.Count(t, `SELECT count(*) FROM data_access_audit_log WHERE actor_user_id = $1 AND target_patient_id = $2`, anaID, pid); n != 0 {
+		t.Fatalf("%d audit rows, but ana saw nothing", n)
+	}
+	if users, err := api.store.AlertUsers(ctx, uuid.MustParse(alertID), uuid.Nil); err != nil || len(users) != 0 {
+		t.Fatalf("no one hears about the alert any more: %v %v", users, err)
+	}
+
+	pushes := &recordingSender{bodies: map[string]string{}}
+	push.NewOutbox(api.store, pushes, discard()).Drain(ctx)
+	texts := &acceptingSMS{}
+	sms.NewOutbox(api.store, texts, discard()).Drain(ctx)
+	if len(pushes.bodies) != 0 || len(texts.to) != 0 {
+		t.Fatalf("sent %v and texted %v about a deleted account", pushes.bodies, texts.to)
+	}
+	if n := dbtest.Count(t, `SELECT count(*) FROM sms_messages WHERE status = 'failed'
+		AND last_error = 'The patient''s account was deleted before the text was sent.'`); n != 2 {
+		t.Fatalf("%d texts recorded as not sent, want 2", n)
 	}
 }
 

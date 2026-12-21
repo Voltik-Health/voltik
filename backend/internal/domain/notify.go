@@ -33,8 +33,8 @@ type PushJob struct {
 	PatientUserID uuid.UUID
 	PatientName   string
 	// Access is what this person may see of the alert (AccessPatient or the
-	// caregiver's permission). Empty when they no longer may: a caregiver
-	// whose link was revoked after the alert was raised.
+	// caregiver's permission). Empty when they no longer may: the link was
+	// revoked, or an account was deleted, after the alert was raised.
 	Access string
 	Tokens []PushToken
 }
@@ -56,7 +56,8 @@ type SMSJob struct {
 	Attempts int
 	Notice   bool // a notice to a new emergency contact, not an escalation
 	// Cancelled says why the text must not be sent any more (the alert was
-	// closed, or the caregiver's link revoked); empty when it must be sent.
+	// closed, the caregiver's link revoked, the account deleted...); empty when
+	// it must be sent.
 	Cancelled string
 }
 

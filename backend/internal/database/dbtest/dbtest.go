@@ -152,6 +152,13 @@ func Exec(t *testing.T, sql string, args ...any) {
 	}
 }
 
+// Blocked counts the statements that wait for a lock of another transaction,
+// leaving out the test packages that wait for their turn.
+func Blocked(t *testing.T) int {
+	t.Helper()
+	return Count(t, `SELECT count(*) FROM pg_locks WHERE NOT granted AND (locktype <> 'advisory' OR objid::bigint <> $1)`, lockKey)
+}
+
 // Count runs a SELECT count(*) ... as the owner and returns the number.
 func Count(t *testing.T, sql string, args ...any) int {
 	t.Helper()

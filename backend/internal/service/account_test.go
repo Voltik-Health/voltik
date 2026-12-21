@@ -67,9 +67,6 @@ func TestAccountsDelete(t *testing.T) {
 	if err := NewAccounts(busy).Delete(context.Background(), clinician, domain.RequestMeta{}); !errors.Is(err, domain.ErrProfessionalHasPatients) {
 		t.Fatalf("clinician with patients: err = %v", err)
 	}
-	if busy.deletionCalled {
-		t.Fatal("deletion requested for a clinician with patients")
-	}
 
 	free := &fakeStore{}
 	if err := NewAccounts(free).Delete(context.Background(), clinician, domain.RequestMeta{}); err != nil || !free.deletionCalled {

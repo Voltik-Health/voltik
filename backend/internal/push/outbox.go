@@ -126,7 +126,7 @@ func (o *Outbox) send(ctx context.Context, j domain.PushJob) {
 		fail("The alert was closed before the push was sent.", false)
 		return
 	case j.Access == "":
-		fail("The caregiver no longer follows the patient.", false)
+		fail("The person can no longer see the patient's alerts.", false)
 		return
 	case len(j.Tokens) == 0:
 		fail("No active push token.", true)
