@@ -2,6 +2,8 @@
 -- are the relationship labels of the caregivers.
 BEGIN;
 
+CREATE INDEX IF NOT EXISTS idx_data_access_audit_log_actor_user_id ON data_access_audit_log (actor_user_id);
+DROP INDEX IF EXISTS idx_data_access_audit_log_reads;
 DROP INDEX IF EXISTS idx_alerts_patient_pending;
 DROP INDEX IF EXISTS uq_company_invite_codes_code_upper;
 

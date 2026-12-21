@@ -178,7 +178,6 @@ func TestClinicianSeesTheRecord(t *testing.T) {
 
 	// The record.
 	dbtest.Exec(t, `INSERT INTO teleconsultations (assignment_id, scheduled_at) VALUES ($1, now() + interval '3 days')`, f.assignment)
-	seen := audited(t, "realtime_glucose_view", f.rosaID, f.ritaID)
 	r := f.rita.must(200, "GET", "/v1/patients/"+f.rosaID+"/clinical-record", "")
 	alerts := r["alerts"].([]any)
 	if r["assignment_id"] != f.assignment || r["age"] != age || field(r["profile"], "clinical_notes") != nil ||
@@ -187,8 +186,8 @@ func TestClinicianSeesTheRecord(t *testing.T) {
 		r["latest_report"] != nil || r["next_consultation_at"] == nil {
 		t.Fatalf("record: %v", r)
 	}
-	if audited(t, "realtime_glucose_view", f.rosaID, f.ritaID) != seen+1 || audited(t, "food_diary_view", f.rosaID, f.ritaID) != 1 {
-		t.Fatal("the record is recorded")
+	if audited(t, "realtime_glucose_view", f.rosaID, f.ritaID) != 1 || audited(t, "food_diary_view", f.rosaID, f.ritaID) != 1 {
+		t.Fatal("the record adds the view of the diary; the list already recorded the glucose")
 	}
 	expectCode(t, f.ana, 404, "not_found", "GET", "/v1/patients/"+f.rosaID+"/clinical-record", "")
 	expectCode(t, f.rita, 404, "not_found", "GET", "/v1/patients/"+f.manuelID+"/clinical-record", "")
@@ -223,6 +222,41 @@ func TestClinicianSeesTheRecord(t *testing.T) {
 	}
 }
 
+// Repeated reads are one audit row in 5 minutes, for the same person, patient
+// and operation (SRS UC021).
+func TestRepeatedReadsAreOneRow(t *testing.T) {
+	f := newFollowedPatients(t)
+	const view = "realtime_glucose_view"
+	// The audit log cannot be changed, so the test writes the earlier read.
+	readBefore := func(actor string, ago time.Duration) {
+		dbtest.Exec(t, `INSERT INTO data_access_audit_log (actor_user_id, target_patient_id, operation, ip_address, created_at)
+			VALUES ($1, $2, $3, '192.0.2.10', now() - make_interval(secs => $4))`, actor, f.rosaID, view, ago.Seconds())
+	}
+	expect := func(when string, actor, patient string, want int) {
+		t.Helper()
+		if n := audited(t, view, patient, actor); n != want {
+			t.Fatalf("%s: %d rows, want %d", when, n, want)
+		}
+	}
+
+	readBefore(f.anaID, 4*time.Minute)
+	f.ana.must(200, "GET", "/v1/caregiving/patients", "")
+	f.ana.must(200, "GET", "/v1/patients/"+f.rosaID+"/dashboard", "")
+	f.ana.must(200, "GET", "/v1/patients/"+f.rosaID+"/alerts", "")
+	expect("ana read rosa's data 4 minutes ago", f.anaID, f.rosaID, 1)
+	f.ana.must(200, "GET", "/v1/patients/"+f.manuelID+"/alerts", "")
+	expect("another patient", f.anaID, f.manuelID, 1)
+	if n := audited(t, "food_diary_view", f.rosaID, f.anaID); n != 1 {
+		t.Fatalf("another operation: %d rows, want 1", n)
+	}
+
+	readBefore(f.ritaID, 6*time.Minute)
+	f.rita.must(200, "GET", "/v1/professional/patients", "")
+	f.rita.must(200, "GET", "/v1/patients/"+f.rosaID+"/clinical-record", "")
+	f.rita.must(200, "GET", "/v1/patients/"+f.rosaID+"/alerts", "")
+	expect("rita read rosa's data 6 minutes ago", f.ritaID, f.rosaID, 2)
+}
+
 func TestReportsOfFollowedPatients(t *testing.T) {
 	f := newFollowedPatients(t)
 	bruno, _ := signIn(t, f.api, "bruno")
@@ -254,9 +288,11 @@ func TestReportsOfFollowedPatients(t *testing.T) {
 			t.Fatalf("PDF: %v", link)
 		}
 	}
-	if audited(t, "report_view", f.rosaID, f.anaID) != 1 || audited(t, "report_pdf_export", f.rosaID, f.anaID) != 1 ||
+	f.ana.must(200, "GET", "/v1/patients/"+f.rosaID+"/reports", "")
+	f.ana.must(200, "GET", "/v1/reports/"+id(report)+"/pdf", "")
+	if audited(t, "report_view", f.rosaID, f.anaID) != 1 || audited(t, "report_pdf_export", f.rosaID, f.anaID) != 2 ||
 		audited(t, "report_pdf_export", f.rosaID, f.ritaID) != 1 {
-		t.Fatal("reading and exporting are recorded")
+		t.Fatal("repeated reads are one row, and each export has its own")
 	}
 	rosaUser := f.rosa.must(200, "GET", "/v1/me", "")["id"].(string)
 	f.rosa.must(200, "GET", "/v1/reports/"+id(report)+"/pdf", "")

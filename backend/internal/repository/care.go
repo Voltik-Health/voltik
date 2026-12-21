@@ -298,9 +298,10 @@ func (s *Store) CareTeam(ctx context.Context, patientID uuid.UUID) (domain.CareT
 }
 
 // UpdateCaregiver changes the level or the relationship of an active link
-// (UC063), and says whether the level changed. A caregiver who is deleting
-// the account is not in the care team any more: ErrNotFound.
-func (s *Store) UpdateCaregiver(ctx context.Context, patientID, linkID uuid.UUID, c domain.CaregiverChange) (domain.CaregiverLink, bool, error) {
+// (UC063), and says whether the level changed, which it records as
+// caregiver_level_changed. A caregiver who is deleting the account is not in
+// the care team any more: ErrNotFound.
+func (s *Store) UpdateCaregiver(ctx context.Context, patientID, linkID uuid.UUID, c domain.CaregiverChange, actor uuid.UUID, meta domain.RequestMeta) (domain.CaregiverLink, bool, error) {
 	var out domain.CaregiverLink
 	var levelChanged bool
 	err := database.WithTx(ctx, s.pool, func(tx pgx.Tx) error {
@@ -328,14 +329,18 @@ func (s *Store) UpdateCaregiver(ctx context.Context, patientID, linkID uuid.UUID
 			     RETURNING *)
 			SELECT `+caregiverLinkColumns+` FROM changed cl JOIN users u ON u.id = cl.caregiver_user_id`,
 			linkID, patientID, c.PermissionLevel, c.SetRelationship, c.Relationship))
-		return err
+		if err != nil || !levelChanged {
+			return err
+		}
+		return insertAudit(ctx, tx, audit{actor: &actor, patient: &patientID, operation: domain.AuditCaregiverLevelChanged, meta: meta})
 	})
 	return out, levelChanged, err
 }
 
 // RevokeCaregiver ends an active link at the patient's request (UC064) and
 // records caregiver_revoked. It returns the caregiver, and false when the
-// link had already ended.
+// link had already ended. An invite accepted while this waited may have
+// started the link again after now(): a link never ends before it starts.
 func (s *Store) RevokeCaregiver(ctx context.Context, patientID, linkID uuid.UUID, reason *string, actor uuid.UUID, meta domain.RequestMeta) (uuid.UUID, bool, error) {
 	var caregiver uuid.UUID
 	var revoked bool
@@ -350,7 +355,8 @@ func (s *Store) RevokeCaregiver(ctx context.Context, patientID, linkID uuid.UUID
 			return err
 		}
 		if _, err := tx.Exec(ctx, `
-			UPDATE caregiver_links SET status = 'revoked', revoked_at = now(), revocation_reason = $2 WHERE id = $1`,
+			UPDATE caregiver_links SET status = 'revoked', revoked_at = GREATEST(now(), linked_at), revocation_reason = $2
+			 WHERE id = $1`,
 			linkID, reason); err != nil {
 			return err
 		}
@@ -366,7 +372,8 @@ func (s *Store) LeaveCaregiving(ctx context.Context, userID, linkID uuid.UUID, m
 	var patientID, patientUserID uuid.UUID
 	err := database.WithTx(ctx, s.pool, func(tx pgx.Tx) error {
 		err := tx.QueryRow(ctx, `
-			UPDATE caregiver_links cl SET status = 'revoked', revoked_at = now(), revocation_reason = $3
+			UPDATE caregiver_links cl
+			   SET status = 'revoked', revoked_at = GREATEST(now(), cl.linked_at), revocation_reason = $3
 			  FROM patients p
 			 WHERE cl.id = $1 AND cl.caregiver_user_id = $2 AND cl.status = 'active' AND p.id = cl.patient_id
 			RETURNING cl.patient_id, p.user_id`, linkID, userID, domain.ReasonCaregiverLeft).Scan(&patientID, &patientUserID)
@@ -384,8 +391,8 @@ func (s *Store) LeaveCaregiving(ctx context.Context, userID, linkID uuid.UUID, m
 // EndAssignment ends an active follow-up at the request of its patient, its
 // clinician or a platform admin (UC140): the future consultations are
 // cancelled, and the follow-up is completed or transferred with today as its
-// end. Anyone else gets ErrNotFound.
-func (s *Store) EndAssignment(ctx context.Context, a domain.Account, assignmentID uuid.UUID, transfer bool, today time.Time) (domain.EndedFollowUp, error) {
+// end. It records follow_up_ended. Anyone else gets ErrNotFound.
+func (s *Store) EndAssignment(ctx context.Context, a domain.Account, assignmentID uuid.UUID, transfer bool, today time.Time, meta domain.RequestMeta) (domain.EndedFollowUp, error) {
 	var out domain.EndedFollowUp
 	err := database.WithTx(ctx, s.pool, func(tx pgx.Tx) error {
 		var status string
@@ -417,10 +424,12 @@ func (s *Store) EndAssignment(ctx context.Context, a domain.Account, assignmentI
 		if transfer {
 			end = domain.AssignmentTransferred
 		}
-		_, err = tx.Exec(ctx, `
+		if _, err := tx.Exec(ctx, `
 			UPDATE patient_professional_assignments SET status = $2, end_date = GREATEST(start_date, $3::date) WHERE id = $1`,
-			assignmentID, end, today)
-		return err
+			assignmentID, end, today); err != nil {
+			return err
+		}
+		return insertAudit(ctx, tx, audit{actor: &a.ID, patient: &out.PatientID, operation: domain.AuditFollowUpEnded, meta: meta})
 	})
 	return out, err
 }

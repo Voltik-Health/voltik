@@ -71,4 +71,13 @@ CREATE UNIQUE INDEX uq_company_invite_codes_code_upper ON company_invite_codes (
 -- ---------------------------------------------------------------------------
 CREATE INDEX idx_alerts_patient_pending ON alerts (patient_id) WHERE ack_status = 'pending';
 
+-- ---------------------------------------------------------------------------
+-- 6. Repeated reads are one audit row in 5 minutes (UC021)
+-- ---------------------------------------------------------------------------
+-- Each read looks for the last row of the same person, patient and operation.
+-- The new index also finds the rows of a person, as the old one did.
+CREATE INDEX idx_data_access_audit_log_reads
+    ON data_access_audit_log (actor_user_id, target_patient_id, operation, created_at DESC);
+DROP INDEX idx_data_access_audit_log_actor_user_id;
+
 COMMIT;

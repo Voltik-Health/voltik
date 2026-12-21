@@ -254,6 +254,10 @@ func TestCareTeam(t *testing.T) {
 	if changed = manuel.must(200, "PATCH", path, `{"relationship":null}`); changed["relationship"] != nil || changed["permission_level"] != "full_access" {
 		t.Fatalf("the relationship is cleared: %v", changed)
 	}
+	manuel.must(200, "PATCH", path, `{"permission_level":"full_access"}`)
+	if n := audited(t, "caregiver_level_changed", pid, manuelID); n != 1 {
+		t.Fatalf("only the new level is recorded, once, not %d times", n)
+	}
 
 	// The patient revokes the caregiver (UC064): at once, recorded, and only once.
 	expectCode(t, joana, 404, "not_found", "POST", path+"/revoke", "")
@@ -273,8 +277,10 @@ func TestCareTeam(t *testing.T) {
 		t.Fatalf("the history keeps the revoked caregiver: %v", link)
 	}
 
-	// Without a body there is no reason.
+	// Without a body there is no reason. The invite may be accepted after the
+	// request to revoke began: the link does not end before it starts.
 	accept(ana, manuel, `{"invite_type":"caregiver","permission_level":"alerts_only"}`)
+	dbtest.Exec(t, `UPDATE caregiver_links SET linked_at = now() + interval '1 minute' WHERE id = $1`, id(link))
 	manuel.must(204, "POST", path+"/revoke", "")
 	if n := dbtest.Count(t, `SELECT count(*) FROM caregiver_links WHERE id = $1 AND status = 'revoked' AND revocation_reason IS NULL`, id(link)); n != 1 {
 		t.Fatal("revoked without a reason")
@@ -343,6 +349,7 @@ func TestLeaveCaregiving(t *testing.T) {
 	path := "/v1/caregiving/" + accept(ana, manuel, `{"invite_type":"caregiver","permission_level":"full_access"}`)["link_id"].(string)
 	expectCode(t, bruno, 404, "not_found", "DELETE", path, "")
 	expectCode(t, manuel, 404, "not_found", "DELETE", path, "") // the patient revokes instead
+	dbtest.Exec(t, `UPDATE caregiver_links SET linked_at = now() + interval '1 minute' WHERE caregiver_user_id = $1`, anaID)
 	ana.must(204, "DELETE", path, "")
 	if n := dbtest.Count(t, `SELECT count(*) FROM caregiver_links WHERE caregiver_user_id = $1 AND status = 'revoked'
 		AND revocation_reason = 'Saída do cuidador'`, anaID); n != 1 {
@@ -400,5 +407,10 @@ func TestEndAssignment(t *testing.T) {
 	ana.must(204, "POST", path, "")
 	if n := dbtest.Count(t, `SELECT count(*) FROM patient_professional_assignments WHERE patient_id = $1 AND status = 'completed'`, pid); n != 1 {
 		t.Fatal("the admin ended it")
+	}
+	for _, by := range []*client{manuel, rita, ana} {
+		if n := audited(t, "follow_up_ended", pid, by.must(200, "GET", "/v1/me", "")["id"].(string)); n != 1 {
+			t.Fatalf("each one ended it once, recorded %d times", n)
+		}
 	}
 }

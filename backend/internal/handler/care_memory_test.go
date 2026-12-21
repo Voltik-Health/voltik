@@ -70,8 +70,14 @@ func (m *memCare) LoadAccount(_ context.Context, id uuid.UUID) (domain.Account, 
 	return a, nil
 }
 
+// audit records the operation. A test takes less than domain.AuditReadWindow,
+// so a repeated read adds nothing.
 func (m *memCare) audit(operation string, patientID, actor uuid.UUID) {
-	m.audits = append(m.audits, operation+" "+patientID.String()+" "+actor.String())
+	row := operation + " " + patientID.String() + " " + actor.String()
+	if domain.AuditIsRead(operation) && slices.Contains(m.audits, row) {
+		return
+	}
+	m.audits = append(m.audits, row)
 }
 
 // audited counts the audit rows of the operation on the patient by the actor.
@@ -198,7 +204,7 @@ func (m *memCare) link(patientID, linkID uuid.UUID) *domain.CaregiverLink {
 	return nil
 }
 
-func (m *memCare) UpdateCaregiver(_ context.Context, patientID, linkID uuid.UUID, c domain.CaregiverChange) (domain.CaregiverLink, bool, error) {
+func (m *memCare) UpdateCaregiver(_ context.Context, patientID, linkID uuid.UUID, c domain.CaregiverChange, actor uuid.UUID, _ domain.RequestMeta) (domain.CaregiverLink, bool, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	l := m.link(patientID, linkID)
@@ -211,6 +217,9 @@ func (m *memCare) UpdateCaregiver(_ context.Context, patientID, linkID uuid.UUID
 	}
 	if c.SetRelationship {
 		l.Relationship = c.Relationship
+	}
+	if changed {
+		m.audit(domain.AuditCaregiverLevelChanged, patientID, actor)
 	}
 	return *l, changed, nil
 }
@@ -238,13 +247,14 @@ func (m *memCare) LeaveCaregiving(_ context.Context, userID, linkID uuid.UUID, _
 		if l := &m.links[i]; l.ID == linkID && l.UserID == userID && l.Status == domain.LinkActive {
 			now := time.Now()
 			l.Status, l.RevokedAt = domain.LinkRevoked, &now
+			m.audit(domain.AuditCaregiverRevoked, l.PatientID, userID)
 			return l.PatientID, m.patients[l.PatientID].UserID, nil
 		}
 	}
 	return uuid.Nil, uuid.Nil, domain.ErrNotFound
 }
 
-func (m *memCare) EndAssignment(_ context.Context, a domain.Account, assignmentID uuid.UUID, transfer bool, today time.Time) (domain.EndedFollowUp, error) {
+func (m *memCare) EndAssignment(_ context.Context, a domain.Account, assignmentID uuid.UUID, transfer bool, today time.Time, _ domain.RequestMeta) (domain.EndedFollowUp, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	for i := range m.assignments {
@@ -258,6 +268,7 @@ func (m *memCare) EndAssignment(_ context.Context, a domain.Account, assignmentI
 		if transfer {
 			as.Status = "transferred"
 		}
+		m.audit(domain.AuditFollowUpEnded, p.PatientID, a.ID)
 		return domain.EndedFollowUp{PatientID: p.PatientID, PatientUserID: p.UserID, ProfessionalUserID: as.ProfessionalUserID}, nil
 	}
 	return domain.EndedFollowUp{}, domain.ErrNotFound
@@ -647,8 +658,11 @@ func TestMemoryCareInvitesAndTeam(t *testing.T) {
 	manuel, manuelAcc := api.user(t, "Manuel Sousa", true)
 	joana, _ := api.user(t, "Joana Reis", true)
 	ana, anaAcc := api.user(t, "Ana Sousa", false)
-	bruno, _ := api.user(t, "Bruno Reis", false)
-	rita, _ := api.user(t, "Rita Matos", false, domain.RoleHealthProfessional)
+	bruno, brunoAcc := api.user(t, "Bruno Reis", false)
+	rita, ritaAcc := api.user(t, "Rita Matos", false, domain.RoleHealthProfessional)
+	audited := func(operation string, by domain.Account) int {
+		return api.store.audited(operation, *manuelAcc.PatientID, by.ID)
+	}
 
 	// The patient's invite: 8 characters of the alphabet, valid for 72 hours.
 	created := manuel.must(201, "POST", "/v1/me/care-invites",
@@ -719,6 +733,10 @@ func TestMemoryCareInvitesAndTeam(t *testing.T) {
 	}
 	api.pushes.waitPush(t, anaAcc.ID, service.CareEventPermissionChanged)
 	expectCode(t, joana, 404, "not_found", "PATCH", "/v1/me/caregivers/"+link, `{"permission_level":"alerts_only"}`)
+	manuel.must(200, "PATCH", "/v1/me/caregivers/"+link, `{"permission_level":"full_access","relationship":"Filha mais nova"}`)
+	if n := audited(domain.AuditCaregiverLevelChanged, manuelAcc); n != 1 {
+		t.Fatalf("the new level is recorded %d times", n)
+	}
 
 	// Revoking ends the access at once; revoking again changes nothing.
 	dashboard := "/v1/patients/" + manuelAcc.PatientID.String() + "/dashboard"
@@ -726,7 +744,7 @@ func TestMemoryCareInvitesAndTeam(t *testing.T) {
 	manuel.must(204, "POST", "/v1/me/caregivers/"+link+"/revoke", `{"reason":" Já não preciso "}`)
 	api.pushes.waitPush(t, anaAcc.ID, service.CareEventCaregiverRevoked)
 	manuel.must(204, "POST", "/v1/me/caregivers/"+link+"/revoke", "")
-	if n := api.store.audited(domain.AuditCaregiverRevoked, *manuelAcc.PatientID, manuelAcc.ID); n != 1 {
+	if n := audited(domain.AuditCaregiverRevoked, manuelAcc); n != 1 {
 		t.Fatalf("the revoke is recorded %d times", n)
 	}
 	expectCode(t, ana, 404, "not_found", "GET", dashboard, "")
@@ -736,6 +754,9 @@ func TestMemoryCareInvitesAndTeam(t *testing.T) {
 	bruno.must(204, "DELETE", "/v1/caregiving/"+brunoLink, "")
 	api.pushes.waitPush(t, manuelAcc.ID, service.CareEventCaregiverLeft)
 	expectCode(t, bruno, 404, "not_found", "DELETE", "/v1/caregiving/"+brunoLink, "")
+	if n := audited(domain.AuditCaregiverRevoked, brunoAcc); n != 1 {
+		t.Fatalf("leaving is recorded %d times", n)
+	}
 
 	// The clinician ends the follow-up: the patient is told and the access ends.
 	record := "/v1/patients/" + manuelAcc.PatientID.String() + "/clinical-record"
@@ -744,6 +765,9 @@ func TestMemoryCareInvitesAndTeam(t *testing.T) {
 	rita.must(204, "POST", "/v1/assignments/"+assignment+"/end", "")
 	api.pushes.waitPush(t, manuelAcc.ID, service.CareEventFollowUpEnded)
 	expectCode(t, rita, 404, "not_found", "GET", record, "")
+	if n := audited(domain.AuditFollowUpEnded, ritaAcc); n != 1 {
+		t.Fatalf("the end of the follow-up is recorded %d times", n)
+	}
 }
 
 func TestMemoryFollowedPatients(t *testing.T) {
@@ -773,6 +797,11 @@ func TestMemoryFollowedPatients(t *testing.T) {
 	if field(field(r, "latest_glucose"), "value_mg_dl") != 48.0 || field(field(r, "latest_glucose"), "range_status") != "critical_low" ||
 		len(field(r, "recent_series").([]any)) != 1 {
 		t.Fatalf("full_access: %v", r)
+	}
+	// Only the values are a recorded read.
+	if manuels, rosas := api.store.audited(domain.AuditRealtimeGlucoseView, *manuelAcc.PatientID, anaAcc.ID),
+		api.store.audited(domain.AuditRealtimeGlucoseView, *rosaAcc.PatientID, anaAcc.ID); manuels != 0 || rosas != 1 {
+		t.Fatalf("the list recorded %d views of manuel and %d of rosa", manuels, rosas)
 	}
 
 	// The dashboard: alerts_only gets the alerts without the value.
@@ -833,18 +862,19 @@ func TestMemoryFollowedPatients(t *testing.T) {
 	expectCode(t, stranger, 404, "not_found", "GET", patient(rosaID, "dashboard"), "")
 	expectCode(t, ana, 404, "not_found", "GET", patient(uuid.NewString(), "dashboard"), "")
 
-	// What the audit log has.
+	// What the audit log has: repeated reads are one row, each change has its own.
 	rosaPID, manuelPID := *rosaAcc.PatientID, *manuelAcc.PatientID
 	for _, c := range []struct {
 		operation      string
 		patient, actor uuid.UUID
 		want           int
 	}{
-		{domain.AuditRealtimeGlucoseView, manuelPID, anaAcc.ID, 2}, // the dashboard and the alerts; the list shows no values
-		{domain.AuditRealtimeGlucoseView, rosaPID, anaAcc.ID, 2},   // the list and the dashboard
+		{domain.AuditRealtimeGlucoseView, manuelPID, anaAcc.ID, 1}, // the dashboard and the alerts
+		{domain.AuditRealtimeGlucoseView, rosaPID, anaAcc.ID, 1},   // the list and the dashboard
 		{domain.AuditFoodDiaryView, rosaPID, anaAcc.ID, 1},
 		{domain.AuditFoodDiaryView, rosaPID, brunoAcc.ID, 0},
-		{domain.AuditRealtimeGlucoseView, rosaPID, ritaAcc.ID, 3}, // the list, the record and the alerts
+		{domain.AuditRealtimeGlucoseView, rosaPID, brunoAcc.ID, 1},
+		{domain.AuditRealtimeGlucoseView, rosaPID, ritaAcc.ID, 1}, // the list, the record and the alerts
 		{domain.AuditFoodDiaryView, rosaPID, ritaAcc.ID, 1},
 		{domain.AuditClinicalNotesChange, rosaPID, ritaAcc.ID, 2},
 		{domain.AuditReportView, rosaPID, anaAcc.ID, 1},

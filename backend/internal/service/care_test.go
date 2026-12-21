@@ -51,7 +51,7 @@ func (f *careFake) AcceptCareInvite(context.Context, uuid.UUID, string, time.Tim
 	return f.accepted, f.acceptErr
 }
 
-func (f *careFake) UpdateCaregiver(context.Context, uuid.UUID, uuid.UUID, domain.CaregiverChange) (domain.CaregiverLink, bool, error) {
+func (f *careFake) UpdateCaregiver(context.Context, uuid.UUID, uuid.UUID, domain.CaregiverChange, uuid.UUID, domain.RequestMeta) (domain.CaregiverLink, bool, error) {
 	return f.link, f.levelChanged, nil
 }
 
@@ -63,7 +63,7 @@ func (f *careFake) LeaveCaregiving(context.Context, uuid.UUID, uuid.UUID, domain
 	return f.left[0], f.left[1], nil
 }
 
-func (f *careFake) EndAssignment(context.Context, domain.Account, uuid.UUID, bool, time.Time) (domain.EndedFollowUp, error) {
+func (f *careFake) EndAssignment(context.Context, domain.Account, uuid.UUID, bool, time.Time, domain.RequestMeta) (domain.EndedFollowUp, error) {
 	return f.ended, nil
 }
 
@@ -151,12 +151,12 @@ func TestCareTellsTheOtherSide(t *testing.T) {
 	// The caregiver hears of a new level, not of a new relationship.
 	full := "full_access"
 	store.levelChanged = true
-	if _, err := care.UpdateCaregiver(ctx, patient, uuid.New(), domain.CaregiverChange{PermissionLevel: &full}); err != nil {
+	if _, err := care.UpdateCaregiver(ctx, patient, uuid.New(), domain.CaregiverChange{PermissionLevel: &full}, domain.RequestMeta{}); err != nil {
 		t.Fatal(err)
 	}
 	pushes.expect(t, push(caregiver, CareEventPermissionChanged))
 	store.levelChanged = false
-	if _, err := care.UpdateCaregiver(ctx, patient, uuid.New(), domain.CaregiverChange{SetRelationship: true}); err != nil {
+	if _, err := care.UpdateCaregiver(ctx, patient, uuid.New(), domain.CaregiverChange{SetRelationship: true}, domain.RequestMeta{}); err != nil {
 		t.Fatal(err)
 	}
 	pushes.expect(t)
@@ -191,7 +191,7 @@ func TestCareTellsTheOtherSide(t *testing.T) {
 		{domain.Account{User: domain.User{ID: uuid.New()}, Roles: []domain.Role{domain.RoleAdmin}},
 			[]string{push(patientUser, CareEventFollowUpEnded), push(clinician, CareEventFollowUpEnded)}},
 	} {
-		if err := care.EndAssignment(ctx, c.by, uuid.New(), false); err != nil {
+		if err := care.EndAssignment(ctx, c.by, uuid.New(), false, domain.RequestMeta{}); err != nil {
 			t.Fatal(err)
 		}
 		pushes.expect(t, c.want...)

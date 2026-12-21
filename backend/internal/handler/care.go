@@ -189,7 +189,7 @@ func (s *Server) UpdateCaregiver(ctx context.Context, req api.UpdateCaregiverReq
 		PermissionLevel: stringPtr(b.PermissionLevel),
 		SetRelationship: b.Relationship.IsSpecified(),
 		Relationship:    valueOf(b.Relationship),
-	})
+	}, requestMeta(ctx))
 	if err != nil {
 		return nil, err
 	}
@@ -228,7 +228,7 @@ func (s *Server) EndAssignment(ctx context.Context, req api.EndAssignmentRequest
 		return nil, err
 	}
 	transfer := req.Body != nil && req.Body.Transfer != nil && *req.Body.Transfer
-	if err := s.care.EndAssignment(ctx, a, req.AssignmentId, transfer); err != nil {
+	if err := s.care.EndAssignment(ctx, a, req.AssignmentId, transfer, requestMeta(ctx)); err != nil {
 		return nil, err
 	}
 	return api.EndAssignment204Response{}, nil

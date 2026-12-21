@@ -45,7 +45,12 @@ type audit struct {
 
 const maxUserAgentLength = 255
 
+// insertAudit records an operation. A read, which always has an actor and a
+// patient, goes through insertReads; anything else gets a row of its own.
 func insertAudit(ctx context.Context, tx pgx.Tx, a audit) error {
+	if domain.AuditIsRead(a.operation) {
+		return insertReads(ctx, tx, *a.actor, []uuid.UUID{*a.patient}, a.operation, a.meta)
+	}
 	ip, userAgent := auditClient(a.meta)
 	_, err := tx.Exec(ctx, `
 		INSERT INTO data_access_audit_log (actor_user_id, target_patient_id, operation, ip_address, user_agent)
@@ -54,17 +59,24 @@ func insertAudit(ctx context.Context, tx pgx.Tx, a audit) error {
 	return err
 }
 
-// insertAudits records the same operation on several patients, as one view
-// of a list of patients does.
-func insertAudits(ctx context.Context, tx pgx.Tx, actor uuid.UUID, patients []uuid.UUID, operation string, meta domain.RequestMeta) error {
+// insertReads records that the actor read the data of the patients, as one
+// view of a list of patients does. A patient the actor already read in the
+// same operation, less than domain.AuditReadWindow ago, gets no new row. Two
+// reads at the same instant may both add one: no read goes unrecorded.
+func insertReads(ctx context.Context, tx pgx.Tx, actor uuid.UUID, patients []uuid.UUID, operation string, meta domain.RequestMeta) error {
 	if len(patients) == 0 {
 		return nil
 	}
 	ip, userAgent := auditClient(meta)
 	_, err := tx.Exec(ctx, `
 		INSERT INTO data_access_audit_log (actor_user_id, target_patient_id, operation, ip_address, user_agent)
-		SELECT $1, unnest($2::uuid[]), $3, $4, $5`,
-		actor, patients, operation, ip, userAgent)
+		SELECT $1::uuid, p.id, $3::text, $4::inet, $5::text
+		  FROM unnest($2::uuid[]) AS p (id)
+		 WHERE NOT EXISTS (
+		       SELECT 1 FROM data_access_audit_log l
+		        WHERE l.actor_user_id = $1::uuid AND l.target_patient_id = p.id AND l.operation = $3::text
+		          AND l.created_at > now() - make_interval(secs => $6))`,
+		actor, patients, operation, ip, userAgent, domain.AuditReadWindow.Seconds())
 	return err
 }
 

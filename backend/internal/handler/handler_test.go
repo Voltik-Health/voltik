@@ -449,9 +449,9 @@ func TestCORS(t *testing.T) {
 		t.Fatalf("Access-Control-Allow-Headers = %q", h)
 	}
 
-	// The frontend can only read the request id of the answer if it is exposed
+	// The frontend can only read the request id and the wait of a 429 if they are exposed
 	rec = send("GET", "http://localhost:5173", map[string]string{"Authorization": "Bearer " + api.token})
-	if rec.Code != 200 || rec.Header().Get("Access-Control-Expose-Headers") != "X-Request-ID" {
+	if rec.Code != 200 || rec.Header().Get("Access-Control-Expose-Headers") != "X-Request-ID, Retry-After" {
 		t.Fatalf("GET = %d, exposed %q", rec.Code, rec.Header().Get("Access-Control-Expose-Headers"))
 	}
 

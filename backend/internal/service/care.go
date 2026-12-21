@@ -24,10 +24,10 @@ type CareStore interface {
 	ForgetCodeAttempt(ctx context.Context, id int64) error
 
 	CareTeam(ctx context.Context, patientID uuid.UUID) (domain.CareTeam, error)
-	UpdateCaregiver(ctx context.Context, patientID, linkID uuid.UUID, c domain.CaregiverChange) (domain.CaregiverLink, bool, error)
+	UpdateCaregiver(ctx context.Context, patientID, linkID uuid.UUID, c domain.CaregiverChange, actor uuid.UUID, meta domain.RequestMeta) (domain.CaregiverLink, bool, error)
 	RevokeCaregiver(ctx context.Context, patientID, linkID uuid.UUID, reason *string, actor uuid.UUID, meta domain.RequestMeta) (uuid.UUID, bool, error)
 	LeaveCaregiving(ctx context.Context, userID, linkID uuid.UUID, meta domain.RequestMeta) (uuid.UUID, uuid.UUID, error)
-	EndAssignment(ctx context.Context, a domain.Account, assignmentID uuid.UUID, transfer bool, today time.Time) (domain.EndedFollowUp, error)
+	EndAssignment(ctx context.Context, a domain.Account, assignmentID uuid.UUID, transfer bool, today time.Time, meta domain.RequestMeta) (domain.EndedFollowUp, error)
 
 	ListFollowedPatients(ctx context.Context, userID uuid.UUID, q domain.PatientListQuery, now time.Time, meta domain.RequestMeta) ([]domain.FollowedPatient, error)
 	ListClinicianPatients(ctx context.Context, userID uuid.UUID, q domain.PatientListQuery, now time.Time, meta domain.RequestMeta) ([]domain.ClinicianPatient, error)
@@ -212,7 +212,7 @@ func (c *Care) Team(ctx context.Context, a domain.Account) (domain.CareTeam, err
 
 // UpdateCaregiver changes a caregiver's level or relationship (UC063). The
 // caregiver is told when the level changes.
-func (c *Care) UpdateCaregiver(ctx context.Context, a domain.Account, linkID uuid.UUID, change domain.CaregiverChange) (domain.CaregiverLink, error) {
+func (c *Care) UpdateCaregiver(ctx context.Context, a domain.Account, linkID uuid.UUID, change domain.CaregiverChange, meta domain.RequestMeta) (domain.CaregiverLink, error) {
 	pid, err := patientOf(a)
 	if err != nil {
 		return domain.CaregiverLink{}, err
@@ -221,7 +221,7 @@ func (c *Care) UpdateCaregiver(ctx context.Context, a domain.Account, linkID uui
 	if err := change.Validate(); err != nil {
 		return domain.CaregiverLink{}, err
 	}
-	link, levelChanged, err := c.store.UpdateCaregiver(ctx, pid, linkID, change)
+	link, levelChanged, err := c.store.UpdateCaregiver(ctx, pid, linkID, change, a.ID, meta)
 	if err != nil {
 		return domain.CaregiverLink{}, err
 	}
@@ -263,8 +263,8 @@ func (c *Care) LeaveCaregiving(ctx context.Context, a domain.Account, linkID uui
 
 // EndAssignment ends or transfers a clinical follow-up (UC140); the other
 // side is told (both, when an admin ends it).
-func (c *Care) EndAssignment(ctx context.Context, a domain.Account, assignmentID uuid.UUID, transfer bool) error {
-	ended, err := c.store.EndAssignment(ctx, a, assignmentID, transfer, domain.LisbonDate(c.now()))
+func (c *Care) EndAssignment(ctx context.Context, a domain.Account, assignmentID uuid.UUID, transfer bool, meta domain.RequestMeta) error {
+	ended, err := c.store.EndAssignment(ctx, a, assignmentID, transfer, domain.LisbonDate(c.now()), meta)
 	if err != nil {
 		return err
 	}

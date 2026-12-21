@@ -135,7 +135,7 @@ func (s *Store) ListFollowedPatients(ctx context.Context, userID uuid.UUID, q do
 		if err != nil {
 			return err
 		}
-		return insertAudits(ctx, tx, userID, shown, domain.AuditRealtimeGlucoseView, meta)
+		return insertReads(ctx, tx, userID, shown, domain.AuditRealtimeGlucoseView, meta)
 	})
 	return out, err
 }
@@ -221,7 +221,7 @@ func (s *Store) ListClinicianPatients(ctx context.Context, userID uuid.UUID, q d
 		for i, p := range out {
 			ids[i] = p.PatientID
 		}
-		return insertAudits(ctx, tx, userID, ids, domain.AuditRealtimeGlucoseView, meta)
+		return insertReads(ctx, tx, userID, ids, domain.AuditRealtimeGlucoseView, meta)
 	})
 	return out, err
 }

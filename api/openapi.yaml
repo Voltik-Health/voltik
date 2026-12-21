@@ -79,8 +79,9 @@ info:
     `/v1/patients/{patient_id}/`. Anyone without an active link or follow-up
     gets 404 `not_found`, the same answer as for a patient that does not
     exist. Every read of a patient's data by someone else is recorded in the
-    audit log. Patients whose account is waiting for deletion leave every
-    list.
+    audit log, where repeated reads (the same person, patient and operation)
+    are one row in 5 minutes. Patients whose account is waiting for deletion
+    leave every list.
 
     ## Push notifications
 
@@ -4631,7 +4632,8 @@ paths:
       description: |
         Takes effect at once: the caregiver's next requests, pushes and texts
         follow the new level. When the level changes, the caregiver gets a
-        `care_team_changed` push. Only an active link can be changed (409
+        `care_team_changed` push and the audit log records
+        `caregiver_level_changed`. Only an active link can be changed (409
         `invalid_state` otherwise).
       parameters:
         - $ref: '#/components/parameters/LinkId'
@@ -4763,7 +4765,8 @@ paths:
         also be marked as `transferred`, when another clinician takes over by
         accepting a new invite. Future consultations are cancelled. Past
         consultations, messages and reports stay. The other side gets a
-        `care_team_changed` push. A new invite reactivates the follow-up.
+        `care_team_changed` push, and the audit log records `follow_up_ended`.
+        A new invite reactivates the follow-up.
       parameters:
         - $ref: '#/components/parameters/AssignmentId'
       requestBody:

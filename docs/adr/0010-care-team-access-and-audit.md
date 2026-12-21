@@ -22,6 +22,8 @@ Caregivers and clinicians see the data of patients other than themselves (UC054â
 
 Only then does the API read the data. If the audit rows cannot be written, nothing is read: the answer is 503 when the database is unreachable, 500 otherwise.
 
+Repeated reads are one row: a read adds nothing when the same person read the same patient, in the same operation, less than 5 minutes before (UC021). Changes and exports have a row each.
+
 | View | Who | Recorded as |
 |---|---|---|
 | Caregiver's list | any caregiver | `realtime_glucose_view`, for each patient whose values it shows |
@@ -33,6 +35,14 @@ Only then does the API read the data. If the audit rows cannot be written, nothi
 | Reports and their PDF | `full_access` caregiver or clinician | `report_view`, `report_pdf_export` |
 | New report | clinician with an active follow-up | `report_view` |
 | Emergency contacts (read-only) | `full_access` caregiver | `emergency_contacts_view` |
+
+Changes to the care team are recorded too:
+
+| Change | Who | Recorded as |
+|---|---|---|
+| A caregiver's new level | the patient | `caregiver_level_changed` |
+| A caregiver revoked, or who leaves | the patient, or the caregiver | `caregiver_revoked` |
+| The end of a follow-up | the patient, the clinician or a platform admin | `follow_up_ended` |
 
 **Deleted accounts.** Access ends when the deletion is requested, not when the data is erased 30 days later ([ADR 0006](0006-account-deletion-and-data-retention.md)).
 - **A patient** leaves every list, and the alerts, pushes and texts still waiting are dropped.
@@ -67,7 +77,7 @@ Only then does the API read the data. If the audit rows cannot be written, nothi
 
 ## Consequences
 - **No permission cache.** Revoking a caregiver or ending a follow-up cuts access at the next request.
-- **The audit log grows with every read, list refreshes included.** The apps should refresh on demand or after a push, not by polling.
+- **The audit log says who read what, not how many times.** An app that keeps a list open adds one row per patient every 5 minutes, so the apps should refresh on demand or after a push, not by polling.
 - **The lists of patients have no pages.** The clinician's list puts the most time below range first (UC138), so the 14 days of every patient are read anyway. Each query of a list stops after 15 seconds (503), so a slow one does not keep a connection of the pool.
 - **A 404 does not say why.** The apps cannot tell "no access" from "no such patient". That is the point, but the error message must stay generic.
 - **Left for other tickets:**
