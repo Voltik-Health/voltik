@@ -15,12 +15,12 @@ Caregivers and clinicians see the data of patients other than themselves (UC054â
 - A followed patient's data is under `/v1/patients/{patient_id}/...`.
 - A user with no access answers 404, the same as for a patient that does not exist. This covers a user who never had access, a revoked link and an ended follow-up, so ids reveal nothing.
 
-**One check, one record.** Every read of a followed patient goes through `Store.OpenPatient`. In one transaction it:
+**One check, one record.** Every read of one followed patient goes through `Store.OpenPatient`. In one transaction it:
 1. reads the active link or follow-up;
 2. asks `domain.PatientAccess.Open(view)` whether the view is allowed and what to record;
 3. writes the audit rows.
 
-Only then does the API read the data. If the audit rows cannot be written, nothing is read: the answer is 503 when the database is unreachable, 500 otherwise.
+Only then does the API read the data. The lists that cover several patients check the links, read and record in one transaction as well. If the audit rows cannot be written, nothing is shown: the answer is 503 when the database is unreachable, 500 otherwise.
 
 Repeated reads are one row: a read adds nothing when the same person read the same patient, in the same operation, less than 5 minutes before (UC021). Changes and exports have a row each.
 
