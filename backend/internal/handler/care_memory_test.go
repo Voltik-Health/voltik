@@ -46,8 +46,8 @@ type memCare struct {
 	audits      []string               // "operation patient actor"
 	notes       map[uuid.UUID]*string
 	contacts    map[uuid.UUID][]domain.EmergencyContact
-	notices     []string          // the numbers the notice went to
-	codes       map[string]string // company code → status
+	notices     map[uuid.UUID][]string // the numbers each patient's notices went to
+	codes       map[string]string      // company code → status
 	licensed    map[uuid.UUID]bool
 }
 
@@ -424,12 +424,28 @@ func (m *memCare) CreateEmergencyContact(_ context.Context, c domain.EmergencyCo
 	if len(list) >= domain.MaxEmergencyContacts {
 		return c, domain.ErrContactLimitReached
 	}
+	if slices.ContainsFunc(list, func(o domain.EmergencyContact) bool { return o.Phone == c.Phone }) {
+		return c, domain.ErrContactPhoneExists
+	}
 	c.ID, c.CallPriority, c.CreatedAt, c.UpdatedAt = uuid.New(), len(list)+1, time.Now(), time.Now()
 	m.contacts[c.PatientID] = append(list, c)
 	if c.NotifyBySMS {
-		m.notices = append(m.notices, c.Phone)
+		m.notice(c)
 	}
 	return c, nil
+}
+
+// notice sends the notice to the contact, within the limits of a day.
+func (m *memCare) notice(c domain.EmergencyContact) {
+	sent, toNumber := m.notices[c.PatientID], 0
+	for _, phone := range sent {
+		if phone == c.Phone {
+			toNumber++
+		}
+	}
+	if domain.NoticeAllowed(len(sent), toNumber) {
+		m.notices[c.PatientID] = append(sent, c.Phone)
+	}
 }
 
 func (m *memCare) UpdateEmergencyContact(_ context.Context, patientID, contactID uuid.UUID, apply func(*domain.EmergencyContact) error) (domain.EmergencyContact, error) {
@@ -443,9 +459,12 @@ func (m *memCare) UpdateEmergencyContact(_ context.Context, patientID, contactID
 		if err := apply(&after); err != nil {
 			return before, err
 		}
+		if slices.ContainsFunc(m.contacts[patientID], func(o domain.EmergencyContact) bool { return o.ID != contactID && o.Phone == after.Phone }) {
+			return before, domain.ErrContactPhoneExists
+		}
 		m.contacts[patientID][i] = after
 		if domain.NeedsNotice(before, after) {
-			m.notices = append(m.notices, after.Phone)
+			m.notice(after)
 		}
 		return after, nil
 	}
@@ -559,7 +578,7 @@ func newMemAPI(t *testing.T) *memAPI {
 	t.Helper()
 	m := &memCare{accounts: map[uuid.UUID]domain.Account{}, patients: map[uuid.UUID]domain.PatientCard{}, used: map[uuid.UUID]bool{},
 		failed: map[string][]time.Time{}, notes: map[uuid.UUID]*string{}, contacts: map[uuid.UUID][]domain.EmergencyContact{},
-		codes: map[string]string{}, licensed: map[uuid.UUID]bool{}}
+		notices: map[uuid.UUID][]string{}, codes: map[string]string{}, licensed: map[uuid.UUID]bool{}}
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
 	pushes := &memPushes{}
 	tokens := auth.NewTokens([]byte(testSecret), "local")
@@ -833,9 +852,14 @@ func TestMemoryEmergencyContacts(t *testing.T) {
 	if c := manuel.must(200, "PATCH", path+"/"+id(first), `{"relationship":null}`); c["relationship"] != nil {
 		t.Fatalf("relationship cleared: %v", c)
 	}
-	if !slices.Equal(api.store.notices, []string{"+351913456789", "+351926789012"}) {
-		t.Fatalf("notices to %v", api.store.notices)
+	notices := func() []string { return api.store.notices[*manuelAcc.PatientID] }
+	if !slices.Equal(notices(), []string{"+351913456789", "+351926789012"}) {
+		t.Fatalf("notices to %v", notices())
 	}
+
+	// Each number is in the list once.
+	expectCode(t, manuel, 409, "contact_exists", "POST", path, `{"full_name":"Joana","phone":"+351 913 456 789"}`)
+	expectCode(t, manuel, 409, "contact_exists", "PATCH", path+"/"+id(second), `{"phone":"+351913456789"}`)
 
 	// A new order has every contact, once.
 	order := func(ids ...string) string { return `{"contact_ids":["` + strings.Join(ids, `","`) + `"]}` }
@@ -852,9 +876,15 @@ func TestMemoryEmergencyContacts(t *testing.T) {
 		t.Fatalf("after removing: %v", l)
 	}
 	for i := 2; i <= 10; i++ {
-		manuel.must(201, "POST", path, fmt.Sprintf(`{"full_name":"Contacto %d","phone":"+3519100000%02d","notify_by_sms":false}`, i, i))
+		manuel.must(201, "POST", path, fmt.Sprintf(`{"full_name":"Contacto %d","phone":"+3519100000%02d"}`, i, i))
 	}
 	expectCode(t, manuel, 409, "contact_limit_reached", "POST", path, `{"full_name":"Onze","phone":"+351910000011"}`)
+
+	// At most 5 notices a day, and one to each number: the contact is saved
+	// all the same.
+	if want := []string{"+351913456789", "+351926789012", "+351910000002", "+351910000003", "+351910000004"}; !slices.Equal(notices(), want) {
+		t.Fatalf("notices to %v, want %v", notices(), want)
+	}
 
 	// Only caregivers with full_access read them, and the read is recorded.
 	accept(ana, manuel, `{"invite_type":"caregiver","permission_level":"full_access"}`)

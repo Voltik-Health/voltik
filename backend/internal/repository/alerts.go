@@ -601,7 +601,7 @@ func (s *Store) EscalateNext(ctx context.Context, now time.Time) (found bool, er
 			return err
 		}
 		found = true
-		if stop {
+		if stop || step >= domain.MaxEscalationSteps {
 			_, err = tx.Exec(ctx, `UPDATE alerts SET next_escalation_at = NULL WHERE id = $1`, alertID)
 			return err
 		}
@@ -632,12 +632,17 @@ func (s *Store) EscalateNext(ctx context.Context, now time.Time) (found bool, er
 				return err
 			}
 		} else {
+			// The next contact by priority whose number was not texted for this alert.
+			// Not the contact at a position: the patient may add, remove or reorder
+			// them while the alert escalates, and nobody may be skipped.
 			var contactID uuid.UUID
 			var phone string
 			err := tx.QueryRow(ctx, `
-				SELECT id, phone FROM emergency_contacts
-				 WHERE patient_id = $1 AND notify_by_sms
-				 ORDER BY call_priority, created_at, id OFFSET $2 LIMIT 1`, patientID, step-2).Scan(&contactID, &phone)
+				SELECT e.id, e.phone FROM emergency_contacts e
+				 WHERE e.patient_id = $1 AND e.notify_by_sms
+				   AND NOT EXISTS (SELECT 1 FROM sms_messages m
+				                    WHERE m.alert_id = $2 AND m.alert_recipient_id IS NULL AND m.phone = e.phone)
+				 ORDER BY e.call_priority, e.created_at, e.id LIMIT 1`, patientID, alertID).Scan(&contactID, &phone)
 			switch {
 			case errors.Is(err, pgx.ErrNoRows):
 				nextAt = nil // every contact was texted: the alert stays pending for the patient
@@ -660,7 +665,9 @@ func (s *Store) EscalateNext(ctx context.Context, now time.Time) (found bool, er
 }
 
 // ClaimSMSJobs takes up to limit pending SMS that are due, leased for 2
-// minutes, after giving up the texts already tried MaxSMSAttempts times.
+// minutes, after giving up the texts already tried MaxSMSAttempts times. The
+// escalations come first: a notice to a new contact must never delay the
+// text of a critical alert.
 // Each job says when it must not be sent any more: its alert was closed, the
 // caregiver's link was revoked, or (for the notice to a new emergency
 // contact, which has no alert) the contact was removed, turned the texts off
@@ -680,9 +687,9 @@ func (s *Store) ClaimSMSJobs(ctx context.Context, now time.Time, limit int) ([]d
 		WITH claimed AS (
 		    UPDATE sms_messages m SET next_attempt_at = $1::timestamptz + interval '2 minutes', attempts = m.attempts + 1
 		     WHERE m.id IN (SELECT id FROM sms_messages WHERE status = 'pending' AND next_attempt_at <= $1 AND attempts < $3
-		                     ORDER BY created_at LIMIT $2 FOR UPDATE SKIP LOCKED)
+		                     ORDER BY purpose = 'escalation' DESC, created_at LIMIT $2 FOR UPDATE SKIP LOCKED)
 		    RETURNING m.id, m.purpose, m.alert_id, m.alert_recipient_id, m.emergency_contact_id, m.phone, m.body, m.attempts, m.created_at)
-		SELECT c.id, c.phone, c.body, c.attempts,
+		SELECT c.id, c.phone, c.body, c.attempts, c.purpose = 'contact_notice',
 		       CASE WHEN c.purpose = 'contact_notice' AND (ec.id IS NULL OR NOT ec.notify_by_sms OR ec.phone <> c.phone)
 		                 THEN 'The contact was removed or changed before the text was sent.'
 		            WHEN a.ack_status <> 'pending' THEN 'The alert was closed before the text was sent.'
@@ -695,13 +702,13 @@ func (s *Store) ClaimSMSJobs(ctx context.Context, now time.Time, limit int) ([]d
 		  LEFT JOIN alerts a ON a.id = c.alert_id`+alertSources+`
 		  LEFT JOIN alert_recipients r ON r.id = c.alert_recipient_id
 		  LEFT JOIN emergency_contacts ec ON ec.id = c.emergency_contact_id
-		 ORDER BY c.created_at`, now, limit, domain.MaxSMSAttempts)
+		 ORDER BY c.purpose = 'escalation' DESC, c.created_at`, now, limit, domain.MaxSMSAttempts)
 	if err != nil {
 		return nil, err
 	}
 	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (domain.SMSJob, error) {
 		var j domain.SMSJob
-		err := row.Scan(&j.ID, &j.Phone, &j.Body, &j.Attempts, &j.Cancelled)
+		err := row.Scan(&j.ID, &j.Phone, &j.Body, &j.Attempts, &j.Notice, &j.Cancelled)
 		return j, err
 	})
 }

@@ -101,6 +101,8 @@ func errorResponse(err error) (int, api.Error) {
 		status, code, message = http.StatusConflict, "invite_limit_reached", "You can have at most 10 pending invites."
 	case errors.Is(err, domain.ErrContactLimitReached):
 		status, code, message = http.StatusConflict, "contact_limit_reached", "You can have at most 10 emergency contacts."
+	case errors.Is(err, domain.ErrContactPhoneExists):
+		status, code, message = http.StatusConflict, "contact_exists", "You already have an emergency contact with this phone number."
 	case errors.Is(err, domain.ErrListOutdated):
 		status, code, message = http.StatusConflict, "list_outdated", "The list of contacts changed. Reload it and try again."
 	case errors.Is(err, domain.ErrCodeNotFound):

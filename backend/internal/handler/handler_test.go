@@ -52,7 +52,7 @@ type fakeAccount struct {
 
 func (f *fakeAccount) Update(_ context.Context, a domain.Account, change func(*domain.User)) (domain.Account, error) {
 	change(&a.User)
-	return a, a.ValidateProfile()
+	return a, a.ValidateProfile(false)
 }
 
 func (f *fakeAccount) Delete(_ context.Context, _ domain.Account, meta domain.RequestMeta) error {

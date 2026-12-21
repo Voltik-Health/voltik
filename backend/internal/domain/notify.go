@@ -48,12 +48,13 @@ func (j PushJob) PushBody() string {
 	return j.PatientName + ": " + message
 }
 
-// SMSJob is an escalation SMS waiting to be sent. Attempts counts this one.
+// SMSJob is a text waiting to be sent. Attempts counts this one.
 type SMSJob struct {
 	ID       uuid.UUID
 	Phone    string
 	Body     string
 	Attempts int
+	Notice   bool // a notice to a new emergency contact, not an escalation
 	// Cancelled says why the text must not be sent any more (the alert was
 	// closed, or the caregiver's link revoked); empty when it must be sent.
 	Cancelled string
@@ -62,6 +63,9 @@ type SMSJob struct {
 // Escalation limits (UC117).
 const (
 	EscalationInterval = 3 * time.Minute
+	// MaxEscalationSteps is the last step of an alert (the limit of
+	// alerts.escalation_step): the caregivers, then one contact per step.
+	MaxEscalationSteps = 20
 	MaxSMSAttempts     = 3
 	MaxPushAttempts    = 5
 )
@@ -70,6 +74,7 @@ const (
 // value, the time and the patient's name: never a diagnosis or a dose. With
 // a nil value (caregivers with alerts_only permission) it has no reading.
 func EscalationText(patientName, alertType string, value *int, at time.Time, toCaregiver bool) string {
+	patientName = smsName(patientName)
 	what := "a glicemia fora dos limites"
 	switch alertType {
 	case AlertCriticalLow:

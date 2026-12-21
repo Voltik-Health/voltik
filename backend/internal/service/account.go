@@ -27,10 +27,15 @@ func NewAccounts(store AccountStore) *Accounts {
 // Update applies change (name and phone) and saves it if the result is valid.
 func (s *Accounts) Update(ctx context.Context, a domain.Account, change func(*domain.User)) (domain.Account, error) {
 	u, err := s.store.UpdateUser(ctx, a.ID, func(u *domain.User) error {
+		before := u.Phone
 		change(u)
 		u.FullName = strings.TrimSpace(u.FullName)
-		u.Phone = trimmed(u.Phone)
-		return u.ValidateProfile()
+		newPhone := u.Phone != nil && (before == nil || *before != *u.Phone)
+		if newPhone {
+			phone := domain.NormalizePhone(*u.Phone)
+			u.Phone = &phone
+		}
+		return u.ValidateProfile(newPhone)
 	})
 	if err != nil {
 		return domain.Account{}, err

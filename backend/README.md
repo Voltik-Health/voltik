@@ -61,7 +61,7 @@ Without the provider variables, every sign-in answers 503 `provider_unavailable`
 | `GEMINI_API_KEY`, `GEMINI_MODEL` | | Meal photo analysis and report summaries (default model `gemini-2.5-flash`). Without the key, photos end as `failed` and reports have no summary |
 | `OPENFOODFACTS_USER_AGENT` | | How the API identifies itself to Open Food Facts, with a contact email. Default `Voltik/1.0 (voltik.startup@gmail.com)` |
 | `SMS_PROVIDER` | | `log` (default: texts only in the log, recorded as failed because nobody receives them) or `twilio`. In production `log` is allowed until there is a provider account, with an ERROR in the log at start-up |
-| `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_FROM` | with `twilio` | Twilio account and sender (number or alphanumeric id) |
+| `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_FROM` | with `twilio` | Twilio account and sender (number or alphanumeric id). Users choose the numbers, so limit the countries in the account (*Messaging → Settings → Geo permissions*) |
 | `SIMULATOR_ENABLED` | | `true` feeds the demo sensors (staging only; refused in production) |
 
 The values for staging and production live in each server's `.env` (voltik-infra), never in Git.
@@ -73,7 +73,7 @@ The API also runs these jobs. Each one is safe with several instances: the work 
 | Job | Every | What it does |
 |---|---|---|
 | Push outbox | 2 s, and at once after an alert | Sends the pending alert pushes in batches of 5; retries up to 5 times, then gives up and escalates; deactivates dead tokens |
-| Escalation | 30 s | Texts caregivers and emergency contacts about critical alerts nobody acknowledged, then sends the texts (not those of an alert closed meanwhile). The same outbox sends the notice to a new emergency contact, unless the contact was removed or changed first |
+| Escalation | 30 s | Texts caregivers and emergency contacts about critical alerts nobody acknowledged, then sends the texts (not those of an alert closed meanwhile). The same outbox then sends up to 5 notices to new emergency contacts, unless the contact was removed or changed first |
 | Sensor monitor | 5 min | Sensors without data for 20 minutes, about to expire or expired |
 | Photo analysis | 15 s, and at once after an upload | Analyses meal photos with Gemini |
 | Post-meal impact | 5 min | Glucose change in the 2 hours after each meal |
@@ -92,7 +92,8 @@ On SIGTERM (a deployment), the API stops taking new work, lets each job finish w
 | Reports | 20 per patient in 24 hours | 429 `rate_limited` |
 | Barcode lookups in Open Food Facts | 30 per user per hour (in memory, per instance) | 429 `rate_limited` |
 | Pending care invites | 10 per patient | 409 `invite_limit_reached` |
-| Emergency contacts | 10 per patient | 409 `contact_limit_reached` |
+| Emergency contacts | 10 per patient, each with a different number | 409 `contact_limit_reached` or `contact_exists` |
+| Notice texts to emergency contacts | 5 per patient in 24 hours, and 1 to each number | The contact is saved, without the text |
 | Wrong codes (care invites, company codes) | 10 of each kind per user in an hour | 429 `rate_limited` |
 
 A 429 carries `Retry-After` in seconds.

@@ -54,13 +54,47 @@ func lockPatientName(ctx context.Context, tx pgx.Tx, patientID uuid.UUID) (strin
 	return name, err
 }
 
-// queueNotice queues the text that tells a contact who added them. It goes
+// queueNotice queues the text that tells a contact who added them, within
+// the limits of domain.NoticeAllowed: beyond them the contact gets no notice.
+// It replaces a notice to the contact that nobody tried to send yet. It goes
 // out through the SMS outbox, which drops it if the contact is removed, turns
-// the texts off or changes number before it is sent.
+// the texts off or changes number before it is sent. The patient's row is
+// locked, so two requests never count the notices at the same time.
 func queueNotice(ctx context.Context, tx pgx.Tx, c domain.EmergencyContact, patientName string) error {
+	if err := dropUntriedNotice(ctx, tx, c.ID); err != nil {
+		return err
+	}
+	// A failed notice cost nothing, and one whose contact is gone will not be sent.
+	var sent, toNumber int
+	err := tx.QueryRow(ctx, `
+		SELECT count(*), count(*) FILTER (WHERE phone = $2) FROM sms_messages
+		 WHERE patient_id = $1 AND created_at > now() - make_interval(secs => $3)
+		   AND (status IN ('sent', 'delivered') OR (status = 'pending' AND emergency_contact_id IS NOT NULL))`,
+		c.PatientID, c.Phone, domain.NoticeWindow.Seconds()).Scan(&sent, &toNumber)
+	if err != nil || !domain.NoticeAllowed(sent, toNumber) {
+		return err
+	}
+	_, err = tx.Exec(ctx, `
+		INSERT INTO sms_messages (purpose, patient_id, emergency_contact_id, phone, body)
+		VALUES ('contact_notice', $1, $2, $3, $4)`, c.PatientID, c.ID, c.Phone, domain.ContactNoticeText(patientName))
+	return err
+}
+
+// dropUntriedNotice deletes the notice to the contact that is still waiting
+// for its first try.
+func dropUntriedNotice(ctx context.Context, tx pgx.Tx, contactID uuid.UUID) error {
 	_, err := tx.Exec(ctx, `
-		INSERT INTO sms_messages (purpose, emergency_contact_id, phone, body)
-		VALUES ('contact_notice', $1, $2, $3)`, c.ID, c.Phone, domain.ContactNoticeText(patientName))
+		DELETE FROM sms_messages
+		 WHERE emergency_contact_id = $1 AND purpose = 'contact_notice' AND status = 'pending' AND attempts = 0`, contactID)
+	return err
+}
+
+// contactError is the error of saving a contact whose number another contact
+// of the patient has.
+func contactError(err error) error {
+	if database.IsUniqueViolation(err, "uq_emergency_contact_phone") {
+		return domain.ErrContactPhoneExists
+	}
 	return err
 }
 
@@ -85,7 +119,7 @@ func (s *Store) CreateEmergencyContact(ctx context.Context, c domain.EmergencyCo
 			VALUES ($1, $2, $3, $4, $5, $6) RETURNING `+contactColumns,
 			c.PatientID, c.FullName, c.Relationship, c.Phone, last+1, c.NotifyBySMS))
 		if err != nil || !c.NotifyBySMS {
-			return err
+			return contactError(err)
 		}
 		return queueNotice(ctx, tx, c, name)
 	})
@@ -115,7 +149,7 @@ func (s *Store) UpdateEmergencyContact(ctx context.Context, patientID, contactID
 			 WHERE id = $1 RETURNING `+contactColumns,
 			contactID, c.FullName, c.Relationship, c.Phone, c.NotifyBySMS))
 		if err != nil || !domain.NeedsNotice(before, c) {
-			return err
+			return contactError(err)
 		}
 		return queueNotice(ctx, tx, c, name)
 	})
@@ -123,11 +157,15 @@ func (s *Store) UpdateEmergencyContact(ctx context.Context, patientID, contactID
 }
 
 // DeleteEmergencyContact removes a contact; the ones after it move up, so the
-// priorities stay 1, 2, 3... (UC052). Texts already queued for it lose their
-// contact (ON DELETE SET NULL).
+// priorities stay 1, 2, 3... (UC052). Its notice is dropped if it was not
+// tried yet; other texts already queued for it lose their contact (ON DELETE
+// SET NULL).
 func (s *Store) DeleteEmergencyContact(ctx context.Context, patientID, contactID uuid.UUID) error {
 	return database.WithTx(ctx, s.pool, func(tx pgx.Tx) error {
 		if _, err := lockPatientName(ctx, tx, patientID); err != nil {
+			return err
+		}
+		if err := dropUntriedNotice(ctx, tx, contactID); err != nil {
 			return err
 		}
 		var priority int

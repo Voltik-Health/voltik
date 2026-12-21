@@ -134,6 +134,7 @@ info:
     | 409 | `analysis_not_ready` | The analysis of the photo has not finished |
     | 409 | `invite_limit_reached` | The patient already has 10 pending invites |
     | 409 | `contact_limit_reached` | The patient already has 10 emergency contacts |
+    | 409 | `contact_exists` | The patient already has an emergency contact with this phone number |
     | 409 | `list_outdated` | The list sent is not the list the server has: reload it |
     | 409 | `code_unavailable` | The company code was used or expired, or the company is not active |
     | 409 | `already_licensed` | The patient already redeemed a company code |
@@ -5365,10 +5366,13 @@ paths:
         acknowledged in time, in the order of `call_priority`. They need no
         Voltik account. The new contact goes to the end of the list.
 
-        `phone` is in E.164 format, e.g. `+351912345678`. When `notify_by_sms`
-        is true, the contact gets a text saying who added them and that they
-        can ask the patient to be removed. A patient can have at most 10
-        emergency contacts.
+        `phone` is in E.164 format, e.g. `+351912345678`. A patient can have at
+        most 10 emergency contacts, each with a different number.
+
+        When `notify_by_sms` is true, the contact gets a text saying who added
+        them and that they can ask the patient to be removed. A patient sends
+        at most 5 of these texts in 24 hours, and one to each number: beyond
+        that the contact is added all the same, without the text.
       requestBody:
         required: true
         content:
@@ -5403,15 +5407,24 @@ paths:
         '404':
           $ref: '#/components/responses/NoPatientProfile'
         '409':
-          description: The patient already has 10 emergency contacts.
+          description: The patient already has 10 emergency contacts, or one with this phone number.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
-              example:
-                code: contact_limit_reached
-                message: You can have at most 10 emergency contacts.
-                details: []
+              examples:
+                contact_limit_reached:
+                  summary: Already 10 contacts
+                  value:
+                    code: contact_limit_reached
+                    message: You can have at most 10 emergency contacts.
+                    details: []
+                contact_exists:
+                  summary: The number is already in the list
+                  value:
+                    code: contact_exists
+                    message: You already have an emergency contact with this phone number.
+                    details: []
 
   /v1/me/emergency-contacts/order:
     put:
@@ -5482,7 +5495,8 @@ paths:
       summary: Change an emergency contact
       description: |
         A new phone number, or turning `notify_by_sms` on, sends the notice
-        text again. Change the order with `PUT /v1/me/emergency-contacts/order`.
+        text again, within the limits of adding a contact. Change the order
+        with `PUT /v1/me/emergency-contacts/order`.
       parameters:
         - $ref: '#/components/parameters/ContactId'
       requestBody:
@@ -5515,6 +5529,16 @@ paths:
           $ref: '#/components/responses/Unauthenticated'
         '404':
           $ref: '#/components/responses/NotFound'
+        '409':
+          description: Another contact of the patient has this phone number.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: contact_exists
+                message: You already have an emergency contact with this phone number.
+                details: []
     delete:
       tags: [Emergency contacts]
       operationId: deleteEmergencyContact
@@ -6388,8 +6412,8 @@ components:
           maxLength: 150
         phone:
           type: [string, 'null']
-          maxLength: 30
-          description: International format recommended, e.g. `+351912345678`. `null` removes it.
+          pattern: '^\+[1-9][0-9]{7,14}$'
+          description: E.164, e.g. `+351912345678`. A caregiver's escalation texts go to it. `null` removes it.
     AccountStatus:
       type: string
       enum: [active, suspended, pending, deactivated]

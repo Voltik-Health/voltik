@@ -49,9 +49,12 @@ Only then does the API read the data. If the audit rows cannot be written, nothi
   - a new contact;
   - a new number;
   - texts turned on again.
-- The text goes through the SMS outbox of [ADR 0008](0008-alerts-push-and-escalation.md) (`sms_messages.purpose = contact_notice`, with no alert).
+- The text goes through the SMS outbox of [ADR 0008](0008-alerts-push-and-escalation.md) (`sms_messages.purpose = contact_notice`, with no alert). The escalation texts always go first.
 - It says who added the contact and how to stop. It says nothing about the patient's health.
 - It is dropped if the contact was removed or changed before it went out.
+- The patient chooses the numbers and their own name, so the texts cannot be used to spam or to deceive:
+  - a patient sends at most 5 notices in 24 hours, and one to each number; beyond that the contact is saved without a notice;
+  - the name in every text, the escalation ones included, has only letters: no links, no numbers.
 
 ## Consequences
 - **No permission cache.** Revoking a caregiver or ending a follow-up cuts access at the next request.

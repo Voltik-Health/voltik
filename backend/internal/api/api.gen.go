@@ -2151,7 +2151,7 @@ type Me struct {
 type MeUpdate struct {
 	FullName *string `json:"full_name,omitempty"`
 
-	// Phone International format recommended, e.g. `+351912345678`. `null` removes it.
+	// Phone E.164, e.g. `+351912345678`. A caregiver's escalation texts go to it. `null` removes it.
 	Phone nullable.Nullable[string] `json:"phone,omitempty"`
 }
 
@@ -10740,6 +10740,20 @@ func (response UpdateEmergencyContact404JSONResponse) VisitUpdateEmergencyContac
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateEmergencyContact409JSONResponse Error
+
+func (response UpdateEmergencyContact409JSONResponse) VisitUpdateEmergencyContactResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
 	_, err := buf.WriteTo(w)
 	return err
 }

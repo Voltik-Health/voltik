@@ -15,12 +15,23 @@ BEGIN;
 ALTER TABLE sms_messages
     ADD COLUMN purpose VARCHAR(20) NOT NULL DEFAULT 'escalation'
         CHECK (purpose IN ('escalation', 'contact_notice')),
+    -- The patient of a notice: it counts towards the patient's daily limit even
+    -- after the contact is removed, and leaves with the account (GDPR). The
+    -- patient of an escalation is the one of its alert.
+    ADD COLUMN patient_id UUID REFERENCES patients(id) ON DELETE CASCADE,
     ALTER COLUMN alert_id DROP NOT NULL,
     ALTER COLUMN escalation_step DROP NOT NULL,
     ADD CONSTRAINT ck_sms_purpose CHECK (
-           (purpose = 'escalation' AND alert_id IS NOT NULL AND escalation_step IS NOT NULL)
+           (purpose = 'escalation' AND alert_id IS NOT NULL AND escalation_step IS NOT NULL
+            AND patient_id IS NULL)
         OR (purpose = 'contact_notice' AND alert_id IS NULL AND escalation_step IS NULL
-            AND alert_recipient_id IS NULL));
+            AND alert_recipient_id IS NULL AND patient_id IS NOT NULL));
+CREATE INDEX idx_sms_messages_patient_id ON sms_messages (patient_id, created_at) WHERE patient_id IS NOT NULL;
+
+-- One contact per number: a number listed twice would get two texts for the
+-- same alert. Until this ticket no endpoint created contacts.
+ALTER TABLE emergency_contacts
+    ADD CONSTRAINT uq_emergency_contact_phone UNIQUE (patient_id, phone);
 
 -- ---------------------------------------------------------------------------
 -- 2. How a caregiver is related to the patient

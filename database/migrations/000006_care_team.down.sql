@@ -11,11 +11,15 @@ ALTER TABLE care_invites
     DROP CONSTRAINT IF EXISTS ck_care_invite_relationship,
     DROP COLUMN IF EXISTS relationship;
 
+ALTER TABLE emergency_contacts DROP CONSTRAINT IF EXISTS uq_emergency_contact_phone;
+
 DELETE FROM sms_messages WHERE purpose = 'contact_notice';
+DROP INDEX IF EXISTS idx_sms_messages_patient_id;
 ALTER TABLE sms_messages
     DROP CONSTRAINT IF EXISTS ck_sms_purpose,
     ALTER COLUMN escalation_step SET NOT NULL,
     ALTER COLUMN alert_id SET NOT NULL,
+    DROP COLUMN IF EXISTS patient_id,
     DROP COLUMN IF EXISTS purpose;
 
 COMMIT;

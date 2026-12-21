@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -59,12 +60,18 @@ func TestEmergencyContacts(t *testing.T) {
 		expectCode(t, manuel, 400, "validation_failed", "POST", path, body)
 	}
 
-	// A new number, or texts turned on, sends the notice again.
+	// Each number is in the list once.
+	expectCode(t, manuel, 409, "contact_exists", "POST", path, `{"full_name":"Joana","phone":"+351 913 456 789"}`)
+	expectCode(t, manuel, 409, "contact_exists", "PATCH", path+"/"+id(second), `{"phone":"+351913456789"}`)
+	joana.must(201, "POST", path, `{"full_name":"Joana","phone":"+351913456789","notify_by_sms":false}`)
+
+	// A new number, or texts turned on, sends the notice again. It replaces the
+	// one that did not go out yet.
 	if c := manuel.must(200, "PATCH", path+"/"+id(first), `{"relationship":null}`); c["relationship"] != nil || notices() != 1 {
 		t.Fatalf("another change sends nothing: %v", c)
 	}
 	manuel.must(200, "PATCH", path+"/"+id(second), `{"notify_by_sms":true}`)
-	if c := manuel.must(200, "PATCH", path+"/"+id(first), `{"phone":"+351913456780"}`); c["phone"] != "+351913456780" || notices() != 3 {
+	if c := manuel.must(200, "PATCH", path+"/"+id(first), `{"phone":"+351913456780"}`); c["phone"] != "+351913456780" || notices() != 2 {
 		t.Fatalf("notices = %d", notices())
 	}
 	expectCode(t, manuel, 400, "invalid_request", "PATCH", path+"/"+id(first), `{}`)
@@ -72,26 +79,55 @@ func TestEmergencyContacts(t *testing.T) {
 	expectCode(t, joana, 404, "not_found", "PATCH", path+"/"+id(first), `{"full_name":"X"}`)
 	expectCode(t, joana, 404, "not_found", "DELETE", path+"/"+id(first), "")
 
-	// The outbox sends the notices, but not to an old number or to a contact
-	// that was removed.
+	// Removing a contact takes back its notice. One that was already tried, and
+	// failed for now, is dropped by the outbox instead.
 	gone := manuel.must(201, "POST", path, `{"full_name":"Rita Sousa","phone":"+351937654321"}`)
 	manuel.must(204, "DELETE", path+"/"+id(gone), "")
+	if notices() != 2 {
+		t.Fatalf("notices = %d after removing a contact", notices())
+	}
+	gone = manuel.must(201, "POST", path, `{"full_name":"Rita Sousa","phone":"+351937654321"}`)
+	dbtest.Exec(t, `UPDATE sms_messages SET attempts = 1 WHERE emergency_contact_id = $1`, id(gone))
+	manuel.must(204, "DELETE", path+"/"+id(gone), "")
 	provider := &acceptingSMS{}
-	sms.NewOutbox(api.store, provider, discard()).Drain(context.Background())
+	outbox := sms.NewOutbox(api.store, provider, discard())
+	outbox.Drain(context.Background())
 	if !slices.Equal(provider.to, []string{"+351926789012", "+351913456780"}) {
 		t.Fatalf("sent to %v", provider.to)
 	}
 	if n := dbtest.Count(t, `SELECT count(*) FROM sms_messages WHERE purpose = 'contact_notice' AND status = 'failed'
-		AND phone IN ('+351913456789', '+351937654321')
-		AND last_error = 'The contact was removed or changed before the text was sent.'`); n != 2 {
-		t.Fatalf("dropped %d notices, want 2", n)
+		AND phone = '+351937654321' AND last_error = 'The contact was removed or changed before the text was sent.'`); n != 1 {
+		t.Fatalf("dropped %d notices, want 1", n)
 	}
 
-	// At most 10 contacts.
+	// One notice a day to each number, however many times the texts are turned
+	// off and on.
+	toggle := func(contact map[string]any) {
+		manuel.must(200, "PATCH", path+"/"+id(contact), `{"notify_by_sms":false}`)
+		manuel.must(200, "PATCH", path+"/"+id(contact), `{"notify_by_sms":true}`)
+	}
+	toggle(first)
+	toggle(first)
+	if n := notices(); n != 3 {
+		t.Fatalf("%d notices, want 3: the number already got its notice", n)
+	}
+
+	// At most 10 contacts, and at most 5 notices a day: 2 were sent, so only 3
+	// of these 8 get one.
 	for i := 3; i <= 10; i++ {
-		manuel.must(201, "POST", path, fmt.Sprintf(`{"full_name":"Contacto %d","phone":"+3519100000%02d","notify_by_sms":false}`, i, i))
+		manuel.must(201, "POST", path, fmt.Sprintf(`{"full_name":"Contacto %d","phone":"+3519100000%02d"}`, i, i))
 	}
 	expectCode(t, manuel, 409, "contact_limit_reached", "POST", path, `{"full_name":"Onze","phone":"+351910000011"}`)
+	outbox.Drain(context.Background())
+	if want := []string{"+351926789012", "+351913456780", "+351910000003", "+351910000004", "+351910000005"}; !slices.Equal(provider.to, want) {
+		t.Fatalf("sent to %v, want %v", provider.to, want)
+	}
+	dbtest.Exec(t, `UPDATE sms_messages SET created_at = created_at - interval '25 hours'`)
+	toggle(first)
+	outbox.Drain(context.Background())
+	if len(provider.to) != 6 || provider.to[5] != "+351913456780" {
+		t.Fatalf("sent to %v: a day later the notices go out again", provider.to)
+	}
 
 	// Removing one moves the ones after it up.
 	manuel.must(204, "DELETE", path+"/"+id(second), "")
@@ -134,4 +170,47 @@ func TestEmergencyContacts(t *testing.T) {
 	expectCode(t, bruno, 404, "not_found", "GET", patientPath, "")
 	expectCode(t, rita, 404, "not_found", "GET", patientPath, "")
 	expectCode(t, ana, 404, "patient_profile_not_found", "GET", path, "")
+}
+
+// The texts of a critical alert go before the notices to new contacts, and no
+// contact is skipped when the list changes while the alert escalates.
+func TestEscalationWhileTheContactsChange(t *testing.T) {
+	api := newFullAPI(t)
+	ctx := context.Background()
+	manuel := signUpPatient(t, api, "manuel", "1968-03-02")
+	const path = "/v1/me/emergency-contacts"
+	add := func(name, phone string) map[string]any {
+		return manuel.must(201, "POST", path, `{"full_name":"`+name+`","phone":"`+phone+`"}`)
+	}
+	escalate := func() {
+		dbtest.Exec(t, `UPDATE alerts SET next_escalation_at = now() - interval '1 second' WHERE next_escalation_at IS NOT NULL`)
+		api.alerts.Escalate(ctx)
+	}
+	ana := add("Ana", "+351913000001")
+	add("Rui", "+351913000002")
+	add("Eva", "+351913000003")
+	manuel.must(201, "POST", "/v1/me/glucose-readings", `{"idempotency_key":"m1","measured_at":"`+at(time.Now().UTC())+`","value_mg_dl":45}`)
+	escalate() // the caregivers: none
+	escalate() // Ana
+
+	jobs, err := api.store.ClaimSMSJobs(ctx, time.Now().Add(time.Second), 2)
+	if err != nil || len(jobs) != 2 || jobs[0].Notice || jobs[0].Phone != "+351913000001" || !jobs[1].Notice {
+		t.Fatalf("the escalation goes before the notices, which were queued first: %+v %v", jobs, err)
+	}
+
+	// Ana got the text and is removed: Rui is next, not Eva. Back in the list
+	// with the same number, Ana is not texted twice.
+	manuel.must(204, "DELETE", path+"/"+id(ana), "")
+	escalate()
+	add("Ana", "+351913000001")
+	escalate()
+	escalate()
+	for _, phone := range []string{"+351913000001", "+351913000002", "+351913000003"} {
+		if n := dbtest.Count(t, `SELECT count(*) FROM sms_messages WHERE purpose = 'escalation' AND phone = $1`, phone); n != 1 {
+			t.Errorf("%d escalation texts to %s, want 1", n, phone)
+		}
+	}
+	if n := dbtest.Count(t, `SELECT count(*) FROM alerts WHERE next_escalation_at IS NOT NULL`); n != 0 {
+		t.Error("the escalation ends when every contact was texted")
+	}
 }
