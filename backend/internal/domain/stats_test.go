@@ -2,11 +2,43 @@ package domain
 
 import (
 	"math"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/google/uuid"
 )
+
+func TestValidateReportPeriod(t *testing.T) {
+	today := time.Date(2026, 12, 21, 0, 0, 0, 0, time.UTC)
+	ago := func(days int) time.Time { return today.AddDate(0, 0, -days) }
+	var missing time.Time
+	for _, c := range []struct {
+		name       string
+		period     string
+		start, end time.Time
+		want       string // the fields that break a rule
+	}{
+		{"one day", PeriodDay, today, today, ""},
+		{"90 days", PeriodCustom, ago(89), today, ""},
+		{"91 days", PeriodCustom, ago(90), today, "end_date"},
+		{"upside down", PeriodCustom, today, ago(1), "end_date"},
+		{"tomorrow", PeriodDay, today, ago(-1), "end_date"},
+		{"unknown period", "year", today, today, "period_type"},
+		{"no dates", PeriodWeek, missing, missing, "start_date,end_date"},
+		{"no start", PeriodWeek, missing, today, "start_date"},
+		{"no end", PeriodWeek, today, missing, "end_date"},
+	} {
+		err := ValidateReportPeriod(c.period, c.start, c.end, today)
+		got := ""
+		if err != nil {
+			got = strings.Join(fields(t, err), ",")
+		}
+		if got != c.want {
+			t.Errorf("%s: fields = %q, want %q", c.name, got, c.want)
+		}
+	}
+}
 
 var t0 = time.Date(2026, 10, 9, 0, 0, 0, 0, time.UTC)
 

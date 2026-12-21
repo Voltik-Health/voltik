@@ -384,6 +384,7 @@ func TestQuotas(t *testing.T) {
 	dbtest.Exec(t, `INSERT INTO clinical_reports (patient_id, period_type, start_date, end_date, generated_by_role,
 		time_in_range_percent, time_below_range_percent, time_above_range_percent, mean_glucose_mg_dl)
 		SELECT $1, 'day', current_date - 1, current_date - 1, 'patient', 100, 0, 0, 120 FROM generate_series(1, 20)`, pid)
+	manuel.must(201, "POST", "/v1/me/glucose-readings", `{"idempotency_key":"q1","measured_at":"`+at(time.Now().UTC())+`","value_mg_dl":120}`)
 	today := time.Now().In(domain.Lisbon).Format("2006-01-02")
 	expectCode(t, manuel, 429, "rate_limited", "POST", "/v1/me/reports", `{"period_type":"day","start_date":"`+today+`","end_date":"`+today+`"}`)
 

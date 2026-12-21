@@ -30,6 +30,7 @@ Only then does the API read the data. If the audit rows cannot be written, nothi
 | Clinical record and notes | clinician with an active follow-up | `realtime_glucose_view` and `food_diary_view`; `clinical_notes_change` when the notes change |
 | Alert history | any caregiver (no values with `alerts_only`) or clinician | `realtime_glucose_view` |
 | Reports and their PDF | `full_access` caregiver or clinician | `report_view`, `report_pdf_export` |
+| New report | clinician with an active follow-up | `report_view` |
 | Emergency contacts (read-only) | `full_access` caregiver | `emergency_contacts_view` |
 
 **Codes.**

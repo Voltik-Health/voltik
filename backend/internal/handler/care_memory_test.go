@@ -47,7 +47,8 @@ type memCare struct {
 	notes       map[uuid.UUID]*string
 	contacts    map[uuid.UUID][]domain.EmergencyContact
 	notices     map[uuid.UUID][]string // the numbers each patient's notices went to
-	codes       map[string]string      // company code → status
+	reports     map[uuid.UUID][]domain.Report
+	codes       map[string]string // company code → status
 	licensed    map[uuid.UUID]bool
 }
 
@@ -409,6 +410,21 @@ func (memHistory) ActiveMinutes(context.Context, uuid.UUID, time.Time, time.Time
 	return 0, nil
 }
 
+func (memHistory) HasActiveConsent(context.Context, uuid.UUID, string) (bool, error) {
+	return false, nil
+}
+
+func (h memHistory) CreateReport(_ context.Context, r domain.Report) (domain.Report, error) {
+	h.m.mu.Lock()
+	defer h.m.mu.Unlock()
+	if len(h.m.reports[r.PatientID]) >= domain.MaxReportsPerDay {
+		return r, domain.RateLimited("At most 20 reports can be created for a patient in 24 hours.", time.Hour)
+	}
+	r.ID, r.CreatedAt = uuid.New(), time.Now()
+	h.m.reports[r.PatientID] = append(h.m.reports[r.PatientID], r)
+	return r, nil
+}
+
 // --- Emergency contacts ---
 
 func (m *memCare) ListEmergencyContacts(_ context.Context, patientID uuid.UUID) ([]domain.EmergencyContact, error) {
@@ -578,13 +594,14 @@ func newMemAPI(t *testing.T) *memAPI {
 	t.Helper()
 	m := &memCare{accounts: map[uuid.UUID]domain.Account{}, patients: map[uuid.UUID]domain.PatientCard{}, used: map[uuid.UUID]bool{},
 		failed: map[string][]time.Time{}, notes: map[uuid.UUID]*string{}, contacts: map[uuid.UUID][]domain.EmergencyContact{},
-		notices: map[uuid.UUID][]string{}, codes: map[string]string{}, licensed: map[uuid.UUID]bool{}}
+		notices: map[uuid.UUID][]string{}, reports: map[uuid.UUID][]domain.Report{},
+		codes: map[string]string{}, licensed: map[uuid.UUID]bool{}}
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
 	pushes := &memPushes{}
 	tokens := auth.NewTokens([]byte(testSecret), "local")
 	history := service.NewHistory(memHistory{m: m}, nil, quiet{}, nil, log)
 	router := handler.NewRouter(handler.Deps{Log: log, Environment: "local", Version: "test", Tokens: tokens, Accounts: m,
-		Care: service.NewCare(m, history, pushes, log)})
+		History: history, Care: service.NewCare(m, history, pushes, log)})
 	return &memAPI{store: m, pushes: pushes, tokens: tokens, router: router}
 }
 
@@ -814,6 +831,54 @@ func TestMemoryFollowedPatients(t *testing.T) {
 			t.Errorf("%s of %s by %s: %d rows, want %d", c.operation, c.patient, c.actor, n, c.want)
 		}
 	}
+}
+
+func TestMemoryReportsOfFollowedPatients(t *testing.T) {
+	api := newMemAPI(t)
+	rosa, rosaAcc := api.user(t, "Rosa Gonçalves", true)
+	ana, _ := api.user(t, "Ana Sousa", false)
+	rita, ritaAcc := api.user(t, "Rita Matos", false, domain.RoleHealthProfessional)
+	accept(ana, rosa, `{"invite_type":"caregiver","permission_level":"full_access"}`)
+	accept(rita, rosa, `{"invite_type":"health_professional"}`)
+	path := "/v1/patients/" + rosaAcc.PatientID.String() + "/reports"
+	today := domain.LisbonDate(time.Now()).Format(time.DateOnly)
+	period := `{"period_type":"day","start_date":"` + today + `","end_date":"` + today + `"}`
+
+	// The clinician generates reports, and each one is a recorded read of the
+	// patient's data.
+	expectCode(t, ana, 404, "not_found", "POST", path, period)
+	recorded := func() int { return api.store.audited(domain.AuditReportView, *rosaAcc.PatientID, ritaAcc.ID) }
+	if r := rita.must(201, "POST", path, period); r["generated_by_role"] != "professional" || recorded() != 1 {
+		t.Fatalf("report %v, recorded %d times", r, recorded())
+	}
+
+	// Without a date, the answer names the field.
+	for _, url := range []string{path, "/v1/me/reports"} {
+		c := map[string]*client{path: rita, "/v1/me/reports": rosa}[url]
+		for body, want := range map[string]string{
+			`{"period_type":"week"}`:                              "start_date,end_date",
+			`{"period_type":"week","end_date":"` + today + `"}`:   "start_date",
+			`{"period_type":"week","start_date":"` + today + `"}`: "end_date",
+		} {
+			var fields []string
+			for _, d := range c.must(400, "POST", url, body)["details"].([]any) {
+				fields = append(fields, field(d, "field").(string))
+			}
+			if got := strings.Join(fields, ","); got != want {
+				t.Errorf("POST %s %s: %s, want %s", url, body, got, want)
+			}
+		}
+	}
+
+	// The patient and the clinician share the 20 reports of a day.
+	for range 10 {
+		rosa.must(201, "POST", "/v1/me/reports", period)
+	}
+	for range 9 {
+		rita.must(201, "POST", path, period)
+	}
+	expectCode(t, rita, 429, "rate_limited", "POST", path, period)
+	expectCode(t, rosa, 429, "rate_limited", "POST", "/v1/me/reports", period)
 }
 
 func TestMemoryEmergencyContacts(t *testing.T) {

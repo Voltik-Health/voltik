@@ -234,6 +234,10 @@ const (
 	GeneratedBySystem       = "system_scheduled"
 )
 
+// MaxReportsPerDay limits the reports that a patient and their clinicians ask
+// for in 24 hours: each one may call the AI model for its summary.
+const MaxReportsPerDay = 20
+
 // Report is a row of clinical_reports.
 type Report struct {
 	ID                 uuid.UUID
@@ -283,7 +287,8 @@ func ReportFromStats(s Stats, patientID uuid.UUID, period string, start, end tim
 	}
 }
 
-// ValidateReportPeriod checks the days of a report: at most 90, and not after today.
+// ValidateReportPeriod checks the days of a report: both sent, at most 90, and
+// not after today.
 func ValidateReportPeriod(period string, start, end, today time.Time) error {
 	var v ValidationError
 	switch period {
@@ -291,7 +296,14 @@ func ValidateReportPeriod(period string, start, end, today time.Time) error {
 	default:
 		v.Add("period_type", "must be one of the listed values")
 	}
+	if start.IsZero() {
+		v.Add("start_date", "is required")
+	}
+	if end.IsZero() {
+		v.Add("end_date", "is required")
+	}
 	switch {
+	case start.IsZero() || end.IsZero():
 	case end.Before(start):
 		v.Add("end_date", "must not be before start_date")
 	case end.Sub(start) >= MaxRangeDays*24*time.Hour:

@@ -2,6 +2,7 @@ package handler_test
 
 import (
 	"math"
+	"slices"
 	"testing"
 	"time"
 
@@ -237,6 +238,9 @@ func TestReportsOfFollowedPatients(t *testing.T) {
 	if n := dbtest.Count(t, `SELECT count(*) FROM clinical_reports WHERE id = $1 AND assignment_id = $2`, id(report), f.assignment); n != 1 {
 		t.Fatal("the report belongs to the follow-up")
 	}
+	if audited(t, "report_view", f.rosaID, f.ritaID) != 1 {
+		t.Fatal("a new report reads the patient's data, and is recorded")
+	}
 	if r := f.rita.must(200, "GET", "/v1/patients/"+f.rosaID+"/clinical-record", ""); field(r["latest_report"], "id") != id(report) {
 		t.Fatalf("the record shows the latest report: %v", r["latest_report"])
 	}
@@ -263,9 +267,20 @@ func TestReportsOfFollowedPatients(t *testing.T) {
 	expectCode(t, f.manuel, 404, "not_found", "GET", "/v1/reports/"+id(report)+"/pdf", "")
 	expectCode(t, bruno, 404, "not_found", "GET", "/v1/patients/"+f.rosaID+"/reports", "")
 
-	// The clinician's reports count towards the patient's 20 a day.
+	// The clinician's reports count towards the patient's 20 a day; the weekly
+	// ones do not. Of two requests at the same time, one takes the last report.
 	dbtest.Exec(t, `INSERT INTO clinical_reports (patient_id, period_type, start_date, end_date, generated_by_role,
 		time_in_range_percent, time_below_range_percent, time_above_range_percent, mean_glucose_mg_dl)
-		SELECT $1, 'day', $2::date, $2::date, 'patient', 75, 25, 0, 112 FROM generate_series(1, 19)`, f.rosaID, today)
+		SELECT $1::uuid, 'day', $2::date, $2::date, 'patient', 75, 25, 0, 112 FROM generate_series(1, 18)
+		UNION ALL
+		SELECT $1::uuid, 'week', $2::date - 7 * n, $2::date - 7 * n + 6, 'system_scheduled', 75, 25, 0, 112 FROM generate_series(1, 3) AS n`,
+		f.rosaID, today)
+	if got := atOnce(4, func() int {
+		status, _ := f.rita.call("POST", "/v1/patients/"+f.rosaID+"/reports", period)
+		return status
+	}); !slices.Equal(got, []int{201, 429, 429, 429}) {
+		t.Fatalf("four reports at the same time, with one left: %v", got)
+	}
 	expectCode(t, f.rita, 429, "rate_limited", "POST", "/v1/patients/"+f.rosaID+"/reports", period)
+	expectCode(t, f.rosa, 429, "rate_limited", "POST", "/v1/me/reports", period)
 }

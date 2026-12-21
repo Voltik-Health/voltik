@@ -89,7 +89,7 @@ On SIGTERM (a deployment), the API stops taking new work, lets each job finish w
 | What | Limit | Answer |
 |---|---|---|
 | Meal photos | 5 per meal; 30 per patient in 24 hours | 409 `invalid_state`; 429 `rate_limited` |
-| Reports | 20 per patient in 24 hours | 429 `rate_limited` |
+| Reports | 20 per patient in 24 hours, the ones their clinicians ask for included | 429 `rate_limited` |
 | Barcode lookups in Open Food Facts | 30 per user per hour (in memory, per instance) | 429 `rate_limited` |
 | Pending care invites | 10 per patient | 409 `invite_limit_reached` |
 | Emergency contacts | 10 per patient, each with a different number | 409 `contact_limit_reached` or `contact_exists` |

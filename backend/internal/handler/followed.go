@@ -311,7 +311,7 @@ func (s *Server) CreatePatientReport(ctx context.Context, req api.CreatePatientR
 	if b == nil {
 		return nil, noBody()
 	}
-	r, err := s.care.CreatePatientReport(ctx, a, req.PatientId, string(b.PeriodType), b.StartDate.Time, b.EndDate.Time)
+	r, err := s.care.CreatePatientReport(ctx, a, req.PatientId, string(b.PeriodType), b.StartDate.Time, b.EndDate.Time, requestMeta(ctx))
 	if err != nil {
 		return nil, err
 	}

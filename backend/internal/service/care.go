@@ -43,7 +43,6 @@ type CareStore interface {
 	ListInsulinLogs(ctx context.Context, patientID uuid.UUID, from, to time.Time) ([]domain.InsulinLog, []domain.InsulinDailyTotal, error)
 	ListActivities(ctx context.Context, patientID uuid.UUID, from, to time.Time) ([]domain.Activity, error)
 	ListReports(ctx context.Context, patientID uuid.UUID, limit int, cursor string) ([]domain.Report, string, error)
-	CountReportsSince(ctx context.Context, patientID uuid.UUID, since time.Time) (int, error)
 
 	ListEmergencyContacts(ctx context.Context, patientID uuid.UUID) ([]domain.EmergencyContact, error)
 	CreateEmergencyContact(ctx context.Context, c domain.EmergencyContact) (domain.EmergencyContact, error)

@@ -145,20 +145,13 @@ func (c *Care) PatientReports(ctx context.Context, a domain.Account, patientID u
 // CreatePatientReport generates a report as the patient's clinician (UC146).
 // It counts towards the patient's quota, and the Iris summary follows the
 // patient's consent.
-func (c *Care) CreatePatientReport(ctx context.Context, a domain.Account, patientID uuid.UUID, period string, start, end time.Time) (domain.Report, error) {
+func (c *Care) CreatePatientReport(ctx context.Context, a domain.Account, patientID uuid.UUID, period string, start, end time.Time, meta domain.RequestMeta) (domain.Report, error) {
 	if err := domain.ValidateReportPeriod(period, start, end, domain.LisbonDate(c.now())); err != nil {
 		return domain.Report{}, err
 	}
-	acc, err := c.store.OpenPatient(ctx, a.ID, patientID, domain.ViewNewReport, domain.RequestMeta{})
+	acc, err := c.store.OpenPatient(ctx, a.ID, patientID, domain.ViewNewReport, meta)
 	if err != nil {
 		return domain.Report{}, err
-	}
-	n, err := c.store.CountReportsSince(ctx, patientID, c.now().Add(-24*time.Hour))
-	if err != nil {
-		return domain.Report{}, err
-	}
-	if n >= MaxReportsPerDay {
-		return domain.Report{}, domain.RateLimited("The patient already has 20 reports from the last 24 hours.", time.Hour)
 	}
 	return c.history.generate(ctx, patientID, acc.UserID, acc.AssignmentID, period, start, end, domain.GeneratedByProfessional)
 }

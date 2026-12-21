@@ -4189,8 +4189,9 @@ paths:
         summary written by Iris and an analysis of the impact on work (Iris only
         receives numbers, never who the patient is). Without the consent, or if
         Iris does not answer, these fields are `null`. A period without readings
-        answers 409 `no_readings`. A patient can create at most 20 reports in 24
-        hours (429 `rate_limited`, with `Retry-After`).
+        answers 409 `no_readings`. At most 20 reports can be created for a
+        patient in 24 hours, the ones of their clinicians included (429
+        `rate_limited`, with `Retry-After`).
       requestBody:
         required: true
         content:
@@ -5266,7 +5267,7 @@ paths:
         Only the clinician with an active follow-up can do it. The Iris
         summary is added only if the patient accepted
         `external_ai_processing`. It counts towards the patient's quota of 20
-        reports in 24 hours.
+        reports in 24 hours, and the audit log records `report_view`.
       parameters:
         - $ref: '#/components/parameters/PatientId'
       requestBody:

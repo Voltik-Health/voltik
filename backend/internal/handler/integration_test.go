@@ -7,7 +7,9 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/voltik/voltik/backend/internal/auth"
@@ -122,6 +124,25 @@ func (c *client) must(want int, method, path, body string) map[string]any {
 		c.t.Fatalf("%s %s = %d %v, want %d", method, path, status, out, want)
 	}
 	return out
+}
+
+// atOnce makes n calls at the same time and returns their statuses, sorted.
+func atOnce(n int, call func() int) []int {
+	statuses := make([]int, n)
+	start := make(chan struct{})
+	var wg sync.WaitGroup
+	for i := range statuses {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			<-start
+			statuses[i] = call()
+		}()
+	}
+	close(start)
+	wg.Wait()
+	slices.Sort(statuses)
+	return statuses
 }
 
 // signUpPatient signs in with the fake Google and completes the onboarding.

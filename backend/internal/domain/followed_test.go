@@ -35,6 +35,7 @@ func TestPatientAccessOpen(t *testing.T) {
 		{"clinician PDF", clinician, ViewReportPDF, []string{AuditReportPDFExport}},
 		{"alerts_only PDF", caregiver(AccessAlertsOnly), ViewReportPDF, nil},
 		{"caregiver new report", caregiver(AccessFullAccess), ViewNewReport, nil},
+		{"clinician new report", clinician, ViewNewReport, []string{AuditReportView}},
 		{"clinician and caregiver record", both, ViewClinicalRecord, []string{AuditRealtimeGlucoseView, AuditFoodDiaryView}},
 		{"stranger alerts", none, ViewAlerts, nil},
 		{"full_access contacts", caregiver(AccessFullAccess), ViewEmergencyContacts, []string{AuditEmergencyContactView}},
@@ -51,9 +52,6 @@ func TestPatientAccessOpen(t *testing.T) {
 		if err != nil || !slices.Equal(got, c.want) {
 			t.Errorf("%s: %v %v, want %v", c.name, got, err, c.want)
 		}
-	}
-	if ops, err := clinician.Open(ViewNewReport); err != nil || len(ops) != 0 {
-		t.Errorf("a clinician generates reports without an audit row of their own: %v %v", ops, err)
 	}
 	if both.AlertAccess() != AccessClinician || caregiver(AccessAlertsOnly).AlertAccess() != AccessAlertsOnly {
 		t.Error("a clinician sees the values of the alerts, an alerts_only caregiver does not")

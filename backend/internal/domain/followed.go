@@ -183,7 +183,7 @@ func (p PatientAccess) Open(view PatientView) ([]string, error) {
 	case view == ViewReportPDF && (clinician || fullAccess):
 		return []string{AuditReportPDFExport}, nil
 	case view == ViewNewReport && clinician:
-		return nil, nil
+		return []string{AuditReportView}, nil
 	case view == ViewEmergencyContacts && fullAccess:
 		return []string{AuditEmergencyContactView}, nil
 	}
