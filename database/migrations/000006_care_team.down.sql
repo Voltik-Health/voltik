@@ -2,6 +2,7 @@
 -- are the relationship labels of the caregivers.
 BEGIN;
 
+DROP INDEX IF EXISTS idx_alerts_patient_pending;
 DROP INDEX IF EXISTS idx_company_invite_codes_code_upper;
 
 DROP TABLE IF EXISTS failed_code_attempts;

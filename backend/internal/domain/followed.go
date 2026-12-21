@@ -124,7 +124,7 @@ type FollowedPatient struct {
 	PendingCriticalAlerts int
 }
 
-// ClinicianPatient is a patient in the clinician's list (UC134).
+// ClinicianPatient is a patient in the clinician's list (UC138).
 type ClinicianPatient struct {
 	AssignmentID       uuid.UUID
 	PatientID          uuid.UUID
@@ -219,7 +219,7 @@ type PatientDashboard struct {
 	Activities      []Activity
 }
 
-// ClinicalRecord is what the clinician sees of a patient (UC135, UC136).
+// ClinicalRecord is what the clinician sees of a patient (UC139).
 type ClinicalRecord struct {
 	Access             PatientAccess
 	Profile            Patient

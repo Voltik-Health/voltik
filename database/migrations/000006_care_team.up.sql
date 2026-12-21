@@ -65,4 +65,9 @@ CREATE INDEX idx_failed_code_attempts_attempted_at ON failed_code_attempts (atte
 -- ---------------------------------------------------------------------------
 CREATE INDEX idx_company_invite_codes_code_upper ON company_invite_codes (upper(code));
 
+-- ---------------------------------------------------------------------------
+-- 5. The pending alerts of a patient, counted in the lists of followed patients
+-- ---------------------------------------------------------------------------
+CREATE INDEX idx_alerts_patient_pending ON alerts (patient_id) WHERE ack_status = 'pending';
+
 COMMIT;

@@ -67,6 +67,7 @@ Only then does the API read the data. If the audit rows cannot be written, nothi
 ## Consequences
 - **No permission cache.** Revoking a caregiver or ending a follow-up cuts access at the next request.
 - **The audit log grows with every read, list refreshes included.** The apps should refresh on demand or after a push, not by polling.
+- **The lists of patients have no pages.** The clinician's list puts the most time below range first (UC138), so the 14 days of every patient are read anyway. Each query of a list stops after 15 seconds (503), so a slow one does not keep a connection of the pool.
 - **A 404 does not say why.** The apps cannot tell "no access" from "no such patient". That is the point, but the error message must stay generic.
 - **Left for other tickets:**
   - the conversation created when an invite is accepted (DVT-89);

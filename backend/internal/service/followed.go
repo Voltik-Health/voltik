@@ -23,7 +23,7 @@ func (c *Care) FollowedPatients(ctx context.Context, a domain.Account, q domain.
 	return c.store.ListFollowedPatients(ctx, a.ID, q, c.now(), meta)
 }
 
-// ClinicianPatients lists the patients of the clinician's active follow-ups (UC134).
+// ClinicianPatients lists the patients of the clinician's active follow-ups (UC138).
 func (c *Care) ClinicianPatients(ctx context.Context, a domain.Account, q domain.PatientListQuery, meta domain.RequestMeta) ([]domain.ClinicianPatient, error) {
 	if !a.HasRole(domain.RoleHealthProfessional) {
 		return nil, domain.ErrForbidden
@@ -74,7 +74,7 @@ func (c *Care) Dashboard(ctx context.Context, a domain.Account, patientID uuid.U
 }
 
 // ClinicalRecord is what the clinician sees of a patient for the range
-// (UC135, UC136).
+// (UC139).
 func (c *Care) ClinicalRecord(ctx context.Context, a domain.Account, patientID uuid.UUID, from, to *time.Time, bucket time.Duration, meta domain.RequestMeta) (domain.ClinicalRecord, error) {
 	start, end, err := domain.ViewRange(from, to, c.now(), domain.RecordDefaultRange, domain.RecordMaxRange)
 	if err != nil {
@@ -111,7 +111,7 @@ func (c *Care) ClinicalRecord(ctx context.Context, a domain.Account, patientID u
 	return r, err
 }
 
-// UpdateClinicalNotes replaces the patient's clinical notes (UC137).
+// UpdateClinicalNotes replaces the patient's clinical notes (UC048 A1).
 func (c *Care) UpdateClinicalNotes(ctx context.Context, a domain.Account, patientID uuid.UUID, notes *string, meta domain.RequestMeta) (*string, time.Time, error) {
 	notes, err := domain.ClinicalNotes(notes)
 	if err != nil {
@@ -120,7 +120,7 @@ func (c *Care) UpdateClinicalNotes(ctx context.Context, a domain.Account, patien
 	return c.store.UpdateClinicalNotes(ctx, a.ID, patientID, notes, meta)
 }
 
-// PatientAlerts is a followed patient's alert history (UC068, UC138).
+// PatientAlerts is a followed patient's alert history (UC067, UC139).
 func (c *Care) PatientAlerts(ctx context.Context, a domain.Account, patientID uuid.UUID, f domain.AlertFilter, meta domain.RequestMeta) ([]domain.Alert, string, error) {
 	acc, err := c.store.OpenPatient(ctx, a.ID, patientID, domain.ViewAlerts, meta)
 	if err != nil {

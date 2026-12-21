@@ -35,7 +35,7 @@ type Patient struct {
 	HeightCm *int
 	// A report of the previous week every Monday (UC147).
 	WeeklyReportsEnabled bool
-	// Written by the clinician of an active follow-up (UC137); the patient reads them.
+	// Written by the clinician of an active follow-up (UC048 A1); the patient reads them.
 	ClinicalNotes *string
 	CreatedAt     time.Time
 	UpdatedAt     time.Time

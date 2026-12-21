@@ -24,6 +24,19 @@ const latestGlucose = `
 	 WHERE gr.patient_id = p.id AND gr.deleted_at IS NULL
 	 ORDER BY gr.measured_at DESC, gr.id DESC LIMIT 1`
 
+// readList runs fn, which reads a list of followed patients, in a transaction
+// whose queries stop after 15 seconds. The lists read the glucose of every
+// patient of the caller and share a pool of few connections with the rest of
+// the API, so a slow one must not keep its connection.
+func (s *Store) readList(ctx context.Context, fn func(pgx.Tx) error) error {
+	return database.WithTx(ctx, s.pool, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, `SET LOCAL statement_timeout = '15s'`); err != nil {
+			return err
+		}
+		return fn(tx)
+	})
+}
+
 // nameMatches keeps the patients whose name ($n) contains the search, without
 // regard to case or accents; a NULL search keeps everyone.
 func nameMatches(n string) string {
@@ -51,21 +64,21 @@ func snapshot(value *int, trend *string, at *time.Time, t domain.Thresholds) *do
 // every patient whose values it returns.
 func (s *Store) ListFollowedPatients(ctx context.Context, userID uuid.UUID, q domain.PatientListQuery, now time.Time, meta domain.RequestMeta) ([]domain.FollowedPatient, error) {
 	var out []domain.FollowedPatient
-	err := database.WithTx(ctx, s.pool, func(tx pgx.Tx) error {
+	err := s.readList(ctx, func(tx pgx.Tx) error {
 		rows, err := tx.Query(ctx, `
 			SELECT link_id, patient_id, full_name, permission_level, linked_at, target_min, target_max, critical_low, critical_high,
 			       value_mg_dl, trend, measured_at, pending, pending_critical
 			  FROM (SELECT cl.id AS link_id, p.id AS patient_id, u.full_name, cl.permission_level, cl.linked_at,
 			               p.target_min_mg_dl AS target_min, p.target_max_mg_dl AS target_max,
 			               p.critical_low_mg_dl AS critical_low, p.critical_high_mg_dl AS critical_high,
-			               g.value_mg_dl, g.trend, g.measured_at,
-			               (SELECT count(*) FROM alerts a WHERE a.patient_id = p.id AND a.ack_status = 'pending')::int AS pending,
-			               (SELECT count(*) FROM alerts a WHERE a.patient_id = p.id AND a.ack_status = 'pending'
-			                   AND a.severity = 'critical')::int AS pending_critical
+			               g.value_mg_dl, g.trend, g.measured_at, n.pending, n.pending_critical
 			          FROM caregiver_links cl
 			          JOIN patients p ON p.id = cl.patient_id AND p.deleted_at IS NULL
 			          JOIN users u ON u.id = p.user_id AND u.deleted_at IS NULL
 			          LEFT JOIN LATERAL (`+latestGlucose+`) g ON cl.permission_level <> 'alerts_only'
+			          CROSS JOIN LATERAL (
+			              SELECT count(*)::int AS pending, count(*) FILTER (WHERE a.severity = 'critical')::int AS pending_critical
+			                FROM alerts a WHERE a.patient_id = p.id AND a.ack_status = 'pending') n
 			         WHERE cl.caregiver_user_id = $1 AND cl.status = 'active' AND `+nameMatches("$2")+`) f
 			 WHERE `+listFilter("$3")+`
 			 ORDER BY pending_critical > 0 DESC, pending > 0 DESC, full_name, link_id`, userID, q.Name, q.Filter)
@@ -145,11 +158,11 @@ const rangeTime = `
 	         WHERE gr.patient_id = p.id AND gr.deleted_at IS NULL AND gr.measured_at >= $4 AND gr.measured_at < $5) r`
 
 // ListClinicianPatients returns the patients of the clinician's active
-// follow-ups (UC134), those with the most time below range first. It records
+// follow-ups (UC138), those with the most time below range first. It records
 // realtime_glucose_view for every patient it returns.
 func (s *Store) ListClinicianPatients(ctx context.Context, userID uuid.UUID, q domain.PatientListQuery, now time.Time, meta domain.RequestMeta) ([]domain.ClinicianPatient, error) {
 	var out []domain.ClinicianPatient
-	err := database.WithTx(ctx, s.pool, func(tx pgx.Tx) error {
+	err := s.readList(ctx, func(tx pgx.Tx) error {
 		rows, err := tx.Query(ctx, `
 			SELECT assignment_id, patient_id, full_name, birth_date, diabetes_type, start_date,
 			       target_min, target_max, critical_low, critical_high, value_mg_dl, trend, measured_at,
@@ -269,7 +282,7 @@ func (s *Store) OpenPatient(ctx context.Context, userID, patientID uuid.UUID, vi
 }
 
 // UpdateClinicalNotes replaces the patient's clinical notes, for the
-// clinician of an active follow-up (UC137), and records clinical_notes_change.
+// clinician of an active follow-up (UC048 A1), and records clinical_notes_change.
 // Anyone else gets ErrNotFound.
 func (s *Store) UpdateClinicalNotes(ctx context.Context, userID, patientID uuid.UUID, notes *string, meta domain.RequestMeta) (*string, time.Time, error) {
 	var saved *string
