@@ -19,9 +19,9 @@ import (
 // These tests make the second request wait for the first on purpose.
 
 // second makes the request call while a transaction that already ran first is
-// still open. The transaction commits once call waits for one of its locks,
-// and second returns what call answered.
-func second(t *testing.T, pool *pgxpool.Pool, first func(tx pgx.Tx) error, call func() error) error {
+// still open. Once call waits for one of its locks, the transaction runs then
+// (if any) and commits, and second returns what call answered.
+func second(t *testing.T, pool *pgxpool.Pool, first func(tx pgx.Tx) error, call func() error, then ...func(tx pgx.Tx) error) error {
 	t.Helper()
 	tx, err := pool.Begin(ctx)
 	if err != nil {
@@ -41,6 +41,11 @@ func second(t *testing.T, pool *pgxpool.Pool, first func(tx pgx.Tx) error, call 
 		}
 		if time.Now().After(deadline) {
 			t.Fatal("the second request neither waited nor answered")
+		}
+	}
+	for _, more := range then {
+		if err := more(tx); err != nil {
+			t.Fatal(err)
 		}
 	}
 	if err := tx.Commit(ctx); err != nil {
@@ -136,6 +141,32 @@ func TestInviteCancelledWhileItIsAccepted(t *testing.T) {
 	})
 	if !errors.Is(err, domain.ErrInviteNotFound) {
 		t.Fatalf("accepting an invite that was just cancelled: err = %v", err)
+	}
+}
+
+// A company stops working with Voltik and revokes its codes while a patient
+// redeems one. Both lock the company first, so neither blocks the other.
+func TestCompanyCodeRevokedWhileItIsRedeemed(t *testing.T) {
+	pool := dbtest.API(t)
+	s := repository.New(pool)
+	p := createPatient(t, s, createAccount(t, s, "google", "manuel", nil).ID)
+	const company = "10000000-0000-4000-8000-000000000001"
+	dbtest.Exec(t, `INSERT INTO organizations (id, company_name, tax_id, contract_start_date, contract_end_date)
+		VALUES ($1, 'Transportes Atlântico, S.A.', '500000001', current_date - 30, current_date + 300)`, company)
+	dbtest.Exec(t, `INSERT INTO company_invite_codes (organization_id, code, expires_at)
+		VALUES ($1, 'ATLANTICO-7F3K9Q', now() + interval '30 days')`, company)
+
+	err := second(t, pool, func(tx pgx.Tx) error {
+		_, err := tx.Exec(ctx, `UPDATE organizations SET status = 'suspended' WHERE id = $1`, company)
+		return err
+	}, func() error {
+		return s.RedeemCompanyCode(ctx, p.ID, "ATLANTICO-7F3K9Q", domain.LisbonDate(time.Now()))
+	}, func(tx pgx.Tx) error {
+		_, err := tx.Exec(ctx, `UPDATE company_invite_codes SET status = 'revoked' WHERE organization_id = $1`, company)
+		return err
+	})
+	if !errors.Is(err, domain.ErrCodeNotFound) {
+		t.Fatalf("redeeming a code that was just revoked: err = %v", err)
 	}
 }
 

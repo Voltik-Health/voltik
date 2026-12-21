@@ -109,7 +109,7 @@ func errorResponse(err error) (int, api.Error) {
 	case errors.Is(err, domain.ErrCodeNotFound):
 		status, code, message = http.StatusNotFound, "code_not_found", "This company code does not exist."
 	case errors.Is(err, domain.ErrCodeUnavailable):
-		status, code, message = http.StatusConflict, "code_unavailable", "This company code can no longer be used."
+		status, code, message = http.StatusConflict, "code_unavailable", "This company code cannot be used."
 	case errors.Is(err, domain.ErrAlreadyLicensed):
 		status, code, message = http.StatusConflict, "already_licensed", "You already have a company licence."
 	case errors.Is(err, domain.ErrUnsupportedMediaType):

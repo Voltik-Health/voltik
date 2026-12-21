@@ -63,7 +63,8 @@ CREATE INDEX idx_failed_code_attempts_attempted_at ON failed_code_attempts (atte
 -- ---------------------------------------------------------------------------
 -- 4. Company codes are looked up without regard to case (UC034)
 -- ---------------------------------------------------------------------------
-CREATE INDEX idx_company_invite_codes_code_upper ON company_invite_codes (upper(code));
+-- So two codes cannot differ only in case ('ACME-1' and 'acme-1').
+CREATE UNIQUE INDEX uq_company_invite_codes_code_upper ON company_invite_codes (upper(code));
 
 -- ---------------------------------------------------------------------------
 -- 5. The pending alerts of a patient, counted in the lists of followed patients

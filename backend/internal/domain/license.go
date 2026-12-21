@@ -23,7 +23,7 @@ var (
 	// ErrCodeNotFound is also the answer for a revoked code, so codes cannot
 	// be found out (UC034 A1).
 	ErrCodeNotFound    = errors.New("no company code matches")
-	ErrCodeUnavailable = errors.New("the company code was used or expired, or the company is not active")
+	ErrCodeUnavailable = errors.New("the company code was used or expired, or the company's contract is not in force")
 	ErrAlreadyLicensed = errors.New("the patient already redeemed a company code")
 )
 
@@ -37,7 +37,7 @@ type CompanyLicense struct {
 	CompanyName     string
 	ContractEndDate time.Time
 	ActivatedAt     time.Time
-	Active          bool // the company is active and its contract has not ended
+	Active          bool // the company is active and its contract is in force
 }
 
 // SubscriptionSummary is the active subscription that covers the patient.

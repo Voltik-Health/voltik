@@ -14,11 +14,15 @@ import (
 
 // The company licence (UC034, UC035).
 
+// contractInForce says whether the licences of company o count on the day $2
+// (Lisbon): the company is active and its contract has started and not ended.
+const contractInForce = `(o.status = 'active' AND o.deleted_at IS NULL AND o.contract_start_date <= $2 AND o.contract_end_date >= $2)`
+
 // RedeemCompanyCode gives the patient the licence of a company code (UC034).
 // code is in upper case; the lookup ignores the case the code was stored in.
-// A company is active while its status is active and its contract has not
-// ended on today (Lisbon). The seat-limit trigger checks the company again
-// when the code is marked used.
+// The company is locked before the code, as when the company changes its
+// codes, so the two never block each other. The seat-limit trigger checks the
+// company again when the code is marked used.
 func (s *Store) RedeemCompanyCode(ctx context.Context, patientID uuid.UUID, code string, today time.Time) error {
 	return database.WithTx(ctx, s.pool, func(tx pgx.Tx) error {
 		var licensed bool
@@ -32,11 +36,10 @@ func (s *Store) RedeemCompanyCode(ctx context.Context, patientID uuid.UUID, code
 		var codeID uuid.UUID
 		var usable bool
 		err := tx.QueryRow(ctx, `
-			SELECT c.id, c.status = 'available' AND c.expires_at > now()
-			       AND o.status = 'active' AND o.deleted_at IS NULL AND o.contract_end_date >= $2
+			SELECT c.id, c.status = 'available' AND c.expires_at > now() AND `+contractInForce+`
 			  FROM company_invite_codes c JOIN organizations o ON o.id = c.organization_id
 			 WHERE upper(c.code) = $1 AND c.status <> 'revoked'
-			   FOR UPDATE OF c`, code, today).Scan(&codeID, &usable)
+			   FOR UPDATE OF o, c`, code, today).Scan(&codeID, &usable)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return domain.ErrCodeNotFound
 		}
@@ -60,7 +63,8 @@ func (s *Store) RedeemCompanyCode(ctx context.Context, patientID uuid.UUID, code
 }
 
 // License returns the patient's company licence and the active subscription
-// that covers the patient, and works out the plan in force (UC035).
+// that covers the patient, and works out the plan in force (UC035). The free
+// plan is no subscription, even when a row says so.
 func (s *Store) License(ctx context.Context, patientID uuid.UUID, today time.Time) (domain.License, error) {
 	var freeLabel string
 	var individualRank int
@@ -77,8 +81,7 @@ func (s *Store) License(ctx context.Context, patientID uuid.UUID, today time.Tim
 		  FROM subscription_plans fp
 		  JOIN subscription_plans ip ON ip.code = 'premium_individual'
 		  LEFT JOIN LATERAL (
-		       SELECT o.company_name, o.contract_end_date, c.used_at,
-		              o.status = 'active' AND o.deleted_at IS NULL AND o.contract_end_date >= $2 AS active
+		       SELECT o.company_name, o.contract_end_date, c.used_at, `+contractInForce+` AS active
 		         FROM company_invite_codes c JOIN organizations o ON o.id = c.organization_id
 		        WHERE c.used_by_patient_id = $1) co ON true
 		  LEFT JOIN LATERAL (
@@ -86,7 +89,7 @@ func (s *Store) License(ctx context.Context, patientID uuid.UUID, today time.Tim
 		         FROM subscription_beneficiaries b
 		         JOIN b2c_subscriptions s ON s.id = b.subscription_id
 		         JOIN subscription_plans sp ON sp.id = s.plan_id
-		        WHERE b.patient_id = $1 AND b.removed_at IS NULL
+		        WHERE b.patient_id = $1 AND b.removed_at IS NULL AND sp.code <> 'free'
 		          AND s.status = 'active' AND (s.end_at IS NULL OR s.end_at > now())
 		        ORDER BY sp.sort_order DESC LIMIT 1) su ON true
 		 WHERE fp.code = 'free'`, patientID, today).

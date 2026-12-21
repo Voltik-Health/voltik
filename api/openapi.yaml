@@ -136,7 +136,7 @@ info:
     | 409 | `contact_limit_reached` | The patient already has 10 emergency contacts |
     | 409 | `contact_exists` | The patient already has an emergency contact with this phone number |
     | 409 | `list_outdated` | The list sent is not the list the server has: reload it |
-    | 409 | `code_unavailable` | The company code was used or expired, or the company is not active |
+    | 409 | `code_unavailable` | The company code was used or expired, or the company's contract is not in force |
     | 409 | `already_licensed` | The patient already redeemed a company code |
     | 413 | `payload_too_large` | The uploaded file is too large |
     | 415 | `unsupported_media_type` | The uploaded file type is not accepted |
@@ -5683,7 +5683,7 @@ paths:
                   summary: Used or expired code, or inactive company
                   value:
                     code: code_unavailable
-                    message: This company code can no longer be used.
+                    message: This company code cannot be used.
                     details: []
                 already_licensed:
                   summary: The patient already redeemed a code
@@ -9139,7 +9139,7 @@ components:
           format: date-time
         active:
           type: boolean
-          description: '`false` once the contract has ended or the company is suspended: the licence no longer counts.'
+          description: '`false` before the contract starts, after it ends and while the company is suspended: the licence does not count.'
     SubscriptionSummary:
       type: object
       required: [plan_code, plan_label, status, end_at]
@@ -9170,7 +9170,7 @@ components:
             - $ref: '#/components/schemas/CompanyLicense'
             - type: 'null'
         subscription:
-          description: The active subscription that covers the patient as a beneficiary, if any.
+          description: The active subscription that covers the patient as a beneficiary, if any. The free plan is not one.
           anyOf:
             - $ref: '#/components/schemas/SubscriptionSummary'
             - type: 'null'

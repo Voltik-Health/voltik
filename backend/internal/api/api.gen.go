@@ -1468,7 +1468,7 @@ type ClinicianPatientList struct {
 type CompanyLicense struct {
 	ActivatedAt time.Time `json:"activated_at"`
 
-	// Active `false` once the contract has ended or the company is suspended: the licence no longer counts.
+	// Active `false` before the contract starts, after it ends and while the company is suspended: the licence does not count.
 	Active          bool               `json:"active"`
 	CompanyName     string             `json:"company_name"`
 	ContractEndDate openapi_types.Date `json:"contract_end_date"`
@@ -2107,7 +2107,7 @@ type License struct {
 	// Source Where the plan in force comes from.
 	Source LicenseSource `json:"source"`
 
-	// Subscription The active subscription that covers the patient as a beneficiary, if any.
+	// Subscription The active subscription that covers the patient as a beneficiary, if any. The free plan is not one.
 	Subscription nullable.Nullable[SubscriptionSummary] `json:"subscription"`
 }
 

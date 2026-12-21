@@ -12,6 +12,7 @@ import (
 const (
 	atlantico = "00000000-0000-4000-8000-0000000000a1"
 	norte     = "00000000-0000-4000-8000-0000000000a2" // suspended
+	sul       = "00000000-0000-4000-8000-0000000000a3" // its contract starts in two days
 )
 
 func TestCompanyLicense(t *testing.T) {
@@ -76,6 +77,37 @@ func TestCompanyLicense(t *testing.T) {
 	dbtest.Exec(t, `UPDATE failed_code_attempts SET attempted_at = attempted_at - interval '1 hour' WHERE user_id = $1`, joanaID)
 	if l := joana.must(200, "POST", path, `{"code":"ATLANTICO-2W6N8R"}`); l["source"] != "company" {
 		t.Fatalf("after the hour: %v", l)
+	}
+
+	// Not before the contract starts, and codes that differ only in case are
+	// the same one.
+	dbtest.Exec(t, `INSERT INTO organizations (id, company_name, tax_id, contract_start_date, contract_end_date)
+		VALUES ($1, 'Hotel Sul, S.A.', '500000003', current_date + 2, current_date + 300)`, sul)
+	dbtest.Exec(t, `INSERT INTO company_invite_codes (organization_id, code, expires_at) VALUES ($1, 'Sul-5T9V2C', now() + interval '30 days')`, sul)
+	rosa := signUpPatient(t, api, "rosa", "1955-07-19")
+	expectCode(t, rosa, 409, "code_unavailable", "POST", path, `{"code":"SUL-5T9V2C"}`)
+	if n := dbtest.Count(t, `
+		WITH again AS (INSERT INTO company_invite_codes (organization_id, code, expires_at)
+		               VALUES ($1, 'SUL-5t9v2c', now() + interval '30 days') ON CONFLICT DO NOTHING RETURNING id)
+		SELECT count(*) FROM again`, sul); n != 0 {
+		t.Fatal("two codes that differ only in case")
+	}
+	dbtest.Exec(t, `UPDATE organizations SET contract_start_date = current_date - 2 WHERE id = $1`, sul)
+	if l := rosa.must(200, "POST", path, `{"code":"sul-5T9V2C"}`); l["source"] != "company" {
+		t.Fatalf("once the contract starts: %v", l)
+	}
+	dbtest.Exec(t, `UPDATE organizations SET contract_start_date = current_date + 2 WHERE id = $1`, sul)
+	if l := rosa.must(200, "GET", path, ""); l["source"] != "free" || field(l["company"], "active") != false {
+		t.Fatalf("a contract that has not started does not count: %v", l)
+	}
+
+	// A row of the free plan is not a subscription.
+	dbtest.Exec(t, `
+		WITH s AS (INSERT INTO b2c_subscriptions (payer_user_id, plan_id, monthly_price)
+		           SELECT user_id, (SELECT id FROM subscription_plans WHERE code = 'free'), 0 FROM patients WHERE id = $1 RETURNING id)
+		INSERT INTO subscription_beneficiaries (subscription_id, patient_id) SELECT id, $1 FROM s`, patientID(rosa))
+	if l := rosa.must(200, "GET", path, ""); l["source"] != "free" || l["subscription"] != nil {
+		t.Fatalf("the free plan: %v", l)
 	}
 
 	// The higher plan wins; on a tie, the company licence.
