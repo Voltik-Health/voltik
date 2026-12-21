@@ -96,13 +96,14 @@ func main() {
 	}
 	files := service.NewFiles(cfg.JWTSecret, cfg.PublicURL, store)
 	health := service.NewHealth(store, outbox, service.NoPredictions{}, log)
-	alerts := service.NewAlerts(store, outbox, outbox, log)
+	tasks := jobs.NewBackground(log) // what a request starts and does not wait for
+	alerts := service.NewAlerts(store, outbox, outbox, tasks, log)
 	foods := service.NewFoods(store, openfoodfacts.New(cfg.OpenFoodFactsUserAgent), log)
 	diary := service.NewDiary(store, ai, outbox, log)
 	photos := jobs.NewTrigger()
 	diary.SetAnalysisWaker(photos)
 	history := service.NewHistory(store, ai, outbox, files, log)
-	care := service.NewCare(store, history, outbox, log)
+	care := service.NewCare(store, history, outbox, tasks, log)
 
 	router := handler.NewRouter(handler.Deps{
 		Log:         log,
@@ -188,6 +189,7 @@ func main() {
 	finished := make(chan struct{})
 	go func() {
 		background.Wait()
+		tasks.Wait()
 		close(finished)
 	}()
 	select {

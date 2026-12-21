@@ -57,18 +57,17 @@ type CareStore interface {
 // Care runs the care team (DVT-87): invites, the caregivers' and clinicians'
 // access to a patient, emergency contacts and the company licence.
 type Care struct {
-	store    CareStore
-	history  *History // the statistics and the reports of the patients clinicians follow
-	notifier Notifier
-	log      *slog.Logger
-	now      func() time.Time
-	random   io.Reader    // the source of the invite codes
-	async    func(func()) // runs the notifications in the background (synchronous in tests)
+	store      CareStore
+	history    *History // the statistics and the reports of the patients clinicians follow
+	notifier   Notifier
+	background Background // sends the notifications
+	log        *slog.Logger
+	now        func() time.Time
+	random     io.Reader // the source of the invite codes
 }
 
-func NewCare(store CareStore, history *History, notifier Notifier, log *slog.Logger) *Care {
-	return &Care{store: store, history: history, notifier: notifier, log: log, now: time.Now, random: rand.Reader,
-		async: func(f func()) { go f() }}
+func NewCare(store CareStore, history *History, notifier Notifier, background Background, log *slog.Logger) *Care {
+	return &Care{store: store, history: history, notifier: notifier, background: background, log: log, now: time.Now, random: rand.Reader}
 }
 
 // forgetTimeout is how long taking back a code attempt may last.
@@ -88,7 +87,7 @@ const (
 
 // tell sends a care_team_changed push to the user, in the background.
 func (c *Care) tell(userID uuid.UUID, event string, patientID uuid.UUID) {
-	c.async(func() {
+	c.background.Go("care-team-changed", func() {
 		c.notifier.Notify(context.Background(), []uuid.UUID{userID}, map[string]string{
 			"type": PushCareTeamChanged, "event": event, "patient_id": patientID.String(),
 		})

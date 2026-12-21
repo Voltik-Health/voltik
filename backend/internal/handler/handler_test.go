@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
@@ -13,6 +14,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/voltik/voltik/backend/internal/auth"
 	"github.com/voltik/voltik/backend/internal/domain"
@@ -273,6 +275,10 @@ func TestErrorResponse(t *testing.T) {
 		{domain.ErrMandatoryConsent, 409, "mandatory_consent"},
 		{&domain.OutdatedDocumentError{DocumentType: "terms_of_service", Version: "1.0"}, 409, "document_outdated"},
 		{domain.ErrProfessionalHasPatients, 409, "professional_has_patients"},
+		{fmt.Errorf("list the patients: %w", &pgconn.PgError{Code: "57014"}), 503, "service_unavailable"}, // statement_timeout
+		{io.ErrUnexpectedEOF, 503, "service_unavailable"},                                                 // the database closed the connection
+		{bodyError(io.ErrUnexpectedEOF), 400, "invalid_request"},                                          // the client did
+		{&pgconn.PgError{Code: "42601"}, 500, "internal_error"},
 	}
 	for _, tt := range tests {
 		if status, body := errorResponse(tt.err); status != tt.status || body.Code != tt.code || body.Details == nil {

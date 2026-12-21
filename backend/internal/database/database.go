@@ -5,7 +5,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"net"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -67,9 +69,27 @@ func IsForeignKeyViolation(err error) bool {
 	return errors.As(err, &pgErr) && pgErr.Code == "23503"
 }
 
-// IsUnavailable reports whether err means the database could not be reached.
+// IsUnavailable reports whether err means the database cannot answer for now,
+// so the same request may work later (503): it could not be reached, the
+// connection broke, it is stopping or starting, it has no connections left, or
+// the query ran out of time.
 func IsUnavailable(err error) bool {
 	var connErr *pgconn.ConnectError
 	var netErr net.Error
-	return errors.As(err, &connErr) || errors.As(err, &netErr)
+	if errors.As(err, &connErr) || errors.As(err, &netErr) || errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) {
+		return true
+	}
+	var pgErr *pgconn.PgError
+	if !errors.As(err, &pgErr) {
+		return false
+	}
+	switch pgErr.Code {
+	case "57P01", "57P02", "57P03", // admin_shutdown, crash_shutdown, cannot_connect_now
+		"53300", // too_many_connections
+		"57014": // query_canceled: the statement_timeout
+		return true
+	case "08P01": // protocol_violation: a bug of ours, not a broken connection
+		return false
+	}
+	return strings.HasPrefix(pgErr.Code, "08") // connection exceptions
 }

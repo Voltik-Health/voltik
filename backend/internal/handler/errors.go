@@ -3,6 +3,7 @@ package handler
 import (
 	"encoding/json"
 	"errors"
+	"io"
 	"math"
 	"net/http"
 	"strconv"
@@ -119,6 +120,16 @@ func errorResponse(err error) (int, api.Error) {
 		status, code, message = http.StatusServiceUnavailable, "service_unavailable", "A service the API depends on is not reachable."
 	}
 	return status, api.Error{Code: code, Message: message, Details: details}
+}
+
+// bodyError is what a failed read of the request body answers. A body cut
+// short is the caller's problem (400): it must not look like the database
+// closing the connection.
+func bodyError(err error) error {
+	if errors.Is(err, io.ErrUnexpectedEOF) {
+		return &badRequest{message: "The body of the request is incomplete."}
+	}
+	return err
 }
 
 // writeError answers with the contract's error body, and logs server errors.

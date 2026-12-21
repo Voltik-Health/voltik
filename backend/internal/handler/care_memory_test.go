@@ -17,6 +17,7 @@ import (
 	"github.com/voltik/voltik/backend/internal/auth"
 	"github.com/voltik/voltik/backend/internal/domain"
 	"github.com/voltik/voltik/backend/internal/handler"
+	"github.com/voltik/voltik/backend/internal/jobs"
 	"github.com/voltik/voltik/backend/internal/service"
 )
 
@@ -613,7 +614,7 @@ func newMemAPI(t *testing.T) *memAPI {
 	tokens := auth.NewTokens([]byte(testSecret), "local")
 	history := service.NewHistory(memHistory{m: m}, nil, quiet{}, nil, log)
 	router := handler.NewRouter(handler.Deps{Log: log, Environment: "local", Version: "test", Tokens: tokens, Accounts: m,
-		History: history, Care: service.NewCare(m, history, pushes, log)})
+		History: history, Care: service.NewCare(m, history, pushes, jobs.NewBackground(log), log)})
 	return &memAPI{store: m, pushes: pushes, tokens: tokens, router: router}
 }
 

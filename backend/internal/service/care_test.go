@@ -67,6 +67,11 @@ func (f *careFake) EndAssignment(context.Context, domain.Account, uuid.UUID, boo
 	return f.ended, nil
 }
 
+// inline runs the background tasks before the call returns.
+type inline struct{}
+
+func (inline) Go(_ string, task func()) { task() }
+
 // pushLog records the pushes as "user event patient".
 type pushLog []string
 
@@ -104,8 +109,7 @@ func TestCodeAttempts(t *testing.T) {
 	} {
 		ctx, leave := context.WithCancel(context.Background())
 		store := &careFake{acceptErr: c.answer, onAccept: leave}
-		care := NewCare(store, nil, &pushLog{}, slog.New(slog.NewTextHandler(io.Discard, nil)))
-		care.async = func(f func()) { f() }
+		care := NewCare(store, nil, &pushLog{}, inline{}, slog.New(slog.NewTextHandler(io.Discard, nil)))
 		if _, err := care.AcceptInvite(ctx, domain.Account{User: domain.User{ID: uuid.New()}}, "ABCD2345"); !errors.Is(err, c.answer) {
 			t.Errorf("answer %v, want %v", err, c.answer)
 		}
@@ -116,7 +120,7 @@ func TestCodeAttempts(t *testing.T) {
 
 	// A code that cannot be one is not looked for, and counts all the same.
 	store := &careFake{onAccept: func() { t.Error("looked for in the database") }}
-	care := NewCare(store, nil, &pushLog{}, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	care := NewCare(store, nil, &pushLog{}, inline{}, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	if _, err := care.AcceptInvite(context.Background(), domain.Account{}, "0000"); !errors.Is(err, domain.ErrInviteNotFound) || store.attempts != 1 {
 		t.Errorf("a code of 4 characters: %v, %d attempts", err, store.attempts)
 	}
@@ -130,8 +134,7 @@ func TestCareTellsTheOtherSide(t *testing.T) {
 
 	store := &careFake{link: domain.CaregiverLink{UserID: caregiver}}
 	pushes := &pushLog{}
-	care := NewCare(store, nil, pushes, slog.New(slog.NewTextHandler(io.Discard, nil)))
-	care.async = func(f func()) { f() }
+	care := NewCare(store, nil, pushes, inline{}, slog.New(slog.NewTextHandler(io.Discard, nil)))
 
 	// Accepting an invite tells the patient who joined.
 	store.accepted = domain.AcceptedInvite{Type: domain.InviteCaregiver, PatientID: pid, PatientUserID: patientUser}

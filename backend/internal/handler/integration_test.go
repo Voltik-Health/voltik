@@ -16,6 +16,7 @@ import (
 	"github.com/voltik/voltik/backend/internal/database/dbtest"
 	"github.com/voltik/voltik/backend/internal/domain"
 	"github.com/voltik/voltik/backend/internal/handler"
+	"github.com/voltik/voltik/backend/internal/jobs"
 	"github.com/voltik/voltik/backend/internal/repository"
 	"github.com/voltik/voltik/backend/internal/service"
 )
@@ -69,10 +70,10 @@ func newFullAPI(t *testing.T) testAPI {
 	a := testAPI{
 		store:   store,
 		health:  service.NewHealth(store, quiet{}, service.NoPredictions{}, log),
-		alerts:  service.NewAlerts(store, quiet{}, quiet{}, log),
+		alerts:  service.NewAlerts(store, quiet{}, quiet{}, jobs.NewBackground(log), log),
 		diary:   service.NewDiary(store, ai, quiet{}, log),
 		history: history,
-		care:    service.NewCare(store, history, quiet{}, log),
+		care:    service.NewCare(store, history, quiet{}, jobs.NewBackground(log), log),
 	}
 	a.Handler = handler.NewRouter(handler.Deps{
 		Log:         log,

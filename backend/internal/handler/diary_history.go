@@ -204,7 +204,7 @@ func (s *Server) UploadMealPhoto(ctx context.Context, req api.UploadMealPhotoReq
 		}
 		data, err = io.ReadAll(io.LimitReader(part, service.MaxPhotoBytes+1))
 		if err != nil {
-			return nil, err
+			return nil, bodyError(err)
 		}
 		break
 	}

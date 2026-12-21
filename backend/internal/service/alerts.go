@@ -31,19 +31,24 @@ type Notifier interface {
 	Notify(ctx context.Context, userIDs []uuid.UUID, data map[string]string)
 }
 
+// Background runs a task that the request does not wait for (jobs.Background).
+type Background interface {
+	Go(name string, task func())
+}
+
 // Alerts runs the alert history, acknowledgements and receipts (UC118–UC121),
 // and the jobs of sensor monitoring (UC092) and escalation (UC117).
 type Alerts struct {
-	store    AlertStore
-	notifier Notifier
-	push     Waker
-	log      *slog.Logger
-	now      func() time.Time
-	async    func(func()) // runs the notifications in the background (synchronous in tests)
+	store      AlertStore
+	notifier   Notifier
+	push       Waker
+	background Background // sends the notifications
+	log        *slog.Logger
+	now        func() time.Time
 }
 
-func NewAlerts(store AlertStore, notifier Notifier, push Waker, log *slog.Logger) *Alerts {
-	return &Alerts{store: store, notifier: notifier, push: push, log: log, now: time.Now, async: func(f func()) { go f() }}
+func NewAlerts(store AlertStore, notifier Notifier, push Waker, background Background, log *slog.Logger) *Alerts {
+	return &Alerts{store: store, notifier: notifier, push: push, background: background, log: log, now: time.Now}
 }
 
 // List returns the patient's alerts, newest first (UC120).
@@ -100,7 +105,7 @@ func (s *Alerts) Resolve(ctx context.Context, a domain.Account, alertID uuid.UUI
 
 // tellOthers lets the other recipients hide an alert someone handled (UC118 step 5).
 func (s *Alerts) tellOthers(alert domain.Alert, by uuid.UUID) {
-	s.async(func() {
+	s.background.Go("alert-closed", func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 		defer cancel()
 		users, err := s.store.AlertUsers(ctx, alert.ID, by)

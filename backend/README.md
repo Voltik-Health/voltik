@@ -82,7 +82,9 @@ The API also runs these jobs. Each one is safe with several instances: the work 
 | Simulator | 1 min | Readings of the demo sensors (only with `SIMULATOR_ENABLED=true`) |
 | Retention | daily, 03:00 UTC | Erases the accounts deleted 30 days ago |
 
-On SIGTERM (a deployment), the API stops taking new work, lets each job finish what it is doing, gives back the pushes and texts it claimed and did not try, and waits up to 15 seconds.
+Telling people about a change (an alert closed, a new caregiver) also happens after the answer, in `jobs.Background`: a panic there is logged and never stops the API.
+
+On SIGTERM (a deployment), the API stops taking new work, lets each job and notification finish what it is doing, gives back the pushes and texts it claimed and did not try, and waits up to 15 seconds.
 
 ### Quotas
 
