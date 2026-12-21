@@ -19,8 +19,8 @@ import org.robolectric.annotation.GraphicsMode
 
 /**
  * The alert sheet suggests, never instructs, and logs nothing by itself (PR #15
- * review): "Confirmar" only acknowledges; carbohydrates are only suggested, and
- * only offered to log, for a low.
+ * review): "Confirmar" only acknowledges; carbohydrates are only offered to log for
+ * a low, and a quantity is only suggested once glucose is very low (DVT-81).
  */
 @RunWith(AndroidJUnit4::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -29,20 +29,27 @@ class AlertSheetTest : ShotsBase() {
     private fun alert(type: String, severity: AlertSeverity, action: String? = null) =
         Alert("a1", type, severity, "Título", "Mensagem.", action, NOW, pending = true)
 
-    @Test fun `a predicted low suggests carbs, offers to log them, and confirms without logging anything`() {
+    @Test fun `a predicted low shows the API's advice without quantities, offers to log carbs, and confirms without logging`() {
         val calls = mutableListOf<String>()
+        val advice = "Confirme a glicemia com uma picada no dedo e siga o plano para hipoglicemia combinado com o seu médico."
         set {
             AlertSheet(
-                alert("predicted_low", AlertSeverity.Warning, "Siga o seu plano para hipoglicemia e volte a medir dentro de 15 minutos."),
+                alert("predicted_low", AlertSeverity.Warning, advice),
                 onConfirm = { calls += "confirm" }, onLogCarbs = { calls += "log" }, onDetails = { calls += "details" }, onDismiss = {},
             )
         }
-        compose.onNodeWithText("Se ingerir cerca de 15 g de hidratos de absorção rápida, poderá evitar a hipoglicemia.").assertIsDisplayed()
-        compose.onNodeWithText("Siga o seu plano para hipoglicemia e volte a medir dentro de 15 minutos.").assertIsDisplayed()
+        compose.onNodeWithText(advice).assertIsDisplayed()
+        compose.onNodeWithText("Se ingerir cerca de", substring = true).assertDoesNotExist()
+        compose.onNodeWithText("Enviado às", substring = true).assertIsDisplayed()
         compose.onNodeWithText("Já comi").assertDoesNotExist()
         compose.onNodeWithText("Registar hidratos").assertIsDisplayed()
         compose.onNodeWithText("Confirmar").performClick()
         assertEquals(listOf("confirm"), calls)
+    }
+
+    @Test fun `a very low glucose suggests fast-acting carbs`() {
+        set { AlertSheet(alert("critical_low", AlertSeverity.Critical), {}, {}, {}, {}) }
+        compose.onNodeWithText("Se ingerir cerca de 15 g de hidratos de absorção rápida, poderá evitar a hipoglicemia.").assertIsDisplayed()
     }
 
     @Test fun `without the API's action, a low points to the plan agreed with the doctor`() {

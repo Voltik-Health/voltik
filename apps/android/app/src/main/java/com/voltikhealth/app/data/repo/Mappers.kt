@@ -6,6 +6,7 @@ import com.voltikhealth.app.data.api.ClinicalReportDto
 import com.voltikhealth.app.data.api.InsulinLogDto
 import com.voltikhealth.app.data.api.MealDto
 import com.voltikhealth.app.data.api.DeviceDto
+import com.voltikhealth.app.data.api.GlucosePredictionDto
 import com.voltikhealth.app.data.api.GlucoseReadingDto
 import com.voltikhealth.app.data.api.MeDto
 import com.voltikhealth.app.data.api.PatientDto
@@ -27,6 +28,7 @@ import com.voltikhealth.app.domain.DeviceKind
 import com.voltikhealth.app.domain.DeviceStatus
 import com.voltikhealth.app.domain.GlucoseReading
 import com.voltikhealth.app.domain.Patient
+import com.voltikhealth.app.domain.Prediction
 import com.voltikhealth.app.domain.ProfileType
 import com.voltikhealth.app.domain.ReadingSource
 import com.voltikhealth.app.domain.Therapy
@@ -81,6 +83,17 @@ internal fun GlucoseReadingDto.toReading() = GlucoseReading(
         "manual_fingerstick" -> ReadingSource.Fingerstick
         else -> ReadingSource.HealthSync
     },
+)
+
+internal fun GlucosePredictionDto.toPrediction() = Prediction(
+    valueMgDl = predictedMgDl,
+    minutesAhead = horizonMinutes,
+    ciLowMgDl = ciLowMgDl,
+    ciHighMgDl = ciHighMgDl,
+    // An unknown or missing value shows the numbers without advice.
+    predictedRisk = predictedRisk ?: "unknown",
+    basedOnAt = Instant.parse(basedOnMeasuredAt),
+    createdAt = Instant.parse(createdAt),
 )
 
 internal fun AlertDto.toAlert() = Alert(

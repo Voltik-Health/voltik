@@ -28,7 +28,6 @@
     <string name="low">Low</string>
     <string name="teleconsult">Video visit</string>
     <string name="call_state_off">off</string>
-    <string name="no_notifications">No new notifications</string>
     <string name="a11y_notifications">Notifications</string>
     <string name="a11y_profile">Profile</string>
     <string name="a11y_less">Less</string>
@@ -198,10 +197,14 @@
     <string name="tab_agenda">Visits</string>
     <string name="home_hello">Hello, %1$s</string>
     <string name="home_range">Range %1$d–%2$d</string>
-    <string name="home_forecast">In %1$d min: about %2$d mg/dL</string>
-    <string name="home_forecast_ok">Should stay within range. Nothing to do.</string>
-    <string name="home_forecast_low">It may drop below range. Keep a snack at hand.</string>
-    <string name="home_forecast_high">It may rise above range.</string>
+    <string name="home_forecast">In %1$d min: about %2$d\u00a0mg/dL</string>
+    <string name="home_forecast_at">At %1$s: about %2$d\u00a0mg/dL</string>
+    <string name="home_forecast_experimental">Experimental forecast</string>
+    <string name="home_forecast_interval">Likely values: %1$d to %2$d\u00a0mg/dL</string>
+    <string name="home_forecast_ok">Should stay within the target range.</string>
+    <string name="home_forecast_low">It may drop below the target range. Keep fast-acting carbs at hand.</string>
+    <string name="home_forecast_high">It may rise above the target range.</string>
+    <string name="home_forecast_now_low">Glucose is already below range. Follow your hypo plan.</string>
     <string name="home_last_3h">Last 3 h</string>
     <string name="home_last_24h">Last 24 h</string>
     <string name="home_sensor">Sensor</string>
@@ -220,6 +223,7 @@
     <string name="alert_log_carbs">Log carbs</string>
     <string name="alert_details">See details</string>
     <string name="alert_hypo_suggestion">Having about %1$d g of fast-acting carbohydrates may help you avoid the hypo.</string>
+    <string name="alert_raised_at">Sent at %1$s.</string>
     <string name="alert_follow_plan">Follow the plan agreed with your doctor.</string>
     <string name="alert_ack_toast">Alert confirmed. Check again in 15 minutes.</string>
     <string name="alert_ack_toast_short">Alert confirmed.</string>

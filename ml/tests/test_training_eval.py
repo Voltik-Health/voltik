@@ -1,7 +1,10 @@
 """Unit tests for Clarke Error Grid, DB clamping, and evaluation metrics."""
 import numpy as np
 
+import pandas as pd
+
 from training.evaluate import (
+    alert_episode_metrics,
     clamp_and_order_predictions,
     clarke_error_grid_zones,
     evaluate_predictions,
@@ -23,22 +26,15 @@ def test_clarke_error_grid_all_zones():
 
 
 def test_clamp_and_order_predictions_enforces_db_invariants():
-    # Scalar quantile crossing + out-of-range
-    p, lo, hi = clamp_and_order_predictions(12.3, 45.0, 8.0)
-    assert isinstance(p, int) and isinstance(lo, int) and isinstance(hi, int)
-    assert 20 <= lo <= p <= hi <= 550
-    assert (p, lo, hi) == (20, 20, 20)
-
-    # Vector quantile crossing + upper bound
-    p_arr, lo_arr, hi_arr = clamp_and_order_predictions(
-        np.array([110.4, 600.0]),
-        np.array([125.0, 510.0]),
-        np.array([95.0, 590.0]),
+    p, lo, hi = clamp_and_order_predictions(
+        np.array([12.3, 110.4, 600.0]),
+        np.array([45.0, 125.0, 510.0]),
+        np.array([8.0, 95.0, 590.0]),
     )
-    assert np.all((20 <= lo_arr) & (lo_arr <= p_arr) & (p_arr <= hi_arr) & (hi_arr <= 550))
-    assert list(p_arr) == [110, 550]
-    assert list(lo_arr) == [110, 510]
-    assert list(hi_arr) == [110, 550]
+    assert np.all((20 <= lo) & (lo <= p) & (p <= hi) & (hi <= 550))
+    assert list(p) == [20, 110, 550]
+    assert list(lo) == [20, 110, 510]
+    assert list(hi) == [20, 110, 550]
 
 
 def test_evaluate_predictions_reports_coverage_and_hypo_metrics():
@@ -53,3 +49,47 @@ def test_evaluate_predictions_reports_coverage_and_hypo_metrics():
     assert out["ci_80_coverage_pct"] == 100.0
     assert out["hypo_lt_70"]["recall_pct"] == 100.0
     assert out["hypo_lt_70"]["precision_pct"] == 100.0
+
+
+def test_alert_episode_metrics_counts_warnings_lead_and_false_alarms():
+    # 1 day at 5 minutes: a fall to 60 at 10:00, and a false alarm at 15:00
+    t = pd.date_range("2026-01-01", periods=288, freq="5min")
+    cgm = np.full(288, 120.0)
+    cgm[120:126] = 60.0
+    fires = np.zeros(288, dtype=bool)
+    fires[[114, 116, 180]] = True  # 09:30, 09:40 (suppressed: < 30 min), 15:00
+    out = alert_episode_metrics(
+        pd.DataFrame({"patient_id": "p", "timestamp": t, "cgm_lag_0": cgm}), fires
+    )
+    assert out["episodes"] == 1
+    assert out["warned_before_pct"] == 100.0
+    assert out["median_lead_minutes"] == 30.0
+    assert out["alerts"] == 2
+    assert out["false_alarms_per_day"] == 1.0
+
+
+def test_alert_episode_metrics_reads_15_minute_sensors_the_same_way():
+    # The same day as a Libre gives it: one reading every 15 minutes
+    t = pd.date_range("2026-01-01", periods=96, freq="15min")
+    cgm = np.full(96, 120.0)
+    cgm[40:42] = 60.0  # 10:00 and 10:15
+    fires = np.zeros(96, dtype=bool)
+    fires[[38, 60]] = True  # 09:30, 15:00
+    out = alert_episode_metrics(
+        pd.DataFrame({"patient_id": "p", "timestamp": t, "cgm_lag_0": cgm}), fires
+    )
+    assert out["patient_days"] == 1.0
+    assert out["episodes"] == 1
+    assert out["median_lead_minutes"] == 30.0
+    assert out["false_alarms_per_day"] == 1.0
+
+
+def test_alert_episode_metrics_ignores_lows_after_a_gap():
+    t = pd.date_range("2026-01-01", periods=288, freq="5min").delete(range(100, 120))
+    cgm = np.full(len(t), 120.0)
+    cgm[100:106] = 60.0  # the first readings after a 100-minute gap
+    out = alert_episode_metrics(
+        pd.DataFrame({"patient_id": "p", "timestamp": t, "cgm_lag_0": cgm}),
+        np.zeros(len(t), dtype=bool),
+    )
+    assert out["episodes"] == 0

@@ -57,15 +57,13 @@ type Waker interface{ Wake() }
 
 // PredictionTrigger is told when a patient has new readings, so the
 // prediction service can forecast the next 30 minutes (SRS UC112).
-//
-// DVT-81 (prediction service) implements it with the Go client of the
-// service. Until then NoPredictions does nothing. It must never block the
-// ingestion (RNF09): run the call in the background, with a timeout.
+// internal/prediction implements it (DVT-81). It must never block the
+// ingestion (RNF09): it runs the call in the background, with a timeout.
 type PredictionTrigger interface {
 	ReadingsArrived(ctx context.Context, patientID uuid.UUID)
 }
 
-// NoPredictions is the PredictionTrigger used until DVT-81 plugs in.
+// NoPredictions makes no forecast (tests, and NewHealth without a trigger).
 type NoPredictions struct{}
 
 func (NoPredictions) ReadingsArrived(context.Context, uuid.UUID) {}

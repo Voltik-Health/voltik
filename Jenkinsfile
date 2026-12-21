@@ -146,14 +146,20 @@ pipeline {
         // STAGE 2: TESTS & QUALITY GATES (Parallel execution for changed modules)
         // ----------------------------------------------------------------------
         stage('Stage 2: Tests & Quality Gates') {
+            // The stages run in parallel: each one names itself in currentStage only when it
+            // fails, so the Slack card shows the stage that broke, not the last one to start.
             parallel {
                 stage('Test: Database') {
                     when { expression { return changedDb && config.modules.database.enabled } }
                     steps {
                         script {
-                            currentStage = env.STAGE_NAME
-                            echo "🔍 Validating SQL schema migrations..."
-                            sh config.modules.database.validate_cmd
+                            try {
+                                echo "🔍 Validating SQL schema migrations..."
+                                sh config.modules.database.validate_cmd
+                            } catch (e) {
+                                currentStage = 'Test: Database'
+                                throw e
+                            }
                         }
                     }
                 }
@@ -162,11 +168,41 @@ pipeline {
                     when { expression { return changedApi && config.modules.backend_api.enabled } }
                     steps {
                         script {
-                            currentStage = env.STAGE_NAME
-                            echo "🧪 Running Go vet and unit tests..."
-                            dir(config.modules.backend_api.dir) {
-                                sh "go vet ./..."
-                                sh config.modules.backend_api.test_cmd
+                            try {
+                                echo "🧪 Contract lint, Go vet and tests, with a throwaway PostgreSQL for the integration tests..."
+                                sh 'REDOCLY_TELEMETRY=off npx --yes @redocly/cli@2 lint api/openapi.yaml --config redocly.yaml'
+                                // On voltik-net, like the Jenkins container, under a name only this build uses.
+                                // A hash, not BUILD_TAG itself: branch names make host names over 63 characters.
+                                def pg = 'voltik-ci-pg-' + sh(returnStdout: true, script: 'printf %s "$BUILD_TAG" | sha1sum | cut -c1-12').trim()
+                                try {
+                                    withEnv(["CI_PG=${pg}"]) {
+                                        sh '''
+                                            docker run -d --rm --name "$CI_PG" --network voltik-net --memory 512m \
+                                              -e POSTGRES_PASSWORD=ci postgres:17-alpine >/dev/null
+                                            for i in $(seq 1 60); do
+                                              docker exec "$CI_PG" pg_isready -h 127.0.0.1 -U postgres -q && break
+                                              sleep 1
+                                            done
+                                            docker exec -i -e POSTGRES_USER=postgres -e VOLTIK_MIGRATIONS_PASSWORD=ci \
+                                              -e VOLTIK_API_PASSWORD=ci -e VOLTIK_READONLY_PASSWORD=ci "$CI_PG" bash < database/init/01-roles.sh
+                                            docker exec -i -e POSTGRES_USER=postgres "$CI_PG" bash < database/local/02-test-database.sh
+                                        '''
+                                    }
+                                    dir(config.modules.backend_api.dir) {
+                                        withEnv([
+                                            "VOLTIK_TEST_DATABASE_URL=postgres://voltik_migrations:ci@${pg}:5432/voltik_test?sslmode=disable",
+                                            "VOLTIK_TEST_API_DATABASE_URL=postgres://voltik_api:ci@${pg}:5432/voltik_test?sslmode=disable",
+                                        ]) {
+                                            sh "go vet ./..."
+                                            sh config.modules.backend_api.test_cmd
+                                        }
+                                    }
+                                } finally {
+                                    sh "docker rm -f ${pg} >/dev/null 2>&1 || true"
+                                }
+                            } catch (e) {
+                                currentStage = 'Test: Backend Go API'
+                                throw e
                             }
                         }
                     }
@@ -176,17 +212,17 @@ pipeline {
                     when { expression { return changedWeb && config.modules.web.enabled } }
                     steps {
                         script {
-                            currentStage = env.STAGE_NAME
-                            echo "🧪 Running Web portal tests..."
-                            dir(config.modules.web.dir) {
-                                sh config.modules.web.install_cmd
-                                if (config.modules.web.typecheck_cmd) {
+                            try {
+                                echo "🧪 Running Web portal tests..."
+                                dir(config.modules.web.dir) {
+                                    sh config.modules.web.install_cmd
                                     sh config.modules.web.typecheck_cmd
-                                }
-                                if (config.modules.web.lint_cmd) {
                                     sh config.modules.web.lint_cmd
+                                    sh config.modules.web.test_cmd
                                 }
-                                sh config.modules.web.test_cmd
+                            } catch (e) {
+                                currentStage = 'Test: Web Portal'
+                                throw e
                             }
                         }
                     }
@@ -196,10 +232,16 @@ pipeline {
                     when { expression { return changedML && config.modules.ml_service.enabled } }
                     steps {
                         script {
-                            currentStage = env.STAGE_NAME
-                            echo "🧪 Running Python ML tests..."
-                            dir(config.modules.ml_service.dir) {
-                                sh config.modules.ml_service.test_cmd
+                            try {
+                                echo "🧪 Running Python ML lint & tests..."
+                                dir(config.modules.ml_service.dir) {
+                                    sh config.modules.ml_service.install_cmd
+                                    sh config.modules.ml_service.lint_cmd
+                                    sh config.modules.ml_service.test_cmd
+                                }
+                            } catch (e) {
+                                currentStage = 'Test: ML Service'
+                                throw e
                             }
                         }
                     }
@@ -236,9 +278,9 @@ pipeline {
                         sh "docker build -t voltik-web:${imageTag} -f apps/web/Dockerfile apps/web"
                     }
                     if (changedML && config.modules.ml_service.enabled) {
-                        def mlTag = (targetEnv == 'production') ? 'prod' : 'staging'
-                        echo "🐳 Building ML Service image (voltik-ml:${mlTag})..."
-                        sh "docker build -t voltik-ml:${mlTag} -f ml/Dockerfile ml"
+                        // prod-<sha> like the API and web, so an older image can be found again
+                        echo "🐳 Building ML Service image (voltik-ml:${imageTag})..."
+                        sh "docker build -t voltik-ml:${imageTag} -f ml/Dockerfile ml"
                     }
                 }
             }
@@ -280,8 +322,11 @@ pipeline {
                     }
 
                     if (changedML && config.modules.ml_service.enabled) {
-                        echo "🚀 Deploying ML Service (${targetEnv})..."
-                        sh "bash ${env.INFRA_DIR}/Jenkins/scripts/deploy.sh ${targetEnv} ml"
+                        // Record the running image first: rollback.sh goes back to it if the new one fails.
+                        echo "📦 Recording the current ML image (${targetEnv})..."
+                        sh "bash ${env.INFRA_DIR}/Jenkins/scripts/backup.sh ${targetEnv} ml"
+                        echo "🚀 Deploying ML Service (${targetEnv}, tag ${deployTag})..."
+                        sh "bash ${env.INFRA_DIR}/Jenkins/scripts/deploy.sh ${targetEnv} ml ${deployTag}"
                     }
                 }
             }
@@ -326,7 +371,7 @@ pipeline {
                             def dbState = !dbEnabled ? 'disabled' : (changedDb ? (isDeployBranch ? 'deployed' : 'passed') : 'skipped')
                             def apiState = !apiEnabled ? 'disabled' : (changedApi ? (isDeployBranch ? 'healthy' : 'passed') : 'skipped')
                             def webState = !webEnabled ? 'disabled' : (changedWeb ? (isDeployBranch ? 'deployed' : 'passed') : 'skipped')
-                            def mlState = !mlEnabled ? 'disabled' : (changedML ? (isDeployBranch ? 'deployed' : 'skipped') : 'skipped')
+                            def mlState = !mlEnabled ? 'disabled' : (changedML ? (isDeployBranch ? 'deployed' : 'passed') : 'skipped')
                             def modulesStatus = "db:${dbState},api:${apiState},web:${webState},ml:${mlState}"
                             def summaryMsg = isDeployBranch
                                 ? "Voltik ${notifyEnv} updated and verified healthy."

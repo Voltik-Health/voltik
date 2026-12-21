@@ -1,8 +1,8 @@
-"""Feature engineering shared between training and real-time inference (DVT-81).
+"""Features of the 30-minute glucose forecast, shared by training and the API (DVT-81).
 
-Both the vectorized batch builder (used on cgm_harmonized.csv.gz) and the
-single-request builder (used by FastAPI POST /predict in Part B) share the same
-feature definitions and helpers so training and serving never drift apart.
+Training builds them for every row of cgm_harmonized.csv.gz (build_feature_matrix);
+the prediction service builds one row per request (build_feature_row). Both use the
+same helpers, and tests/test_features.py checks that they give the same numbers.
 """
 from __future__ import annotations
 
@@ -20,36 +20,55 @@ STEP_MINUTES = 5
 
 CGM_LAG_COLUMNS: list[str] = [f"cgm_lag_{i * STEP_MINUTES}" for i in range(CGM_STEPS)]
 
+# Event windows, in minutes before t: (feature name, input column, window).
+EVENT_WINDOWS: list[tuple[str, str, int]] = [
+    ("carbs_30m", "carbs_g", 30),
+    ("carbs_60m", "carbs_g", 60),
+    ("carbs_120m", "carbs_g", 120),
+    ("insulin_60m", "insulin_u", 60),
+    ("insulin_120m", "insulin_u", 120),
+    ("insulin_240m", "insulin_u", 240),
+]
+
 FEATURE_COLUMNS: list[str] = CGM_LAG_COLUMNS + [
     "delta_5",
     "delta_15",
     "delta_30",
     "delta_55",
-    "slope_15",
-    "slope_30",
     "accel_15",
     "std_60",
-    "carbs_30m",
-    "carbs_60m",
-    "carbs_120m",
-    "insulin_60m",
-    "insulin_120m",
-    "insulin_240m",
+    *[name for name, _, _ in EVENT_WINDOWS],
     "hour_sin",
     "hour_cos",
 ]
 
+# More carbohydrate can only raise the forecast and more insulin only lower it. Without
+# this the model learns the opposite from the data (boluses come with meals).
+MONOTONIC: dict[str, int] = {
+    name: (1 if column == "carbs_g" else -1) for name, column, _ in EVENT_WINDOWS
+}
 
-def linear_baseline(cgm_now: float | np.ndarray, cgm_30m_ago: float | np.ndarray):
+
+def linear_baseline(cgm_now, cgm_30m_ago):
     """30-minute linear extrapolation baseline clamped to [20, 550] mg/dL."""
     raw = cgm_now + (cgm_now - cgm_30m_ago)
     return np.clip(raw, MIN_GLUCOSE_MG_DL, MAX_GLUCOSE_MG_DL)
 
 
-def _window_sum(events: Sequence[tuple[float, float]], max_minutes_ago: float) -> float:
-    return float(
-        sum(val for mins_ago, val in events if 0.0 <= mins_ago <= max_minutes_ago and val > 0)
-    )
+def _dynamics(g0, g5, g15, g30, g55) -> dict:
+    """Trend features from the readings at t, t-5, t-15, t-30 and t-55 (numbers or columns)."""
+    return {
+        "delta_5": g0 - g5,
+        "delta_15": g0 - g15,
+        "delta_30": g0 - g30,
+        "delta_55": g0 - g55,
+        "accel_15": (g0 - g15) - (g15 - g30),
+    }
+
+
+def _time_of_day(minute_of_day) -> dict:
+    angle = 2.0 * np.pi * (np.asarray(minute_of_day, dtype=np.float64) % 1440.0) / 1440.0
+    return {"hour_sin": np.sin(angle), "hour_cos": np.cos(angle)}
 
 
 def build_feature_row(
@@ -58,118 +77,75 @@ def build_feature_row(
     insulin_events: Sequence[tuple[float, float]],
     minute_of_day: float,
 ) -> dict[str, float]:
-    """Build one feature dictionary from relative-time inputs (no IDs/PII).
+    """Build one feature row from relative times only (no identifiers).
 
     Args:
-        cgm_60m: 12 glucose readings ordered oldest (t-55m) to newest (t) in mg/dL.
-        carbs_events: Sequence of (minutes_ago, grams) covering up to 120 min ago.
-        insulin_events: Sequence of (minutes_ago, units) covering up to 240 min ago.
-        minute_of_day: Minutes elapsed since local midnight in [0, 1440).
+        cgm_60m: 12 glucose readings, oldest (t-55) to newest (t), in mg/dL.
+        carbs_events: (minutes_ago, grams) pairs.
+        insulin_events: (minutes_ago, units) pairs, rapid-acting boluses only.
+        minute_of_day: minutes since local midnight at t.
     """
     if len(cgm_60m) != CGM_STEPS:
         raise ValueError(f"Expected {CGM_STEPS} CGM readings, got {len(cgm_60m)}")
+    lags = [float(v) for v in reversed(cgm_60m)]  # lags[i] is the reading at t - 5*i
 
-    arr = np.asarray(cgm_60m, dtype=np.float64)
-    if np.any(np.isnan(arr)):
-        raise ValueError("cgm_60m cannot contain NaN")
-
-    # Reverse so index 0 is t (lag 0) and index 11 is t-55m (lag 55)
-    lags = arr[::-1]
-    g0 = float(lags[0])
-    g5 = float(lags[1])
-    g15 = float(lags[3])
-    g30 = float(lags[6])
-    g55 = float(lags[11])
-
-    angle = 2.0 * math.pi * (float(minute_of_day) % 1440.0) / 1440.0
-
-    row: dict[str, float] = {
-        f"cgm_lag_{i * STEP_MINUTES}": float(lags[i]) for i in range(CGM_STEPS)
-    }
-    row.update(
-        {
-            "delta_5": g0 - g5,
-            "delta_15": g0 - g15,
-            "delta_30": g0 - g30,
-            "delta_55": g0 - g55,
-            "slope_15": (g0 - g15) / 15.0,
-            "slope_30": (g0 - g30) / 30.0,
-            "accel_15": (g0 - g15) - (g15 - g30),
-            "std_60": float(np.std(lags, ddof=0)),
-            "carbs_30m": _window_sum(carbs_events, 30.0),
-            "carbs_60m": _window_sum(carbs_events, 60.0),
-            "carbs_120m": _window_sum(carbs_events, 120.0),
-            "insulin_60m": _window_sum(insulin_events, 60.0),
-            "insulin_120m": _window_sum(insulin_events, 120.0),
-            "insulin_240m": _window_sum(insulin_events, 240.0),
-            "hour_sin": math.sin(angle),
-            "hour_cos": math.cos(angle),
-        }
-    )
+    events = {"carbs_g": carbs_events, "insulin_u": insulin_events}
+    row: dict[str, float] = dict(zip(CGM_LAG_COLUMNS, lags))
+    row.update(_dynamics(lags[0], lags[1], lags[3], lags[6], lags[11]))
+    row["std_60"] = float(np.std(lags))
+    for name, column, window in EVENT_WINDOWS:
+        # Training puts each event in the 5-minute slot that ends at or after it, so it
+        # looks up to 5 minutes more recent: count minutes_ago the same way.
+        row[name] = float(
+            sum(
+                value
+                for ago, value in events[column]
+                if value > 0 and 0 <= STEP_MINUTES * math.floor(ago / STEP_MINUTES) <= window
+            )
+        )
+    row.update({k: float(v) for k, v in _time_of_day(minute_of_day).items()})
     return row
 
 
 def _patient_features(grp: pd.DataFrame) -> pd.DataFrame:
-    """Compute lagged features and +30m target for one contiguous 5-min patient."""
+    """Feature rows and the +30 min target for one patient on a 5-minute grid."""
     g = grp.sort_values("timestamp").reset_index(drop=True)
     ts = pd.to_datetime(g["timestamp"])
     cgm = g["cgm_mg_dl"].astype("float64")
-    carbs = g["carbs_g"].astype("float64")
-    insulin = g["insulin_u"].astype("float64")
 
-    out = pd.DataFrame(
-        {
-            "dataset": g["dataset"],
-            "region": g["region"],
-            "patient_id": g["patient_id"],
-            "split": g["split"],
-            "timestamp": ts,
-        }
-    )
-
-    for i in range(CGM_STEPS):
-        out[f"cgm_lag_{i * STEP_MINUTES}"] = cgm.shift(i)
-
-    out["delta_5"] = out["cgm_lag_0"] - out["cgm_lag_5"]
-    out["delta_15"] = out["cgm_lag_0"] - out["cgm_lag_15"]
-    out["delta_30"] = out["cgm_lag_0"] - out["cgm_lag_30"]
-    out["delta_55"] = out["cgm_lag_0"] - out["cgm_lag_55"]
-    out["slope_15"] = out["delta_15"] / 15.0
-    out["slope_30"] = out["delta_30"] / 30.0
-    out["accel_15"] = (out["cgm_lag_0"] - out["cgm_lag_15"]) - (
-        out["cgm_lag_15"] - out["cgm_lag_30"]
+    out = g[["dataset", "region", "patient_id", "split"]].copy()
+    out["timestamp"] = ts
+    for i, col in enumerate(CGM_LAG_COLUMNS):
+        out[col] = cgm.shift(i)
+    out = out.assign(
+        **_dynamics(
+            out["cgm_lag_0"], out["cgm_lag_5"], out["cgm_lag_15"],
+            out["cgm_lag_30"], out["cgm_lag_55"],
+        )
     )
     out["std_60"] = cgm.rolling(window=CGM_STEPS, min_periods=CGM_STEPS).std(ddof=0)
-
-    # 7 steps = [t-30m .. t], 13 = [t-60m .. t], 25 = [t-120m .. t], 49 = [t-240m .. t]
-    out["carbs_30m"] = carbs.rolling(window=7, min_periods=1).sum()
-    out["carbs_60m"] = carbs.rolling(window=13, min_periods=1).sum()
-    out["carbs_120m"] = carbs.rolling(window=25, min_periods=1).sum()
-
-    out["insulin_60m"] = insulin.rolling(window=13, min_periods=1).sum()
-    out["insulin_120m"] = insulin.rolling(window=25, min_periods=1).sum()
-    out["insulin_240m"] = insulin.rolling(window=49, min_periods=1).sum()
-
-    minute_of_day = ts.dt.hour * 60.0 + ts.dt.minute
-    angle = 2.0 * np.pi * (minute_of_day / 1440.0)
-    out["hour_sin"] = np.sin(angle)
-    out["hour_cos"] = np.cos(angle)
+    for name, column, window in EVENT_WINDOWS:
+        steps = window // STEP_MINUTES + 1  # e.g. 30 min = slots t-30 .. t
+        out[name] = g[column].astype("float64").rolling(window=steps, min_periods=1).sum()
+    out = out.assign(**_time_of_day(ts.dt.hour * 60.0 + ts.dt.minute))
 
     out["target_30m"] = cgm.shift(-HORIZON_STEPS)
     out["baseline_30m"] = linear_baseline(out["cgm_lag_0"], out["cgm_lag_30"])
 
-    # Require exact 55-min backward span and 30-min forward span with zero missing CGM values
+    # A full 55-minute history and a 30-minute target with no hole longer than the
+    # interpolation limit. The origin and the target must be real sensor readings, as
+    # in the API, where t is always the newest reading.
     span_back_ok = (ts - ts.shift(CGM_STEPS - 1)).dt.total_seconds() == 55 * 60
     span_fwd_ok = (ts.shift(-HORIZON_STEPS) - ts).dt.total_seconds() == 30 * 60
-    required = CGM_LAG_COLUMNS + ["target_30m"]
-    valid_mask = span_back_ok & span_fwd_ok & out[required].notna().all(axis=1)
-    return out.loc[valid_mask].reset_index(drop=True)
+    valid = span_back_ok & span_fwd_ok & out[CGM_LAG_COLUMNS + ["target_30m"]].notna().all(axis=1)
+    if "cgm_observed" in g:
+        observed = g["cgm_observed"].astype(bool)
+        valid &= observed & observed.shift(-HORIZON_STEPS, fill_value=False)
+    return out.loc[valid].reset_index(drop=True)
 
 
 def build_feature_matrix(df: pd.DataFrame) -> pd.DataFrame:
-    """Build supervised (X, y, baseline) rows across all patients without cross-leakage."""
-    if df.empty:
-        return pd.DataFrame()
+    """Feature rows of every patient, never mixing two patients in one window."""
     frames = [_patient_features(grp) for _, grp in df.groupby("patient_id", sort=False)]
     frames = [f for f in frames if not f.empty]
     return pd.concat(frames, ignore_index=True) if frames else pd.DataFrame()

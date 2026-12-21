@@ -1,4 +1,4 @@
-"""Unit tests for Passo 3 feature engineering and train/serving parity."""
+"""Feature engineering and train/serving parity."""
 from datetime import timedelta
 
 import numpy as np
@@ -61,6 +61,11 @@ def test_train_serving_parity_exact():
     for col in FEATURE_COLUMNS:
         assert row_vec[col] == pytest.approx(row_single[col], abs=1e-6), f"Mismatch in {col}"
 
+    # Off-grid events count by 5-minute slot, as in training: an event 33 minutes ago sits
+    # in the slot that ends 30 minutes ago, one 36 minutes ago in the slot before it.
+    assert build_feature_row(cgm_60m, [(33.0, 10.0)], [], 0)["carbs_30m"] == 10.0
+    assert build_feature_row(cgm_60m, [(36.0, 10.0)], [], 0)["carbs_30m"] == 0.0
+
     assert row_vec["carbs_30m"] == pytest.approx(20.0)
     assert row_vec["carbs_60m"] == pytest.approx(20.0)
     assert row_vec["carbs_120m"] == pytest.approx(65.0)
@@ -106,3 +111,20 @@ def test_linear_baseline_clamps_to_clinical_bounds():
     assert linear_baseline(50.0, 90.0) == 20.0
     assert linear_baseline(500.0, 400.0) == 550.0
     assert linear_baseline(120.0, 100.0) == 140.0
+
+
+def test_interpolated_values_are_never_origin_or_target():
+    start = pd.Timestamp("2026-04-10 08:00:00")
+    n = 30
+    df = pd.DataFrame(
+        {
+            "dataset": "d", "region": "eu_pt", "patient_id": "p", "split": "train",
+            "timestamp": [start + timedelta(minutes=5 * i) for i in range(n)],
+            "cgm_mg_dl": [100.0 + i for i in range(n)],
+            "cgm_observed": [i % 3 == 0 for i in range(n)],
+            "carbs_g": 0.0, "insulin_u": 0.0,
+        }
+    )
+    mat = build_feature_matrix(df)
+    origins = ((mat["timestamp"] - start).dt.total_seconds() // 300).astype(int)
+    assert len(mat) > 0 and (origins % 3 == 0).all()

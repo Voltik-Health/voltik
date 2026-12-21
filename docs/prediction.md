@@ -1,83 +1,163 @@
-# 30-Minute Glucose Forecast Model (DVT-81 · Part A)
+# 30-minute glucose forecast (DVT-81)
 
-> **Status:** Experimental — not a certified medical device. Predictions support proactive patient awareness (`predicted_low` alerts) and must never be used to calculate insulin doses.
+> **Experimental.** Not a certified medical device. The forecast warns that a low may be
+> coming; it must never be used to choose an insulin dose. The app labels it
+> "Previsão experimental".
 
-Voltik's prediction engine forecasts blood glucose **30 minutes ahead** (`horizon_minutes = 30`) together with an **80% prediction interval** (`ci_low_mg_dl` at the 10th percentile and `ci_high_mg_dl` at the 90th percentile), using only numeric physiological signals and relative times (zero PII or database IDs).
+Model `voltik-hgb-v1.1.0` (`ml/artifacts/model.joblib`, 2.9 MB). Every number below comes
+from `ml/artifacts/metrics.json`, written by `python -m training.train`.
 
----
+The service answers the glucose 30 minutes after the newest sensor reading, with an 80%
+interval (`ci_low_mg_dl` = 10th percentile, `ci_high_mg_dl` = 90th). It receives numbers
+and relative times only, never an identifier. How it fits in the system:
+[ADR 0010](adr/0010-glucose-forecast-service.md).
 
-## 1. Datasets & Patient-Level Split
+## 1. Data
 
-To ensure clinical reliability on European and global real-world users—not just synthetic simulations—we harmonized **5 open real-world Type 1 Diabetes cohorts** alongside the **UVA/Padova (`simglucose`)** simulator onto a uniform **5-minute grid in `mg/dL`**.
+Five public type 1 diabetes cohorts, and 30 virtual patients from the UVA/Padova simulator,
+put on one 5-minute grid in mg/dL. Every split is **by patient**: nobody appears in two of
+them.
 
-All splits are performed **strictly at the patient level** (no timestamps from the same person ever appear in both training and test).
+| Cohort | Where | Licence | Train | Test | Valid 5-min points | Real sensor readings | Time < 70 |
+|---|---|---|---:|---:|---:|---:|---:|
+| HUPA-UCM | Madrid, Spain | CC BY 4.0 | 20 | 5 | 309,370 | 36% | 6.6% |
+| BrisT1D-Open | Bristol, UK | CC BY 4.0 | 16 | 4 | 1,010,773 | 76% | 2.1% |
+| T1D-UOM | Manchester, UK | CC BY 4.0 | 14 | 3 | 444,446 | 65% | 2.7% |
+| AZT1D | Arizona, USA | CC BY 4.0 | 20 | 5 | 300,588 | 98% | 1.5% |
+| D1NAMO | Switzerland | CC BY-SA 4.0 | 0 | 9 | 8,056 | 96% | 7.4% |
+| simglucose (virtual) | — | MIT | 24 | 6 | 259,230 | 100% | 16.2% |
 
-| Cohort | Region | Licence | Train Patients | Test Patients | Valid 5-min CGM Points | Role in DVT-81 |
-|---|---|---|---:|---:|---:|---|
-| **HUPA-UCM** (Madrid) | Spain (EU) | CC BY 4.0 | 20 | 5 | 309,392 | Train + Iberian real-world test |
-| **Bris-T1D Open** (Bristol) | UK (Europe) | CC BY 4.0 | 16 | 4 | 1,010,740 | Train + European real-world test |
-| **T1D-UOM** (Manchester) | UK (Europe) | CC BY 4.0 | 14 | 3 | 444,338 | Train + European real-world test |
-| **AZT1D** (Arizona) | USA | CC BY 4.0 | 20 | 5 | 300,588 | Train + global real-world test |
-| **D1NAMO** (Switzerland) | Switzerland | CC BY-SA 4.0 | 0 | 9 (`external_eu_test`) | 8,056 | **External EU benchmark only** (never in train) |
-| **simglucose** (UVA/Padova) | Virtual (EU/US) | Open-source | 24 | 6 | 259,230 | Hybrid ablation + staging simulator alignment |
-| **Total** | — | — | **94** | **32** | **2,332,344** | **126 patients/profiles** |
+- **Real readings only.** Gaps of up to 15 minutes are interpolated to fill the grid, but
+  a training row must start *and* end (30 minutes later) on a real sensor reading. HUPA-UCM
+  ships a Libre (one reading every 15 minutes) already interpolated to 5 minutes; the
+  loader finds the real readings and drops the made-up ones. Scoring on interpolated
+  points had made HUPA-UCM look better than it is (RMSE 16.0 before, 18.4 now).
+- **No future leaks.** Readings and events go to the 5-minute slot that ends at or after
+  them, so a row never sees anything later than its own time. The API counts meals and
+  doses the same way (`backend/internal/repository/predictions.go`).
+- **Units.** HUPA-UCM logs carbs in 10 g portions (*raciones*); they are turned into grams.
+  Meals over 300 g and doses over 50 U are typing errors and are dropped.
+- **D1NAMO is never trained on** (its share-alike licence would apply to the model), only
+  tested on. It has no carbs logged.
+- **Simulator.** Seeds 8101–8130, apart from the staging demo traces (7901–7904), with a
+  European meal pattern and ±20% carb-counting noise.
 
-### Safeguards against Leakage & Simulator Overlap
-- **No synthetic contamination of staging demo traces:** `tools/cgm-traces/generate.py` (DVT-79) uses seeds `7901–7904`. DVT-81 uses completely separate seeds `8101–8130` with a European meal schedule (`EuropeanMealScenario`) and ±20% carb-counting bolus noise (`RealisticBBController`).
-- **Missing sensor gaps:** Only micro-gaps up to 2 steps (≤ 15 min) are linearly interpolated; longer sensor dropouts remain `NaN` and are excluded from supervised windows.
-- **License hygiene:** `D1NAMO` (`CC BY-SA 4.0`) is held strictly for external evaluation and excluded from training.
+## 2. Model
 
----
+**26 features** (`ml/training/features.py`, shared by training and the service):
+the 12 readings of the last hour; changes over 5, 15, 30 and 55 minutes, the 15-minute
+acceleration and the hour's standard deviation; grams of carbs in the last 30, 60 and
+120 minutes and rapid insulin units in the last 60, 120 and 240 minutes; time of day
+(sine and cosine).
 
-## 2. Features & Model Architecture
+**Three gradient-boosting models** (scikit-learn `HistGradientBoostingRegressor`): the
+forecast (squared error) and the 10th and 90th percentiles. All three are **monotonic** in
+the meals and doses: more carbs never lower the forecast and more insulin never raises
+it. Without that constraint the model learned the opposite from the data, because
+boluses come with meals.
 
-### Input Features (28 total, shared via `ml/training/features.py`)
-At prediction time $t$, given the last 60 minutes of 5-minute CGM readings ($g(t-55\text{m}) \dots g(t)$), meal logs in the last 2 hours, and rapid-bolus insulin in the last 4 hours:
-- **CGM history (12):** `cgm_lag_0` through `cgm_lag_55` (mg/dL).
-- **Dynamics & volatility (8):** `delta_5`, `delta_15`, `delta_30`, `delta_55`, `slope_15`, `slope_30` (mg/dL/min), `accel_15` (second difference), and `std_60` (`ddof=0`).
-- **Carbohydrates (3):** cumulative grams in `[0–30]`, `[0–60]`, and `[0–120]` min ago.
-- **Bolus insulin (3):** cumulative units in `[0–60]`, `[0–120]`, and `[0–240]` min ago.
-- **Cyclic time of day (2):** $\sin(2\pi \cdot \text{minute\_of\_day}/1440)$ and $\cos(2\pi \cdot \text{minute\_of\_day}/1440)$.
+**Choosing without looking at the test patients.** Every 5th training patient of each
+dataset is held out for validation. Two candidates are fitted on the rest and compared
+there:
 
-### Models Compared
-- **Baseline:** 30-minute linear extrapolation $\hat{y}_{\text{base}} = \text{clip}(g(t) + (g(t) - g(t-30)), 20, 550)$.
-- **Candidate 1 (`real_only`):** Trio of `HistGradientBoostingRegressor` models (`max_iter=300`, `learning_rate=0.06`, `max_leaf_nodes=63`, `min_samples_leaf=50`) trained on **1,590,987 real human samples**:
-  - `main` (`loss="squared_error"`) → `predicted_mg_dl`
-  - `q10` (`loss="quantile"`, $\alpha=0.10$) → `ci_low_mg_dl`
-  - `q90` (`loss="quantile"`, $\alpha=0.90$) → `ci_high_mg_dl`
-- **Candidate 2 (`hybrid_real_plus_sim`):** Same architecture trained on **1,797,963 samples** (real humans + 24 `simglucose` profiles).
+| Candidate | Rows | Validation RMSE | MAE |
+|---|---:|---:|---:|
+| **real_only** (chosen) | 972,257 | **20.68** | 14.85 |
+| hybrid_real_plus_sim | 1,136,113 | 20.77 | 14.91 |
 
-### Database Safety Post-Processing
-Before returning or persisting predictions (`glucose_predictions` schema constraints from migrations `000001` & `000002`), outputs are rounded to integers, clamped to `[20, 550]` mg/dL, and quantile-ordered (`ci_low <= predicted <= ci_high`).
+The winner is then fitted again on all training and validation patients (1,203,638 rows)
+and scored once on the test patients.
 
----
+## 3. Accuracy on the test patients
 
-## 3. Benchmark Results (Model vs. Baseline)
+RMSE and MAE in mg/dL. Clarke zone A is clinically accurate; zone D means a low or high
+was missed (the forecast was in range); zone E would treat a low as a high or the reverse.
+"Last value" assumes nothing changes; "linear trend" extends the last 30 minutes.
 
-Candidate **`real_only`** (`voltik-hgb-v1.0.0`, `2.98 MB` compressed) outperformed `hybrid_real_plus_sim` across all real-world unseen test cohorts and was selected as the production artifact ([`ml/artifacts/model.joblib`](../ml/artifacts/model.joblib)).
+| Test patients | Patients | Method | RMSE | MAE | Zone A | Zone D | Zone E | 80% interval holds |
+|---|---:|---|---:|---:|---:|---:|---:|---:|
+| **All real** | 26 | last value | 26.78 | 18.94 | 79.7% | 1.07% | 0.03% | — |
+| | | linear trend | 31.86 | 22.29 | 74.3% | 0.46% | 0.06% | — |
+| | | **model** | **22.13** | **15.74** | **85.0%** | 1.58% | 0.00% | 79.5% |
+| Europe (ES, UK, CH) | 21 | linear trend | 32.55 | 22.95 | 73.0% | 0.49% | 0.06% | — |
+| | | **model** | **22.55** | **16.14** | **84.0%** | 1.73% | 0.00% | 79.1% |
+| HUPA-UCM, Spain | 5 | linear trend | 25.24 | 17.00 | 79.5% | 0.57% | 0.01% | — |
+| | | **model** | **18.43** | **12.87** | **86.1%** | 2.61% | 0.00% | 79.8% |
+| BrisT1D, UK | 4 | linear trend | 34.73 | 24.65 | 71.6% | 0.51% | 0.08% | — |
+| | | **model** | **23.87** | **17.15** | **83.3%** | 1.67% | 0.00% | 78.5% |
+| T1D-UOM, UK | 3 | linear trend | 27.74 | 19.91 | 74.5% | 0.39% | 0.01% | — |
+| | | **model** | **19.53** | **14.16** | **85.2%** | 1.42% | 0.00% | 80.4% |
+| AZT1D, USA | 5 | linear trend | 28.39 | 19.18 | 80.9% | 0.30% | 0.10% | — |
+| | | **model** | **20.03** | **13.89** | **89.5%** | 0.85% | 0.00% | 81.6% |
+| D1NAMO, Switzerland (never trained on) | 9 | linear trend | 28.04 | 19.10 | 80.5% | 0.62% | 0.03% | — |
+| | | **model** | **20.78** | **14.60** | **86.1%** | 4.07% | 0.00% | 79.8% |
+| simglucose (virtual) | 6 | linear trend | 23.33 | 15.73 | 77.7% | 1.35% | 0.01% | — |
+| | | **model** | **17.91** | **13.91** | **85.5%** | 4.30% | 0.00% | 72.8% |
 
-| Test Cohort (Unseen Patients) | Model | RMSE (mg/dL) | MAE (mg/dL) | Clarke Zone A (%) | Clarke A+B (%) | Zone E (%) | 80% CI Coverage |
-|---|---|---:|---:|---:|---:|---:|---:|
-| **All Real Test** (17 patients, 410,747 rows) | Baseline (linear) | 30.94 | 21.53 | 75.42% | 99.02% | 0.05% | — |
-| | **`real_only` (selected)** | **21.19** | **14.97** | **86.02%** | 98.50% | **0.00%** | **79.41%** |
-| | `hybrid_real_plus_sim` | 21.28 | 15.01 | 86.03% | 98.56% | 0.00% | 79.50% |
-| **Europe Real Test** (12 ES+UK patients, 353,599 rows) | Baseline (linear) | 31.34 | 21.91 | 74.54% | 98.99% | 0.05% | — |
-| | **`real_only` (selected)** | **21.36** | **15.13** | **85.46%** | 98.38% | **0.00%** | **79.24%** |
-| | `hybrid_real_plus_sim` | 21.47 | 15.19 | 85.44% | 98.45% | 0.00% | 79.34% |
-| **Spain — HUPA-UCM** (5 Iberian patients, 41,328 rows) | Baseline (linear) | 23.39 | 15.74 | 81.38% | 99.42% | 0.00% | — |
-| | **`real_only` (selected)** | **16.01** | **10.96** | **89.30%** | 97.94% | **0.00%** | **81.36%** |
-| | `hybrid_real_plus_sim` | 16.06 | 11.00 | 89.40% | 98.13% | 0.00% | 82.04% |
-| **Switzerland — D1NAMO** (9 external EU, 7,869 rows) | Baseline (linear) | 28.04 | 19.11 | 80.47% | 99.11% | 0.03% | — |
-| | **`real_only` (selected)** | **20.13** | **14.12** | **86.94%** | 96.28% | **0.00%** | **79.48%** |
-| | `hybrid_real_plus_sim` | 20.27 | 14.11 | 87.09% | 96.48% | 0.00% | 79.64% |
-| **Staging Simulator (`simglucose`)** (6 profiles, 51,744 rows) | Baseline (linear) | 23.32 | 15.73 | 77.78% | 98.57% | 0.01% | — |
-| | **`real_only` (selected)** | **18.03** | **13.84** | **85.87%** | 96.18% | **0.00%** | 72.15% |
-| | `hybrid_real_plus_sim` | 15.32 | 10.58 | 89.29% | 97.47% | 0.00% | 84.09% |
+The model's RMSE is 30% lower than the linear trend's and 17% lower than "last value"'s,
+and it beats both on every cohort. Its interval holds about 80% of the time, as intended.
+**Its weak point is lows:** the point forecast leans toward the middle of the range, so it misses more lows
+than the simple methods (zone D) and predicts below 70 for only 17% of the readings that
+end below 70 (linear trend: 77%). That is why the alert below uses the lower end of the
+interval, not the forecast itself, and why the app shows the interval.
 
-### Key Takeaways & Clinical Notes
-1. **31.5% RMSE reduction over baseline on real humans** (`30.94 → 21.19 mg/dL`), reaching **89.30% Clarke Zone A** (`16.01 mg/dL` RMSE / `10.96 mg/dL` MAE) on unseen Iberian patients (`HUPA-UCM`) and **86.94% Zone A** on unseen Swiss patients (`D1NAMO`), with **0.00% Zone E** (no inverted low/high treatment errors).
-2. **Well-calibrated uncertainty:** `ci_80_coverage_pct` sits at **79.2%–81.4%** across real cohorts (target: 80%).
-3. **Zero-shot generalization to staging simulator:** Even without synthetic training rows, `real_only` achieves **85.87% Zone A**, **97.66% precision**, and **80.12% recall** on `< 70 mg/dL` episodes in `simglucose_test`.
-4. **Hypoglycaemia alerting consideration for Part B:** On real-world cohorts where `< 70 mg/dL` is rare (~2%), the squared-error point forecast (`predicted_mg_dl < 70`) is high-precision (**83.6%**) with conservative recall (**28.48%**). In Part B, `predicted_risk = imminent_hypoglycemia` should evaluate both `predicted_mg_dl` and the conservative lower bound `ci_low_mg_dl` against patient thresholds so impending drops are flagged early.
+## 4. The predicted-low alert
 
-Full raw metrics are recorded in [`ml/artifacts/metrics.json`](../ml/artifacts/metrics.json).
+The API raises `predicted_low` when glucose is **in range now** and the lower end of the
+interval is **below `target_min − 10 mg/dL`**; at most one every 30 minutes
+(`backend/internal/domain/prediction.go`). The 10 mg/dL margin was chosen on the
+validation patients: the margin that warns most often while giving at most 0.5 false
+alarms per patient-day.
+
+| Margin on validation | 4 | 6 | 8 | **10** | 12 | 14 |
+|---|---:|---:|---:|---:|---:|---:|
+| Lows warned before | 92.5% | 85.9% | 77.9% | **67.4%** | 38.1% | 18.0% |
+| False alarms per day | 1.24 | 0.85 | 0.56 | **0.31** | 0.14 | 0.04 |
+
+Scored as a patient lives it: a low is an episode of 15 minutes or more below 70 after at
+least 15 minutes at or above it; it was warned if an alert came 5–60 minutes before; an
+alert is false if glucose stays at or above 70 for the next 45 minutes. Compared with
+alerting whenever the linear trend goes below 70:
+
+| Test patients | Patient-days | Lows | Rule | Warned before | Median lead | False alarms / day |
+|---|---:|---:|---|---:|---:|---:|
+| **All real** | 1,452 | 802 | linear trend | 91.8% | 30 min | 2.61 |
+| | | | **model** | 54.0% | 15 min | **0.36** |
+| Europe (ES, UK, CH) | 1,253 | 750 | linear trend | 91.3% | 30 min | 2.74 |
+| | | | **model** | 53.7% | 15 min | **0.39** |
+| HUPA-UCM, Spain | 144 | 109 | linear trend | 84.4% | 30 min | 2.20 |
+| | | | **model** | 25.7% | 15 min | **0.24** |
+| BrisT1D, UK | 755 | 438 | linear trend | 93.8% | 30 min | 2.88 |
+| | | | **model** | 65.3% | 12 min | **0.47** |
+| T1D-UOM, UK | 327 | 174 | linear trend | 87.9% | 30 min | 2.73 |
+| | | | **model** | 42.0% | 15 min | **0.28** |
+| AZT1D, USA | 199 | 52 | linear trend | 98.1% | 25 min | 1.81 |
+| | | | **model** | 57.7% | 10 min | **0.15** |
+| D1NAMO, Switzerland | 27 | 29 | linear trend | 100% | 25 min | 1.94 |
+| | | | **model** | 55.2% | 10 min | **0.15** |
+
+**What this means.** The model warns about half of the lows, about 15 minutes ahead, with
+one false alarm every three days. The linear trend warns about nine in ten, but with two
+or three false alarms every day, which teaches people to ignore alerts. Neither replaces
+the measured-value alerts (`critical_low` at the patient's limit), which still fire for
+every real low. On HUPA-UCM (a Libre read every 15 minutes) the model warns least: it sees
+a quarter as many real readings.
+
+## 5. Limits and next steps
+
+- Tested on 26 real people, 9 of them in D1NAMO. The cohorts are small and all adults;
+  children were only simulated.
+- Meals and doses are as logged; unlogged meals make the forecast too low.
+- Only rapid-acting insulin is used; basal and mixed insulins are ignored.
+- To warn about more lows: a model trained for the low itself (classification) rather
+  than the value, or a margin per patient once the app has enough of their data.
+- Retraining: see `ml/README.md`.
+
+## Sources
+
+- HUPA-UCM: Hidalgo et al., *Data in Brief* 55 (2024) 110559, doi:10.17632/3hbcscwz44.1
+- BrisT1D-Open: James et al. (2025), doi:10.5523/bris.33z5jc8fa6tob21ptrugzqog08
+- T1D-UOM: Alsuhaymi et al., *Scientific Data* (2025), doi:10.1038/s41597-025-05695-1
+- AZT1D: Khamesian et al. (2025), doi:10.17632/gk9m674wcx.1
+- D1NAMO: Dubosson et al., doi:10.5281/zenodo.5651217
+- simglucose: Jinyu Xie, UVA/Padova T1D simulator (2009 version), github.com/jxx123/simglucose

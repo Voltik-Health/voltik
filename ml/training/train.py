@@ -1,13 +1,13 @@
-"""Train and benchmark Voltik's 30-minute glucose prediction models (DVT-81).
+"""Train and benchmark Voltik's 30-minute glucose forecast (DVT-81).
 
-Trains two candidate HistGradientBoosting ensembles (each with main + q10 + q90):
-  1. real_only: trained strictly on the 70 real human training patients
-  2. hybrid_real_plus_sim: trained on real humans + 24 simglucose virtual profiles
-
-Both are compared against the 30-minute linear extrapolation baseline across
-unseen real patients (overall, EU-only, Spain-only, Switzerland external) and
-unseen simglucose patients. The best model on real unseen patients is saved to
-ml/artifacts/model.joblib.
+1. Training patients are split again, by patient, into fit and validation sets.
+2. Two candidates are fitted on the fit patients: real_only (real people only) and
+   hybrid_real_plus_sim (plus 24 simglucose profiles). Each is a triplet of
+   HistGradientBoosting models: the forecast and the 10th/90th percentiles.
+3. The candidate with the lower RMSE on the validation patients wins, and the margin of
+   the predicted-low alert is chosen on them too. The test patients play no part.
+4. The winner is fitted again on all training patients, scored on the test patients
+   against two baselines, and saved to artifacts/model.joblib with artifacts/metrics.json.
 
 Usage:
     uv run python -m training.train
@@ -21,15 +21,21 @@ from pathlib import Path
 import joblib
 import numpy as np
 import pandas as pd
+import sklearn
 from sklearn.ensemble import HistGradientBoostingRegressor
 
-from training.evaluate import clamp_and_order_predictions, evaluate_predictions
-from training.features import FEATURE_COLUMNS, build_feature_matrix
+from training.evaluate import (
+    alert_episode_metrics,
+    clamp_and_order_predictions,
+    evaluate_predictions,
+    predicted_low_fires,
+)
+from training.features import FEATURE_COLUMNS, MONOTONIC, build_feature_matrix
 
 ML_DIR = Path(__file__).resolve().parents[1]
 DATA_PATH = ML_DIR / "data" / "processed" / "cgm_harmonized.csv.gz"
 ARTIFACTS_DIR = ML_DIR / "artifacts"
-MODEL_VERSION = "voltik-hgb-v1.0.0"
+MODEL_VERSION = "voltik-hgb-v1.1.0"
 
 HGB_PARAMS = {
     "max_iter": 300,
@@ -37,139 +43,157 @@ HGB_PARAMS = {
     "max_leaf_nodes": 63,
     "min_samples_leaf": 50,
     "l2_regularization": 1.0,
+    "early_stopping": False,  # the default holds out random rows: neighbours of the same patient
+    "monotonic_cst": [MONOTONIC.get(c, 0) for c in FEATURE_COLUMNS],
     "random_state": 42,
 }
 
+# Margins (mg/dL below target_min) tried for the predicted-low alert, and the most false
+# alarms per patient-day accepted when choosing one. More would teach people to ignore it.
+ALERT_MARGINS = [4, 6, 8, 10, 12, 14]
+MAX_FALSE_ALARMS_PER_DAY = 0.5
 
-def train_quantile_triplet(X_train: pd.DataFrame, y_train: np.ndarray) -> dict:
-    """Fit main (squared_error) and 10%/90% quantile regressors."""
-    t0 = time.time()
-    main_model = HistGradientBoostingRegressor(loss="squared_error", **HGB_PARAMS)
-    main_model.fit(X_train, y_train)
 
-    q10_model = HistGradientBoostingRegressor(loss="quantile", quantile=0.10, **HGB_PARAMS)
-    q10_model.fit(X_train, y_train)
-
-    q90_model = HistGradientBoostingRegressor(loss="quantile", quantile=0.90, **HGB_PARAMS)
-    q90_model.fit(X_train, y_train)
-
-    return {
-        "main": main_model,
-        "q10": q10_model,
-        "q90": q90_model,
-        "train_seconds": round(time.time() - t0, 2),
+def fit_triplet(frame: pd.DataFrame) -> dict:
+    """Fit the forecast (squared error) and its 10% and 90% quantiles."""
+    X, y = frame[FEATURE_COLUMNS], frame["target_30m"].to_numpy()
+    models = {
+        "main": HistGradientBoostingRegressor(loss="squared_error", **HGB_PARAMS),
+        "q10": HistGradientBoostingRegressor(loss="quantile", quantile=0.10, **HGB_PARAMS),
+        "q90": HistGradientBoostingRegressor(loss="quantile", quantile=0.90, **HGB_PARAMS),
     }
+    for model in models.values():
+        model.fit(X, y)
+    return models
 
 
-def predict_triplet(bundle: dict, X: pd.DataFrame) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-    """Predict clamped, ordered integer values (pred, ci_low, ci_high)."""
-    raw_pred = bundle["main"].predict(X)
-    raw_lo = bundle["q10"].predict(X)
-    raw_hi = bundle["q90"].predict(X)
-    return clamp_and_order_predictions(raw_pred, raw_lo, raw_hi)
+def predict_triplet(models: dict, X: pd.DataFrame) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Forecast, ci_low and ci_high as the API returns them."""
+    return clamp_and_order_predictions(
+        models["main"].predict(X), models["q10"].predict(X), models["q90"].predict(X)
+    )
 
 
-def evaluation_slices(feat_df: pd.DataFrame) -> dict[str, pd.DataFrame]:
-    """Build non-overlapping held-out evaluation slices."""
-    real_test = feat_df[(feat_df["split"] == "test") & (feat_df["dataset"] != "simglucose")]
-    eu_test = real_test[real_test["region"].str.startswith("eu_")]
-    hupa_test = real_test[real_test["dataset"] == "hupa_ucm"]
-    d1namo_ext = feat_df[feat_df["split"] == "external_eu_test"]
-    sim_test = feat_df[(feat_df["split"] == "test") & (feat_df["dataset"] == "simglucose")]
+def split_validation(feat: pd.DataFrame) -> pd.Series:
+    """Every 5th training patient of each dataset becomes a validation patient."""
+    train = feat[feat["split"] == "train"]
+    val_ids = {
+        pid
+        for _, ids in train.groupby("dataset")["patient_id"]
+        for pid in sorted(ids.unique())[2::5]
+    }
+    role = feat["split"].copy()
+    role[(feat["split"] == "train") & feat["patient_id"].isin(val_ids)] = "validation"
+    return role
+
+
+def test_slices(feat: pd.DataFrame) -> dict[str, pd.DataFrame]:
+    """Held-out patients: pooled, Europe, each dataset, D1NAMO and the simulator."""
+    held_out = feat["role"].isin(["test", "external_eu_test"])
+    real = feat[held_out & (feat["dataset"] != "simglucose")]
+    slices = {
+        "real_test_all": real,
+        "real_test_eu": real[real["region"].str.startswith("eu_")],
+    }
+    for dataset, part in real.groupby("dataset"):
+        slices[f"test_{dataset}"] = part
+    slices["simglucose_test"] = feat[(feat["role"] == "test") & (feat["dataset"] == "simglucose")]
+    return slices
+
+
+def score(frame: pd.DataFrame, models: dict, margin: float) -> dict:
+    """Accuracy of the model and of the two baselines, and of the alerts, on one slice."""
+    y = frame["target_30m"].to_numpy()
+    pred, lo, hi = predict_triplet(models, frame[FEATURE_COLUMNS])
+    linear = np.rint(frame["baseline_30m"].to_numpy())
+    now = frame["cgm_lag_0"].to_numpy()
     return {
-        "real_test_all": real_test,
-        "real_test_eu": eu_test,
-        "real_test_es_hupa": hupa_test,
-        "d1namo_external_ch": d1namo_ext,
-        "simglucose_test": sim_test,
+        "patients": int(frame["patient_id"].nunique()),
+        "last_value": evaluate_predictions(y, now),
+        "baseline_linear": evaluate_predictions(y, linear),
+        "model": evaluate_predictions(y, pred, lo, hi),
+        "alert_model": alert_episode_metrics(frame, predicted_low_fires(now, lo, margin)),
+        "alert_baseline_linear": alert_episode_metrics(frame, (now >= 70) & (linear < 70)),
     }
 
 
 def run_training(data_path: Path = DATA_PATH, out_dir: Path = ARTIFACTS_DIR) -> dict:
-    """Load dataset, train real_only vs hybrid, benchmark against baseline, and save."""
-    print(f"Loading harmonized dataset from {data_path}...")
-    raw_df = pd.read_csv(data_path)
-    feat_df = build_feature_matrix(raw_df)
-    print(f"Total supervised samples: {len(feat_df):,}")
+    print(f"Loading {data_path} ...")
+    feat = build_feature_matrix(pd.read_csv(data_path, parse_dates=["timestamp"]))
+    feat["role"] = split_validation(feat)
+    counts = feat["role"].value_counts().items()
+    print(f"{len(feat):,} rows: " + ", ".join(f"{k} {v:,}" for k, v in counts))
 
-    train_all = feat_df[feat_df["split"] == "train"]
-    train_real = train_all[train_all["dataset"] != "simglucose"]
-
-    print(f"Training 'real_only' on {len(train_real):,} real samples...")
-    real_bundle = train_quantile_triplet(
-        train_real[FEATURE_COLUMNS], train_real["target_30m"].to_numpy()
-    )
-    print(f"  done in {real_bundle['train_seconds']}s")
-
-    print(f"Training 'hybrid_real_plus_sim' on {len(train_all):,} samples...")
-    hybrid_bundle = train_quantile_triplet(
-        train_all[FEATURE_COLUMNS], train_all["target_30m"].to_numpy()
-    )
-    print(f"  done in {hybrid_bundle['train_seconds']}s")
-
-    slices = evaluation_slices(feat_df)
-    comparison: dict[str, dict] = {}
-    for slice_name, sdf in slices.items():
-        if sdf.empty:
-            continue
-        X_s = sdf[FEATURE_COLUMNS]
-        y_s = sdf["target_30m"].to_numpy()
-        base_pred = np.rint(sdf["baseline_30m"].to_numpy()).astype(np.int64)
-
-        r_pred, r_lo, r_hi = predict_triplet(real_bundle, X_s)
-        h_pred, h_lo, h_hi = predict_triplet(hybrid_bundle, X_s)
-
-        comparison[slice_name] = {
-            "patients": int(sdf["patient_id"].nunique()),
-            "baseline_linear": evaluate_predictions(y_s, base_pred),
-            "real_only": evaluate_predictions(y_s, r_pred, r_lo, r_hi),
-            "hybrid_real_plus_sim": evaluate_predictions(y_s, h_pred, h_lo, h_hi),
+    fit = feat[feat["role"] == "train"]
+    val = feat[(feat["role"] == "validation") & (feat["dataset"] != "simglucose")]
+    candidates = {
+        "real_only": fit[fit["dataset"] != "simglucose"],
+        "hybrid_real_plus_sim": fit,
+    }
+    selection = {}
+    fitted = {}
+    for name, rows in candidates.items():
+        t0 = time.time()
+        fitted[name] = fit_triplet(rows)
+        pred, _, _ = predict_triplet(fitted[name], val[FEATURE_COLUMNS])
+        selection[name] = {
+            "fit_rows": int(len(rows)),
+            "validation": evaluate_predictions(val["target_30m"].to_numpy(), pred),
+            "seconds": round(time.time() - t0, 1),
         }
+        print(f"  {name}: validation RMSE {selection[name]['validation']['rmse_mg_dl']}")
+    winner = min(selection, key=lambda n: selection[n]["validation"]["rmse_mg_dl"])
 
-    # Pick the candidate with lower RMSE on unseen real patients (real_test_all)
-    real_rmse = comparison["real_test_all"]["real_only"]["rmse_mg_dl"]
-    hybrid_rmse = comparison["real_test_all"]["hybrid_real_plus_sim"]["rmse_mg_dl"]
-    winner_name = "real_only" if real_rmse <= hybrid_rmse else "hybrid_real_plus_sim"
-    winner_bundle = real_bundle if winner_name == "real_only" else hybrid_bundle
-    print(f"Selected winner model: {winner_name} (real_test_all RMSE: "
-          f"real_only={real_rmse} vs hybrid={hybrid_rmse})")
+    _, val_lo, _ = predict_triplet(fitted[winner], val[FEATURE_COLUMNS])
+    margins = {
+        m: alert_episode_metrics(val, predicted_low_fires(val["cgm_lag_0"].to_numpy(), val_lo, m))
+        for m in ALERT_MARGINS
+    }
+    allowed = [
+        m for m in ALERT_MARGINS if margins[m]["false_alarms_per_day"] <= MAX_FALSE_ALARMS_PER_DAY
+    ]
+    if allowed:
+        margin = max(allowed, key=lambda m: margins[m]["warned_before_pct"])
+    else:
+        margin = max(ALERT_MARGINS)
+    print(f"Winner {winner}; predicted-low margin {margin} mg/dL")
+
+    train_all = feat[feat["role"].isin(["train", "validation"])]
+    if winner == "real_only":
+        train_all = train_all[train_all["dataset"] != "simglucose"]
+    final = fit_triplet(train_all)
 
     out_dir.mkdir(parents=True, exist_ok=True)
-    artifact = {
-        "model_version": MODEL_VERSION,
-        "selected_candidate": winner_name,
-        "feature_columns": FEATURE_COLUMNS,
-        "main": winner_bundle["main"],
-        "q10": winner_bundle["q10"],
-        "q90": winner_bundle["q90"],
-    }
     model_path = out_dir / "model.joblib"
-    joblib.dump(artifact, model_path, compress=3)
-
+    joblib.dump(
+        {
+            "model_version": MODEL_VERSION,
+            "sklearn_version": sklearn.__version__,
+            "feature_columns": FEATURE_COLUMNS,
+            **final,
+        },
+        model_path,
+        compress=3,
+    )
     report = {
         "model_version": MODEL_VERSION,
-        "selected_candidate": winner_name,
-        "feature_count": len(FEATURE_COLUMNS),
-        "train_samples": {
-            "real_only": int(len(train_real)),
-            "hybrid_real_plus_sim": int(len(train_all)),
-        },
-        "train_seconds": {
-            "real_only": real_bundle["train_seconds"],
-            "hybrid_real_plus_sim": hybrid_bundle["train_seconds"],
-        },
+        "sklearn_version": sklearn.__version__,
+        "selected_candidate": winner,
+        "selection_on_validation_patients": selection,
+        "predicted_low_margin_mg_dl": margin,
+        "predicted_low_margin_search": {str(m): v for m, v in margins.items()},
+        "final_train_rows": int(len(train_all)),
         "model_size_mb": round(model_path.stat().st_size / 1e6, 2),
-        "evaluation": comparison,
+        "evaluation": {
+            name: score(rows, final, margin)
+            for name, rows in test_slices(feat).items()
+            if len(rows)
+        },
     }
     (out_dir / "metrics.json").write_text(json.dumps(report, indent=2) + "\n")
-    print(f"Saved model to {model_path} ({report['model_size_mb']} MB)")
+    print(f"Saved {model_path} ({report['model_size_mb']} MB) and metrics.json")
     return report
 
 
-def main() -> None:
-    report = run_training()
-    print(json.dumps(report, indent=2))
-
-
 if __name__ == "__main__":
-    main()
+    run_training()

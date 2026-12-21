@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Voltik API
-  version: 0.3.1
+  version: 0.4.0
   summary: REST contract between the Voltik apps and the Go API.
   description: |
     Contract between the Voltik clients (Android app and web portal) and the Go API.
@@ -9,9 +9,9 @@ info:
     this file, and the backend implements the same contract. `api/README.md`
     explains how to run the mock server and the linter.
 
-    This version covers group 1 of DVT-76 (base) and the health data of DVT-79:
-    devices, readings, the food diary, insulin, activity, history, reports and
-    alerts. The care team and group 3 (Iris, telemedicine, Dexcom) are added in
+    This version covers group 1 of DVT-76 (base), the health data of DVT-79
+    (devices, readings, the food diary, insulin, activity, history, reports and
+    alerts) and the 30-minute glucose forecast of DVT-81. The care team and group 3 (Iris, telemedicine, Dexcom) are added in
     later pull requests, before the tickets that use them start.
 
     ## Conventions
@@ -143,6 +143,8 @@ tags:
     description: Patient profile, created during onboarding.
   - name: Glucose
     description: Glucose readings from CGM sensors, meters and health platforms.
+  - name: Predictions
+    description: Experimental 30-minute glucose forecasts and predicted-risk windows.
   - name: Heart rate
     description: Heart rate samples from watches and bands.
   - name: Alerts
@@ -1115,6 +1117,42 @@ paths:
                 created_at: '2026-10-16T09:25:05Z'
         '204':
           description: No readings yet.
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '404':
+          $ref: '#/components/responses/NoPatientProfile'
+
+  /v1/me/predictions/latest:
+    get:
+      tags: [Predictions]
+      operationId: getLatestPrediction
+      summary: Get the current 30-minute glucose forecast
+      description: |
+        Experimental forecast for the home screen, made from the newest sensor
+        reading (fingersticks are not used) after it arrives. It is for
+        `based_on_measured_at` + `horizon_minutes`: show that time, not "in 30
+        minutes". Answers 204 when there is no forecast from the last 15 minutes:
+        the sensor stopped, the readings have a gap, or the prediction service is
+        down. Never show an older forecast as current.
+      responses:
+        '200':
+          description: The forecast made in the last 15 minutes.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GlucosePrediction'
+              example:
+                id: 94120
+                horizon_minutes: 30
+                predicted_mg_dl: 84
+                ci_low_mg_dl: 71
+                ci_high_mg_dl: 98
+                predicted_risk: none
+                model_version: voltik-hgb-v1.1.0
+                based_on_measured_at: '2026-10-16T09:25:00Z'
+                created_at: '2026-10-16T09:25:06Z'
+        '204':
+          description: No forecast from the last 15 minutes.
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '404':
@@ -5314,6 +5352,67 @@ components:
         next_cursor:
           type: [string, 'null']
           description: Cursor for the next page. `null` on the last page.
+
+    # --- Predictions --------------------------------------------------------
+    PredictionRisk:
+      type: string
+      description: |
+        `imminent_hypoglycemia`: the lower end of the interval falls more than
+        10 mg/dL below the patient's `target_min`. `imminent_hyperglycemia`: the
+        forecast reaches `critical_high`. `none` otherwise. Treat an unknown value
+        as `none` and show the numbers without advice.
+      enum: [none, imminent_hypoglycemia, imminent_hyperglycemia]
+    GlucosePrediction:
+      type: object
+      description: A glucose forecast with its 80% prediction interval. Experimental, not a medical device.
+      required:
+        - id
+        - horizon_minutes
+        - predicted_mg_dl
+        - ci_low_mg_dl
+        - ci_high_mg_dl
+        - predicted_risk
+        - model_version
+        - based_on_measured_at
+        - created_at
+      properties:
+        id:
+          type: integer
+          format: int64
+        horizon_minutes:
+          type: integer
+          minimum: 15
+          maximum: 60
+          description: Minutes from `based_on_measured_at` to the time of the forecast. Always 30 for now.
+          example: 30
+        predicted_mg_dl:
+          type: integer
+          minimum: 20
+          maximum: 550
+          description: Expected glucose at `based_on_measured_at` + `horizon_minutes`.
+        ci_low_mg_dl:
+          type: integer
+          minimum: 20
+          maximum: 550
+          description: Lower end of the 80% prediction interval (10th percentile).
+        ci_high_mg_dl:
+          type: integer
+          minimum: 20
+          maximum: 550
+          description: Upper end of the 80% prediction interval (90th percentile).
+        predicted_risk:
+          $ref: '#/components/schemas/PredictionRisk'
+        model_version:
+          type: string
+          example: voltik-hgb-v1.1.0
+        based_on_measured_at:
+          type: string
+          format: date-time
+          description: Time of the sensor reading the forecast starts from.
+        created_at:
+          type: string
+          format: date-time
+          description: When the forecast was made.
 
     # --- Heart rate ---------------------------------------------------------
     HeartRateSampleInput:

@@ -32,6 +32,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
+import com.voltikhealth.app.domain.mostUrgent
 import com.voltikhealth.app.R
 import com.voltikhealth.app.data.repo.Repositories
 import com.voltikhealth.app.data.session.SessionMode
@@ -309,7 +310,8 @@ private fun PatientAlerts(env: AppEnv) {
         while (true) {
             if (alert == null) {
                 env.repos.alerts.pending().getOrNull()
-                    ?.firstOrNull { it.severity != com.voltikhealth.app.domain.AlertSeverity.Info && it.id !in shown }
+                    ?.filter { it.id !in shown }
+                    ?.mostUrgent(env.clock.instant())
                     ?.let { alert = it; shown = shown + it.id }
             }
             delay(if (env.isDemo) 60_000 else 30_000)

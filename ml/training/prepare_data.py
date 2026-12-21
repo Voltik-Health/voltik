@@ -39,6 +39,7 @@ def summarize_dataset(df: pd.DataFrame) -> dict:
             "patients": int(grp["patient_id"].nunique()),
             "total_grid_rows": int(len(grp)),
             "valid_cgm_rows": int(len(v)),
+            "sensor_readings_pct": round(float(grp["cgm_observed"].mean() * 100), 1),
             "hypo_lt_70_pct": round(float((v["cgm_mg_dl"] < 70).mean() * 100), 2)
             if len(v)
             else 0.0,

@@ -1,7 +1,7 @@
 # 0008 — Alerts, push notifications and escalation
 
 - **Status:** accepted
-- **Date:** 2026-11-20, amended on 2026-12-01 after the review of PR #12
+- **Date:** 2026-11-20, amended on 2026-12-01 after the review of PR #12 and on 2026-12-21 for the forecast alerts (DVT-81)
 
 ## Context
 A critical reading must reach the patient and their caregivers in under a minute (RNF08), even when Firebase is slow or down. If nobody reacts, the SRS asks for SMS to the caregivers and then to the emergency contacts (UC114–UC121). The API may run as more than one instance.
@@ -18,10 +18,16 @@ A critical reading must reach the patient and their caregivers in under a minute
 The pending push rows are the **outbox**:
 - a worker inside the API claims them, 5 at a time, with `FOR UPDATE SKIP LOCKED` and a 2-minute lease, and sends them through the FCM HTTP v1 API. Each claim counts an attempt;
 - it uses a service-account token from `golang.org/x/oauth2/jwt`, not the Firebase Admin SDK, which needs Go 1.25 in its recent versions;
-- a token that FCM no longer knows is deactivated (UC009). `INVALID_ARGUMENT` deactivates it only when FCM says the registration token is invalid: other `INVALID_ARGUMENT` errors are about the message. A temporary failure is retried after 1, 2, 4 and 8 seconds;
+- a token is deactivated (UC009) only when FCM answers `UNREGISTERED`. A plain 404 is not enough: a wrong `project_id` gives 404 for every token and would switch off every phone. `INVALID_ARGUMENT` deactivates it only when FCM says the registration token is invalid: other `INVALID_ARGUMENT` errors are about the message. A temporary failure is retried after 1, 2, 4 and 8 seconds;
 - a push claimed 5 times without a result (the worker died while sending) is given up, and its alert escalated at once;
 - the result is written with the attempt it was claimed with, so a worker whose lease expired changes nothing, and with its own deadline, so a push that was sent while the API was stopping is still recorded. On shutdown, the pushes claimed and not tried are given back;
 - the worker is woken as soon as an alert is raised, and a panic in it is logged without stopping it.
+
+**Forecast alerts (`predicted_low`, DVT-81).** The forecast service ([ADR 0010](0010-glucose-forecast-service.md)) raises them through the same outbox, with these differences:
+- severity `warning`, so there is **no SMS escalation**: it is a forecast, not a measured value;
+- sent with high priority, so it wakes the phone, and with a 30-minute time-to-live: a warning about the next half hour is useless later, so FCM drops it instead of delivering it late. The app files it in the critical channel and stops showing it in the banner after 30 minutes;
+- one per patient every 30 minutes (`source_prediction_id` instead of a reading); a pending one gets the newer forecast's text;
+- only when the glucose is still in range. Below it, the measured-value alerts already apply.
 
 **Escalation (UC117)** is another worker, every 30 seconds:
 - a critical alert still pending 3 minutes later texts the caregivers that have a phone;

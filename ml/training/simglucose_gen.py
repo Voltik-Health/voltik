@@ -155,9 +155,11 @@ def simulate_patient(patient_name: str, seed: int, days: int, workdir: Path) -> 
         index=pd.to_datetime(res.index),
     )
 
-    cgm_5m = raw_df["cgm_mg_dl"].resample(GRID_FREQ).mean()
-    carbs_5m = raw_df["carbs_g"].resample(GRID_FREQ).sum()
-    insulin_5m = raw_df["insulin_u"].resample(GRID_FREQ).sum()
+    # Slots (t-5, t] labelled t, like the real cohorts: a row never holds later data.
+    slots = raw_df.resample(GRID_FREQ, closed="right", label="right")
+    cgm_5m = slots["cgm_mg_dl"].mean()
+    carbs_5m = slots["carbs_g"].sum()
+    insulin_5m = slots["insulin_u"].sum()
 
     split = "test" if patient_name in TEST_PATIENTS else "train"
     return pd.DataFrame(
@@ -168,6 +170,7 @@ def simulate_patient(patient_name: str, seed: int, days: int, workdir: Path) -> 
             "split": split,
             "timestamp": cgm_5m.index,
             "cgm_mg_dl": cgm_5m.round(1).values,
+            "cgm_observed": cgm_5m.notna().values,
             "carbs_g": carbs_5m.round(2).values,
             "insulin_u": insulin_5m.round(3).values,
         }
@@ -179,23 +182,19 @@ def _simulate_task(args: tuple[str, int, int, str]) -> pd.DataFrame:
     return simulate_patient(patient_name, seed=seed, days=days, workdir=Path(workdir))
 
 
-def generate_simglucose_cohort(
-    days: int = 30, cache_dir: Path | None = None, max_workers: int | None = None
-) -> pd.DataFrame:
+def generate_simglucose_cohort(days: int = 30) -> pd.DataFrame:
     """Generate the full 30-patient UVA/Padova synthetic dataset in parallel."""
-    workdir = cache_dir or Path(tempfile.gettempdir()) / "voltik-simglucose-cache"
+    workdir = Path(tempfile.gettempdir()) / "voltik-simglucose-cache"
     workdir.mkdir(parents=True, exist_ok=True)
-    workers = max_workers or min(8, os.cpu_count() or 4)
     tasks = [
         (patient_name, SEED_BASE + idx, days, str(workdir))
         for idx, patient_name in enumerate(VIRTUAL_PATIENTS, start=1)
     ]
     frames: list[pd.DataFrame] = []
     ctx = mp.get_context("spawn")
-    with ProcessPoolExecutor(max_workers=workers, mp_context=ctx) as pool:
+    with ProcessPoolExecutor(max_workers=min(8, os.cpu_count() or 4), mp_context=ctx) as pool:
         futures = {pool.submit(_simulate_task, t): t[0] for t in tasks}
         for i, fut in enumerate(as_completed(futures), start=1):
-            name = futures[fut]
             frames.append(fut.result())
-            print(f"  [{i}/{len(tasks)}] simulated {name}", flush=True)
+            print(f"  [{i}/{len(tasks)}] simulated {futures[fut]}", flush=True)
     return pd.concat(frames, ignore_index=True)

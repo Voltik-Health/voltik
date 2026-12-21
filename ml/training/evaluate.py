@@ -7,35 +7,18 @@ from training.features import MAX_GLUCOSE_MG_DL, MIN_GLUCOSE_MG_DL
 
 
 def clamp_and_order_predictions(
-    pred: np.ndarray | float,
-    ci_low: np.ndarray | float,
-    ci_high: np.ndarray | float,
-) -> tuple[np.ndarray, np.ndarray, np.ndarray] | tuple[int, int, int]:
-    """Clamp forecasts to [20, 550] ints and resolve any quantile crossing.
+    pred: np.ndarray, ci_low: np.ndarray, ci_high: np.ndarray
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Round to ints in [20, 550] and fix quantile crossing (ci_low <= pred <= ci_high).
 
-    PostgreSQL glucose_predictions requires:
-      - predicted_mg_dl, ci_low_mg_dl, ci_high_mg_dl BETWEEN 20 AND 550
-      - ck_prediction_interval: ci_low_mg_dl <= predicted_mg_dl <= ci_high_mg_dl
+    These are the CHECK constraints of glucose_predictions in PostgreSQL.
     """
-    scalar = np.ndim(pred) == 0
-    p = np.clip(np.rint(np.asarray(pred, dtype=np.float64)), MIN_GLUCOSE_MG_DL, MAX_GLUCOSE_MG_DL)
-    lo = np.clip(
-        np.rint(np.asarray(ci_low, dtype=np.float64)), MIN_GLUCOSE_MG_DL, MAX_GLUCOSE_MG_DL
-    )
-    hi = np.clip(
-        np.rint(np.asarray(ci_high, dtype=np.float64)), MIN_GLUCOSE_MG_DL, MAX_GLUCOSE_MG_DL
-    )
+    def clip(a):
+        rounded = np.rint(np.asarray(a, dtype=np.float64))
+        return np.clip(rounded, MIN_GLUCOSE_MG_DL, MAX_GLUCOSE_MG_DL).astype(np.int64)
 
-    lo = np.minimum(lo, p)
-    hi = np.maximum(hi, p)
-
-    p_int = p.astype(np.int64)
-    lo_int = lo.astype(np.int64)
-    hi_int = hi.astype(np.int64)
-
-    if scalar:
-        return int(p_int.item()), int(lo_int.item()), int(hi_int.item())
-    return p_int, lo_int, hi_int
+    p, lo, hi = clip(pred), clip(ci_low), clip(ci_high)
+    return p, np.minimum(lo, p), np.maximum(hi, p)
 
 
 def clarke_error_grid_zones(
@@ -114,3 +97,84 @@ def evaluate_predictions(
         result["ci_80_coverage_pct"] = round(cov, 2)
         result["ci_mean_width_mg_dl"] = round(width, 2)
     return result
+
+
+# --- The predicted-low alert, per hypoglycaemia episode ------------------------------
+# The rule mirrors backend/internal/domain/prediction.go: warn when the lower end of the
+# 80% interval falls below (target_min - margin) while glucose is still at or above
+# target_min. Repeats within 30 minutes are suppressed, as the API does.
+HYPO_MG_DL = 70.0
+REPEAT_MINUTES = 30
+EPISODE_WINDOW_MINUTES = 60   # a warning counts if it came at most this long before the low
+FALSE_ALARM_MINUTES = 45      # an alarm is false if glucose stays >= 70 this long after it
+MAX_STEP_MINUTES = 15         # readings further apart than this are a gap
+
+
+def predicted_low_fires(cgm_now: np.ndarray, ci_low: np.ndarray, margin: float) -> np.ndarray:
+    """Where the predicted-low rule fires, for target_min = 70 mg/dL."""
+    return (np.asarray(cgm_now) >= HYPO_MG_DL) & (np.asarray(ci_low) < HYPO_MG_DL - margin)
+
+
+def alert_episode_metrics(frame, fires: np.ndarray) -> dict:
+    """Score an alert rule on whole patients, the way a patient lives it.
+
+    frame needs patient_id, timestamp and cgm_lag_0, with rows 5 or 15 minutes apart
+    (HUPA-UCM keeps only the Libre's real readings, every 15 minutes). Readings more than
+    MAX_STEP_MINUTES apart are a gap: time and episodes are not counted across it.
+    An episode starts at a reading below 70 after at least 15 minutes at or above 70, and
+    stays below 70 for at least 10 minutes after it. It is warned when an alert came 5 to
+    60 minutes before it.
+    """
+    df = frame[["patient_id", "timestamp", "cgm_lag_0"]].copy()
+    df["fires"] = np.asarray(fires, dtype=bool)
+    episodes = warned = false_alarms = alerts = 0
+    leads: list[float] = []
+    minutes = 0.0
+    for _, g in df.groupby("patient_id", sort=False):
+        g = g.sort_values("timestamp")
+        t = g["timestamp"].to_numpy("datetime64[m]").astype(np.int64)
+        low = g["cgm_lag_0"].to_numpy() < HYPO_MG_DL
+        step = np.diff(t)
+        joined = step <= MAX_STEP_MINUTES  # joined[i]: row i+1 follows row i without a gap
+        # each reading stands for the time until the next one; the last for one usual step
+        usual = float(np.median(step)) if len(step) else 5.0
+        minutes += float(np.minimum(step, MAX_STEP_MINUTES).sum()) + min(usual, MAX_STEP_MINUTES)
+
+        sent, last = [], None
+        for i in np.flatnonzero(g["fires"].to_numpy()):
+            if last is None or t[i] - last >= REPEAT_MINUTES:
+                sent.append(i)
+                last = t[i]
+        sent = np.asarray(sent, dtype=int)
+        alerts += len(sent)
+        low_times = t[low]
+        for i in sent:
+            k = np.searchsorted(low_times, t[i], side="right")
+            if k >= len(low_times) or low_times[k] - t[i] > FALSE_ALARM_MINUTES:
+                false_alarms += 1
+
+        for i in np.flatnonzero(low[1:] & ~low[:-1] & joined) + 1:
+            j = i - 1  # earliest reading of the unbroken stretch >= 70 before the low
+            while j > 0 and joined[j - 1] and not low[j - 1]:
+                j -= 1
+            k = i  # last reading of the unbroken stretch < 70
+            while k + 1 < len(t) and joined[k] and low[k + 1]:
+                k += 1
+            if t[i] - t[j] < 15 or t[k] - t[i] < 10:
+                continue
+            episodes += 1
+            ahead = t[i] - t[sent] if len(sent) else np.array([])
+            ahead = ahead[(ahead > 0) & (ahead <= EPISODE_WINDOW_MINUTES)]
+            if len(ahead):
+                warned += 1
+                leads.append(float(ahead.max()))
+    patient_days = minutes / 1440
+    return {
+        "patients": int(df["patient_id"].nunique()),
+        "patient_days": round(patient_days, 1),
+        "episodes": episodes,
+        "warned_before_pct": round(100.0 * warned / episodes, 1) if episodes else 0.0,
+        "median_lead_minutes": float(np.median(leads)) if leads else 0.0,
+        "alerts": alerts,
+        "false_alarms_per_day": round(false_alarms / patient_days, 2) if patient_days else 0.0,
+    }

@@ -31,9 +31,16 @@ var (
 	ErrNotConfigured = errors.New("push notifications are not configured on this server")
 )
 
+// Delivery is how a message travels: high priority wakes the phone at once, and a
+// message with a TTL is dropped by FCM if the phone stays offline that long.
+type Delivery struct {
+	HighPriority bool
+	TTL          time.Duration // 0: the FCM default (4 weeks)
+}
+
 // Sender sends one data message to one device.
 type Sender interface {
-	Send(ctx context.Context, token string, data map[string]string, highPriority bool) (messageID string, err error)
+	Send(ctx context.Context, token string, data map[string]string, d Delivery) (messageID string, err error)
 }
 
 // FCM is the Firebase Cloud Messaging HTTP v1 client.
@@ -73,18 +80,24 @@ func NewFCM(ctx context.Context, serviceAccountJSON []byte) (*FCM, error) {
 	}, nil
 }
 
-// Send sends a data message. High priority wakes the phone at once (critical alerts).
-func (f *FCM) Send(ctx context.Context, token string, data map[string]string, highPriority bool) (string, error) {
+// Send sends a data message.
+func (f *FCM) Send(ctx context.Context, token string, data map[string]string, d Delivery) (string, error) {
 	priority, urgency := "NORMAL", "normal"
-	if highPriority {
+	if d.HighPriority {
 		priority, urgency = "HIGH", "high"
+	}
+	android := map[string]any{"priority": priority}
+	webHeaders := map[string]string{"Urgency": urgency}
+	if d.TTL > 0 {
+		android["ttl"] = fmt.Sprintf("%ds", int(d.TTL.Seconds()))
+		webHeaders["TTL"] = fmt.Sprintf("%d", int(d.TTL.Seconds()))
 	}
 	body, err := json.Marshal(map[string]any{
 		"message": map[string]any{
 			"token":   token,
 			"data":    data,
-			"android": map[string]any{"priority": priority},
-			"webpush": map[string]any{"headers": map[string]string{"Urgency": urgency}},
+			"android": android,
+			"webpush": map[string]any{"headers": webHeaders},
 		},
 	})
 	if err != nil {
@@ -131,7 +144,9 @@ func classify(status int, raw []byte) error {
 		}
 	}
 	switch {
-	case code == "UNREGISTERED" || status == http.StatusNotFound:
+	case code == "UNREGISTERED":
+		// Only this code says the token is gone. A 404 without it is about the
+		// request (a wrong project_id gives 404 for every token): keep the tokens.
 		return ErrInvalidToken
 	case code == "INVALID_ARGUMENT" && status == http.StatusBadRequest && strings.Contains(strings.ToLower(e.Error.Message), "registration token"):
 		// Only a malformed token: other INVALID_ARGUMENT errors are about the
@@ -147,6 +162,6 @@ func classify(status int, raw []byte) error {
 // send fails with ErrNotConfigured, so alerts fall back to the escalation.
 type Disabled struct{}
 
-func (Disabled) Send(context.Context, string, map[string]string, bool) (string, error) {
+func (Disabled) Send(context.Context, string, map[string]string, Delivery) (string, error) {
 	return "", ErrNotConfigured
 }

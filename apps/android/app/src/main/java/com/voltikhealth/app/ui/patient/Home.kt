@@ -15,19 +15,25 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.voltikhealth.app.R
 import com.voltikhealth.app.domain.DeviceKind
 import com.voltikhealth.app.domain.DeviceStatus
+import com.voltikhealth.app.domain.ForecastAdvice
+import com.voltikhealth.app.domain.Prediction
+import com.voltikhealth.app.domain.forecastAdvice
+import com.voltikhealth.app.domain.mostUrgent
 import com.voltikhealth.app.domain.GlucoseStatus
 import com.voltikhealth.app.domain.Trend
-import com.voltikhealth.app.domain.classify
 import com.voltikhealth.app.domain.minutesAgo
 import com.voltikhealth.app.domain.statusOf
 import com.voltikhealth.app.ui.icons.IrisMark
@@ -59,6 +65,7 @@ import com.voltikhealth.app.ui.kit.ago
 import com.voltikhealth.app.ui.kit.longDate
 import com.voltikhealth.app.ui.kit.num
 import com.voltikhealth.app.ui.kit.rememberLoad
+import com.voltikhealth.app.ui.kit.timeOf
 import com.voltikhealth.app.ui.root.DevicesRoute
 import com.voltikhealth.app.ui.root.DiaryRoute
 import com.voltikhealth.app.ui.root.HistoryRoute
@@ -68,6 +75,7 @@ import com.voltikhealth.app.ui.root.ProfileRoute
 import com.voltikhealth.app.ui.theme.VoltikTheme
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.withTimeoutOrNull
 import java.time.Duration
 
 /** The header of the patient's main screens: title, bell and the avatar that opens the profile. */
@@ -103,6 +111,53 @@ private data class HomeData(
 
 /** How often the screens with the live value ask for the latest reading. */
 const val REFRESH_MS = 60_000L
+private const val CLOCK_TICK_MS = 30_000L
+private const val PREDICTION_TIMEOUT_MS = 3_000L
+
+/**
+ * The experimental forecast under the gauge: the time it is for, the likely values
+ * and what they mean for the person now (forecastAdvice). A risk of a low is shown
+ * with the warning colour, icon and words (accessibility.md §1), and TalkBack reads
+ * the card again when it changes.
+ */
+@Composable
+private fun ForecastCard(p: Prediction, now: GlucoseStatus, t: com.voltikhealth.app.domain.Thresholds) {
+    val c = VoltikTheme.colors
+    val advice = forecastAdvice(p, now, t)
+    val tone = when (advice) {
+        ForecastAdvice.AlreadyLow -> c.low
+        ForecastAdvice.MayDrop, ForecastAdvice.MayRise -> c.high
+        else -> null
+    }
+    Column(
+        Modifier.fillMaxWidth().padding(top = 12.dp).clip(RoundedCornerShape(16.dp)).background(tone?.bg ?: c.background)
+            .padding(horizontal = 14.dp, vertical = 12.dp)
+            .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Tag(stringResource(R.string.home_forecast_experimental))
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Icon(if (tone != null) VoltikIcons.Warn else VoltikIcons.Target, null, Modifier.size(24.dp), tint = tone?.fg ?: c.textPrimary)
+            val target = p.targetAt
+            Body(
+                if (target != null) stringResource(R.string.home_forecast_at, timeOf(target), p.valueMgDl)
+                else stringResource(R.string.home_forecast, p.minutesAhead, p.valueMgDl),
+                Modifier.weight(1f),
+                bold = true,
+            )
+        }
+        if (p.ciLowMgDl != null && p.ciHighMgDl != null) {
+            Muted(stringResource(R.string.home_forecast_interval, p.ciLowMgDl, p.ciHighMgDl), size = 14)
+        }
+        when (advice) {
+            ForecastAdvice.StaysInRange -> R.string.home_forecast_ok
+            ForecastAdvice.MayDrop -> R.string.home_forecast_low
+            ForecastAdvice.MayRise -> R.string.home_forecast_high
+            ForecastAdvice.AlreadyLow -> R.string.home_forecast_now_low
+            ForecastAdvice.None -> null
+        }?.let { Body(stringResource(it), size = 16, bold = tone != null) }
+    }
+}
 
 /** "Início": the glucose now, the forecast, the last 3 hours, devices, today and Iris. */
 @Composable
@@ -114,7 +169,8 @@ fun HomeScreen() {
             coroutineScope {
                 val now = env.clock.instant()
                 val latest = async { repos.glucose.latest().getOrThrow() }
-                val prediction = async { repos.glucose.prediction().getOrNull() }
+                // A slow forecast must never hold back the glucose value.
+                val prediction = async { withTimeoutOrNull(PREDICTION_TIMEOUT_MS) { repos.glucose.prediction().getOrNull() } }
                 val range = async { repos.glucose.range(now.minus(Duration.ofHours(24)), now.plusSeconds(1)).getOrNull().orEmpty() }
                 val devices = async { repos.devices.devices().getOrNull().orEmpty() }
                 val diary = async { repos.diary.day(env.today).getOrNull() }
@@ -140,20 +196,27 @@ fun HomeScreen() {
             load.reload()
         }
     }
+    // The screen's clock: when refreshes fail (no network, the API down) the last data
+    // stays on screen, and this is what turns it "out of date" and hides the forecast.
+    val now by produceState(env.clock.instant()) {
+        while (true) {
+            kotlinx.coroutines.delay(CLOCK_TICK_MS)
+            value = env.clock.instant()
+        }
+    }
     Column(Modifier.fillMaxSize()) {
         PatientTopBar(stringResource(R.string.home_hello, env.ready.user.firstName), longDate(env.today))
         ScrollBody {
             if (!env.online) OfflineCard(null)
-            com.voltikhealth.app.ui.kit.Loaded(load) { d -> HomeContent(d) }
+            com.voltikhealth.app.ui.kit.Loaded(load) { d -> HomeContent(d, now) }
         }
     }
 }
 
 @Composable
-private fun HomeContent(d: HomeData) {
+private fun HomeContent(d: HomeData, now: java.time.Instant) {
     val env = LocalEnv.current
     val c = VoltikTheme.colors
-    val now = env.clock.instant()
     val t = env.thresholds
     val status = statusOf(d.latest, t, now)
     val ago = d.latest?.let { minutesAgo(it, now) }
@@ -169,30 +232,8 @@ private fun HomeContent(d: HomeData) {
             StatusChip(status, minutesAgo = ago)
             Chip(stringResource(R.string.home_range, t.targetMin, t.targetMax), ChipKind.Plain)
         }
-        if (d.prediction != null && status != GlucoseStatus.Stale) {
-            val p = d.prediction
-            val ps = classify(p.valueMgDl, t)
-            Row(
-                Modifier.fillMaxWidth().padding(top = 12.dp).clip(RoundedCornerShape(16.dp)).background(c.background).padding(horizontal = 14.dp, vertical = 12.dp)
-                    .semantics(mergeDescendants = true) { },
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Icon(VoltikIcons.Target, null, Modifier.size(26.dp), tint = c.textPrimary)
-                Column {
-                    Body(stringResource(R.string.home_forecast, p.minutesAhead, p.valueMgDl), bold = true)
-                    Muted(
-                        stringResource(
-                            when (ps) {
-                                GlucoseStatus.InRange -> R.string.home_forecast_ok
-                                GlucoseStatus.High, GlucoseStatus.CriticalHigh -> R.string.home_forecast_high
-                                else -> R.string.home_forecast_low
-                            },
-                        ),
-                    )
-                }
-            }
-        }
+        val prediction = d.prediction?.takeIf { status != GlucoseStatus.Stale && it.isCurrent(now) }
+        if (prediction != null) ForecastCard(prediction, status, t)
         // The last 3 hours with the forecast (prototype), or the whole day (DVT-80: 24 h chart).
         var hours by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableIntStateOf(3) }
         val shown = d.day.filter { !it.measuredAt.isBefore(now.minus(Duration.ofHours(hours.toLong()))) }.map { it.valueMgDl }
@@ -204,7 +245,7 @@ private fun HomeContent(d: HomeData) {
             )
         }
         if (shown.size > 1) {
-            val forecast = d.prediction?.curve?.takeIf { status != GlucoseStatus.Stale && hours == 3 }
+            val forecast = prediction?.curve?.takeIf { it.isNotEmpty() && hours == 3 }
             GlucoseLineChart(
                 com.voltikhealth.app.data.repo.RemoteGlucoseRepository.downsample(shown, 180),
                 Modifier.padding(top = 14.dp),
@@ -212,7 +253,7 @@ private fun HomeContent(d: HomeData) {
                 prediction = forecast,
                 xLabels = if (hours == 3) {
                     listOf(stringResource(R.string.ago_h, 3), stringResource(R.string.ago_h, 2), stringResource(R.string.ago_h, 1), stringResource(R.string.now)) +
-                        (if (forecast != null) listOf(stringResource(R.string.in_min, d.prediction.minutesAhead)) else emptyList())
+                        (if (forecast != null) listOf(stringResource(R.string.in_min, prediction.minutesAhead)) else emptyList())
                 } else {
                     listOf(stringResource(R.string.ago_h, 24), stringResource(R.string.ago_h, 18), stringResource(R.string.ago_h, 12), stringResource(R.string.ago_h, 6), stringResource(R.string.now))
                 },
@@ -226,7 +267,7 @@ private fun HomeContent(d: HomeData) {
     // Active alerts banner when there is an unacknowledged warning/critical alert.
     // Not in the example data: there the prototype's alert arrives by itself after 15 s, and a
     // banner from the start would contradict the forecast above ("deve manter-se no intervalo").
-    d.alerts.takeUnless { env.isDemo }.orEmpty().firstOrNull { it.severity != com.voltikhealth.app.domain.AlertSeverity.Info }?.let { active ->
+    d.alerts.takeUnless { env.isDemo }.orEmpty().mostUrgent(now)?.let { active ->
         com.voltikhealth.app.ui.kit.Note(
             VoltikIcons.Warn,
             active.title,

@@ -42,3 +42,16 @@ fun classify(valueMgDl: Int, thresholds: Thresholds): GlucoseStatus = when {
 
 fun minutesAgo(reading: GlucoseReading, now: Instant): Long =
     Duration.between(reading.measuredAt, now).toMinutes().coerceAtLeast(0)
+
+/** A predicted-low alert is about the next 30 minutes: after that it is history, not a warning. */
+const val PREDICTED_ALERT_MINUTES = 30L
+
+/**
+ * The pending alert to show first: the most severe, then the newest. Information
+ * alerts never pop up, and an old predicted low is left to the history.
+ */
+fun List<Alert>.mostUrgent(now: Instant): Alert? = asSequence()
+    .filter { it.severity != AlertSeverity.Info }
+    .filterNot { it.type == "predicted_low" && Duration.between(it.triggeredAt, now).toMinutes() >= PREDICTED_ALERT_MINUTES }
+    .sortedWith(compareByDescending<Alert> { it.severity }.thenByDescending { it.triggeredAt })
+    .firstOrNull()
