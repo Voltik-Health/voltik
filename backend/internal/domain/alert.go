@@ -45,7 +45,8 @@ const (
 const (
 	// An alert of the same type raised in this window is not repeated: a
 	// pending one gets the new value, and one already acknowledged or
-	// resolved stays as it is. A dismissed one (a false alarm) does not count.
+	// resolved stays as it is. A dismissed one (a false alarm) does not count,
+	// except for forecasts: a false forecast warning still waits its 30 minutes.
 	AlertRepeatWindow = 30 * time.Minute
 	// A reading older than this when its alert is raised is told in the past
 	// tense ("Às 14:05 a glicemia esteve em ...").

@@ -4,6 +4,7 @@ import (
 	"context"
 	"log/slog"
 	"math"
+	"runtime/debug"
 	"sync"
 	"time"
 
@@ -16,8 +17,11 @@ import (
 const (
 	cgmSteps    = 12
 	cgmGridStep = 5 * time.Minute
-	// Readings further apart than this are a sensor gap, not interpolated (as in training).
-	maxCGMGap = 15 * time.Minute
+	// Readings further apart than this are a sensor gap, not interpolated. Training
+	// allows 15 minutes between 5-minute slots, and a reading is put in the slot that
+	// ends at or after it, so two readings up to about 17.5 minutes apart can still be
+	// 15 minutes apart on the grid: a Libre read every 15 minutes, a few seconds late.
+	maxCGMGap = 15*time.Minute + cgmGridStep/2
 	// The newest reading may be up to this old: the forecast is for its time + 30 min,
 	// so at least 20 minutes are left to act. Older uploads (a phone back online with
 	// last night's readings) make no forecast and raise no alert.
@@ -109,11 +113,7 @@ func (s *Service) run(patientID uuid.UUID) {
 			s.mu.Unlock()
 			return
 		}
-		ctx, cancel := context.WithTimeout(s.rootCtx, jobTimeout)
-		if _, _, err := s.PredictForPatient(ctx, patientID); err != nil {
-			s.log.Warn("prediction failed", "error", err)
-		}
-		cancel()
+		s.predictOnce(patientID)
 		<-s.jobs
 
 		s.mu.Lock()
@@ -127,6 +127,24 @@ func (s *Service) run(patientID uuid.UUID) {
 		if !again {
 			return
 		}
+	}
+}
+
+// predictOnce makes one forecast. A panic is logged and stops only this forecast:
+// the slot and the patient's entry in running are still released by run, so the
+// API keeps working and the next reading gets its forecast. The forecast is not
+// cut short when the API is stopping (Wait waits for it), so a saved forecast
+// does not lose its alert.
+func (s *Service) predictOnce(patientID uuid.UUID) {
+	defer func() {
+		if r := recover(); r != nil {
+			s.log.Error("prediction panicked", "panic", r, "stack", string(debug.Stack()))
+		}
+	}()
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(s.rootCtx), jobTimeout)
+	defer cancel()
+	if _, _, err := s.PredictForPatient(ctx, patientID); err != nil {
+		s.log.Warn("prediction failed", "error", err)
 	}
 }
 
@@ -242,7 +260,7 @@ func events[E any](in []domain.TimedValue, t0 time.Time, maxValue float64, mk fu
 }
 
 // interpolateAt is the reading at target, interpolated between the readings around
-// it when they are at most 15 minutes apart. The oldest grid point may fall up to
+// it when they are at most maxCGMGap apart. The oldest grid point may fall up to
 // 2.5 minutes before the first reading, which then stands for it.
 func interpolateAt(readings []domain.GlucoseReading, target time.Time) (float64, bool) {
 	for i, r := range readings {

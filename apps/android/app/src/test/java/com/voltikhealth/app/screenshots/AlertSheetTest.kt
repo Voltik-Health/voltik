@@ -49,7 +49,7 @@ class AlertSheetTest : ShotsBase() {
 
     @Test fun `a very low glucose suggests fast-acting carbs`() {
         set { AlertSheet(alert("critical_low", AlertSeverity.Critical), {}, {}, {}, {}) }
-        compose.onNodeWithText("Se ingerir cerca de 15 g de hidratos de absorção rápida, poderá evitar a hipoglicemia.").assertIsDisplayed()
+        compose.onNodeWithText("Cerca de 15 g de hidratos de absorção rápida podem ajudar a subir a glicemia.").assertIsDisplayed()
     }
 
     @Test fun `without the API's action, a low points to the plan agreed with the doctor`() {

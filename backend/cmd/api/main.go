@@ -159,6 +159,7 @@ func main() {
 	})
 	start(func() { jobs.Every(ctx, log, "sensor-monitor", 5*time.Minute, alerts.CheckSensors) })
 	start(func() { jobs.Every(ctx, log, "prediction-pruning", time.Hour, predictions.Prune) })
+	start(func() { jobs.Every(ctx, log, "forecast-warnings", 5*time.Minute, alerts.CloseForecasts) })
 	start(func() { jobs.EveryOrWake(ctx, log, "photo-analysis", 15*time.Second, photos, diary.AnalyzePhotos) })
 	start(func() { jobs.Every(ctx, log, "post-meal-impact", 5*time.Minute, diary.ComputeImpacts) })
 	start(func() { jobs.Every(ctx, log, "weekly-reports", 10*time.Minute, history.WeeklyReports) })

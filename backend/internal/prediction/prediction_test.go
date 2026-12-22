@@ -126,7 +126,15 @@ func TestBuildPredictRequest(t *testing.T) {
 
 	longGap := append(append([]domain.GlucoseReading{}, rs[:4]...), rs[7:]...) // 20 minutes
 	if _, ok := BuildPredictRequest(domain.PredictionContext{Readings: longGap}); ok {
-		t.Fatal("a gap over 15 minutes must not be interpolated")
+		t.Fatal("a 20-minute gap must not be interpolated")
+	}
+	// A Libre reads every 15 minutes, sometimes a few seconds late; training keeps it.
+	var libre []domain.GlucoseReading
+	for i := 4; i >= 0; i-- {
+		libre = append(libre, domain.GlucoseReading{MeasuredAt: t0.Add(-time.Duration(i) * (15*time.Minute + 4*time.Second)), ValueMgDl: 120 - 5*i})
+	}
+	if _, ok := BuildPredictRequest(domain.PredictionContext{Readings: libre}); !ok {
+		t.Fatal("readings 15 minutes 4 seconds apart must make a forecast")
 	}
 	if _, ok := BuildPredictRequest(domain.PredictionContext{Readings: rs[3:]}); ok {
 		t.Fatal("less than an hour of readings must not make a forecast")
@@ -279,5 +287,58 @@ func TestPruneDeletesInBatches(t *testing.T) {
 	NewService(context.Background(), store, nil, nil, quiet).Prune(context.Background())
 	if len(store.deleted) != 1 {
 		t.Fatalf("stops after the batch that was not full, left %v", store.deleted)
+	}
+}
+
+// panickyStore panics the first time it is asked for a patient's data.
+type panickyStore struct {
+	*fakeStore
+	calls atomic.Int32
+}
+
+func (p *panickyStore) LoadPredictionContext(ctx context.Context, id uuid.UUID) (domain.PredictionContext, error) {
+	if p.calls.Add(1) == 1 {
+		panic("unexpected")
+	}
+	return p.fakeStore.LoadPredictionContext(ctx, id)
+}
+
+func TestAPanicStopsOnlyThatForecast(t *testing.T) {
+	pid := uuid.New()
+	store := &panickyStore{fakeStore: &fakeStore{pctx: domain.PredictionContext{Thresholds: limits, Readings: readings(now.Add(-time.Minute), 12, 120, 0)}}}
+	srv := mlServer(t, PredictResponse{PredictedMgDl: 118, CiLowMgDl: 104, CiHighMgDl: 132, ModelVersion: "v"}, nil, nil)
+	svc := NewService(context.Background(), store, NewClient(srv.URL), nil, quiet)
+	svc.now = func() time.Time { return now }
+
+	svc.ReadingsArrived(context.Background(), pid) // panics: the API must keep running
+	svc.Wait()
+	svc.ReadingsArrived(context.Background(), pid) // the patient is not left blocked
+	svc.Wait()
+
+	if store.calls.Load() != 2 || len(store.predictions) != 1 {
+		t.Fatalf("calls = %d, predictions = %d, want 2 and 1", store.calls.Load(), len(store.predictions))
+	}
+}
+
+func TestAForecastUnderWayFinishesWhenTheAPIStops(t *testing.T) {
+	pid := uuid.New()
+	store := &fakeStore{pctx: domain.PredictionContext{Thresholds: limits, Readings: readings(now.Add(-time.Minute), 12, 130, -4)}}
+	var calls atomic.Int32
+	gate := make(chan struct{})
+	srv := mlServer(t, PredictResponse{PredictedMgDl: 72, CiLowMgDl: 52, CiHighMgDl: 90, ModelVersion: "v"}, &calls, gate)
+	root, stop := context.WithCancel(context.Background())
+	svc := NewService(root, store, NewClient(srv.URL), nil, quiet)
+	svc.now = func() time.Time { return now }
+
+	svc.ReadingsArrived(context.Background(), pid)
+	for calls.Load() == 0 {
+		time.Sleep(time.Millisecond)
+	}
+	stop() // SIGTERM while the service is answering
+	close(gate)
+	svc.Wait()
+
+	if len(store.predictions) != 1 || len(store.alerts) != 1 {
+		t.Fatalf("predictions = %d, alerts = %d, want the forecast and its warning", len(store.predictions), len(store.alerts))
 	}
 }

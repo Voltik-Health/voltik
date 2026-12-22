@@ -205,6 +205,7 @@
     <string name="home_forecast_low">Pode descer abaixo do intervalo alvo. Tenha hidratos de absorção rápida à mão.</string>
     <string name="home_forecast_high">Pode subir acima do intervalo alvo.</string>
     <string name="home_forecast_now_low">A glicemia já está abaixo do intervalo. Siga o seu plano para hipoglicemia.</string>
+    <string name="home_forecast_no_doses">Não use esta previsão para decidir doses.</string>
     <string name="home_last_3h">Últimas 3 h</string>
     <string name="home_last_24h">Últimas 24 h</string>
     <string name="home_sensor">Sensor</string>
@@ -223,7 +224,7 @@
     <string name="alert_log_carbs">Registar hidratos</string>
     <string name="alert_details">Ver detalhes</string>
     <!-- A suggestion, never an order (RNF07). %1$d: the patient's amount, 15 g by default. -->
-    <string name="alert_hypo_suggestion">Se ingerir cerca de %1$d g de hidratos de absorção rápida, poderá evitar a hipoglicemia.</string>
+    <string name="alert_hypo_suggestion">Cerca de %1$d g de hidratos de absorção rápida podem ajudar a subir a glicemia.</string>
     <string name="alert_raised_at">Enviado às %1$s.</string>
     <string name="alert_follow_plan">Siga o plano combinado com o seu médico.</string>
     <string name="alert_ack_toast">Alerta confirmado. Volte a medir daqui a 15 minutos.</string>

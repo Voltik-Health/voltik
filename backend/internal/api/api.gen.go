@@ -1414,7 +1414,10 @@ type GlucoseReading struct {
 
 	// Source Where the reading came from. CGM simulator and Dexcom: `cgm_sensor`.
 	// Bluetooth meter: `manual_fingerstick`. Health Connect: `health_connect_sync`.
-	// HealthKit: `healthkit_sync`.
+	// HealthKit: `healthkit_sync`. A meter (fingerstick) reading synced from
+	// Health Connect or HealthKit is sent as `manual_fingerstick`: the 30-minute
+	// forecast uses every reading except those, and a fingerstick among sensor
+	// readings would show as a jump.
 	Source GlucoseSource `json:"source"`
 
 	// Trend Direction and speed of change reported by the source. `unknown` when the
@@ -1447,7 +1450,10 @@ type GlucoseReadingInput struct {
 
 	// Source Where the reading came from. CGM simulator and Dexcom: `cgm_sensor`.
 	// Bluetooth meter: `manual_fingerstick`. Health Connect: `health_connect_sync`.
-	// HealthKit: `healthkit_sync`.
+	// HealthKit: `healthkit_sync`. A meter (fingerstick) reading synced from
+	// Health Connect or HealthKit is sent as `manual_fingerstick`: the 30-minute
+	// forecast uses every reading except those, and a fingerstick among sensor
+	// readings would show as a jump.
 	Source GlucoseSource `json:"source"`
 
 	// Trend Leave it out when unknown; the API stores `unknown`.
@@ -1491,7 +1497,10 @@ type GlucoseSeriesPoint struct {
 
 // GlucoseSource Where the reading came from. CGM simulator and Dexcom: `cgm_sensor`.
 // Bluetooth meter: `manual_fingerstick`. Health Connect: `health_connect_sync`.
-// HealthKit: `healthkit_sync`.
+// HealthKit: `healthkit_sync`. A meter (fingerstick) reading synced from
+// Health Connect or HealthKit is sent as `manual_fingerstick`: the 30-minute
+// forecast uses every reading except those, and a fingerstick among sensor
+// readings would show as a jump.
 type GlucoseSource string
 
 // GlucoseStats defines model for GlucoseStats.

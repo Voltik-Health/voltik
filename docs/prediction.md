@@ -103,9 +103,9 @@ interval, not the forecast itself, and why the app shows the interval.
 
 ## 4. The predicted-low alert
 
-The API raises `predicted_low` when glucose is **in range now** and the lower end of the
-interval is **below `target_min − 10 mg/dL`**; at most one every 30 minutes
-(`backend/internal/domain/prediction.go`). The 10 mg/dL margin was chosen on the
+The API raises `predicted_low` when glucose is **not low yet** (at or above `target_min`) and the lower end of the
+interval is **below `target_min − 10 mg/dL`**; at most one every 30 minutes, and none
+while a `critical_low` is pending (`backend/internal/domain/prediction.go`). The 10 mg/dL margin was chosen on the
 validation patients: the margin that warns most often while giving at most 0.5 false
 alarms per patient-day.
 

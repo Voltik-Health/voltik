@@ -165,7 +165,8 @@ pipeline {
                 }
 
                 stage('Test: Backend Go API') {
-                    when { expression { return changedApi && config.modules.backend_api.enabled } }
+                    // Also for a change in database/ alone: these tests apply the migrations.
+                    when { expression { return (changedApi || changedDb) && config.modules.backend_api.enabled } }
                     steps {
                         script {
                             try {

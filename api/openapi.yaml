@@ -5266,7 +5266,10 @@ components:
       description: |
         Where the reading came from. CGM simulator and Dexcom: `cgm_sensor`.
         Bluetooth meter: `manual_fingerstick`. Health Connect: `health_connect_sync`.
-        HealthKit: `healthkit_sync`.
+        HealthKit: `healthkit_sync`. A meter (fingerstick) reading synced from
+        Health Connect or HealthKit is sent as `manual_fingerstick`: the 30-minute
+        forecast uses every reading except those, and a fingerstick among sensor
+        readings would show as a jump.
       enum: [cgm_sensor, manual_fingerstick, healthkit_sync, health_connect_sync]
     GlucoseReadingInput:
       type: object

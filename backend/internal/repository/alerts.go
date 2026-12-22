@@ -123,7 +123,12 @@ func (s *Store) GetAlert(ctx context.Context, id uuid.UUID) (domain.Alert, error
 //     last 30 minutes (by reading time or by when it was raised) that is
 //     pending, acknowledged or resolved. A pending one gets the new message;
 //     a dismissed one (a false alarm) or one whose reading was deleted does
-//     not count.
+//     not count;
+//   - a forecast alert (predicted_low) while one from the last 30 minutes is
+//     pending, acknowledged, resolved or dismissed (a false alarm still waits
+//     30 minutes before the next forecast warns again), or while a critical_low
+//     of the last 30 minutes is pending (SRS UC115 A1: the patient is already
+//     being warned about the real low). Then the critical alert is returned.
 //
 // Glucose alerts go to the patient and to the caregivers with an active
 // link; sensor alerts only to the patient.
@@ -143,8 +148,19 @@ func (s *Store) RaiseAlert(ctx context.Context, n domain.NewAlert, now time.Time
 		} else if n.SourcePredictionID != nil {
 			err = tx.QueryRow(ctx, `
 				SELECT a.id, a.ack_status FROM alerts a
+				 WHERE a.patient_id = $1 AND a.alert_type = 'critical_low' AND a.ack_status = 'pending'
+				   AND (a.triggered_at >= $2 OR a.created_at >= $3)
+				 ORDER BY a.triggered_at DESC LIMIT 1`,
+				n.PatientID, n.TriggeredAt.Add(-domain.AlertRepeatWindow), now.Add(-domain.AlertRepeatWindow)).Scan(&id, &status)
+			if err == nil {
+				return nil // the critical alert keeps its own message
+			}
+			if !errors.Is(err, pgx.ErrNoRows) {
+				return err
+			}
+			err = tx.QueryRow(ctx, `
+				SELECT a.id, a.ack_status FROM alerts a
 				 WHERE a.patient_id = $1 AND a.source_prediction_id IS NOT NULL AND a.alert_type = $2
-				   AND a.ack_status IN ('pending', 'acknowledged', 'resolved')
 				   AND (a.triggered_at >= $3 OR a.created_at >= $4)
 				 ORDER BY a.triggered_at DESC LIMIT 1`,
 				n.PatientID, n.Type, n.TriggeredAt.Add(-domain.AlertRepeatWindow), now.Add(-domain.AlertRepeatWindow)).Scan(&id, &status)
@@ -346,6 +362,28 @@ func (s *Store) ResolveAlert(ctx context.Context, alertID, userID uuid.UUID, sta
 	return c, err
 }
 
+// forecastTime is the time a forecast alert (alias a) warns about: the reading its
+// forecast starts from plus the horizon. NULL for the other alerts.
+const forecastTime = `(SELECT COALESCE(gp.based_on_measured_at, gp.created_at) + make_interval(mins => gp.horizon_minutes)
+	 FROM glucose_predictions gp WHERE gp.id = a.source_prediction_id)`
+
+// CloseForecastAlerts resolves the forecast warnings (predicted_low) still pending
+// once the time they warned about has passed: nobody needs to act on them any more,
+// and they must not count as pending for the patient, the caregivers or the
+// clinicians. It returns their ids, to hide them on the phones.
+func (s *Store) CloseForecastAlerts(ctx context.Context, now time.Time) ([]uuid.UUID, error) {
+	rows, err := s.pool.Query(ctx, `
+		UPDATE alerts a SET ack_status = 'resolved', next_escalation_at = NULL,
+		       acknowledged_at = GREATEST($1, a.triggered_at),
+		       resolution_notes = 'Closed automatically: the forecast time passed.'
+		 WHERE a.alert_type = 'predicted_low' AND a.ack_status = 'pending' AND `+forecastTime+` <= $1
+		RETURNING a.id`, now)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, pgx.RowTo[uuid.UUID])
+}
+
 // MarkNotification moves one of the user's notifications to delivered or
 // read (UC121). It never goes back; a notification of someone else is ErrNotFound.
 func (s *Store) MarkNotification(ctx context.Context, recipientID, userID uuid.UUID, status string) error {
@@ -430,11 +468,12 @@ func (s *Store) ClaimPushJobs(ctx context.Context, now time.Time, limit int) ([]
 		patientUser                           uuid.UUID
 		patientName                           string
 		access                                *string
+		forecastAt                            *time.Time
 	}
 	infos := map[uuid.UUID]info{}
 	rows, err = s.pool.Query(ctx, `
 		SELECT j.id, a.alert_type, a.severity, a.title, a.message, a.ack_status, p.user_id, u.full_name,
-		       `+accessOf("j.user_id")+`
+		       `+accessOf("j.user_id")+`, `+forecastTime+`
 		  FROM unnest($1::uuid[], $2::uuid[], $3::uuid[]) AS j (id, alert_id, user_id)
 		  JOIN alerts a ON a.id = j.alert_id`+alertSources+`
 		  JOIN patients p ON p.id = `+alertPatient+`
@@ -445,7 +484,7 @@ func (s *Store) ClaimPushJobs(ctx context.Context, now time.Time, limit int) ([]
 	for rows.Next() {
 		var id uuid.UUID
 		var i info
-		if err := rows.Scan(&id, &i.typ, &i.severity, &i.title, &i.message, &i.status, &i.patientUser, &i.patientName, &i.access); err != nil {
+		if err := rows.Scan(&id, &i.typ, &i.severity, &i.title, &i.message, &i.status, &i.patientUser, &i.patientName, &i.access, &i.forecastAt); err != nil {
 			rows.Close()
 			return nil, err
 		}
@@ -462,6 +501,7 @@ func (s *Store) ClaimPushJobs(ctx context.Context, now time.Time, limit int) ([]
 		i := infos[j.RecipientID]
 		jobs[k].AlertType, jobs[k].Severity, jobs[k].Title, jobs[k].Message, jobs[k].AckStatus = i.typ, i.severity, i.title, i.message, i.status
 		jobs[k].PatientUserID, jobs[k].PatientName = i.patientUser, i.patientName
+		jobs[k].ForecastAt = i.forecastAt
 		if i.access != nil {
 			jobs[k].Access = *i.access
 		}

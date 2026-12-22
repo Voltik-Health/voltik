@@ -79,8 +79,9 @@ The API also runs these jobs. Each one is safe with several instances: the work 
 | Sensor monitor | 5 min | Sensors without data for 20 minutes, about to expire or expired |
 | Photo analysis | 15 s, and at once after an upload | Analyses meal photos with Gemini |
 | Post-meal impact | 5 min | Glucose change in the 2 hours after each meal |
-| Forecast | at once after each new sensor reading | Up to 8 patients at a time, 4 s each; a reading that arrives during a forecast runs one more after it |
+| Forecast | at once after each new sensor reading (not a fingerstick) | Up to 8 patients at a time, 4 s each; a reading that arrives during a forecast runs one more after it. A crash in one forecast stops only that one |
 | Forecast pruning | 1 h | Deletes forecasts older than 7 days, 5000 at a time, except those an alert points to |
+| Forecast warnings | 5 min | Resolves the `predicted_low` warnings nobody handled once their forecast time has passed, and hides them on the phones |
 | Weekly reports | 10 min | On Mondays from 06:00 (Portugal), last week's report for each patient who has readings. The report is saved first (which claims it), then Iris writes its summary |
 | Simulator | 1 min | Readings of the demo sensors (only with `SIMULATOR_ENABLED=true`) |
 | Retention | daily, 03:00 UTC | Erases the accounts deleted 30 days ago |

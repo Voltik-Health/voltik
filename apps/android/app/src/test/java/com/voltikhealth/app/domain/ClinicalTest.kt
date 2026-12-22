@@ -76,5 +76,17 @@ class ClinicalTest {
         assertEquals("c", listOf(predicted, critical).mostUrgent(NOW)?.id)
         assertEquals("p", listOf(predicted, alert("i", "sensor_expiring", AlertSeverity.Info, 0)).mostUrgent(NOW)?.id)
         assertEquals(null, listOf(alert("old", "predicted_low", AlertSeverity.Warning, 45)).mostUrgent(NOW))
+
+        // The open sheet after the pending alerts are asked again
+        val pending = listOf(predicted)
+        assertEquals("c", nextAlertSheet(predicted, pending + critical, setOf("p"), NOW)?.id) // a critical low replaces the warning
+        assertEquals("p", nextAlertSheet(predicted, pending + alert("w", "predicted_low", AlertSeverity.Warning, 0), setOf("p"), NOW)?.id)
+        assertEquals("c", nextAlertSheet(critical, listOf(critical, predicted), setOf("c"), NOW)?.id) // never the other way
+        assertEquals(null, nextAlertSheet(predicted, emptyList(), setOf("p"), NOW)) // handled elsewhere
+        assertEquals("p", nextAlertSheet(predicted, null, setOf("p"), NOW)?.id) // offline: stays
+        val old = alert("old", "predicted_low", AlertSeverity.Warning, 31)
+        assertEquals(null, nextAlertSheet(old, null, setOf("old"), NOW)) // its half hour has passed
+        assertEquals("p", nextAlertSheet(null, pending, emptySet(), NOW)?.id)
+        assertEquals(null, nextAlertSheet(null, pending, setOf("p"), NOW)) // shown once already
     }
 }

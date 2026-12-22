@@ -125,6 +125,9 @@ func (o *Outbox) send(ctx context.Context, j domain.PushJob) {
 	case j.AckStatus != domain.AlertPending:
 		fail("The alert was closed before the push was sent.", false)
 		return
+	case j.ForecastAt != nil && !o.now().Before(*j.ForecastAt):
+		fail("The forecast time passed before the push was sent.", false)
+		return
 	case j.Access == "":
 		fail("The caregiver no longer follows the patient.", false)
 		return
@@ -142,10 +145,10 @@ func (o *Outbox) send(ctx context.Context, j domain.PushJob) {
 		"body":         j.PushBody(),
 	}
 	delivery := Delivery{HighPriority: j.Severity == domain.SeverityCritical}
-	if j.AlertType == domain.AlertPredictedLow {
+	if j.ForecastAt != nil {
 		// It warns before a low, often at night: wake the phone. Once the forecast
-		// time has passed the warning is useless, so a phone offline longer drops it.
-		delivery = Delivery{HighPriority: true, TTL: domain.DefaultPredictionHorizonMinutes * time.Minute}
+		// time has passed the warning is useless, so a phone offline until then drops it.
+		delivery = Delivery{HighPriority: true, TTL: j.ForecastAt.Sub(o.now())}
 	}
 	// A push already on its way finishes even if the API is stopping.
 	sendCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), sendTimeout)

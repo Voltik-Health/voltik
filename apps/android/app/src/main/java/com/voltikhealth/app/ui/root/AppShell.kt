@@ -32,7 +32,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
-import com.voltikhealth.app.domain.mostUrgent
+import com.voltikhealth.app.domain.nextAlertSheet
 import com.voltikhealth.app.R
 import com.voltikhealth.app.data.repo.Repositories
 import com.voltikhealth.app.data.session.SessionMode
@@ -292,9 +292,11 @@ private fun androidx.navigation.NavGraphBuilder.graph() {
 
 /**
  * A pending warning or critical alert opens as a sheet over any screen ("Risco de
- * hipoglicemia em cerca de 25 minutos"). Pushes reach the phone through Firebase; this
- * catches the ones the person has not seen yet when the app is open. With the example
- * data, the prototype's alert arrives by itself 15 seconds after entering.
+ * hipoglicemia"). Pushes reach the phone through Firebase; this catches the ones the
+ * person has not seen yet when the app is open, and keeps asking while a sheet is open:
+ * a more severe alert replaces it, and one handled elsewhere or past its time closes it
+ * (nextAlertSheet). With the example data, the prototype's alert arrives by itself 15
+ * seconds after entering.
  */
 @Composable
 private fun PatientAlerts(env: AppEnv) {
@@ -308,12 +310,10 @@ private fun PatientAlerts(env: AppEnv) {
     LaunchedEffect(env.ready.mode) {
         if (env.isDemo) delay(15_000)
         while (true) {
-            if (alert == null) {
-                env.repos.alerts.pending().getOrNull()
-                    ?.filter { it.id !in shown }
-                    ?.mostUrgent(env.clock.instant())
-                    ?.let { alert = it; shown = shown + it.id }
-            }
+            // Asked also while a sheet is open: a critical low replaces a forecast warning.
+            val next = nextAlertSheet(alert, env.repos.alerts.pending().getOrNull(), shown, env.clock.instant())
+            if (next != null && next.id != alert?.id) shown = shown + next.id
+            alert = next
             delay(if (env.isDemo) 60_000 else 30_000)
         }
     }

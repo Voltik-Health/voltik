@@ -55,7 +55,7 @@ type HealthStore interface {
 // Waker is told when there is new work for a background worker.
 type Waker interface{ Wake() }
 
-// PredictionTrigger is told when a patient has new readings, so the
+// PredictionTrigger is told when a patient has new sensor readings, so the
 // prediction service can forecast the next 30 minutes (SRS UC112).
 // internal/prediction implements it (DVT-81). It must never block the
 // ingestion (RNF09): it runs the call in the background, with a timeout.
@@ -383,7 +383,14 @@ func (h *Health) afterReadings(ctx context.Context, patientID uuid.UUID, inserte
 	if len(inserted) == 0 {
 		return
 	}
-	defer h.predictions.ReadingsArrived(ctx, patientID)
+	// Forecasts start from sensor readings only (ADR 0010): a fingerstick would
+	// redo the last forecast and keep it showing 15 more minutes.
+	for _, r := range inserted {
+		if r.Source != domain.SourceManual {
+			defer h.predictions.ReadingsArrived(ctx, patientID)
+			break
+		}
+	}
 	card, err := h.store.PatientCard(ctx, patientID)
 	if err != nil {
 		h.log.Error("alerts: could not read the patient's limits", "error", err)

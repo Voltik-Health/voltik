@@ -156,6 +156,8 @@ private fun ForecastCard(p: Prediction, now: GlucoseStatus, t: com.voltikhealth.
             ForecastAdvice.AlreadyLow -> R.string.home_forecast_now_low
             ForecastAdvice.None -> null
         }?.let { Body(stringResource(it), size = 16, bold = tone != null) }
+        // SRS UC113: the forecast is never a basis for a dose (docs/prediction.md).
+        Muted(stringResource(R.string.home_forecast_no_doses), size = 14)
     }
 }
 
@@ -265,8 +267,8 @@ private fun HomeContent(d: HomeData, now: java.time.Instant) {
     }
 
     // Active alerts banner when there is an unacknowledged warning/critical alert.
-    // Not in the example data: there the prototype's alert arrives by itself after 15 s, and a
-    // banner from the start would contradict the forecast above ("deve manter-se no intervalo").
+    // Not in the example data: there the prototype's alert arrives by itself after 15 s
+    // (PatientAlerts), and a banner from the start would show the same alert twice.
     d.alerts.takeUnless { env.isDemo }.orEmpty().mostUrgent(now)?.let { active ->
         com.voltikhealth.app.ui.kit.Note(
             VoltikIcons.Warn,

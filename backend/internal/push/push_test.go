@@ -225,18 +225,33 @@ func (r *recordingSender) Send(_ context.Context, _ string, _ map[string]string,
 	return "id", nil
 }
 
-func TestPredictedLowWakesThePhoneAndExpires(t *testing.T) {
+func TestPredictedLowWakesThePhoneAndExpiresAtTheForecastTime(t *testing.T) {
 	sender := &recordingSender{}
-	o := NewOutbox(newFakeStore(), sender, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	store := newFakeStore()
+	o := NewOutbox(store, sender, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	now := time.Date(2026, 12, 22, 3, 0, 0, 0, time.UTC)
+	o.now = func() time.Time { return now }
 
 	predicted := job(domain.SeverityWarning, 1, "a")
 	predicted.AlertType = domain.AlertPredictedLow
+	at := now.Add(20 * time.Minute) // the reading it starts from is 10 minutes old
+	predicted.ForecastAt = &at
 	o.send(context.Background(), predicted)
 	o.send(context.Background(), job(domain.SeverityCritical, 1, "b"))
 	o.send(context.Background(), job(domain.SeverityWarning, 1, "c"))
 
-	want := []Delivery{{HighPriority: true, TTL: 30 * time.Minute}, {HighPriority: true}, {}}
+	want := []Delivery{{HighPriority: true, TTL: 20 * time.Minute}, {HighPriority: true}, {}}
 	if len(sender.got) != 3 || sender.got[0] != want[0] || sender.got[1] != want[1] || sender.got[2] != want[2] {
 		t.Fatalf("deliveries = %+v, want %+v", sender.got, want)
+	}
+
+	// A warning still queued when its time has passed (the API was down) is not sent
+	late := job(domain.SeverityWarning, 1, "d")
+	late.AlertType = domain.AlertPredictedLow
+	gone := now.Add(-time.Second)
+	late.ForecastAt = &gone
+	o.send(context.Background(), late)
+	if len(sender.got) != 3 {
+		t.Fatal("a warning past its forecast time must not be sent")
 	}
 }
