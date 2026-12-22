@@ -20,6 +20,7 @@ output-options:
     - Patient
     - Push tokens
     - Glucose
+    - Predictions
     - Heart rate
     - Alerts
     - Notifications

@@ -1,5 +1,5 @@
 -- =============================================================================
--- 000006 · Care team (DVT-87). Run as voltik_migrations.
+-- 000007 · Care team (DVT-87). Run as voltik_migrations.
 -- =============================================================================
 -- The care team tables (care_invites, caregiver_links,
 -- patient_professional_assignments, emergency_contacts, company_invite_codes)

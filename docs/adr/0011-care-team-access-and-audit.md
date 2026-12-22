@@ -1,4 +1,4 @@
-# 0010 — Care team: who sees a patient's data
+# 0011 — Care team: who sees a patient's data
 
 - **Status:** accepted
 - **Date:** 2026-12-17

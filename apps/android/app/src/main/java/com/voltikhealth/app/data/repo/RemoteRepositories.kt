@@ -107,8 +107,10 @@ class RemoteGlucoseRepository(private val api: VoltikApi, private val clock: Clo
         all
     }
 
-    /** The prediction service (DVT-81) does not publish forecasts to the app yet. */
-    override suspend fun prediction(): Result<Prediction?> = Result.success(null)
+    override suspend fun prediction(): Result<Prediction?> = apiCall {
+        val r = api.latestPrediction()
+        if (r.code() == 204) null else r.orThrow()?.toPrediction()
+    }
 
     override suspend fun series(period: Period, from: LocalDate, to: LocalDate): Result<List<Int>> {
         val (start, end) = bounds(from, to)

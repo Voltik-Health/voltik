@@ -34,7 +34,7 @@ type recordingSender struct {
 	bodies map[string]string
 }
 
-func (r *recordingSender) Send(_ context.Context, token string, data map[string]string, _ bool) (string, error) {
+func (r *recordingSender) Send(_ context.Context, token string, data map[string]string, _ push.Delivery) (string, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.bodies[token] = data["body"]

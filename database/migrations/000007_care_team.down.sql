@@ -1,4 +1,4 @@
--- Reverts 000006. The notice texts to emergency contacts are deleted, and so
+-- Reverts 000007. The notice texts to emergency contacts are deleted, and so
 -- are the relationship labels of the caregivers.
 BEGIN;
 

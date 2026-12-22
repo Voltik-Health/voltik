@@ -837,6 +837,27 @@ func (e PatientListFilter) Valid() bool {
 	}
 }
 
+// Defines values for PredictionRisk.
+const (
+	ImminentHyperglycemia PredictionRisk = "imminent_hyperglycemia"
+	ImminentHypoglycemia  PredictionRisk = "imminent_hypoglycemia"
+	None                  PredictionRisk = "none"
+)
+
+// Valid indicates whether the value is a known member of the PredictionRisk enum.
+func (e PredictionRisk) Valid() bool {
+	switch e {
+	case ImminentHyperglycemia:
+		return true
+	case ImminentHypoglycemia:
+		return true
+	case None:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ProfileType.
 const (
 	ProfileTypeAdmin              ProfileType = "admin"
@@ -1830,6 +1851,35 @@ type GlucoseLimits struct {
 	TargetMinMgDl    int `json:"target_min_mg_dl"`
 }
 
+// GlucosePrediction A glucose forecast with its 80% prediction interval. Experimental, not a medical device.
+type GlucosePrediction struct {
+	// BasedOnMeasuredAt Time of the sensor reading the forecast starts from.
+	BasedOnMeasuredAt time.Time `json:"based_on_measured_at"`
+
+	// CiHighMgDl Upper end of the 80% prediction interval (90th percentile).
+	CiHighMgDl int `json:"ci_high_mg_dl"`
+
+	// CiLowMgDl Lower end of the 80% prediction interval (10th percentile).
+	CiLowMgDl int `json:"ci_low_mg_dl"`
+
+	// CreatedAt When the forecast was made.
+	CreatedAt time.Time `json:"created_at"`
+
+	// HorizonMinutes Minutes from `based_on_measured_at` to the time of the forecast. Always 30 for now.
+	HorizonMinutes int    `json:"horizon_minutes"`
+	Id             int64  `json:"id"`
+	ModelVersion   string `json:"model_version"`
+
+	// PredictedMgDl Expected glucose at `based_on_measured_at` + `horizon_minutes`.
+	PredictedMgDl int `json:"predicted_mg_dl"`
+
+	// PredictedRisk `imminent_hypoglycemia`: the lower end of the interval falls more than
+	// 10 mg/dL below the patient's `target_min`. `imminent_hyperglycemia`: the
+	// forecast reaches `critical_high`. `none` otherwise. Treat an unknown value
+	// as `none` and show the numbers without advice.
+	PredictedRisk PredictionRisk `json:"predicted_risk"`
+}
+
 // GlucoseRangeStatus The glucose compared with the patient's own limits.
 type GlucoseRangeStatus string
 
@@ -1845,7 +1895,10 @@ type GlucoseReading struct {
 
 	// Source Where the reading came from. CGM simulator and Dexcom: `cgm_sensor`.
 	// Bluetooth meter: `manual_fingerstick`. Health Connect: `health_connect_sync`.
-	// HealthKit: `healthkit_sync`.
+	// HealthKit: `healthkit_sync`. A meter (fingerstick) reading synced from
+	// Health Connect or HealthKit is sent as `manual_fingerstick`: the 30-minute
+	// forecast uses every reading except those, and a fingerstick among sensor
+	// readings would show as a jump.
 	Source GlucoseSource `json:"source"`
 
 	// Trend Direction and speed of change reported by the source. `unknown` when the
@@ -1878,7 +1931,10 @@ type GlucoseReadingInput struct {
 
 	// Source Where the reading came from. CGM simulator and Dexcom: `cgm_sensor`.
 	// Bluetooth meter: `manual_fingerstick`. Health Connect: `health_connect_sync`.
-	// HealthKit: `healthkit_sync`.
+	// HealthKit: `healthkit_sync`. A meter (fingerstick) reading synced from
+	// Health Connect or HealthKit is sent as `manual_fingerstick`: the 30-minute
+	// forecast uses every reading except those, and a fingerstick among sensor
+	// readings would show as a jump.
 	Source GlucoseSource `json:"source"`
 
 	// Trend Leave it out when unknown; the API stores `unknown`.
@@ -1935,7 +1991,10 @@ type GlucoseSnapshot struct {
 
 // GlucoseSource Where the reading came from. CGM simulator and Dexcom: `cgm_sensor`.
 // Bluetooth meter: `manual_fingerstick`. Health Connect: `health_connect_sync`.
-// HealthKit: `healthkit_sync`.
+// HealthKit: `healthkit_sync`. A meter (fingerstick) reading synced from
+// Health Connect or HealthKit is sent as `manual_fingerstick`: the 30-minute
+// forecast uses every reading except those, and a fingerstick among sensor
+// readings would show as a jump.
 type GlucoseSource string
 
 // GlucoseStats defines model for GlucoseStats.
@@ -2489,6 +2548,12 @@ type PatientUpdate struct {
 	WeeklyReportsEnabled *bool                      `json:"weekly_reports_enabled,omitempty"`
 	WeightKg             nullable.Nullable[float64] `json:"weight_kg,omitempty"`
 }
+
+// PredictionRisk `imminent_hypoglycemia`: the lower end of the interval falls more than
+// 10 mg/dL below the patient's `target_min`. `imminent_hyperglycemia`: the
+// forecast reaches `critical_high`. `none` otherwise. Treat an unknown value
+// as `none` and show the numbers without advice.
+type PredictionRisk string
 
 // ProfileType Which area of the apps the user can open.
 type ProfileType string
@@ -3415,6 +3480,9 @@ type ServerInterface interface {
 	// CreatePatientProfile Complete patient onboarding
 	// (POST /v1/me/patient)
 	CreatePatientProfile(w http.ResponseWriter, r *http.Request)
+	// GetLatestPrediction Get the current 30-minute glucose forecast
+	// (GET /v1/me/predictions/latest)
+	GetLatestPrediction(w http.ResponseWriter, r *http.Request)
 	// RegisterPushToken Register this device for push notifications
 	// (POST /v1/me/push-tokens)
 	RegisterPushToken(w http.ResponseWriter, r *http.Request)
@@ -5895,6 +5963,20 @@ func (siw *ServerInterfaceWrapper) CreatePatientProfile(w http.ResponseWriter, r
 	handler.ServeHTTP(w, r)
 }
 
+// GetLatestPrediction operation middleware
+func (siw *ServerInterfaceWrapper) GetLatestPrediction(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetLatestPrediction(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // RegisterPushToken operation middleware
 func (siw *ServerInterfaceWrapper) RegisterPushToken(w http.ResponseWriter, r *http.Request) {
 
@@ -6697,6 +6779,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/me/glucose-readings/series", wrapper.GetGlucoseSeries)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/me/glucose-readings/batch", wrapper.IngestGlucoseReadings)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/me/glucose-readings/latest", wrapper.GetLatestGlucoseReading)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/me/predictions/latest", wrapper.GetLatestPrediction)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/me/heart-rate", wrapper.ListHeartRateSamples)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/me/heart-rate/batch", wrapper.IngestHeartRateSamples)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/me/heart-rate/latest", wrapper.GetLatestHeartRateSample)
@@ -13188,6 +13271,63 @@ func (response CreatePatientProfile409JSONResponse) VisitCreatePatientProfileRes
 	return err
 }
 
+type GetLatestPredictionRequestObject struct {
+}
+
+type GetLatestPredictionResponseObject interface {
+	VisitGetLatestPredictionResponse(w http.ResponseWriter) error
+}
+
+type GetLatestPrediction200JSONResponse GlucosePrediction
+
+func (response GetLatestPrediction200JSONResponse) VisitGetLatestPredictionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetLatestPrediction204Response struct {
+}
+
+func (response GetLatestPrediction204Response) VisitGetLatestPredictionResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type GetLatestPrediction401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response GetLatestPrediction401JSONResponse) VisitGetLatestPredictionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetLatestPrediction404JSONResponse struct{ NoPatientProfileJSONResponse }
+
+func (response GetLatestPrediction404JSONResponse) VisitGetLatestPredictionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type RegisterPushTokenRequestObject struct {
 	Body *RegisterPushTokenJSONRequestBody
 }
@@ -14557,6 +14697,9 @@ type StrictServerInterface interface {
 	// CreatePatientProfile Complete patient onboarding
 	// (POST /v1/me/patient)
 	CreatePatientProfile(ctx context.Context, request CreatePatientProfileRequestObject) (CreatePatientProfileResponseObject, error)
+	// GetLatestPrediction Get the current 30-minute glucose forecast
+	// (GET /v1/me/predictions/latest)
+	GetLatestPrediction(ctx context.Context, request GetLatestPredictionRequestObject) (GetLatestPredictionResponseObject, error)
 	// RegisterPushToken Register this device for push notifications
 	// (POST /v1/me/push-tokens)
 	RegisterPushToken(ctx context.Context, request RegisterPushTokenRequestObject) (RegisterPushTokenResponseObject, error)
@@ -17253,6 +17396,30 @@ func (sh *strictHandler) CreatePatientProfile(w http.ResponseWriter, r *http.Req
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(CreatePatientProfileResponseObject); ok {
 		if err := validResponse.VisitCreatePatientProfileResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetLatestPrediction operation middleware
+func (sh *strictHandler) GetLatestPrediction(w http.ResponseWriter, r *http.Request) {
+	var request GetLatestPredictionRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetLatestPrediction(ctx, request.(GetLatestPredictionRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetLatestPrediction")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetLatestPredictionResponseObject); ok {
+		if err := validResponse.VisitGetLatestPredictionResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

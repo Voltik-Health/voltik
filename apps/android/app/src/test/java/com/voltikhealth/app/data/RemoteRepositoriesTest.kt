@@ -19,6 +19,7 @@ import java.time.LocalDate
 import kotlinx.coroutines.test.runTest
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
+import java.time.Instant
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -183,6 +184,23 @@ class RemoteRepositoriesTest {
     @Test fun `stats without readings are null`() = runTest {
         server.enqueue(json(200, """{"readings_count":0,"coverage_percent":0}"""))
         assertNull(RemoteGlucoseRepository(api, FIXED_CLOCK).stats(Period.Day, LocalDate.of(2026, 11, 27), LocalDate.of(2026, 11, 27)).getOrThrow())
+    }
+
+    @Test fun `latest prediction maps the forecast, its time and an unknown risk, and handles 204`() = runTest {
+        server.enqueue(MockResponse.Builder().code(204).build())
+        assertNull(RemoteGlucoseRepository(api, FIXED_CLOCK).prediction().getOrThrow())
+
+        server.enqueue(json(200, """{"id":9,"horizon_minutes":30,"predicted_mg_dl":82,"ci_low_mg_dl":58,"ci_high_mg_dl":96,"predicted_risk":"imminent_hypoglycemia","model_version":"voltik-hgb-v1.1.0","based_on_measured_at":"2026-11-27T13:03:00Z","created_at":"2026-11-27T13:03:04Z"}"""))
+        val p = RemoteGlucoseRepository(api, FIXED_CLOCK).prediction().getOrThrow()!!
+        assertEquals(82, p.valueMgDl)
+        assertEquals(30, p.minutesAhead)
+        assertEquals(58, p.ciLowMgDl)
+        assertEquals(96, p.ciHighMgDl)
+        assertEquals("imminent_hypoglycemia", p.predictedRisk)
+        assertEquals(Instant.parse("2026-11-27T13:33:00Z"), p.targetAt)
+
+        server.enqueue(json(200, """{"id":10,"horizon_minutes":30,"predicted_mg_dl":120,"ci_low_mg_dl":105,"ci_high_mg_dl":131,"predicted_risk":null,"model_version":"v","based_on_measured_at":"2026-11-27T13:03:00Z","created_at":"2026-11-27T13:03:04Z"}"""))
+        assertEquals("unknown", RemoteGlucoseRepository(api, FIXED_CLOCK).prediction().getOrThrow()!!.predictedRisk)
     }
 
     @Test fun `what the API does not have yet says so`() = runTest {

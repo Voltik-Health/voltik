@@ -277,3 +277,15 @@ data class ReportPageDto(val items: List<ClinicalReportDto>, @SerialName("next_c
 
 @Serializable
 data class FileLinkDto(val url: String, @SerialName("expires_at") val expiresAt: String? = null)
+
+@Serializable
+data class GlucosePredictionDto(
+    val id: Long,
+    @SerialName("horizon_minutes") val horizonMinutes: Int,
+    @SerialName("predicted_mg_dl") val predictedMgDl: Int,
+    @SerialName("ci_low_mg_dl") val ciLowMgDl: Int,
+    @SerialName("ci_high_mg_dl") val ciHighMgDl: Int,
+    @SerialName("predicted_risk") val predictedRisk: String? = null,
+    @SerialName("based_on_measured_at") val basedOnMeasuredAt: String,
+    @SerialName("created_at") val createdAt: String,
+)

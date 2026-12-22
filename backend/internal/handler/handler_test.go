@@ -101,18 +101,37 @@ func (f *fakeConsents) Revoke(_ context.Context, _ domain.Account, docType strin
 	return nil
 }
 
+type fakePredictions struct {
+	pred *domain.GlucosePrediction
+	err  error
+}
+
+func (f *fakePredictions) Latest(_ context.Context, a domain.Account) (domain.GlucosePrediction, error) {
+	if a.PatientID == nil {
+		return domain.GlucosePrediction{}, domain.ErrPatientProfileNotFound
+	}
+	if f.err != nil {
+		return domain.GlucosePrediction{}, f.err
+	}
+	if f.pred == nil {
+		return domain.GlucosePrediction{}, domain.ErrNotFound
+	}
+	return *f.pred, nil
+}
+
 // --- test server ---------------------------------------------------------------
 
 type testAPI struct {
-	t        *testing.T
-	handler  http.Handler
-	token    string // session token of the signed-in patient
-	account  domain.Account
-	health   *fakeHealth
-	signIn   *fakeSignIn
-	accounts *fakeAccount
-	patients *fakePatients
-	consents *fakeConsents
+	t           *testing.T
+	handler     http.Handler
+	token       string // session token of the signed-in patient
+	account     domain.Account
+	health      *fakeHealth
+	signIn      *fakeSignIn
+	accounts    *fakeAccount
+	patients    *fakePatients
+	consents    *fakeConsents
+	predictions *fakePredictions
 }
 
 func newTestAPI(t *testing.T) *testAPI {
@@ -127,7 +146,7 @@ func newTestAPI(t *testing.T) *testAPI {
 		t.Fatal(err)
 	}
 	api := &testAPI{t: t, token: token, account: a, health: &fakeHealth{}, signIn: &fakeSignIn{},
-		accounts: &fakeAccount{}, patients: &fakePatients{}, consents: &fakeConsents{}}
+		accounts: &fakeAccount{}, patients: &fakePatients{}, consents: &fakeConsents{}, predictions: &fakePredictions{}}
 	api.handler = NewRouter(Deps{
 		Log:         slog.New(slog.NewTextHandler(io.Discard, nil)),
 		Environment: "local",
@@ -140,6 +159,7 @@ func newTestAPI(t *testing.T) *testAPI {
 		Account:     api.accounts,
 		Patients:    api.patients,
 		Consents:    api.consents,
+		Predictions: api.predictions,
 	})
 	return api
 }
@@ -459,5 +479,45 @@ func TestCORS(t *testing.T) {
 	rec = send("GET", "https://evil.example", map[string]string{"Authorization": "Bearer " + api.token})
 	if rec.Header().Get("Access-Control-Allow-Origin") != "" {
 		t.Fatalf("unknown origin allowed: %v", rec.Header())
+	}
+}
+
+func TestGetLatestPrediction(t *testing.T) {
+	api := newTestAPI(t)
+
+	rec, _ := api.do("GET", "/v1/me/predictions/latest", "", false)
+	if rec.Code != http.StatusUnauthorized {
+		t.Fatalf("unauthenticated status = %d, want 401", rec.Code)
+	}
+
+	rec, _ = api.do("GET", "/v1/me/predictions/latest", "", true)
+	if rec.Code != http.StatusNoContent {
+		t.Fatalf("empty prediction status = %d, want 204", rec.Code)
+	}
+
+	based := time.Date(2026, 10, 16, 11, 58, 0, 0, time.UTC)
+	api.predictions.pred = &domain.GlucosePrediction{
+		ID:                42,
+		PatientID:         *api.account.PatientID,
+		HorizonMinutes:    30,
+		PredictedMgDl:     86,
+		CiLowMgDl:         72,
+		CiHighMgDl:        101,
+		PredictedRisk:     domain.RiskNone,
+		ModelVersion:      "voltik-hgb-v1.1.0",
+		BasedOnMeasuredAt: &based,
+		CreatedAt:         time.Date(2026, 10, 16, 12, 0, 0, 0, time.UTC),
+	}
+
+	rec, out := api.do("GET", "/v1/me/predictions/latest", "", true)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200", rec.Code)
+	}
+	if out["predicted_mg_dl"] != 86.0 || out["ci_low_mg_dl"] != 72.0 || out["ci_high_mg_dl"] != 101.0 ||
+		out["based_on_measured_at"] != "2026-10-16T11:58:00Z" || out["model_version"] != "voltik-hgb-v1.1.0" {
+		t.Fatalf("unexpected prediction payload: %v", out)
+	}
+	if _, ok := out["model_confidence_percent"]; ok {
+		t.Fatal("model_confidence_percent is no longer part of the contract")
 	}
 }

@@ -19,6 +19,7 @@ Clean Architecture: each layer only calls the one below it.
 | `internal/push/` | Firebase Cloud Messaging (HTTP v1) and the outbox of alert pushes ([ADR 0008](../docs/adr/0008-alerts-push-and-escalation.md)). |
 | `internal/sms/` | Escalation texts: log only, or Twilio, and its delivery receipts. |
 | `internal/simulator/` | CGM simulator of the demo sensors in staging, with the traces of `tools/cgm-traces` ([ADR 0009](../docs/adr/0009-cgm-data-sources.md)). |
+| `internal/prediction/` | 30-minute glucose forecast (DVT-81): after each new sensor reading, asks the ML service (`ml/`) and saves the result; raises `predicted_low` when a drop below the range is likely. See [docs/prediction.md](../docs/prediction.md). |
 | `internal/gemini/` | Gemini client: meal photos and report summaries. Iris (DVT-84) reuses it. |
 | `internal/openfoodfacts/` | Packaged products by barcode. |
 | `internal/reportpdf/` | PDF of a clinical report, with the AGP chart. |
@@ -64,6 +65,7 @@ Without the provider variables, every sign-in answers 503 `provider_unavailable`
 | `SMS_PROVIDER` | | `log` (default: texts only in the log, recorded as failed because nobody receives them) or `twilio`. In production `log` is allowed until there is a provider account, with an ERROR in the log at start-up |
 | `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_FROM` | with `twilio` | Twilio account and sender (number or alphanumeric id). Users choose the numbers, so limit the countries in the account (*Messaging → Settings → Geo permissions*) |
 | `SIMULATOR_ENABLED` | | `true` feeds the demo sensors (staging only; refused in production) |
+| `ML_SERVICE_URL` | | Address of the forecast service, e.g. `http://voltik-ml-staging:5000` (must start with `http://` or `https://`). Empty: no forecasts; `GET /v1/me/predictions/latest` answers 204 and the app hides the card |
 
 The values for staging and production live in each server's `.env` (voltik-infra), never in Git.
 
@@ -78,6 +80,9 @@ The API also runs these jobs. Each one is safe with several instances: the work 
 | Sensor monitor | 5 min | Sensors without data for 20 minutes, about to expire or expired |
 | Photo analysis | 15 s, and at once after an upload | Analyses meal photos with Gemini |
 | Post-meal impact | 5 min | Glucose change in the 2 hours after each meal |
+| Forecast | at once after each new sensor reading (not a fingerstick) | Up to 8 patients at a time, 4 s each; a reading that arrives during a forecast runs one more after it. A crash in one forecast stops only that one |
+| Forecast pruning | 1 h | Deletes forecasts older than 7 days, 5000 at a time, except those an alert points to |
+| Forecast warnings | 5 min | Resolves the `predicted_low` warnings nobody handled once their forecast time has passed, and hides them on the phones |
 | Weekly reports | 10 min | On Mondays from 06:00 (Portugal), last week's report for each patient who has readings. The report is saved first (which claims it), then Iris writes its summary |
 | Care invites | 1 h | Removes the invites not accepted within 72 hours, which frees their codes, and forgets the wrong codes older than a day |
 | Simulator | 1 min | Readings of the demo sensors (only with `SIMULATOR_ENABLED=true`) |
@@ -144,7 +149,7 @@ go generate ./...      # runs oapi-codegen v2.8.2 with internal/api/oapi-codegen
 
 - **Who is calling.** The session token only carries the user id. On every request the middleware reads the account and works out its roles from the data, so a deleted or suspended account stops working at once.
 - **Patient data** is always the caller's own: `/v1/me/...` endpoints never take a patient id.
-- **Followed patients.** Caregivers and clinicians read a patient's data under `/v1/patients/{patient_id}/...`. The access check and the audit row are written in one transaction (`Store.OpenPatient`). A patient the caller cannot see answers 404, the same as one that does not exist. What a caregiver sees depends on the level: `alerts_only` gets the alerts without glucose values, `alerts_and_values` adds the values, and `full_access` adds the diary, the reports and the emergency contacts. `GET /v1/caregiving/alerts` lists the alerts of every patient a caregiver follows. Clinicians see the clinical record of the patients they follow ([ADR 0010](../docs/adr/0010-care-team-access-and-audit.md)).
+- **Followed patients.** Caregivers and clinicians read a patient's data under `/v1/patients/{patient_id}/...`. The access check and the audit row are written in one transaction (`Store.OpenPatient`). A patient the caller cannot see answers 404, the same as one that does not exist. What a caregiver sees depends on the level: `alerts_only` gets the alerts without glucose values, `alerts_and_values` adds the values, and `full_access` adds the diary, the reports and the emergency contacts. `GET /v1/caregiving/alerts` lists the alerts of every patient a caregiver follows. Clinicians see the clinical record of the patients they follow ([ADR 0011](../docs/adr/0011-care-team-access-and-audit.md)).
 - **Errors** always have the shape `{code, message, details}`. `handler/errors.go` maps each domain error to its code.
 - **Logs** are one JSON line per request (method, path, status, duration, request id). Bodies, tokens, emails and user ids are never logged.
 - **Audit log.** Consent changes, deletion requests, every read of a followed patient's data, the alerts a caregiver acknowledges or closes and the changes to the care team (a new level, a caregiver who leaves or is revoked, a follow-up that ends) write a row to `data_access_audit_log` in the same transaction. Repeated reads by the same person are one row in 5 minutes. The caller's IP is the `X-Real-IP` header set by Nginx, trusted only when the request comes from a private address.

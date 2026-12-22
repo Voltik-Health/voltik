@@ -25,6 +25,7 @@ import (
 	"github.com/voltik/voltik/backend/internal/handler"
 	"github.com/voltik/voltik/backend/internal/jobs"
 	"github.com/voltik/voltik/backend/internal/openfoodfacts"
+	"github.com/voltik/voltik/backend/internal/prediction"
 	"github.com/voltik/voltik/backend/internal/push"
 	"github.com/voltik/voltik/backend/internal/repository"
 	"github.com/voltik/voltik/backend/internal/retention"
@@ -95,7 +96,16 @@ func main() {
 		log.Error("escalation texts are NOT sent: SMS_PROVIDER=log in production, so every escalation SMS is recorded as failed; set SMS_PROVIDER=twilio")
 	}
 	files := service.NewFiles(cfg.JWTSecret, cfg.PublicURL, store)
-	health := service.NewHealth(store, outbox, service.NoPredictions{}, log)
+	// Forecasts (DVT-81). Without ML_SERVICE_URL none are made and the app shows none.
+	var predictor prediction.Predictor
+	if cfg.MLServiceURL != "" {
+		predictor = prediction.NewClient(cfg.MLServiceURL)
+		log.Info("glucose predictions on", "ml_service_url", cfg.MLServiceURL)
+	} else {
+		log.Warn("glucose predictions are off: set ML_SERVICE_URL")
+	}
+	predictions := prediction.NewService(ctx, store, predictor, outbox, log)
+	health := service.NewHealth(store, outbox, predictions, log)
 	tasks := jobs.NewBackground(log) // what a request starts and does not wait for
 	alerts := service.NewAlerts(store, outbox, outbox, tasks, log)
 	foods := service.NewFoods(store, openfoodfacts.New(cfg.OpenFoodFactsUserAgent), log)
@@ -120,6 +130,7 @@ func main() {
 
 		PublicURL:       cfg.PublicURL,
 		HealthData:      health,
+		Predictions:     predictions,
 		Alerts:          alerts,
 		Foods:           foods,
 		Diary:           diary,
@@ -151,6 +162,8 @@ func main() {
 		})
 	})
 	start(func() { jobs.Every(ctx, log, "sensor-monitor", 5*time.Minute, alerts.CheckSensors) })
+	start(func() { jobs.Every(ctx, log, "prediction-pruning", time.Hour, predictions.Prune) })
+	start(func() { jobs.Every(ctx, log, "forecast-warnings", 5*time.Minute, alerts.CloseForecasts) })
 	start(func() { jobs.EveryOrWake(ctx, log, "photo-analysis", 15*time.Second, photos, diary.AnalyzePhotos) })
 	start(func() { jobs.Every(ctx, log, "post-meal-impact", 5*time.Minute, diary.ComputeImpacts) })
 	start(func() { jobs.Every(ctx, log, "weekly-reports", 10*time.Minute, history.WeeklyReports) })
@@ -189,6 +202,7 @@ func main() {
 	finished := make(chan struct{})
 	go func() {
 		background.Wait()
+		predictions.Wait()
 		tasks.Wait()
 		close(finished)
 	}()

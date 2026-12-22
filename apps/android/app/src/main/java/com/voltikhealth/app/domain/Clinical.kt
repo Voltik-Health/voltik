@@ -42,3 +42,31 @@ fun classify(valueMgDl: Int, thresholds: Thresholds): GlucoseStatus = when {
 
 fun minutesAgo(reading: GlucoseReading, now: Instant): Long =
     Duration.between(reading.measuredAt, now).toMinutes().coerceAtLeast(0)
+
+/** A predicted-low alert is about the next 30 minutes: after that it is history, not a warning. */
+const val PREDICTED_ALERT_MINUTES = 30L
+
+/**
+ * The pending alert to show first: the most severe, then the newest. Information
+ * alerts never pop up, and an old predicted low is left to the history.
+ */
+fun List<Alert>.mostUrgent(now: Instant): Alert? = asSequence()
+    .filter { it.severity != AlertSeverity.Info }
+    .filterNot { it.type == "predicted_low" && Duration.between(it.triggeredAt, now).toMinutes() >= PREDICTED_ALERT_MINUTES }
+    .sortedWith(compareByDescending<Alert> { it.severity }.thenByDescending { it.triggeredAt })
+    .firstOrNull()
+
+/**
+ * The alert the open sheet shows after the pending alerts are asked again
+ * ([pending] is null when that failed). The open one closes once it is handled
+ * elsewhere (no longer pending) or, for a predicted low, after its half hour; a
+ * more severe new one replaces it, so a critical low never waits behind a forecast
+ * warning. Alerts in [shown] were already shown and do not open again.
+ */
+fun nextAlertSheet(open: Alert?, pending: List<Alert>?, shown: Set<String>, now: Instant): Alert? {
+    val current = open?.takeIf { a ->
+        listOf(a).mostUrgent(now) != null && (pending == null || pending.any { it.id == a.id })
+    }
+    val next = pending?.filter { it.id !in shown }?.mostUrgent(now) ?: return current
+    return if (current == null || next.severity > current.severity) next else current
+}

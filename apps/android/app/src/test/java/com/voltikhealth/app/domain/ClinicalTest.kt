@@ -39,4 +39,54 @@ class ClinicalTest {
     @Test fun `minutes ago never goes negative for a clock slightly ahead`() {
         assertEquals(0, minutesAgo(reading(100, -2), NOW))
     }
+
+    private fun forecast(value: Int, low: Int, high: Int, risk: String = "none") =
+        Prediction(value, 30, ciLowMgDl = low, ciHighMgDl = high, predictedRisk = risk)
+
+    @Test fun `the forecast says "stays in range" only when everything does`() {
+        assertEquals(ForecastAdvice.StaysInRange, forecastAdvice(forecast(110, 95, 125), GlucoseStatus.InRange, t))
+        // In range now, a forecast in range, but an interval that reaches below the target
+        assertEquals(ForecastAdvice.MayDrop, forecastAdvice(forecast(80, 62, 95), GlucoseStatus.InRange, t))
+        assertEquals(ForecastAdvice.MayDrop, forecastAdvice(forecast(85, 58, 99, "imminent_hypoglycemia"), GlucoseStatus.InRange, t))
+        assertEquals(ForecastAdvice.MayRise, forecastAdvice(forecast(170, 150, 195), GlucoseStatus.InRange, t))
+        // Unknown risk: the numbers, no advice
+        assertEquals(ForecastAdvice.None, forecastAdvice(forecast(110, 95, 125, "unknown"), GlucoseStatus.InRange, t))
+    }
+
+    @Test fun `someone already low is never told to do nothing`() {
+        for (now in listOf(GlucoseStatus.Low, GlucoseStatus.CriticalLow)) {
+            assertEquals(ForecastAdvice.AlreadyLow, forecastAdvice(forecast(90, 80, 100), now, t))
+        }
+        assertEquals(ForecastAdvice.None, forecastAdvice(forecast(170, 150, 175), GlucoseStatus.High, t))
+        assertEquals(ForecastAdvice.MayDrop, forecastAdvice(forecast(120, 65, 160), GlucoseStatus.High, t))
+    }
+
+    @Test fun `a forecast is shown for 15 minutes`() {
+        val p = Prediction(100, 30, basedOnAt = NOW.minusSeconds(120), createdAt = NOW.minusSeconds(60))
+        assertEquals(true, p.isCurrent(NOW.plusSeconds(13 * 60)))
+        assertEquals(false, p.isCurrent(NOW.plusSeconds(15 * 60)))
+        assertEquals(NOW.plusSeconds(28 * 60), p.targetAt)
+    }
+
+    @Test fun `the most urgent alert comes first and an old predicted low is history`() {
+        fun alert(id: String, type: String, severity: AlertSeverity, minutesAgo: Long) =
+            Alert(id, type, severity, "", "", null, NOW.minusSeconds(minutesAgo * 60), pending = true)
+        val predicted = alert("p", "predicted_low", AlertSeverity.Warning, 1)
+        val critical = alert("c", "critical_low", AlertSeverity.Critical, 3)
+        assertEquals("c", listOf(predicted, critical).mostUrgent(NOW)?.id)
+        assertEquals("p", listOf(predicted, alert("i", "sensor_expiring", AlertSeverity.Info, 0)).mostUrgent(NOW)?.id)
+        assertEquals(null, listOf(alert("old", "predicted_low", AlertSeverity.Warning, 45)).mostUrgent(NOW))
+
+        // The open sheet after the pending alerts are asked again
+        val pending = listOf(predicted)
+        assertEquals("c", nextAlertSheet(predicted, pending + critical, setOf("p"), NOW)?.id) // a critical low replaces the warning
+        assertEquals("p", nextAlertSheet(predicted, pending + alert("w", "predicted_low", AlertSeverity.Warning, 0), setOf("p"), NOW)?.id)
+        assertEquals("c", nextAlertSheet(critical, listOf(critical, predicted), setOf("c"), NOW)?.id) // never the other way
+        assertEquals(null, nextAlertSheet(predicted, emptyList(), setOf("p"), NOW)) // handled elsewhere
+        assertEquals("p", nextAlertSheet(predicted, null, setOf("p"), NOW)?.id) // offline: stays
+        val old = alert("old", "predicted_low", AlertSeverity.Warning, 31)
+        assertEquals(null, nextAlertSheet(old, null, setOf("old"), NOW)) // its half hour has passed
+        assertEquals("p", nextAlertSheet(null, pending, emptySet(), NOW)?.id)
+        assertEquals(null, nextAlertSheet(null, pending, setOf("p"), NOW)) // shown once already
+    }
 }
