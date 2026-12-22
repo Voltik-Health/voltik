@@ -38,6 +38,9 @@ const (
 // lockKey serialises the test packages that share the database.
 const lockKey int64 = 78_0099
 
+// maxConns is the size of each pool, the default of the API.
+const maxConns = 10
+
 // Tables filled by the migrations: kept between tests.
 var referenceTables = []string{
 	"schema_migrations", "identity_providers", "genders", "diabetes_types", "therapy_types",
@@ -80,7 +83,7 @@ func run(m *testing.M) int {
 	if err := migrateUp(ownerURL); err != nil {
 		return fail(err)
 	}
-	if owner, err = database.Open(ctx, ownerURL); err != nil {
+	if owner, err = database.Open(ctx, ownerURL, maxConns); err != nil {
 		return fail(err)
 	}
 	defer owner.Close()
@@ -157,7 +160,7 @@ func API(t *testing.T) *pgxpool.Pool {
 	Exec(t, `TRUNCATE `+tables+` RESTART IDENTITY CASCADE`)
 	Exec(t, `DELETE FROM legal_documents WHERE version <> '1.0'`) // versions added by tests
 
-	pool, err := database.Open(ctx, apiURL)
+	pool, err := database.Open(ctx, apiURL, maxConns)
 	if err != nil {
 		t.Fatal(err)
 	}

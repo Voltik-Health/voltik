@@ -24,17 +24,35 @@ const latestGlucose = `
 	 WHERE gr.patient_id = p.id AND gr.deleted_at IS NULL
 	 ORDER BY gr.measured_at DESC, gr.id DESC LIMIT 1`
 
+// listTimeout is how long a query of a list may last, and how long a
+// clinician's list may wait for its turn.
+const listTimeout = 15 * time.Second
+
 // readList runs fn, which reads a list of followed patients, in a transaction
 // whose queries stop after 15 seconds. The lists read the glucose of every
 // patient of the caller and share a pool of few connections with the rest of
 // the API, so a slow one must not keep its connection.
 func (s *Store) readList(ctx context.Context, fn func(pgx.Tx) error) error {
 	return database.WithTx(ctx, s.pool, func(tx pgx.Tx) error {
-		if _, err := tx.Exec(ctx, `SET LOCAL statement_timeout = '15s'`); err != nil {
+		if _, err := tx.Exec(ctx, fmt.Sprintf(`SET LOCAL statement_timeout = %d`, listTimeout.Milliseconds())); err != nil {
 			return err
 		}
 		return fn(tx)
 	})
+}
+
+// waitForClinicianList takes a place among the clinicians' lists that run at
+// the same time, and returns how to give it back. After listTimeout without
+// one, the answer is 503 (database.IsUnavailable), like that of a slow query.
+func (s *Store) waitForClinicianList(ctx context.Context) (func(), error) {
+	ctx, cancel := context.WithTimeout(ctx, listTimeout)
+	defer cancel()
+	select {
+	case s.clinicianLists <- struct{}{}:
+		return func() { <-s.clinicianLists }, nil
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
 }
 
 // nameMatches keeps the patients whose name ($n) contains the search, without
@@ -161,8 +179,13 @@ const rangeTime = `
 // follow-ups (UC138), those with the most time below range first. It records
 // realtime_glucose_view for every patient it returns.
 func (s *Store) ListClinicianPatients(ctx context.Context, userID uuid.UUID, q domain.PatientListQuery, now time.Time, meta domain.RequestMeta) ([]domain.ClinicianPatient, error) {
+	done, err := s.waitForClinicianList(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer done()
 	var out []domain.ClinicianPatient
-	err := s.readList(ctx, func(tx pgx.Tx) error {
+	err = s.readList(ctx, func(tx pgx.Tx) error {
 		rows, err := tx.Query(ctx, `
 			SELECT assignment_id, patient_id, full_name, birth_date, diabetes_type, start_date,
 			       target_min, target_max, critical_low, critical_high, value_mg_dl, trend, measured_at,

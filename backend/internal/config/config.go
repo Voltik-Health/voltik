@@ -7,18 +7,29 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"strconv"
 	"strings"
 )
 
 // Shortest JWT_SECRET accepted: HS256 needs at least 256 bits.
 const minJWTSecretLength = 32
 
+// Connections of each API instance. PostgreSQL accepts 100 in all by default,
+// shared by the instances (two during a blue/green deploy) and the people
+// connected to it.
+const (
+	defaultDatabaseMaxConns = 10
+	minDatabaseMaxConns     = 4
+	maxDatabaseMaxConns     = 40
+)
+
 type Config struct {
-	Environment string          // local | staging | production
-	Port        string          // HTTP port inside the container
-	DatabaseURL string          // connection URL, using the voltik_api role
-	CORSOrigins map[string]bool // frontend origins allowed to call the API
-	JWTSecret   []byte          // signs the Voltik session tokens
+	Environment      string          // local | staging | production
+	Port             string          // HTTP port inside the container
+	DatabaseURL      string          // connection URL, using the voltik_api role
+	DatabaseMaxConns int32           // connections in the pool of this instance
+	CORSOrigins      map[string]bool // frontend origins allowed to call the API
+	JWTSecret        []byte          // signs the Voltik session tokens
 
 	// Sign-in providers. A provider without configuration answers 503.
 	GoogleClientIDs   []string // web and Android OAuth client IDs
@@ -84,6 +95,15 @@ func Load() (Config, error) {
 	}
 	if c.DatabaseURL == "" {
 		errs = append(errs, errors.New("DATABASE_URL is required"))
+	}
+	c.DatabaseMaxConns = defaultDatabaseMaxConns
+	if raw := strings.TrimSpace(os.Getenv("DATABASE_MAX_CONNS")); raw != "" {
+		n, err := strconv.Atoi(raw)
+		if err != nil || n < minDatabaseMaxConns || n > maxDatabaseMaxConns {
+			errs = append(errs, fmt.Errorf("DATABASE_MAX_CONNS must be a number from %d to %d, not %q", minDatabaseMaxConns, maxDatabaseMaxConns, raw))
+		} else {
+			c.DatabaseMaxConns = int32(n)
+		}
 	}
 	if len(c.JWTSecret) < minJWTSecretLength {
 		errs = append(errs, fmt.Errorf("JWT_SECRET must have at least %d characters (openssl rand -hex 32)", minJWTSecretLength))

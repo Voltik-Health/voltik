@@ -23,10 +23,14 @@ import (
 // Store runs the queries of every service.
 type Store struct {
 	pool *pgxpool.Pool
+	// clinicianLists has a place for each clinician's list that may run at the
+	// same time: half the pool. Each one reads 14 days of every patient, and the
+	// readings, the alerts and /v1/health must always find a connection.
+	clinicianLists chan struct{}
 }
 
 func New(pool *pgxpool.Pool) *Store {
-	return &Store{pool: pool}
+	return &Store{pool: pool, clinicianLists: make(chan struct{}, max(1, pool.Config().MaxConns/2))}
 }
 
 // Ping checks that the database answers.

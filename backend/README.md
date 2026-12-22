@@ -50,6 +50,7 @@ Without the provider variables, every sign-in answers 503 `provider_unavailable`
 | `ENVIRONMENT` | | `local` (default), `staging` or `production` |
 | `PORT` | | HTTP port, default `8080` |
 | `DATABASE_URL` | yes | Connection URL with the `voltik_api` role |
+| `DATABASE_MAX_CONNS` | | Connections of each API instance, from 4 to 40. Default 10. PostgreSQL accepts 100 in all, and a blue/green deploy runs two instances |
 | `JWT_SECRET` | yes | Signs the session tokens. At least 32 characters (`openssl rand -hex 32`), different in every environment |
 | `CORS_ORIGINS` | | Comma-separated frontend origins allowed to call the API |
 | `GOOGLE_CLIENT_IDS` | | Comma-separated OAuth client IDs (web and Android) |
