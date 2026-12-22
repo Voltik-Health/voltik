@@ -323,6 +323,12 @@ func TestSensorMonitor(t *testing.T) {
 	if d := items(manuel.must(200, "GET", "/v1/me/devices", ""))[0]; field(d, "connection_status") != "disconnected" {
 		t.Fatalf("device = %v", d)
 	}
+	// A warning that failed after the sensor was marked disconnected is raised on the next run
+	dbtest.Exec(t, `DELETE FROM alerts WHERE alert_type = 'sensor_disconnected'`)
+	api.alerts.CheckSensors(context.Background())
+	if n := len(items(manuel.must(200, "GET", "/v1/me/alerts?alert_type=sensor_disconnected", ""))); n != 1 {
+		t.Fatalf("lost disconnection alert raised again: %d", n)
+	}
 	// Readings again: the sensor is active and the alert resolved by itself (UC092 A1)
 	manuel.must(200, "POST", "/v1/me/glucose-readings/batch", `{"readings":[`+readingJSON("r2", time.Now().UTC(), 118, id(sensor))+`]}`)
 	if n := len(items(manuel.must(200, "GET", "/v1/me/alerts?alert_type=sensor_disconnected&ack_status=resolved", ""))); n != 1 {

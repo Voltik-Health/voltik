@@ -45,7 +45,8 @@ const (
 const (
 	// An alert of the same type raised in this window is not repeated: a
 	// pending one gets the new value, and one already acknowledged or
-	// resolved stays as it is. A dismissed one (a false alarm) does not count.
+	// resolved stays as it is. A dismissed one (a false alarm) does not count,
+	// except for forecasts: a false forecast warning still waits its 30 minutes.
 	AlertRepeatWindow = 30 * time.Minute
 	// A reading older than this when its alert is raised is told in the past
 	// tense ("Às 14:05 a glicemia esteve em ...").
@@ -166,15 +167,16 @@ type AlertFilter struct {
 
 // NewAlert is an alert about to be raised.
 type NewAlert struct {
-	PatientID       uuid.UUID
-	Type            string
-	Severity        string
-	Title           string
-	Message         string
-	SuggestedAction *string
-	TriggeredAt     time.Time
-	SourceReadingID *int64
-	DeviceID        *uuid.UUID
+	PatientID          uuid.UUID
+	Type               string
+	Severity           string
+	Title              string
+	Message            string
+	SuggestedAction    *string
+	TriggeredAt        time.Time
+	SourceReadingID    *int64
+	SourcePredictionID *int64
+	DeviceID           *uuid.UUID
 	// Escalate: critical alerts are escalated by SMS if nobody acknowledges them.
 	Escalate bool
 }
@@ -276,6 +278,26 @@ func SensorExpiringAlert(d Device, now time.Time) NewAlert {
 		Message:     "O sensor expira " + when + ". Tenha um sensor novo à mão.",
 		TriggeredAt: now,
 		DeviceID:    &id,
+	}
+}
+
+// PredictedLowAlert builds the warning raised when a forecast shows a risk of
+// hypoglycaemia (DVT-81). The time in the text is when the forecast is for, not
+// "in 30 minutes": the reading it starts from can be a few minutes old.
+func PredictedLowAlert(p GlucosePrediction, now time.Time) NewAlert {
+	id := p.ID
+	return NewAlert{
+		PatientID: p.PatientID,
+		Type:      AlertPredictedLow,
+		Severity:  SeverityWarning,
+		Title:     "Risco de hipoglicemia",
+		Message: fmt.Sprintf(
+			"A previsão para as %s é de cerca de %d mg/dL (entre %d e %d mg/dL). A glicemia pode descer abaixo do intervalo alvo.",
+			p.TargetTime().In(Lisbon).Format("15:04"), p.PredictedMgDl, p.CiLowMgDl, p.CiHighMgDl,
+		),
+		SuggestedAction:    ptrTo("Confirme a glicemia com uma picada no dedo e siga o plano para hipoglicemia combinado com o seu médico."),
+		TriggeredAt:        now,
+		SourcePredictionID: &id,
 	}
 }
 

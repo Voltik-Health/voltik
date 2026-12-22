@@ -78,6 +78,7 @@ import com.voltikhealth.app.ui.kit.LeadIcon
 import com.voltikhealth.app.ui.kit.LocalToaster
 import com.voltikhealth.app.ui.kit.Loaded
 import com.voltikhealth.app.ui.kit.Muted
+import com.voltikhealth.app.ui.kit.timeOf
 import com.voltikhealth.app.ui.kit.PlainInput
 import com.voltikhealth.app.ui.kit.ScrollBody
 import com.voltikhealth.app.ui.kit.Sheet
@@ -127,7 +128,10 @@ fun AlertSheet(alert: Alert, onConfirm: () -> Unit, onLogCarbs: () -> Unit, onDe
         Display(alert.title, 22, Modifier.padding(bottom = 8.dp))
         Body(alert.message, Modifier.padding(bottom = 6.dp), size = 18, lineHeight = 1.45)
         val low = alert.isLow()
-        if (low) Body(stringResource(R.string.alert_hypo_suggestion, DEFAULT_HYPO_CARBS_G), Modifier.padding(bottom = 6.dp), size = 18, lineHeight = 1.45)
+        // A predicted low is a warning, not a low yet: its advice (confirm with a
+        // fingerstick, then the hypo plan) comes from the API, with no quantities.
+        if (alert.type == "critical_low") Body(stringResource(R.string.alert_hypo_suggestion, DEFAULT_HYPO_CARBS_G), Modifier.padding(bottom = 6.dp), size = 18, lineHeight = 1.45)
+        Muted(stringResource(R.string.alert_raised_at, timeOf(alert.triggeredAt)), Modifier.padding(bottom = 6.dp))
         // The API's own wording (iris_suggested_action), the same as the push; for a low
         // without it, the reminder of the plan agreed with the doctor.
         val action = alert.suggestedAction ?: if (low) stringResource(R.string.alert_follow_plan) else null

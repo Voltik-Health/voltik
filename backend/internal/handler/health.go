@@ -118,6 +118,21 @@ func (s *Server) GetLatestGlucoseReading(ctx context.Context, _ api.GetLatestGlu
 	return api.GetLatestGlucoseReading200JSONResponse(toGlucoseReading(r)), nil
 }
 
+func (s *Server) GetLatestPrediction(ctx context.Context, _ api.GetLatestPredictionRequestObject) (api.GetLatestPredictionResponseObject, error) {
+	a, err := account(ctx)
+	if err != nil {
+		return nil, err
+	}
+	p, err := s.predictions.Latest(ctx, a)
+	if errors.Is(err, domain.ErrNotFound) {
+		return api.GetLatestPrediction204Response{}, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return api.GetLatestPrediction200JSONResponse(toGlucosePrediction(p)), nil
+}
+
 func (s *Server) GetGlucoseSeries(ctx context.Context, req api.GetGlucoseSeriesRequestObject) (api.GetGlucoseSeriesResponseObject, error) {
 	a, err := account(ctx)
 	if err != nil {

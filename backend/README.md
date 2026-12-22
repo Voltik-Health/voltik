@@ -19,6 +19,7 @@ Clean Architecture: each layer only calls the one below it.
 | `internal/push/` | Firebase Cloud Messaging (HTTP v1) and the outbox of alert pushes ([ADR 0008](../docs/adr/0008-alerts-push-and-escalation.md)). |
 | `internal/sms/` | Escalation texts: log only, or Twilio, and its delivery receipts. |
 | `internal/simulator/` | CGM simulator of the demo sensors in staging, with the traces of `tools/cgm-traces` ([ADR 0009](../docs/adr/0009-cgm-data-sources.md)). |
+| `internal/prediction/` | 30-minute glucose forecast (DVT-81): after each new sensor reading, asks the ML service (`ml/`) and saves the result; raises `predicted_low` when a drop below the range is likely. See [docs/prediction.md](../docs/prediction.md). |
 | `internal/gemini/` | Gemini client: meal photos and report summaries. Iris (DVT-84) reuses it. |
 | `internal/openfoodfacts/` | Packaged products by barcode. |
 | `internal/reportpdf/` | PDF of a clinical report, with the AGP chart. |
@@ -63,6 +64,7 @@ Without the provider variables, every sign-in answers 503 `provider_unavailable`
 | `SMS_PROVIDER` | | `log` (default: texts only in the log, recorded as failed because nobody receives them) or `twilio`. In production `log` is allowed until there is a provider account, with an ERROR in the log at start-up |
 | `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_FROM` | with `twilio` | Twilio account and sender (number or alphanumeric id) |
 | `SIMULATOR_ENABLED` | | `true` feeds the demo sensors (staging only; refused in production) |
+| `ML_SERVICE_URL` | | Address of the forecast service, e.g. `http://voltik-ml-staging:5000` (must start with `http://` or `https://`). Empty: no forecasts; `GET /v1/me/predictions/latest` answers 204 and the app hides the card |
 
 The values for staging and production live in each server's `.env` (voltik-infra), never in Git.
 
@@ -77,7 +79,12 @@ The API also runs these jobs. Each one is safe with several instances: the work 
 | Sensor monitor | 5 min | Sensors without data for 20 minutes, about to expire or expired |
 | Photo analysis | 15 s, and at once after an upload | Analyses meal photos with Gemini |
 | Post-meal impact | 5 min | Glucose change in the 2 hours after each meal |
+| Forecast | at once after each new sensor reading (not a fingerstick) | Up to 8 patients at a time, 4 s each; a reading that arrives during a forecast runs one more after it. A crash in one forecast stops only that one |
+| Forecast pruning | 1 h | Deletes forecasts older than 7 days, 5000 at a time, except those an alert points to |
+| Forecast warnings | 5 min | Resolves the `predicted_low` warnings nobody handled once their forecast time has passed, and hides them on the phones |
 | Weekly reports | 10 min | On Mondays from 06:00 (Portugal), last week's report for each patient who has readings. The report is saved first (which claims it), then Iris writes its summary |
+| Simulator | 1 min | Readings of the demo sensors (only with `SIMULATOR_ENABLED=true`) |
+| Retention | daily, 03:00 UTC | Erases the accounts deleted 30 days ago |
 
 On SIGTERM (a deployment), the API stops taking new work, lets each job finish what it is doing, gives back the pushes and texts it claimed and did not try, and waits up to 15 seconds.
 
@@ -90,8 +97,6 @@ On SIGTERM (a deployment), the API stops taking new work, lets each job finish w
 | Barcode lookups in Open Food Facts | 30 per user per hour (in memory, per instance) | 429 `rate_limited` |
 
 A 429 carries `Retry-After` in seconds.
-| Simulator | 1 min | Readings of the demo sensors (only with `SIMULATOR_ENABLED=true`) |
-| Retention | daily, 03:00 UTC | Erases the accounts deleted 30 days ago |
 
 ## Testing with a real CGM sensor
 

@@ -34,9 +34,10 @@ class DemoDataTest {
         assertEquals(112, day.last())
     }
 
-    @Test fun `home shows 112 falling slowly with a forecast of 98`() {
+    @Test fun `home shows 112 falling slowly with a forecast of a drop to 78`() {
         assertEquals(112, data.latest().valueMgDl)
-        assertEquals(98, data.prediction.valueMgDl)
+        assertEquals(78, data.prediction.valueMgDl)
+        assertEquals("imminent_hypoglycemia", data.prediction.predictedRisk)
         assertEquals(listOf(125, 122, 120, 117, 115, 112), data.range(NOW.minusSeconds(3600 * 3L), NOW).takeLast(6).map { it.valueMgDl })
         // The Início 24 h chart: the day curve before the last 3 hours, oldest first.
         val day = data.range(NOW.minusSeconds(3600 * 24L), NOW)

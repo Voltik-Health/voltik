@@ -24,6 +24,7 @@ type AlertStore interface {
 	ExpiringSensors(ctx context.Context, now time.Time) ([]domain.Device, error)
 	ExpireSensors(ctx context.Context, now time.Time) (int64, error)
 	EscalateNext(ctx context.Context, now time.Time) (bool, error)
+	CloseForecastAlerts(ctx context.Context, now time.Time) ([]uuid.UUID, error)
 }
 
 // Notifier sends informative pushes (best effort).
@@ -112,6 +113,26 @@ func (s *Alerts) tellOthers(alert domain.Alert, by uuid.UUID) {
 			"type": "alert_closed", "alert_id": alert.ID.String(), "ack_status": alert.AckStatus,
 		})
 	})
+}
+
+// CloseForecasts is the job that closes, every 5 minutes, the forecast warnings
+// whose time has passed, and hides them on the phones of everyone who got them.
+func (s *Alerts) CloseForecasts(ctx context.Context) {
+	ids, err := s.store.CloseForecastAlerts(ctx, s.now())
+	if err != nil {
+		s.log.Warn("alerts: could not close past forecast warnings", "error", err)
+		return
+	}
+	for _, id := range ids {
+		users, err := s.store.AlertUsers(ctx, id, uuid.Nil)
+		if err != nil {
+			s.log.Warn("alerts: could not read the recipients", "error", err)
+			continue
+		}
+		s.notifier.Notify(ctx, users, map[string]string{
+			"type": "alert_closed", "alert_id": id.String(), "ack_status": domain.AlertResolved,
+		})
+	}
 }
 
 // MarkNotification records that a notification reached the phone or was opened (UC121).

@@ -55,17 +55,15 @@ type HealthStore interface {
 // Waker is told when there is new work for a background worker.
 type Waker interface{ Wake() }
 
-// PredictionTrigger is told when a patient has new readings, so the
+// PredictionTrigger is told when a patient has new sensor readings, so the
 // prediction service can forecast the next 30 minutes (SRS UC112).
-//
-// DVT-81 (prediction service) implements it with the Go client of the
-// service. Until then NoPredictions does nothing. It must never block the
-// ingestion (RNF09): run the call in the background, with a timeout.
+// internal/prediction implements it (DVT-81). It must never block the
+// ingestion (RNF09): it runs the call in the background, with a timeout.
 type PredictionTrigger interface {
 	ReadingsArrived(ctx context.Context, patientID uuid.UUID)
 }
 
-// NoPredictions is the PredictionTrigger used until DVT-81 plugs in.
+// NoPredictions makes no forecast (tests, and NewHealth without a trigger).
 type NoPredictions struct{}
 
 func (NoPredictions) ReadingsArrived(context.Context, uuid.UUID) {}
@@ -385,7 +383,14 @@ func (h *Health) afterReadings(ctx context.Context, patientID uuid.UUID, inserte
 	if len(inserted) == 0 {
 		return
 	}
-	defer h.predictions.ReadingsArrived(ctx, patientID)
+	// Forecasts start from sensor readings only (ADR 0010): a fingerstick would
+	// redo the last forecast and keep it showing 15 more minutes.
+	for _, r := range inserted {
+		if r.Source != domain.SourceManual {
+			defer h.predictions.ReadingsArrived(ctx, patientID)
+			break
+		}
+	}
 	card, err := h.store.PatientCard(ctx, patientID)
 	if err != nil {
 		h.log.Error("alerts: could not read the patient's limits", "error", err)

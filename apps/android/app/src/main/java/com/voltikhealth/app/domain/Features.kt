@@ -1,5 +1,6 @@
 package com.voltikhealth.app.domain
 
+import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
@@ -28,8 +29,48 @@ fun initialsOf(name: String): String =
 
 // ---------- home ----------
 
-/** The server's forecast of the glucose in [minutesAhead] minutes. */
-data class Prediction(val valueMgDl: Int, val minutesAhead: Int, val curve: List<Int>)
+/**
+ * The server's experimental forecast: about [valueMgDl] at [basedOnAt] + [minutesAhead],
+ * with its 80% interval. [basedOnAt] and [createdAt] are null in the example data.
+ */
+data class Prediction(
+    val valueMgDl: Int,
+    val minutesAhead: Int,
+    val curve: List<Int> = emptyList(),
+    val ciLowMgDl: Int? = null,
+    val ciHighMgDl: Int? = null,
+    val predictedRisk: String = "none",
+    val basedOnAt: Instant? = null,
+    val createdAt: Instant? = null,
+) {
+    /** When the forecast is for. */
+    val targetAt: Instant? get() = basedOnAt?.plus(Duration.ofMinutes(minutesAhead.toLong()))
+
+    /** A forecast is shown for 15 minutes, like the API serves it: never an old one as current. */
+    fun isCurrent(now: Instant): Boolean =
+        createdAt == null || Duration.between(createdAt, now) < Duration.ofMinutes(FRESH_MINUTES)
+
+    companion object {
+        const val FRESH_MINUTES = 15L
+    }
+}
+
+/** What the forecast card tells the person, besides the numbers. */
+enum class ForecastAdvice { StaysInRange, MayDrop, MayRise, AlreadyLow, None }
+
+/**
+ * The advice of the forecast card. It looks at the glucose now and at the whole
+ * interval, not only at the point forecast: "stays in range" only when everything
+ * says so, and never to someone who is already low.
+ */
+fun forecastAdvice(p: Prediction, now: GlucoseStatus, t: Thresholds): ForecastAdvice = when {
+    now == GlucoseStatus.Low || now == GlucoseStatus.CriticalLow -> ForecastAdvice.AlreadyLow
+    p.predictedRisk == "imminent_hypoglycemia" || (p.ciLowMgDl ?: p.valueMgDl) < t.targetMin -> ForecastAdvice.MayDrop
+    now == GlucoseStatus.High || now == GlucoseStatus.CriticalHigh -> ForecastAdvice.None
+    (p.ciHighMgDl ?: p.valueMgDl) > t.targetMax -> ForecastAdvice.MayRise
+    now == GlucoseStatus.InRange && p.predictedRisk == "none" -> ForecastAdvice.StaysInRange
+    else -> ForecastAdvice.None
+}
 
 // ---------- diary ----------
 
