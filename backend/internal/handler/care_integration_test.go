@@ -445,3 +445,17 @@ func TestQueuedTextFollowsTheNewLevel(t *testing.T) {
 		t.Fatalf("texts: %v", texts.bodies)
 	}
 }
+
+// A code longer than the contract allows is a mistake in the request, not one
+// of the 10 wrong codes.
+func TestCodesThatAreTooLong(t *testing.T) {
+	api := newFullAPI(t)
+	manuel := signUpPatient(t, api, "manuel", "1968-03-02")
+	expectCode(t, manuel, 400, "validation_failed", "POST", "/v1/care-invites/accept", `{"code":"`+strings.Repeat("A", 21)+`"}`)
+	expectCode(t, manuel, 400, "validation_failed", "POST", "/v1/me/license", `{"code":"`+strings.Repeat("A", 31)+`"}`)
+	if n := dbtest.Count(t, `SELECT count(*) FROM failed_code_attempts`); n != 0 {
+		t.Fatalf("%d attempts counted, want 0", n)
+	}
+	expectCode(t, manuel, 404, "invite_not_found", "POST", "/v1/care-invites/accept", `{"code":"`+strings.Repeat("A", 20)+`"}`)
+	expectCode(t, manuel, 404, "code_not_found", "POST", "/v1/me/license", `{"code":"`+strings.Repeat("A", 30)+`"}`)
+}

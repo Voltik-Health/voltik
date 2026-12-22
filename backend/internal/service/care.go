@@ -35,6 +35,7 @@ type CareStore interface {
 	PatientProfile(ctx context.Context, patientID uuid.UUID) (domain.Patient, error)
 	UpdateClinicalNotes(ctx context.Context, userID, patientID uuid.UUID, notes *string, meta domain.RequestMeta) (*string, time.Time, error)
 	NextConsultation(ctx context.Context, assignmentID uuid.UUID, now time.Time) (*time.Time, error)
+	CheckCursor(cursor string) error
 	ListAlerts(ctx context.Context, patientID uuid.UUID, f domain.AlertFilter) ([]domain.Alert, string, error)
 	ListCaregivingAlerts(ctx context.Context, userID uuid.UUID, f domain.AlertFilter, meta domain.RequestMeta) ([]domain.FollowedAlert, string, error)
 	LatestReading(ctx context.Context, patientID uuid.UUID) (domain.GlucoseReading, error)
@@ -141,6 +142,9 @@ func (c *Care) CancelInvite(ctx context.Context, a domain.Account, inviteID uuid
 
 // AcceptInvite links the caller to the patient of the code, and tells the patient.
 func (c *Care) AcceptInvite(ctx context.Context, a domain.Account, code string) (domain.AcceptedInvite, error) {
+	if err := domain.CheckCodeLength(code, domain.MaxInviteCodeInput); err != nil {
+		return domain.AcceptedInvite{}, err
+	}
 	code = domain.NormalizeCode(code)
 	if code == "" {
 		return domain.AcceptedInvite{}, domain.Invalid("code", "must not be blank")

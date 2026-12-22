@@ -109,18 +109,9 @@ func (s *Store) ReportByID(ctx context.Context, id uuid.UUID) (domain.Report, er
 
 // ListReports returns one page of the patient's live reports, newest first (UC149).
 func (s *Store) ListReports(ctx context.Context, patientID uuid.UUID, limit int, cursor string) ([]domain.Report, string, error) {
-	var afterAt *time.Time
-	var afterID *uuid.UUID
-	if cursor != "" {
-		t, raw, err := decodeCursor(cursor)
-		if err != nil {
-			return nil, "", err
-		}
-		id, err := uuid.Parse(raw)
-		if err != nil {
-			return nil, "", domain.Invalid("cursor", "is not a cursor returned by the API")
-		}
-		afterAt, afterID = &t, &id
+	afterAt, afterID, err := alertCursor(cursor)
+	if err != nil {
+		return nil, "", err
 	}
 	rows, err := s.pool.Query(ctx, `SELECT `+reportColumns+` FROM clinical_reports r
 		 WHERE r.patient_id = $1 AND r.deleted_at IS NULL

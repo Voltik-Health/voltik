@@ -391,3 +391,14 @@ func TestReportsOfFollowedPatients(t *testing.T) {
 	expectCode(t, f.rita, 429, "rate_limited", "POST", "/v1/patients/"+f.rosaID+"/reports", period)
 	expectCode(t, f.rosa, 429, "rate_limited", "POST", "/v1/me/reports", period)
 }
+
+// A wrong cursor is a 400 that reads nothing, so nothing is recorded.
+func TestWrongCursorIsNotARead(t *testing.T) {
+	f := newFollowedPatients(t)
+	for _, list := range []string{"alerts", "reports"} {
+		expectCode(t, f.rita, 400, "validation_failed", "GET", "/v1/patients/"+f.rosaID+"/"+list+"?cursor=zz", "")
+	}
+	if n := dbtest.Count(t, `SELECT count(*) FROM data_access_audit_log WHERE actor_user_id = $1`, f.ritaID); n != 0 {
+		t.Fatalf("%d reads recorded, want 0", n)
+	}
+}

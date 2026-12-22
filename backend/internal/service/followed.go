@@ -132,6 +132,10 @@ func (c *Care) UpdateClinicalNotes(ctx context.Context, a domain.Account, patien
 
 // PatientAlerts is a followed patient's alert history (UC067, UC139).
 func (c *Care) PatientAlerts(ctx context.Context, a domain.Account, patientID uuid.UUID, f domain.AlertFilter, meta domain.RequestMeta) ([]domain.Alert, string, error) {
+	// Before the read is recorded: a wrong cursor reads nothing.
+	if err := c.store.CheckCursor(f.Cursor); err != nil {
+		return nil, "", err
+	}
 	acc, err := c.store.OpenPatient(ctx, a.ID, patientID, domain.ViewAlerts, meta)
 	if err != nil {
 		return nil, "", err
@@ -146,6 +150,9 @@ func (c *Care) PatientAlerts(ctx context.Context, a domain.Account, patientID uu
 // PatientReports lists a followed patient's reports, for the clinician and
 // caregivers with full_access (UC149).
 func (c *Care) PatientReports(ctx context.Context, a domain.Account, patientID uuid.UUID, limit int, cursor string, meta domain.RequestMeta) ([]domain.Report, string, error) {
+	if err := c.store.CheckCursor(cursor); err != nil {
+		return nil, "", err
+	}
 	if _, err := c.store.OpenPatient(ctx, a.ID, patientID, domain.ViewReports, meta); err != nil {
 		return nil, "", err
 	}

@@ -6,6 +6,7 @@ import (
 	"io"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/google/uuid"
 )
@@ -154,6 +155,22 @@ func NewInviteCode(random io.Reader) (string, error) {
 		b[i] = InviteCodeAlphabet[int(b[i])%len(InviteCodeAlphabet)]
 	}
 	return string(b), nil
+}
+
+// The longest codes a person may type, spaces and dashes included (maxLength
+// in the contract).
+const (
+	MaxInviteCodeInput  = 20
+	MaxCompanyCodeInput = 30
+)
+
+// CheckCodeLength checks a code as typed. One that is too long is a mistake
+// in the request, not a wrong code: it does not count towards the limit.
+func CheckCodeLength(code string, maxLength int) error {
+	if utf8.RuneCountInString(code) > maxLength {
+		return Invalid("code", fmt.Sprintf("must be at most %d characters", maxLength))
+	}
+	return nil
 }
 
 // NormalizeCode is a code as typed by a person: upper case, without spaces

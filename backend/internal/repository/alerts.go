@@ -217,7 +217,7 @@ const alertPage = `
 		   AND ($7::timestamptz IS NULL OR (a.triggered_at, a.id) < ($7, $8))
 		 ORDER BY a.triggered_at DESC, a.id DESC LIMIT $9`
 
-// alertCursor reads the cursor of a page of alerts; both are nil on the first.
+// alertCursor reads the cursor of a page of alerts or reports; both are nil on the first.
 func alertCursor(cursor string) (*time.Time, *uuid.UUID, error) {
 	if cursor == "" {
 		return nil, nil, nil
@@ -231,6 +231,13 @@ func alertCursor(cursor string) (*time.Time, *uuid.UUID, error) {
 		return nil, nil, domain.Invalid("cursor", "is not a cursor returned by the API")
 	}
 	return &t, &id, nil
+}
+
+// CheckCursor is the 400 of a cursor that no list of alerts or reports
+// returned, for callers that must know before they record the read.
+func (s *Store) CheckCursor(cursor string) error {
+	_, _, err := alertCursor(cursor)
+	return err
 }
 
 // ListAlerts returns one page of the patient's alerts, newest first (UC120),

@@ -24,6 +24,9 @@ func (c *Care) RedeemCode(ctx context.Context, a domain.Account, code string) (d
 	if err != nil {
 		return domain.License{}, err
 	}
+	if err := domain.CheckCodeLength(code, domain.MaxCompanyCodeInput); err != nil {
+		return domain.License{}, err
+	}
 	code = domain.NormalizeCompanyCode(code)
 	if code == "" {
 		return domain.License{}, domain.Invalid("code", "must not be blank")

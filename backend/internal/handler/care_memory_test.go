@@ -379,6 +379,8 @@ func (m *memCare) NextConsultation(context.Context, uuid.UUID, time.Time) (*time
 	return nil, nil
 }
 
+func (m *memCare) CheckCursor(string) error { return nil }
+
 func (m *memCare) ListAlerts(_ context.Context, patientID uuid.UUID, _ domain.AlertFilter) ([]domain.Alert, string, error) {
 	v := memReading
 	return []domain.Alert{{ID: uuid.New(), PatientID: patientID, Type: "critical_low", Severity: "critical",
