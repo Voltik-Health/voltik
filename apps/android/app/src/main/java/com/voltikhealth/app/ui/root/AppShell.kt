@@ -311,7 +311,9 @@ private fun PatientAlerts(env: AppEnv) {
         if (env.isDemo) delay(15_000)
         while (true) {
             // Asked also while a sheet is open: a critical low replaces a forecast warning.
-            val next = nextAlertSheet(alert, env.repos.alerts.pending().getOrNull(), shown, env.clock.instant())
+            // The open sheet is read after the answer: it may have been confirmed meanwhile.
+            val pending = env.repos.alerts.pending().getOrNull()
+            val next = nextAlertSheet(alert, pending, shown, env.clock.instant())
             if (next != null && next.id != alert?.id) shown = shown + next.id
             alert = next
             delay(if (env.isDemo) 60_000 else 30_000)

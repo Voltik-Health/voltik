@@ -26,7 +26,7 @@ The pending push rows are the **outbox**:
 **Forecast alerts (`predicted_low`, DVT-81).** The forecast service ([ADR 0010](0010-glucose-forecast-service.md)) raises them through the same outbox, with these differences:
 - severity `warning`, so there is **no SMS escalation**: it is a forecast, not a measured value;
 - sent with high priority, so it wakes the phone, and with a time-to-live that ends at the forecast time (the reading it starts from + 30 minutes): a warning is useless later, so FCM drops it instead of delivering it late, and one still queued then is not sent. The app files it in the critical channel and stops showing it after 30 minutes; a job resolves it on the server once its time has passed, so it no longer counts as pending;
-- one per patient every 30 minutes (`source_prediction_id` instead of a reading), also when the last one was dismissed as a false alarm; a pending one gets the newer forecast's text;
+- one per patient every 30 minutes (`source_prediction_id` instead of a reading), also when the last one was dismissed as a false alarm; a pending one gets the newer forecast's text and time;
 - none while a `critical_low` of the last 30 minutes is pending (SRS UC115 A1);
 - only when the glucose is not low yet (at or above `target_min`, above the range too). Below it, the measured-value alerts already apply.
 

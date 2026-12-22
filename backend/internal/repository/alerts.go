@@ -176,7 +176,10 @@ func (s *Store) RaiseAlert(ctx context.Context, n domain.NewAlert, now time.Time
 		switch {
 		case err == nil:
 			if status == domain.AlertPending {
-				_, err = tx.Exec(ctx, `UPDATE alerts SET message = $2 WHERE id = $1`, id, n.Message)
+				// A forecast warning also moves to the newer forecast, whose time its text now shows.
+				_, err = tx.Exec(ctx, `
+					UPDATE alerts SET message = $2, source_prediction_id = COALESCE($3, source_prediction_id)
+					 WHERE id = $1`, id, n.Message, n.SourcePredictionID)
 			}
 			return err
 		case !errors.Is(err, pgx.ErrNoRows):

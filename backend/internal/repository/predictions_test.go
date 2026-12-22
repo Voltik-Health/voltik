@@ -102,7 +102,8 @@ func TestPredictionContextAndForecasts(t *testing.T) {
 	if err != nil || n != 1 {
 		t.Fatalf("deleted %d, %v: want only the forecast without an alert", n, err)
 	}
-	if left := dbtest.Count(t, `SELECT count(*) FROM glucose_predictions WHERE id = $1`, saved.ID); left != 1 {
+	// The pending warning moved to the newer forecast
+	if left := dbtest.Count(t, `SELECT count(*) FROM glucose_predictions WHERE id = $1`, again.ID); left != 1 {
 		t.Fatal("the forecast of an alert must stay")
 	}
 }
@@ -180,5 +181,22 @@ func TestForecastWarnings(t *testing.T) {
 	}
 	if n := dbtest.Count(t, `SELECT count(*) FROM alerts WHERE id = $1 AND ack_status = 'resolved'`, past.ID); n != 1 {
 		t.Fatal("the past warning must be resolved")
+	}
+
+	// A newer forecast updates the text of a pending warning, and the time it closes at
+	r := createPatient(t, s, createAccount(t, s, "google", "g-newer", nil).ID)
+	first, _, err := s.RaiseAlert(ctx, domain.PredictedLowAlert(forecast(r.ID, now), now), now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	later := now.Add(20 * time.Minute)
+	if _, created, err := s.RaiseAlert(ctx, domain.PredictedLowAlert(forecast(r.ID, later), later), later); err != nil || created {
+		t.Fatalf("created=%v err=%v, want the pending warning updated", created, err)
+	}
+	if closed, err := s.CloseForecastAlerts(ctx, now.Add(31*time.Minute)); err != nil || len(closed) != 0 {
+		t.Fatalf("closed = %v, err = %v: its text shows the newer forecast's time", closed, err)
+	}
+	if closed, err := s.CloseForecastAlerts(ctx, now.Add(51*time.Minute)); err != nil || len(closed) != 1 || closed[0] != first.ID {
+		t.Fatalf("closed = %v, err = %v, want the warning after the newer time", closed, err)
 	}
 }
