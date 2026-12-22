@@ -414,3 +414,34 @@ func TestEndAssignment(t *testing.T) {
 		}
 	}
 }
+
+// smsBodies accepts every text and keeps what it says.
+type smsBodies struct{ bodies []string }
+
+func (*smsBodies) Name() string { return "log" }
+
+func (s *smsBodies) Send(_ context.Context, _, body string) (string, error) {
+	s.bodies = append(s.bodies, body)
+	return "", nil
+}
+
+// A text queued before the caregiver was moved to alerts_only goes out
+// without the glucose value.
+func TestQueuedTextFollowsTheNewLevel(t *testing.T) {
+	api := newFullAPI(t)
+	ctx := context.Background()
+	manuel := signUpPatient(t, api, "manuel", "1968-03-02")
+	ana, anaID := signIn(t, api, "ana")
+	link := accept(ana, manuel, `{"invite_type":"caregiver","permission_level":"full_access"}`)["link_id"].(string)
+	dbtest.Exec(t, `UPDATE users SET phone = '+351912000001' WHERE id = $1`, anaID)
+	manuel.must(201, "POST", "/v1/me/glucose-readings", `{"idempotency_key":"m1","measured_at":"`+at(time.Now().UTC())+`","value_mg_dl":45}`)
+	dbtest.Exec(t, `UPDATE alerts SET next_escalation_at = now() - interval '1 second' WHERE next_escalation_at IS NOT NULL`)
+	api.alerts.Escalate(ctx)
+	manuel.must(200, "PATCH", "/v1/me/caregivers/"+link, `{"permission_level":"alerts_only"}`)
+
+	texts := &smsBodies{}
+	sms.NewOutbox(api.store, texts, discard()).Drain(ctx)
+	if len(texts.bodies) != 1 || strings.Contains(texts.bodies[0], "mg/dL") {
+		t.Fatalf("texts: %v", texts.bodies)
+	}
+}

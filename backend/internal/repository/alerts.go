@@ -725,6 +725,8 @@ func (s *Store) EscalateNext(ctx context.Context, now time.Time) (found bool, er
 // deleted, its alert was closed, the caregiver's link was revoked, or (for the
 // notice to a new emergency contact, which has no alert) the contact was
 // removed, turned the texts off or changed number meanwhile.
+// A caregiver who has alerts_only by now gets the text without the glucose
+// value, even if it was queued with it.
 func (s *Store) ClaimSMSJobs(ctx context.Context, now time.Time, limit int) ([]domain.SMSJob, error) {
 	if _, err := s.pool.Exec(ctx, `
 		WITH gave_up AS (
@@ -750,10 +752,13 @@ func (s *Store) ClaimSMSJobs(ctx context.Context, now time.Time, limit int) ([]d
 		            WHEN a.ack_status <> 'pending' THEN 'The alert was closed before the text was sent.'
 		            WHEN r.id IS NOT NULL AND (`+accessOf("r.user_id")+`) IS NULL
 		                 THEN 'The caregiver no longer follows the patient.'
-		            ELSE '' END
+		            ELSE '' END,
+		       COALESCE(r.id IS NOT NULL AND (`+accessOf("r.user_id")+`) = 'alerts_only', FALSE),
+		       COALESCE(pu.full_name, ''), COALESCE(a.alert_type, ''), COALESCE(gr.measured_at, c.created_at)
 		  FROM claimed c
 		  LEFT JOIN alerts a ON a.id = c.alert_id`+alertSources+`
 		  LEFT JOIN patients p ON p.id = COALESCE(c.patient_id, `+alertPatient+`)
+		  LEFT JOIN users pu ON pu.id = p.user_id
 		  LEFT JOIN alert_recipients r ON r.id = c.alert_recipient_id
 		  LEFT JOIN emergency_contacts ec ON ec.id = c.emergency_contact_id
 		 ORDER BY c.purpose = 'escalation' DESC, c.created_at`, now, limit, domain.MaxSMSAttempts)
@@ -762,7 +767,14 @@ func (s *Store) ClaimSMSJobs(ctx context.Context, now time.Time, limit int) ([]d
 	}
 	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (domain.SMSJob, error) {
 		var j domain.SMSJob
-		err := row.Scan(&j.ID, &j.Phone, &j.Body, &j.Attempts, &j.Notice, &j.Cancelled)
+		var alertsOnly bool
+		var patientName, alertType string
+		var measuredAt time.Time
+		err := row.Scan(&j.ID, &j.Phone, &j.Body, &j.Attempts, &j.Notice, &j.Cancelled, &alertsOnly, &patientName, &alertType, &measuredAt)
+		if alertsOnly {
+			// The level may have changed since the text was queued: no value.
+			j.Body = domain.EscalationText(patientName, alertType, nil, measuredAt, true)
+		}
 		return j, err
 	})
 }

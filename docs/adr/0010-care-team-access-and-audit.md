@@ -77,7 +77,7 @@ Changes to the care team are recorded too:
   - the name in every text, the escalation ones included, has only letters: no links, no numbers.
 
 ## Consequences
-- **No permission cache.** Revoking a caregiver or ending a follow-up cuts access at the next request.
+- **No permission cache.** Revoking a caregiver or ending a follow-up cuts access at the next request. An escalation text follows the level the caregiver has when it is sent, not when it was queued.
 - **The audit log says who read what, not how many times.** An app that keeps a list open adds one row per patient every 5 minutes, so the apps should refresh on demand or after a push, not by polling.
 - **The lists of patients have no pages.** The clinician's list puts the most time below range first (UC138), so the 14 days of every patient are read anyway. Each query of a list stops after 15 seconds (503), so a slow one does not keep a connection of the pool.
 - **A 404 does not say why.** The apps cannot tell "no access" from "no such patient". That is the point, but the error message must stay generic.
