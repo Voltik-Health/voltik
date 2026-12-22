@@ -139,6 +139,56 @@ avisos**. Health details are hidden on the lock screen.
   signed in are dropped. When a session only **expires**, alerts keep arriving:
   the phone still belongs to the same person.
 
+## Watches and bands (Health Connect)
+
+The brand's app (Samsung Health, Fitbit, Garmin Connect…) writes to Health Connect on the
+phone, and `devices/HealthSync.kt` sends it to the API: about every 15 minutes with
+WorkManager, and when the app comes to the front.
+
+| Health Connect | API | Idempotency key |
+|---|---|---|
+| Heart rate | `heart-rate/batch` | `hc-<record id>-<sample time>` |
+| Exercise session, with its steps, average heart rate and active calories | `activities/batch` | `hc-exercise-<record id>` |
+| Blood glucose | `glucose-readings/batch` | `hc-glucose-<record id>` |
+
+- Nothing is shared until the person turns it on, and the choice belongs to the account:
+  signing out stops the sync and forgets it.
+- The switches are in Perfil → Dispositivos. Turning one on asks for its permissions only
+  (`devices/HealthPermissions.kt`); a permission taken away later shows as off. Health
+  Connect does not ask at all in an app without a page that explains why: that page is
+  `HealthPrivacyActivity`.
+- The API takes steps only as part of an exercise session, so steps turn on the sessions too.
+- With the app closed it needs one more permission, which not every Health Connect version
+  offers; the screen says so when data only goes with the app open.
+- A disconnected watch is not registered again by itself: the person connects it again.
+- The first sync sends the last 7 days. After that a changes token says what is new, so
+  data the watch delivers hours late is not missed. The token only moves after the API
+  answered; Health Connect itself is the queue.
+- Glucose is `health_connect_sync` only when the record says it was measured under the skin;
+  anything else is `manual_fingerstick`, which the forecast does not use.
+- The intensity of a session is an estimate (`estimateIntensity`): Health Connect has none.
+- Once sent, a session is not corrected: if its steps or heart rate reach Health Connect
+  later, or the session is edited or deleted there, the API keeps the first version.
+
+## Glucose meter (Bluetooth)
+
+Perfil → Dispositivos → "Ligar medidor de glicemia" finds meters with the standard Bluetooth
+Glucose Profile (service `0x1808`), pairs, reads every stored record and disconnects. The
+person reads it again with "Ler medições"; nothing connects in the background.
+
+- `data/ble/` talks to the meter with Nordic's BLE library: measurements (`0x2A18`), the record
+  access control point (`0x2A52`), and serial number, model and battery when it has them.
+- `devices/MeterSync.kt` keeps what is new on the phone, encrypted, before sending it. Without
+  a network `MeterUploadWorker` sends it later, also with the app closed.
+- A reading goes as `manual_fingerstick`, without a device. Its idempotency key is
+  `<serial>-<sequence number>-<time in the meter>`: the numbers start again when a meter is reset.
+- The first reading sends the last 7 days.
+- Never sent, and the person is told why: control solution tests, readings with an error, HI/LO
+  or outside 20–550 mg/dL, a clock that is ahead or not set, records that cannot be read.
+- A meter whose clock is behind cannot be detected: its readings get the wrong time.
+- If the meter's own app also writes to Health Connect and "Glicemia" is on there, the same
+  reading arrives twice, with two different keys.
+
 ## Layout of the code
 
 ```
@@ -148,6 +198,9 @@ app/src/main/java/com/voltikhealth/app/
 ├── data/api/      Retrofit interface and JSON models from api/openapi.yaml, error mapping
 ├── data/session/  session token (encrypted with the Android Keystore), settings, demo profile
 ├── data/repo/     repositories: Remote* (the API) and Demo* (the prototype's example data)
+├── data/healthconnect/   reads Health Connect; its SDK is not used anywhere else
+├── data/ble/      finds and reads the Bluetooth glucose meter; the BLE library is not used anywhere else
+├── devices/       what is shared, how far it was sent, the 15-minute sync, and the meter's readings to send
 ├── auth/          Google sign-in with Credential Manager
 ├── push/          Firebase messaging service, channels, token registration
 └── ui/
@@ -182,8 +235,9 @@ app/src/main/java/com/voltikhealth/app/
 - Sign-in with Microsoft, Apple and Facebook: the buttons are there (as on the website) and
   say they are not available yet; Google works. The company code, the caregiver's invite
   code and the professional's licence details of "Criar conta" are not sent yet (DVT-87).
-- Bluetooth pairing of the sensor and Health Connect (DVT-82): "Ligar novo dispositivo"
-  only searches in the example data.
+- The glucose meter was tested with a simulated one, not yet with a physical meter.
+- Health Connect in production needs Google Play's health apps declaration and a public
+  privacy policy that covers this data.
 - Hilt and Vico, named in DVT-80, are not used: the wiring is by hand in
   `AppContainer.kt` and the charts are drawn in `ui/kit/Charts.kt` to match the prototype.
   Either can be added later without changing the screens.

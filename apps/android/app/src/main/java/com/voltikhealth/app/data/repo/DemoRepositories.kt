@@ -37,7 +37,18 @@ import com.voltikhealth.app.domain.Professional
 import com.voltikhealth.app.domain.ProfileType
 import com.voltikhealth.app.domain.ReadingSource
 import com.voltikhealth.app.domain.Report
+import com.voltikhealth.app.domain.HealthSupport
+import com.voltikhealth.app.domain.HeartRate
+import com.voltikhealth.app.domain.ShareKind
 import com.voltikhealth.app.domain.ShareToggle
+import com.voltikhealth.app.domain.WatchSharing
+import com.voltikhealth.app.domain.FoundMeter
+import com.voltikhealth.app.domain.MeterError
+import com.voltikhealth.app.domain.MeterReadResult
+import com.voltikhealth.app.domain.MeterReadiness
+import com.voltikhealth.app.domain.MeterStatus
+import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.flowOf
 import com.voltikhealth.app.domain.Subscription
 import com.voltikhealth.app.domain.Therapy
 import com.voltikhealth.app.domain.Thread
@@ -64,7 +75,7 @@ import kotlin.math.sin
  * Iris, plus the people of the caregiver and health professional profiles. Everything lives in memory and starts
  * fresh on each demo session; nothing is sent anywhere. Not in the production app.
  */
-class DemoData(private val clock: Clock = Clock.systemDefaultZone()) {
+class DemoData(val clock: Clock = Clock.systemDefaultZone()) {
     private val zone: ZoneId = clock.zone
     val today: LocalDate get() = LocalDate.now(clock)
     private fun day(offset: Long): LocalDate = today.plusDays(offset)
@@ -355,16 +366,17 @@ class DemoData(private val clock: Clock = Clock.systemDefaultZone()) {
         Caregiver("Pedro Sousa", "Filho", CarePermission.AlertsOnly),
     )
     val shared = mutableListOf(
-        ShareToggle("heart_rate", "Ritmo cardíaco", true),
-        ShareToggle("steps", "Passos", true),
-        ShareToggle("effort", "Nível de esforço", true),
-        ShareToggle("sleep", "Sono", false),
+        ShareToggle(ShareKind.HeartRate, true),
+        ShareToggle(ShareKind.Steps, true),
+        ShareToggle(ShareKind.Effort, true),
+        ShareToggle(ShareKind.Sleep, false),
     )
 
+    val removedDevices = mutableSetOf<String>()
     val devices: List<Device> get() = listOf(
         Device("s1", DeviceKind.CgmSensor, "Sensor de glicemia", DeviceStatus.Active, 82, clock.instant().minusSeconds(60), clock.instant().plus(Duration.ofDays(9))),
-        Device("w1", DeviceKind.Smartwatch, "Relógio", DeviceStatus.Active, 64, clock.instant().minusSeconds(240), null),
-    )
+        Device("w1", DeviceKind.Smartwatch, "Health Connect", DeviceStatus.Active, 64, clock.instant().minusSeconds(240), null),
+    ).filter { it.id !in removedDevices }
 
     val personal: PersonalData get() = PersonalData("Manuel Sousa", 58, "Serralheiro", DiabetesType.Type1, "Metalúrgica do Vale", "Google · manuel.s@exemplo.pt")
 
@@ -470,14 +482,31 @@ fun demoRepositories(data: DemoData = DemoData()): Repositories {
             }
             override suspend fun recent() = Result.success(data.recentAlerts())
         },
+        // Nothing to read: the example data does not look for real meters.
+        meters = object : MeterRepository {
+            override val status = flowOf(MeterStatus())
+            override fun readiness() = MeterReadiness.Unsupported
+            override fun search() = emptyFlow<List<FoundMeter>>()
+            override suspend fun read(address: String) = Result.failure<MeterReadResult>(MeterError.NotSupported())
+        },
         devices = object : DeviceRepository {
             override suspend fun devices() = Result.success(data.devices)
-            override suspend fun shared() = Result.success(data.shared.toList())
-            override suspend fun setShared(key: String, on: Boolean): Result<Unit> {
-                val i = data.shared.indexOfFirst { it.key == key }
-                if (i >= 0) data.shared[i] = data.shared[i].copy(on = on)
+            override suspend fun remove(device: Device): Result<Unit> {
+                data.removedDevices += device.id
                 return Result.success(ok())
             }
+            override suspend fun latestHeartRate() = Result.success<HeartRate?>(HeartRate(78, data.clock.instant().minusSeconds(240)))
+            override suspend fun sharing() = Result.success(
+                WatchSharing(HealthSupport.Available, data.shared.toList(), lastSyncAt = data.clock.instant().minusSeconds(240)),
+            )
+            override suspend fun setShared(kinds: Set<ShareKind>, on: Boolean): Result<Unit> {
+                data.shared.replaceAll { if (it.kind in kinds) it.copy(on = on) else it }
+                if (on) data.removedDevices -= "w1"
+                return Result.success(ok())
+            }
+            override suspend fun reconnectWatches() = Result.success(ok())
+            override suspend fun syncNow() = Result.success(ok())
+            override val sharingChanges = emptyFlow<Unit>()
         },
         diary = object : DiaryRepository {
             override suspend fun day(date: LocalDate) = Result.success(data.diaryDay(date))

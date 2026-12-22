@@ -107,6 +107,7 @@ private data class HomeData(
     val diary: com.voltikhealth.app.domain.DiaryDay?,
     val insight: String?,
     val alerts: List<com.voltikhealth.app.domain.Alert> = emptyList(),
+    val heartRate: com.voltikhealth.app.domain.HeartRate? = null,
 )
 
 /** How often the screens with the live value ask for the latest reading. */
@@ -178,6 +179,7 @@ fun HomeScreen() {
                 val diary = async { repos.diary.day(env.today).getOrNull() }
                 val insight = async { repos.iris.insight().getOrNull() }
                 val alerts = async { repos.alerts.pending().getOrNull().orEmpty() }
+                val heartRate = async { repos.devices.latestHeartRate().getOrNull() }
                 HomeData(
                     latest.await(),
                     prediction.await(),
@@ -186,6 +188,7 @@ fun HomeScreen() {
                     diary.await(),
                     insight.await(),
                     alerts.await(),
+                    heartRate.await(),
                 )
             }
         }
@@ -198,6 +201,8 @@ fun HomeScreen() {
             load.reload()
         }
     }
+    // The watch data that was waiting when the app opened has just been sent.
+    androidx.compose.runtime.LaunchedEffect(repos.devices) { repos.devices.sharingChanges.collect { load.reload() } }
     // The screen's clock: when refreshes fail (no network, the API down) the last data
     // stays on screen, and this is what turns it "out of date" and hides the forecast.
     val now by produceState(env.clock.instant()) {
@@ -301,6 +306,17 @@ private fun HomeContent(d: HomeData, now: java.time.Instant) {
         )
     }
 
+    // Heart rate of the watch, always with its age: it comes every 15 minutes at best.
+    d.heartRate?.let { h ->
+        Row(Modifier.fillMaxWidth().padding(bottom = 14.dp)) {
+            ConnTile(
+                stringResource(R.string.share_heart_rate),
+                stringResource(R.string.home_heart_rate, h.bpm, ago(h.measuredAt, now)),
+                onClick = { env.go(DevicesRoute) },
+            ) { Icon(VoltikIcons.Heart, null, Modifier.size(24.dp), tint = c.interactive) }
+        }
+    }
+
     // Today.
     d.diary?.let { day ->
         VCard(Modifier.padding(bottom = 14.dp)) {
@@ -331,7 +347,11 @@ private fun HomeContent(d: HomeData, now: java.time.Instant) {
 }
 
 @Composable
-private fun RowScope.ConnTile(dot: androidx.compose.ui.graphics.Color, title: String, sub: String, onClick: (() -> Unit)? = null) {
+private fun RowScope.ConnTile(dot: androidx.compose.ui.graphics.Color, title: String, sub: String, onClick: (() -> Unit)? = null) =
+    ConnTile(title, sub, onClick) { StatusDot(dot) }
+
+@Composable
+private fun RowScope.ConnTile(title: String, sub: String, onClick: (() -> Unit)? = null, lead: @Composable () -> Unit) {
     val c = VoltikTheme.colors
     Row(
         Modifier.weight(1f).clip(RoundedCornerShape(16.dp)).background(c.surface).border(1.dp, c.border, RoundedCornerShape(16.dp))
@@ -340,7 +360,7 @@ private fun RowScope.ConnTile(dot: androidx.compose.ui.graphics.Color, title: St
         horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        StatusDot(dot)
+        lead()
         Column {
             Body(title, bold = true, size = 16)
             Muted(sub)

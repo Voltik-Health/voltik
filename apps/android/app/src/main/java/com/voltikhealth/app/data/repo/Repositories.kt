@@ -13,7 +13,12 @@ import com.voltikhealth.app.domain.EmergencyContact
 import com.voltikhealth.app.domain.Food
 import com.voltikhealth.app.domain.FollowedPerson
 import com.voltikhealth.app.domain.GlucoseReading
+import com.voltikhealth.app.domain.HeartRate
+import com.voltikhealth.app.domain.FoundMeter
 import com.voltikhealth.app.domain.InsulinKind
+import com.voltikhealth.app.domain.MeterReadResult
+import com.voltikhealth.app.domain.MeterReadiness
+import com.voltikhealth.app.domain.MeterStatus
 import com.voltikhealth.app.domain.Intensity
 import com.voltikhealth.app.domain.InviteCode
 import com.voltikhealth.app.domain.MealSlot
@@ -26,11 +31,13 @@ import com.voltikhealth.app.domain.PersonalData
 import com.voltikhealth.app.domain.Prediction
 import com.voltikhealth.app.domain.Professional
 import com.voltikhealth.app.domain.Report
-import com.voltikhealth.app.domain.ShareToggle
+import com.voltikhealth.app.domain.ShareKind
 import com.voltikhealth.app.domain.Subscription
 import com.voltikhealth.app.domain.Thread
 import com.voltikhealth.app.domain.Thresholds
 import com.voltikhealth.app.domain.User
+import com.voltikhealth.app.domain.WatchSharing
+import kotlinx.coroutines.flow.Flow
 import java.time.Instant
 import java.time.LocalDate
 
@@ -76,9 +83,27 @@ interface AlertRepository {
 
 interface DeviceRepository {
     suspend fun devices(): Result<List<Device>>
-    /** What the watch shares through Health Connect. */
-    suspend fun shared(): Result<List<ShareToggle>>
-    suspend fun setShared(key: String, on: Boolean): Result<Unit>
+    /** The device stops sending; its readings stay in the history. */
+    suspend fun remove(device: Device): Result<Unit>
+    /** The newest heart rate of the watch, or null when there is none yet. */
+    suspend fun latestHeartRate(): Result<HeartRate?>
+    /** What the watch shares through Health Connect, chosen on this phone. */
+    suspend fun sharing(): Result<WatchSharing>
+    suspend fun setShared(kinds: Set<ShareKind>, on: Boolean): Result<Unit>
+    /** Watches that were removed may send again. */
+    suspend fun reconnectWatches(): Result<Unit>
+    suspend fun syncNow(): Result<Unit>
+    /** Emits when [sharing] changed, also when a sync in the background ended. */
+    val sharingChanges: Flow<Unit>
+}
+
+/** The Bluetooth glucose meter. [search] and [read] fail with a [com.voltikhealth.app.domain.MeterError]. */
+interface MeterRepository {
+    val status: Flow<MeterStatus>
+    fun readiness(): MeterReadiness
+    fun search(): Flow<List<FoundMeter>>
+    /** Goes on when the screen that asked is left. Sends the new readings too, now or when there is a network. */
+    suspend fun read(address: String): Result<MeterReadResult>
 }
 
 interface DiaryRepository {
@@ -157,6 +182,7 @@ data class Repositories(
     val glucose: GlucoseRepository,
     val alerts: AlertRepository,
     val devices: DeviceRepository,
+    val meters: MeterRepository,
     val diary: DiaryRepository,
     val reports: ReportRepository,
     val care: CareRepository,
