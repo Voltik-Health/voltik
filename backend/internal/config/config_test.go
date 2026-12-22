@@ -86,3 +86,19 @@ func TestProductionNeedsPushAndHTTPS(t *testing.T) {
 		t.Fatalf("staging may run without Firebase: %v", err)
 	}
 }
+
+func TestLoadDatabaseMaxConns(t *testing.T) {
+	setRequired(t)
+	for value, want := range map[string]int32{"": 10, "25": 25, " 4 ": 4, "40": 40} {
+		t.Setenv("DATABASE_MAX_CONNS", value)
+		if c, err := Load(); err != nil || c.DatabaseMaxConns != want {
+			t.Errorf("DATABASE_MAX_CONNS=%q: %d %v, want %d", value, c.DatabaseMaxConns, err, want)
+		}
+	}
+	for _, value := range []string{"0", "3", "41", "-1", "many"} {
+		t.Setenv("DATABASE_MAX_CONNS", value)
+		if _, err := Load(); err == nil || !strings.Contains(err.Error(), "DATABASE_MAX_CONNS") {
+			t.Errorf("DATABASE_MAX_CONNS=%q is accepted: %v", value, err)
+		}
+	}
+}

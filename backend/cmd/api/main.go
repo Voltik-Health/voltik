@@ -50,7 +50,7 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 
-	pool, err := database.Open(ctx, cfg.DatabaseURL)
+	pool, err := database.Open(ctx, cfg.DatabaseURL, cfg.DatabaseMaxConns)
 	if err != nil {
 		log.Error("database configuration", "error", err)
 		os.Exit(1)
@@ -106,12 +106,14 @@ func main() {
 	}
 	predictions := prediction.NewService(ctx, store, predictor, outbox, log)
 	health := service.NewHealth(store, outbox, predictions, log)
-	alerts := service.NewAlerts(store, outbox, outbox, log)
+	tasks := jobs.NewBackground(log) // what a request starts and does not wait for
+	alerts := service.NewAlerts(store, outbox, outbox, tasks, log)
 	foods := service.NewFoods(store, openfoodfacts.New(cfg.OpenFoodFactsUserAgent), log)
 	diary := service.NewDiary(store, ai, outbox, log)
 	photos := jobs.NewTrigger()
 	diary.SetAnalysisWaker(photos)
 	history := service.NewHistory(store, ai, outbox, files, log)
+	care := service.NewCare(store, history, outbox, tasks, log)
 
 	router := handler.NewRouter(handler.Deps{
 		Log:         log,
@@ -136,6 +138,8 @@ func main() {
 		Files:           files,
 		SMSReceipts:     store,
 		TwilioAuthToken: twilioToken,
+
+		Care: care,
 	})
 
 	// The background work stops with ctx. On shutdown the API waits for it
@@ -163,6 +167,7 @@ func main() {
 	start(func() { jobs.EveryOrWake(ctx, log, "photo-analysis", 15*time.Second, photos, diary.AnalyzePhotos) })
 	start(func() { jobs.Every(ctx, log, "post-meal-impact", 5*time.Minute, diary.ComputeImpacts) })
 	start(func() { jobs.Every(ctx, log, "weekly-reports", 10*time.Minute, history.WeeklyReports) })
+	start(func() { jobs.Every(ctx, log, "care-invites", time.Hour, care.ExpireInvites) })
 	if cfg.SimulatorEnabled {
 		traces, err := simulator.LoadTraces()
 		if err != nil {
@@ -198,6 +203,7 @@ func main() {
 	go func() {
 		background.Wait()
 		predictions.Wait()
+		tasks.Wait()
 		close(finished)
 	}()
 	select {

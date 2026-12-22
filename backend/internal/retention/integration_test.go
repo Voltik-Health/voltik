@@ -49,6 +49,11 @@ func TestRetentionErasesDeletedAccounts(t *testing.T) {
 			           SELECT $1, id, 'Voltik CGM simulator' FROM device_types WHERE code = 'cgm_sensor' RETURNING id)
 			INSERT INTO glucose_readings (patient_id, device_id, measured_at, value_mg_dl, source)
 			SELECT $1, d.id, now(), 120, 'cgm_sensor' FROM d`, p.ID)
+		// The notice to an emergency contact names the patient
+		if _, err := store.CreateEmergencyContact(ctx, domain.EmergencyContact{PatientID: p.ID, FullName: "Joana", Phone: "+351913456789",
+			NotifyBySMS: true}); err != nil {
+			t.Fatal(err)
+		}
 		return a.ID, p.ID
 	}
 
@@ -85,6 +90,7 @@ func TestRetentionErasesDeletedAccounts(t *testing.T) {
 		"patient":           count(`SELECT count(*) FROM patients WHERE id = $1`, gonePatient),
 		"devices":           count(`SELECT count(*) FROM devices WHERE patient_id = $1`, gonePatient),
 		"glucose readings":  count(`SELECT count(*) FROM glucose_readings WHERE patient_id = $1`, gonePatient),
+		"notice texts":      count(`SELECT count(*) FROM sms_messages WHERE body LIKE '%leaves indicou%'`),
 		"audit with person": count(`SELECT count(*) FROM data_access_audit_log WHERE actor_user_id = $1 OR target_patient_id = $2`, gone, gonePatient),
 	} {
 		if got != 0 {
@@ -99,6 +105,7 @@ func TestRetentionErasesDeletedAccounts(t *testing.T) {
 		"recently deleted account": count(`SELECT count(*) FROM users WHERE id = $1`, recent),
 		"live account":             count(`SELECT count(*) FROM users WHERE id = $1 AND deleted_at IS NULL`, staying),
 		"live readings":            count(`SELECT count(*) FROM glucose_readings WHERE patient_id = $1`, stayingPatient),
+		"live notice text":         count(`SELECT count(*) FROM sms_messages WHERE patient_id = $1`, stayingPatient),
 		"deleted clinician":        count(`SELECT count(*) FROM users WHERE id = $1`, clinician.ID),
 	} {
 		if got != 1 {

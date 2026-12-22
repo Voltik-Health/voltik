@@ -73,11 +73,18 @@ const (
 	maxPhoneLength    = 30
 )
 
-// ValidateProfile checks the fields the user can edit.
-func (u User) ValidateProfile() error {
+// ValidateProfile checks the fields the user can edit. A new phone must be
+// in international format: a caregiver's escalation texts go to it. A phone
+// saved before that rule is checked only when it changes, so it never blocks
+// another change.
+func (u User) ValidateProfile(newPhone bool) error {
 	var v ValidationError
 	checkText(&v, "full_name", u.FullName, maxFullNameLength)
-	if u.Phone != nil {
+	switch {
+	case u.Phone == nil:
+	case newPhone:
+		checkPhone(&v, *u.Phone)
+	default:
 		checkText(&v, "phone", *u.Phone, maxPhoneLength)
 	}
 	return v.OrNil()

@@ -13,14 +13,14 @@ import (
 )
 
 const reportColumns = `
-	r.id, r.patient_id, r.period_type, r.start_date, r.end_date, r.generated_by_role, r.target_min_mg_dl, r.target_max_mg_dl,
+	r.id, r.patient_id, r.assignment_id, r.period_type, r.start_date, r.end_date, r.generated_by_role, r.target_min_mg_dl, r.target_max_mg_dl,
 	r.coverage_percent, r.time_in_range_percent, r.time_below_range_percent, r.time_above_range_percent,
 	r.time_below_54_percent, r.time_above_250_percent, r.time_in_target_percent, r.mean_glucose_mg_dl, r.std_dev_mg_dl, r.coefficient_of_variation_percent, r.gmi_percent,
 	r.hypo_episodes, r.hyper_episodes, r.iris_summary, r.work_impact_analysis, r.pdf_file_id, r.created_at`
 
 func scanReport(row pgx.Row) (domain.Report, error) {
 	var r domain.Report
-	err := row.Scan(&r.ID, &r.PatientID, &r.PeriodType, &r.StartDate, &r.EndDate, &r.GeneratedByRole, &r.TargetMin, &r.TargetMax,
+	err := row.Scan(&r.ID, &r.PatientID, &r.AssignmentID, &r.PeriodType, &r.StartDate, &r.EndDate, &r.GeneratedByRole, &r.TargetMin, &r.TargetMax,
 		&r.CoveragePercent, &r.TimeInRange, &r.TimeBelowRange, &r.TimeAboveRange,
 		&r.TimeBelow54, &r.TimeAbove250, &r.TimeInTarget, &r.MeanMgDl, &r.StdDevMgDl, &r.CoefficientOfVar, &r.GMIPercent,
 		&r.HypoEpisodes, &r.HyperEpisodes, &r.IrisSummary, &r.WorkImpactAnalysis, &r.PDFFileID, &r.CreatedAt)
@@ -30,23 +30,33 @@ func scanReport(row pgx.Row) (domain.Report, error) {
 	return r, err
 }
 
-// CreateReport saves a report (UC146, UC147). A weekly report that already
-// exists for the patient and week is ErrReportExists: the insert is what
-// claims the weekly report, before the summary is asked for.
+// CreateReport saves a report (UC146, UC147). Saving it is what claims it,
+// before the summary is asked for:
+//   - a weekly report that already exists for the patient and week is
+//     ErrReportExists;
+//   - a report that the patient or a clinician asked for beyond the patient's
+//     daily quota is a RateLimitError.
 func (s *Store) CreateReport(ctx context.Context, r domain.Report) (domain.Report, error) {
 	var id uuid.UUID
-	err := s.pool.QueryRow(ctx, `
-		INSERT INTO clinical_reports (patient_id, period_type, start_date, end_date, generated_by_role,
-		       target_min_mg_dl, target_max_mg_dl, coverage_percent, time_in_range_percent, time_below_range_percent,
-		       time_above_range_percent, time_below_54_percent, time_above_250_percent, time_in_target_percent,
-		       mean_glucose_mg_dl, std_dev_mg_dl, coefficient_of_variation_percent,
-		       gmi_percent, hypo_episodes, hyper_episodes, iris_summary, work_impact_analysis)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22)
-		RETURNING id`,
-		r.PatientID, r.PeriodType, r.StartDate, r.EndDate, r.GeneratedByRole, r.TargetMin, r.TargetMax, r.CoveragePercent,
-		r.TimeInRange, r.TimeBelowRange, r.TimeAboveRange, r.TimeBelow54, r.TimeAbove250, r.TimeInTarget,
-		r.MeanMgDl, r.StdDevMgDl, r.CoefficientOfVar,
-		r.GMIPercent, r.HypoEpisodes, r.HyperEpisodes, r.IrisSummary, r.WorkImpactAnalysis).Scan(&id)
+	err := database.WithTx(ctx, s.pool, func(tx pgx.Tx) error {
+		if r.GeneratedByRole != domain.GeneratedBySystem {
+			if err := checkReportQuota(ctx, tx, r.PatientID); err != nil {
+				return err
+			}
+		}
+		return tx.QueryRow(ctx, `
+			INSERT INTO clinical_reports (patient_id, period_type, start_date, end_date, generated_by_role,
+			       target_min_mg_dl, target_max_mg_dl, coverage_percent, time_in_range_percent, time_below_range_percent,
+			       time_above_range_percent, time_below_54_percent, time_above_250_percent, time_in_target_percent,
+			       mean_glucose_mg_dl, std_dev_mg_dl, coefficient_of_variation_percent,
+			       gmi_percent, hypo_episodes, hyper_episodes, iris_summary, work_impact_analysis, assignment_id)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23)
+			RETURNING id`,
+			r.PatientID, r.PeriodType, r.StartDate, r.EndDate, r.GeneratedByRole, r.TargetMin, r.TargetMax, r.CoveragePercent,
+			r.TimeInRange, r.TimeBelowRange, r.TimeAboveRange, r.TimeBelow54, r.TimeAbove250, r.TimeInTarget,
+			r.MeanMgDl, r.StdDevMgDl, r.CoefficientOfVar,
+			r.GMIPercent, r.HypoEpisodes, r.HyperEpisodes, r.IrisSummary, r.WorkImpactAnalysis, r.AssignmentID).Scan(&id)
+	})
 	if database.IsUniqueViolation(err, "uq_clinical_reports_weekly") {
 		return domain.Report{}, domain.ErrReportExists
 	}
@@ -65,14 +75,23 @@ func (s *Store) SetReportSummary(ctx context.Context, patientID, reportID uuid.U
 	return err
 }
 
-// CountReportsSince counts the reports the patient asked for since the given
-// instant, deleted ones included (the daily quota).
-func (s *Store) CountReportsSince(ctx context.Context, patientID uuid.UUID, since time.Time) (int, error) {
+// checkReportQuota locks the patient and counts the reports that the patient
+// and their clinicians asked for in the last 24 hours, deleted ones included.
+// The lock comes first and in its own statement, so two requests at the same
+// time cannot both take the last report of the day.
+func checkReportQuota(ctx context.Context, tx pgx.Tx, patientID uuid.UUID) error {
+	if err := lockPatient(ctx, tx, patientID); err != nil {
+		return err
+	}
 	var n int
-	err := s.pool.QueryRow(ctx, `
+	err := tx.QueryRow(ctx, `
 		SELECT count(*) FROM clinical_reports
-		 WHERE patient_id = $1 AND generated_by_role = 'patient' AND created_at >= $2`, patientID, since).Scan(&n)
-	return n, err
+		 WHERE patient_id = $1 AND generated_by_role IN ('patient', 'professional')
+		   AND created_at > now() - interval '24 hours'`, patientID).Scan(&n)
+	if err == nil && n >= domain.MaxReportsPerDay {
+		return domain.RateLimited("At most 20 reports can be created for a patient in 24 hours.", time.Hour)
+	}
+	return err
 }
 
 // GetReport reads one of the patient's live reports.
@@ -81,20 +100,18 @@ func (s *Store) GetReport(ctx context.Context, patientID, id uuid.UUID) (domain.
 		 WHERE r.id = $1 AND r.patient_id = $2 AND r.deleted_at IS NULL`, id, patientID))
 }
 
+// ReportByID reads a live report of any patient: the caller checks who may
+// see it (UC148).
+func (s *Store) ReportByID(ctx context.Context, id uuid.UUID) (domain.Report, error) {
+	return scanReport(s.pool.QueryRow(ctx, `SELECT `+reportColumns+` FROM clinical_reports r
+		 WHERE r.id = $1 AND r.deleted_at IS NULL`, id))
+}
+
 // ListReports returns one page of the patient's live reports, newest first (UC149).
 func (s *Store) ListReports(ctx context.Context, patientID uuid.UUID, limit int, cursor string) ([]domain.Report, string, error) {
-	var afterAt *time.Time
-	var afterID *uuid.UUID
-	if cursor != "" {
-		t, raw, err := decodeCursor(cursor)
-		if err != nil {
-			return nil, "", err
-		}
-		id, err := uuid.Parse(raw)
-		if err != nil {
-			return nil, "", domain.Invalid("cursor", "is not a cursor returned by the API")
-		}
-		afterAt, afterID = &t, &id
+	afterAt, afterID, err := alertCursor(cursor)
+	if err != nil {
+		return nil, "", err
 	}
 	rows, err := s.pool.Query(ctx, `SELECT `+reportColumns+` FROM clinical_reports r
 		 WHERE r.patient_id = $1 AND r.deleted_at IS NULL
@@ -161,13 +178,6 @@ func (s *Store) SetReportPDF(ctx context.Context, patientID, reportID uuid.UUID,
 		return err
 	})
 	return fileID, err
-}
-
-// RecordReportExport writes report_pdf_export to the audit log (UC148).
-func (s *Store) RecordReportExport(ctx context.Context, actor, patientID uuid.UUID, meta domain.RequestMeta) error {
-	return database.WithTx(ctx, s.pool, func(tx pgx.Tx) error {
-		return insertAudit(ctx, tx, audit{actor: &actor, patient: &patientID, operation: domain.AuditReportPDFExport, meta: meta})
-	})
 }
 
 // PatientCard reads the name, the birth date and the limits of a live patient.

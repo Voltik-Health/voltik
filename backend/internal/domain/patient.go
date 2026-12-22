@@ -35,8 +35,10 @@ type Patient struct {
 	HeightCm *int
 	// A report of the previous week every Monday (UC147).
 	WeeklyReportsEnabled bool
-	CreatedAt            time.Time
-	UpdatedAt            time.Time
+	// Written by the clinician of an active follow-up (UC048 A1); the patient reads them.
+	ClinicalNotes *string
+	CreatedAt     time.Time
+	UpdatedAt     time.Time
 }
 
 // Limits of the patients table (migration 000002).

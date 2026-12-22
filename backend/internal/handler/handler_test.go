@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
@@ -13,6 +14,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/voltik/voltik/backend/internal/auth"
 	"github.com/voltik/voltik/backend/internal/domain"
@@ -52,7 +54,7 @@ type fakeAccount struct {
 
 func (f *fakeAccount) Update(_ context.Context, a domain.Account, change func(*domain.User)) (domain.Account, error) {
 	change(&a.User)
-	return a, a.ValidateProfile()
+	return a, a.ValidateProfile(false)
 }
 
 func (f *fakeAccount) Delete(_ context.Context, _ domain.Account, meta domain.RequestMeta) error {
@@ -293,6 +295,10 @@ func TestErrorResponse(t *testing.T) {
 		{domain.ErrMandatoryConsent, 409, "mandatory_consent"},
 		{&domain.OutdatedDocumentError{DocumentType: "terms_of_service", Version: "1.0"}, 409, "document_outdated"},
 		{domain.ErrProfessionalHasPatients, 409, "professional_has_patients"},
+		{fmt.Errorf("list the patients: %w", &pgconn.PgError{Code: "57014"}), 503, "service_unavailable"}, // statement_timeout
+		{io.ErrUnexpectedEOF, 503, "service_unavailable"},                                                 // the database closed the connection
+		{bodyError(io.ErrUnexpectedEOF), 400, "invalid_request"},                                          // the client did
+		{&pgconn.PgError{Code: "42601"}, 500, "internal_error"},
 	}
 	for _, tt := range tests {
 		if status, body := errorResponse(tt.err); status != tt.status || body.Code != tt.code || body.Details == nil {
@@ -463,9 +469,9 @@ func TestCORS(t *testing.T) {
 		t.Fatalf("Access-Control-Allow-Headers = %q", h)
 	}
 
-	// The frontend can only read the request id of the answer if it is exposed
+	// The frontend can only read the request id and the wait of a 429 if they are exposed
 	rec = send("GET", "http://localhost:5173", map[string]string{"Authorization": "Bearer " + api.token})
-	if rec.Code != 200 || rec.Header().Get("Access-Control-Expose-Headers") != "X-Request-ID" {
+	if rec.Code != 200 || rec.Header().Get("Access-Control-Expose-Headers") != "X-Request-ID, Retry-After" {
 		t.Fatalf("GET = %d, exposed %q", rec.Code, rec.Header().Get("Access-Control-Expose-Headers"))
 	}
 

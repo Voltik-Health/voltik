@@ -1,6 +1,9 @@
 package domain
 
-import "net/netip"
+import (
+	"net/netip"
+	"time"
+)
 
 // Identity providers, as in identity_providers.code.
 const (
@@ -33,4 +36,30 @@ const (
 	AuditAccountDeletionRequest = "account_deletion_requested"
 	AuditReportPDFExport        = "report_pdf_export"
 	AuditFoodDiaryView          = "food_diary_view"
+
+	// The care team (DVT-87). A read of a patient's data by a caregiver or a
+	// clinician is recorded in the same transaction as the access check.
+	AuditCaregiverLevelChanged = "caregiver_level_changed"
+	AuditCaregiverRevoked      = "caregiver_revoked"
+	AuditFollowUpEnded         = "follow_up_ended"
+	AuditRealtimeGlucoseView   = "realtime_glucose_view"
+	AuditReportView            = "report_view"
+	AuditClinicalNotesChange   = "clinical_notes_change"
+	AuditEmergencyContactView  = "emergency_contacts_view"
+	AuditAlertAcknowledged     = "alert_acknowledged" // by a caregiver
+	AuditAlertClosed           = "alert_closed"       // by a caregiver
 )
+
+// AuditReadWindow is how long one audit row stands for the repeated reads of
+// the same patient by the same person in the same operation (SRS UC021).
+const AuditReadWindow = 5 * time.Minute
+
+// AuditIsRead says whether the operation is a read, recorded once per
+// AuditReadWindow. Every change and every export has its own row.
+func AuditIsRead(operation string) bool {
+	switch operation {
+	case AuditRealtimeGlucoseView, AuditFoodDiaryView, AuditReportView, AuditEmergencyContactView:
+		return true
+	}
+	return false
+}

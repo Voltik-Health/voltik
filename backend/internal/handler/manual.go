@@ -100,7 +100,7 @@ func (s *Server) nightscoutUpload(w http.ResponseWriter, r *http.Request) {
 	}
 	raw, err := io.ReadAll(r.Body)
 	if err != nil {
-		s.writeError(w, r, err)
+		s.writeError(w, r, bodyError(err))
 		return
 	}
 	var entries []nightscoutEntry

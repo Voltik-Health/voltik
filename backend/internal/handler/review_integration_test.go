@@ -141,31 +141,35 @@ func TestCaregiverAccessToAlerts(t *testing.T) {
 	manuel := signUpPatient(t, api, "manuel", "1968-03-02")
 	ines, inesID := signIn(t, api, "ines")
 	rui, ruiID := signIn(t, api, "rui")
+	eva, evaID := signIn(t, api, "eva")
 	pid := patientID(manuel)
 	dbtest.Exec(t, `INSERT INTO caregiver_links (patient_id, caregiver_user_id, permission_level, status, linked_at)
-		VALUES ($1, $2, 'alerts_only', 'active', now()), ($1, $3, 'alerts_and_values', 'active', now())`, pid, inesID, ruiID)
+		VALUES ($1, $2, 'alerts_only', 'active', now()), ($1, $3, 'alerts_and_values', 'active', now()),
+		       ($1, $4, 'alerts_and_values', 'active', now())`, pid, inesID, ruiID, evaID)
 	manuel.must(201, "POST", "/v1/me/push-tokens", `{"platform":"android","push_token":"fcm-manuel"}`)
 	ines.must(201, "POST", "/v1/me/push-tokens", `{"platform":"android","push_token":"fcm-ines"}`)
 	rui.must(201, "POST", "/v1/me/push-tokens", `{"platform":"android","push_token":"fcm-rui"}`)
+	eva.must(201, "POST", "/v1/me/push-tokens", `{"platform":"android","push_token":"fcm-eva"}`)
 	manuel.must(201, "POST", "/v1/me/glucose-readings", `{"idempotency_key":"m1","measured_at":"`+at(time.Now().UTC())+`","value_mg_dl":48}`)
 	alertID := field(items(manuel.must(200, "GET", "/v1/me/alerts", ""))[0], "id").(string)
 
-	// Rui's link is revoked before the pushes go out.
+	// Before the pushes go out, Rui's link is revoked and Eva deletes the account.
 	dbtest.Exec(t, `UPDATE caregiver_links SET status = 'revoked', revoked_at = now() WHERE caregiver_user_id = $1`, ruiID)
+	eva.must(204, "DELETE", "/v1/me", "")
 	sender := &recordingSender{bodies: map[string]string{}}
 	push.NewOutbox(api.store, sender, discard()).Drain(ctx)
 	if sender.bodies["fcm-manuel"] != "A glicemia está em 48 mg/dL." || sender.bodies["fcm-ines"] != "Test manuel: A glicemia está muito baixa." {
 		t.Fatalf("the patient sees the value, ines (alerts_only) does not: %v", sender.bodies)
 	}
-	if _, sent := sender.bodies["fcm-rui"]; sent {
-		t.Fatal("a caregiver whose link was revoked gets no push")
+	if len(sender.bodies) != 2 {
+		t.Fatalf("neither rui nor eva gets a push: %v", sender.bodies)
 	}
-	if n := dbtest.Count(t, `SELECT count(*) FROM alert_recipients WHERE user_id = $1 AND channel = 'push' AND delivery_status = 'failed'
-		AND last_error = 'The caregiver no longer follows the patient.'`, ruiID); n != 1 {
-		t.Fatal("rui's push is recorded as not sent")
+	if n := dbtest.Count(t, `SELECT count(*) FROM alert_recipients WHERE user_id IN ($1, $2) AND channel = 'push' AND delivery_status = 'failed'
+		AND last_error = 'The person can no longer see the patient''s alerts.'`, ruiID, evaID); n != 2 {
+		t.Fatalf("%d pushes recorded as not sent, want rui's and eva's", n)
 	}
 	if n := dbtest.Count(t, `SELECT count(*) FROM alerts WHERE next_escalation_at > now() + interval '1 minute'`); n != 1 {
-		t.Fatal("a revoked caregiver does not make the alert escalate at once")
+		t.Fatal("a caregiver who left does not make the alert escalate at once")
 	}
 
 	// The API answers ines without the value, and rui not at all.
@@ -178,9 +182,26 @@ func TestCaregiverAccessToAlerts(t *testing.T) {
 		t.Fatalf("the patient still sees the value: %v", mine)
 	}
 	users, err := api.store.AlertUsers(ctx, uuid.MustParse(alertID), uuid.Nil)
-	if err != nil || len(users) != 2 || slices.Contains(users, uuid.MustParse(ruiID)) {
+	if err != nil || len(users) != 2 || slices.Contains(users, uuid.MustParse(ruiID)) || slices.Contains(users, uuid.MustParse(evaID)) {
 		t.Fatalf("alert_closed goes to manuel and ines only: %v %v", users, err)
 	}
+
+	// The audit log has what the caregiver did, once each. Asking again only
+	// shows the alert, which is a read; the patient's own actions are not recorded.
+	records := func(actor string, acknowledged, closed, views int) {
+		t.Helper()
+		if a, c, v := audited(t, "alert_acknowledged", pid, actor), audited(t, "alert_closed", pid, actor),
+			audited(t, "realtime_glucose_view", pid, actor); a != acknowledged || c != closed || v != views {
+			t.Fatalf("recorded %d acknowledged, %d closed and %d views, want %d, %d and %d", a, c, v, acknowledged, closed, views)
+		}
+	}
+	records(inesID, 1, 0, 0)
+	ines.must(200, "POST", "/v1/me/alerts/"+alertID+"/acknowledge", "")
+	records(inesID, 1, 0, 1)
+	manuel.must(200, "POST", "/v1/me/alerts/"+alertID+"/acknowledge", "")
+	ines.must(200, "POST", "/v1/me/alerts/"+alertID+"/resolve", `{"status":"resolved"}`)
+	records(inesID, 1, 1, 1)
+	records(manuel.must(200, "GET", "/v1/me", "")["id"].(string), 0, 0, 0)
 }
 
 // --- Outboxes ----------------------------------------------------------------------------------
@@ -384,6 +405,7 @@ func TestQuotas(t *testing.T) {
 	dbtest.Exec(t, `INSERT INTO clinical_reports (patient_id, period_type, start_date, end_date, generated_by_role,
 		time_in_range_percent, time_below_range_percent, time_above_range_percent, mean_glucose_mg_dl)
 		SELECT $1, 'day', current_date - 1, current_date - 1, 'patient', 100, 0, 0, 120 FROM generate_series(1, 20)`, pid)
+	manuel.must(201, "POST", "/v1/me/glucose-readings", `{"idempotency_key":"q1","measured_at":"`+at(time.Now().UTC())+`","value_mg_dl":120}`)
 	today := time.Now().In(domain.Lisbon).Format("2006-01-02")
 	expectCode(t, manuel, 429, "rate_limited", "POST", "/v1/me/reports", `{"period_type":"day","start_date":"`+today+`","end_date":"`+today+`"}`)
 

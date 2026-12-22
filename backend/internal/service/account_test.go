@@ -16,7 +16,7 @@ func TestAccountsUpdate(t *testing.T) {
 
 	got, err := NewAccounts(store).Update(context.Background(), a, func(u *domain.User) {
 		u.FullName = "  Manuel A. Sousa "
-		u.Phone = ptr(" +351912345678 ")
+		u.Phone = ptr(" +351 912-345-678 ")
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -25,13 +25,28 @@ func TestAccountsUpdate(t *testing.T) {
 		t.Fatalf("account = %+v", got)
 	}
 
-	_, err = NewAccounts(store).Update(context.Background(), a, func(u *domain.User) { u.Phone = ptr("   ") })
-	var invalid *domain.ValidationError
-	if !errors.As(err, &invalid) || invalid.Issues[0].Field != "phone" {
-		t.Fatalf("blank phone: err = %v", err)
+	for _, phone := range []string{"   ", "912345678", "+351 91x 345 678"} {
+		_, err = NewAccounts(store).Update(context.Background(), a, func(u *domain.User) { u.Phone = ptr(phone) })
+		var invalid *domain.ValidationError
+		if !errors.As(err, &invalid) || invalid.Issues[0].Field != "phone" {
+			t.Fatalf("phone %q: err = %v", phone, err)
+		}
 	}
 	if *store.user.Phone != "+351912345678" {
 		t.Fatalf("an invalid change was saved: %+v", store.user)
+	}
+
+	// A phone saved before the format was checked does not block a new name,
+	// even when the app sends both.
+	old := &fakeStore{user: domain.User{FullName: "Rosa Reis", Phone: ptr("912345678")}}
+	got, err = NewAccounts(old).Update(context.Background(), a, func(u *domain.User) {
+		u.FullName, u.Phone = "Rosa Gonçalves", ptr("912345678")
+	})
+	if err != nil || got.FullName != "Rosa Gonçalves" {
+		t.Fatalf("account = %+v, err = %v", got, err)
+	}
+	if _, err = NewAccounts(old).Update(context.Background(), a, func(u *domain.User) { u.Phone = nil }); err != nil {
+		t.Fatalf("removing the phone: %v", err)
 	}
 }
 
@@ -51,9 +66,6 @@ func TestAccountsDelete(t *testing.T) {
 	busy := &fakeStore{followUps: true}
 	if err := NewAccounts(busy).Delete(context.Background(), clinician, domain.RequestMeta{}); !errors.Is(err, domain.ErrProfessionalHasPatients) {
 		t.Fatalf("clinician with patients: err = %v", err)
-	}
-	if busy.deletionCalled {
-		t.Fatal("deletion requested for a clinician with patients")
 	}
 
 	free := &fakeStore{}

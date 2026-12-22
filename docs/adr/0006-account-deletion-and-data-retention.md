@@ -17,7 +17,7 @@ Deletion has two steps, 30 days apart.
 - an `account_deletion_requested` row goes to the audit log.
 
 It takes effect immediately. The session token carries only the user id, and the API reads the account and its roles on every request, so the token stops working (401) with no revocation list. Signing in answers 403 `account_pending_deletion` with the erasure date.
-A clinician with active follow-ups gets 409 `professional_has_patients`: the administration ends them first.
+A clinician with active follow-ups gets 409 `professional_has_patients` and ends them first. Patients who are deleting their account do not count.
 
 **2. Erasure (UC018).** A job inside the API runs every day at 03:00 UTC:
 - it erases the accounts with `deleted_at` older than 30 days, in batches of 100, each in its own transaction (`DELETE FROM users`);

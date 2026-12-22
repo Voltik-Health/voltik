@@ -73,11 +73,10 @@ func (f *fakeStore) UpdateUser(_ context.Context, _ uuid.UUID, apply func(*domai
 	return u, nil
 }
 
-func (f *fakeStore) HasActiveFollowUps(context.Context, uuid.UUID) (bool, error) {
-	return f.followUps, nil
-}
-
 func (f *fakeStore) RequestDeletion(_ context.Context, _ uuid.UUID, patientID *uuid.UUID, _ domain.RequestMeta) error {
+	if f.followUps {
+		return domain.ErrProfessionalHasPatients
+	}
 	f.deletionCalled = true
 	f.deletedPatient = patientID
 	return nil

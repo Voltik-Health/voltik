@@ -32,3 +32,8 @@ output-options:
     - Insulin
     - Stats
     - Reports
+    - Care invites
+    - Care team
+    - Followed patients
+    - Emergency contacts
+    - License
