@@ -51,7 +51,7 @@ const (
 
 const (
 	// Each reading stands for the time until the next one, up to this.
-	sampleWindow = 5 * time.Minute
+	SampleWindow = 5 * time.Minute
 	// An episode starts after this long out of range and ends after this
 	// long back in range (consensus 2023).
 	episodeMinimum = 15 * time.Minute
@@ -93,7 +93,7 @@ func ComputeStats(points []Point, from, to time.Time, t Thresholds, activeMinute
 	weights := make([]float64, len(in))
 	var total float64
 	for i, p := range in {
-		w := sampleWindow
+		w := SampleWindow
 		if i+1 < len(in) {
 			if gap := in[i+1].At.Sub(p.At); gap < w {
 				w = gap
@@ -132,10 +132,7 @@ func ComputeStats(points []Point, from, to time.Time, t Thresholds, activeMinute
 		}
 	}
 
-	// TIR is what is left, so the three always add up to 100 % (ck_report_tir_sum)
-	tbr := round1(100 * below / total)
-	tar := round1(100 * above / total)
-	tir := round1(100 - tbr - tar)
+	tir, tbr, tar := RangeShares(total, below, above)
 	tbr54, tar250, target := round1(100*below54/total), round1(100*above250/total), round1(100*inTarget/total)
 	mean := sum / total
 	var sq float64
@@ -161,13 +158,13 @@ func ComputeStats(points []Point, from, to time.Time, t Thresholds, activeMinute
 
 // coverage is the share of 5-minute slots of [from, to) that have a reading.
 func coverage(points []Point, from, to time.Time) float64 {
-	slots := int(math.Ceil(to.Sub(from).Minutes() / sampleWindow.Minutes()))
+	slots := int(math.Ceil(to.Sub(from).Minutes() / SampleWindow.Minutes()))
 	if slots <= 0 {
 		return 0
 	}
 	seen := map[int]bool{}
 	for _, p := range points {
-		seen[int(p.At.Sub(from)/sampleWindow)] = true
+		seen[int(p.At.Sub(from)/SampleWindow)] = true
 	}
 	return round1(100 * float64(len(seen)) / float64(slots))
 }
@@ -187,8 +184,8 @@ func episodes(points []Point, out func(int) bool) int {
 		if i > 0 && p.At.Sub(points[i-1].At) > episodeGap {
 			inEvent, outRun, inRun = false, false, false
 		}
-		end := p.At.Add(sampleWindow)
-		if i+1 < len(points) && points[i+1].At.Sub(p.At) < sampleWindow {
+		end := p.At.Add(SampleWindow)
+		if i+1 < len(points) && points[i+1].At.Sub(p.At) < SampleWindow {
 			end = points[i+1].At
 		}
 		if out(p.Value) {
@@ -213,6 +210,15 @@ func episodes(points []Point, out func(int) bool) int {
 	return count
 }
 
+// RangeShares turns the time below 70 and above 180 mg/dL, out of the total,
+// into percentages. Time in range is what is left, so the three always add up
+// to 100 % (ck_report_tir_sum).
+func RangeShares(total, below, above float64) (tir, tbr, tar float64) {
+	tbr = round1(100 * below / total)
+	tar = round1(100 * above / total)
+	return round1(100 - tbr - tar), tbr, tar
+}
+
 func round1(v float64) float64 { return math.Round(v*10) / 10 }
 func round2(v float64) float64 { return math.Round(v*100) / 100 }
 
@@ -228,10 +234,15 @@ const (
 	GeneratedBySystem       = "system_scheduled"
 )
 
+// MaxReportsPerDay limits the reports that a patient and their clinicians ask
+// for in 24 hours: each one may call the AI model for its summary.
+const MaxReportsPerDay = 20
+
 // Report is a row of clinical_reports.
 type Report struct {
 	ID                 uuid.UUID
 	PatientID          uuid.UUID
+	AssignmentID       *uuid.UUID // the follow-up, when a clinician generated it
 	PeriodType         string
 	StartDate          time.Time
 	EndDate            time.Time
@@ -276,7 +287,8 @@ func ReportFromStats(s Stats, patientID uuid.UUID, period string, start, end tim
 	}
 }
 
-// ValidateReportPeriod checks the days of a report: at most 90, and not after today.
+// ValidateReportPeriod checks the days of a report: both sent, at most 90, and
+// not after today.
 func ValidateReportPeriod(period string, start, end, today time.Time) error {
 	var v ValidationError
 	switch period {
@@ -284,7 +296,14 @@ func ValidateReportPeriod(period string, start, end, today time.Time) error {
 	default:
 		v.Add("period_type", "must be one of the listed values")
 	}
+	if start.IsZero() {
+		v.Add("start_date", "is required")
+	}
+	if end.IsZero() {
+		v.Add("end_date", "is required")
+	}
 	switch {
+	case start.IsZero() || end.IsZero():
 	case end.Before(start):
 		v.Add("end_date", "must not be before start_date")
 	case end.Sub(start) >= MaxRangeDays*24*time.Hour:

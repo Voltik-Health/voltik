@@ -77,15 +77,23 @@ func TestPatientValidate(t *testing.T) {
 
 func TestUserValidateProfile(t *testing.T) {
 	ok := User{FullName: "Manuel Sousa", Phone: ptr("+351912345678")}
-	if err := ok.ValidateProfile(); err != nil {
+	if err := ok.ValidateProfile(true); err != nil {
 		t.Fatalf("valid profile rejected: %v", err)
 	}
 	bad := User{FullName: " ", Phone: ptr(strings.Repeat("9", 31))}
-	if got := fields(t, bad.ValidateProfile()); strings.Join(got, ",") != "full_name,phone" {
+	if got := fields(t, bad.ValidateProfile(false)); strings.Join(got, ",") != "full_name,phone" {
 		t.Fatalf("fields = %v", got)
 	}
 	long := User{FullName: strings.Repeat("é", 151)}
-	if got := fields(t, long.ValidateProfile()); strings.Join(got, ",") != "full_name" {
+	if got := fields(t, long.ValidateProfile(false)); strings.Join(got, ",") != "full_name" {
+		t.Fatalf("fields = %v", got)
+	}
+	// A phone from before the rule does not block another change.
+	old := User{FullName: "Manuel Sousa", Phone: ptr("912345678")}
+	if err := old.ValidateProfile(false); err != nil {
+		t.Fatalf("a phone that did not change blocks the profile: %v", err)
+	}
+	if got := fields(t, old.ValidateProfile(true)); strings.Join(got, ",") != "phone" {
 		t.Fatalf("fields = %v", got)
 	}
 }

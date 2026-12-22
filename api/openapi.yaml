@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Voltik API
-  version: 0.4.0
+  version: 0.5.0
   summary: REST contract between the Voltik apps and the Go API.
   description: |
     Contract between the Voltik clients (Android app and web portal) and the Go API.
@@ -11,8 +11,10 @@ info:
 
     This version covers group 1 of DVT-76 (base), the health data of DVT-79
     (devices, readings, the food diary, insulin, activity, history, reports and
-    alerts) and the 30-minute glucose forecast of DVT-81. The care team and group 3 (Iris, telemedicine, Dexcom) are added in
-    later pull requests, before the tickets that use them start.
+    alerts), the 30-minute glucose forecast of DVT-81 and the care team of DVT-87
+    (caregivers, clinicians, emergency contacts and the company licence). Group 3
+    (Iris, telemedicine, Dexcom) is added in later pull requests, before the
+    tickets that use it start.
 
     ## Conventions
 
@@ -61,6 +63,28 @@ info:
       `Voltik CGM simulator` gets a simulated reading every 5 minutes, after
       the last 30 days of history are filled in.
 
+    ## Care team
+
+    The patient links caregivers and clinicians with single-use codes
+    (`POST /v1/me/care-invites`), which they accept with
+    `POST /v1/care-invites/accept`.
+
+    - A **caregiver** sees what the permission level of their link allows
+      (see `CarePermission`). The patient can change the level or revoke the
+      link at any time, and the caregiver can leave.
+    - A **clinician** of the Voltik team sees the whole record while the
+      follow-up is active. The patient, the clinician or a platform admin can
+      end it.
+
+    Caregivers read under `/v1/caregiving/` and clinicians under
+    `/v1/professional/`; both read a patient's data under
+    `/v1/patients/{patient_id}/`. Anyone without an active link or follow-up
+    gets 404 `not_found`, the same answer as for a patient that does not
+    exist. Every read of a patient's data by someone else is recorded in the
+    audit log, where repeated reads (the same person, patient and operation)
+    are one row in 5 minutes. Patients whose account is waiting for deletion
+    leave every list.
+
     ## Push notifications
 
     Alerts and finished background work arrive as FCM data messages. Every
@@ -72,6 +96,7 @@ info:
     | `alert_closed` | `alert_id`, `ack_status` | Someone acknowledged or closed the alert: hide it. |
     | `meal_photo_analyzed` | `meal_id`, `photo_id`, `analysis_status` | The analysis of a meal photo finished. |
     | `report_ready` | `report_id` | The weekly report is ready. |
+    | `care_team_changed` | `event`, `patient_id` | The care team changed: reload it, or the list of followed patients. `event` is `caregiver_joined` or `clinician_joined` (to the patient), `caregiver_left` or `follow_up_ended` (to the other side), `permission_changed` or `caregiver_revoked` (to the caregiver). |
 
     ## Files
 
@@ -96,6 +121,8 @@ info:
     | 403 | `link_expired` | The signed file link is not valid or has expired |
     | 404 | `not_found` | The resource does not exist or belongs to someone else |
     | 404 | `patient_profile_not_found` | Patient onboarding not completed |
+    | 404 | `invite_not_found` | The invite code is wrong, used, cancelled or expired |
+    | 404 | `code_not_found` | No company code is the one sent, or it was revoked |
     | 409 | `email_in_use` | The email already has an account under another provider |
     | 409 | `patient_profile_exists` | Patient onboarding already completed |
     | 409 | `mandatory_consent` | Mandatory consents cannot be revoked |
@@ -108,8 +135,15 @@ info:
     | 409 | `component_exists` | The ingredient is already part of the dish |
     | 409 | `no_readings` | The period has no glucose readings |
     | 409 | `analysis_not_ready` | The analysis of the photo has not finished |
+    | 409 | `invite_limit_reached` | The patient already has 10 pending invites |
+    | 409 | `contact_limit_reached` | The patient already has 10 emergency contacts |
+    | 409 | `contact_exists` | The patient already has an emergency contact with this phone number |
+    | 409 | `list_outdated` | The list sent is not the list the server has: reload it |
+    | 409 | `code_unavailable` | The company code was used or expired, or the company's contract is not in force |
+    | 409 | `already_licensed` | The patient already redeemed a company code |
     | 413 | `payload_too_large` | The uploaded file is too large |
     | 415 | `unsupported_media_type` | The uploaded file type is not accepted |
+    | 422 | `self_link` | A patient cannot follow themselves |
     | 429 | `rate_limited` | Too many requests; retry after the `Retry-After` header |
     | 500 | `internal_error` | Unexpected server error |
     | 503 | `service_unavailable` | The database or another dependency is down |
@@ -180,6 +214,16 @@ tags:
     description: Saved clinical reports and their PDF.
   - name: Notifications
     description: Delivery and read receipts of alert notifications.
+  - name: Care invites
+    description: Codes the patient creates to link a caregiver or a clinician.
+  - name: Care team
+    description: The patient's caregivers and clinicians, and how each side ends the link.
+  - name: Followed patients
+    description: What caregivers and clinicians see of the patients they follow.
+  - name: Emergency contacts
+    description: People who get a text when a critical alert is not acknowledged. They need no Voltik account.
+  - name: License
+    description: The company licence and the subscription that give the patient access to Voltik.
   - name: Food catalogue
     description: Managing the food catalogue, for platform admins and nutrition professionals.
   - name: Files
@@ -443,7 +487,8 @@ paths:
         person.
 
         A clinician with active follow-ups gets 409 `professional_has_patients`:
-        the Voltik administration ends the follow-ups first.
+        end them first (`POST /v1/assignments/{assignment_id}/end`). Patients who
+        are deleting their account do not count.
       responses:
         '204':
           description: Account deactivated. It is erased 30 days from now.
@@ -684,6 +729,7 @@ paths:
                 weight_kg: null
                 height_cm: null
                 weekly_reports_enabled: true
+                clinical_notes: null
                 created_at: '2026-10-01T08:15:00Z'
                 updated_at: '2026-10-01T08:15:00Z'
         '400':
@@ -744,6 +790,7 @@ paths:
                 weight_kg: 82.5
                 height_cm: 174
                 weekly_reports_enabled: true
+                clinical_notes: null
                 created_at: '2026-10-01T08:15:00Z'
                 updated_at: '2026-10-03T19:02:00Z'
         '401':
@@ -789,6 +836,7 @@ paths:
                 weight_kg: 81.5
                 height_cm: 174
                 weekly_reports_enabled: true
+                clinical_notes: null
                 created_at: '2026-10-01T08:15:00Z'
                 updated_at: '2026-10-16T10:12:00Z'
         '400':
@@ -1391,6 +1439,7 @@ paths:
         Marks a pending alert as acknowledged by the caller. It stops the
         escalation, and the other recipients get an `alert_closed` push.
         Acknowledging an alert that is no longer pending returns it unchanged.
+        The audit log records what a caregiver does (`alert_acknowledged`).
       parameters:
         - $ref: '#/components/parameters/AlertId'
       responses:
@@ -1463,6 +1512,7 @@ paths:
         `dismissed` closes a false alarm, e.g. a low reading caused by pressure
         on the sensor. Closing an alert stops its escalation. A closed alert
         never goes back to pending, and closing it again returns it unchanged.
+        The audit log records what a caregiver does (`alert_closed`).
       parameters:
         - $ref: '#/components/parameters/AlertId'
       requestBody:
@@ -4183,8 +4233,9 @@ paths:
         summary written by Iris and an analysis of the impact on work (Iris only
         receives numbers, never who the patient is). Without the consent, or if
         Iris does not answer, these fields are `null`. A period without readings
-        answers 409 `no_readings`. A patient can create at most 20 reports in 24
-        hours (429 `rate_limited`, with `Retry-After`).
+        answers 409 `no_readings`. At most 20 reports can be created for a
+        patient in 24 hours, the ones of their clinicians included (429
+        `rate_limited`, with `Retry-After`).
       requestBody:
         required: true
         content:
@@ -4322,6 +4373,10 @@ paths:
         Generates the PDF the first time (AGP chart, metrics and summary) and
         returns a link that works for 15 minutes without the `Authorization`
         header, for a PDF viewer or a download. The PDF identifies the patient.
+
+        The patient, the clinician with an active follow-up and caregivers
+        with `full_access` can export it. For the clinician and the
+        caregivers, the audit log records `report_pdf_export`.
       parameters:
         - $ref: '#/components/parameters/ReportId'
       responses:
@@ -4340,6 +4395,1411 @@ paths:
           $ref: '#/components/responses/Unauthenticated'
         '404':
           $ref: '#/components/responses/NotFound'
+
+  /v1/me/care-invites:
+    get:
+      tags: [Care invites]
+      operationId: listCareInvites
+      summary: List the patient's pending invites
+      description: |
+        Invites that were not used, cancelled or left to expire, newest first,
+        with the code so the app can show it again. Used invites become part
+        of the care team (`GET /v1/me/care-team`).
+      responses:
+        '200':
+          description: The pending invites.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CareInviteList'
+              example:
+                items:
+                  - id: a0000000-0000-4000-8000-000000000001
+                    invite_type: caregiver
+                    code: K7MQ2XRP
+                    permission_level: alerts_and_values
+                    relationship: Filha
+                    expires_at: '2026-10-19T09:30:00Z'
+                    created_at: '2026-10-16T09:30:00Z'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '404':
+          $ref: '#/components/responses/NoPatientProfile'
+    post:
+      tags: [Care invites]
+      operationId: createCareInvite
+      summary: Invite a caregiver or a clinician
+      description: |
+        Returns a single-use code that the caregiver or the clinician types in
+        their own account. The app can also show it as a QR code. The code has
+        8 characters and is valid for 72 hours. It never has the characters
+        that are easy to confuse (0, O, 1 and I).
+
+        - A **caregiver** invite carries the permission level the caregiver
+          will get. It can also say how the caregiver is related to the
+          patient, e.g. `Filha`.
+        - A **health_professional** invite has neither: the clinician sees the
+          whole record. Only Voltik clinicians can accept it.
+
+        A patient can have at most 10 pending invites.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CareInviteCreate'
+            examples:
+              caregiver:
+                summary: Invite a caregiver
+                value:
+                  invite_type: caregiver
+                  permission_level: alerts_and_values
+                  relationship: Filha
+              clinician:
+                summary: Invite a clinician
+                value:
+                  invite_type: health_professional
+      responses:
+        '201':
+          description: Invite created.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CareInvite'
+              example:
+                id: a0000000-0000-4000-8000-000000000001
+                invite_type: caregiver
+                code: K7MQ2XRP
+                permission_level: alerts_and_values
+                relationship: Filha
+                expires_at: '2026-10-19T09:30:00Z'
+                created_at: '2026-10-16T09:30:00Z'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '404':
+          $ref: '#/components/responses/NoPatientProfile'
+        '409':
+          description: The patient already has 10 pending invites. Cancel one first.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: invite_limit_reached
+                message: You can have at most 10 pending invites.
+                details: []
+
+  /v1/me/care-invites/{invite_id}:
+    delete:
+      tags: [Care invites]
+      operationId: cancelCareInvite
+      summary: Cancel an invite
+      description: |
+        The code stops working at once. An invite that was already used
+        answers 409 `invalid_state`: revoke the caregiver, or end the
+        follow-up, instead.
+      parameters:
+        - $ref: '#/components/parameters/InviteId'
+      responses:
+        '204':
+          description: Invite cancelled.
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '404':
+          description: The invite does not exist, was already cancelled or belongs to another patient; or the user has no patient profile.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              examples:
+                not_found:
+                  summary: Unknown invite
+                  value:
+                    code: not_found
+                    message: Not found.
+                    details: []
+                patient_profile_not_found:
+                  summary: Onboarding not completed
+                  value:
+                    code: patient_profile_not_found
+                    message: Complete onboarding with POST /v1/me/patient first.
+                    details: []
+        '409':
+          description: The invite was already used.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: invalid_state
+                message: This invite was already used. Revoke the caregiver or end the follow-up instead.
+                details: []
+
+  /v1/care-invites/accept:
+    post:
+      tags: [Care invites]
+      operationId: acceptCareInvite
+      summary: Accept an invite
+      description: |
+        Any signed-in user can accept a caregiver invite, without a patient
+        profile. A health_professional invite is only for users with a Voltik
+        clinician profile: for anyone else the code does not exist (404).
+
+        - **Caregiver:** links the caller to the patient with the invite's
+          permission level. Someone linked before keeps the same link: a
+          revoked link is reactivated, and an active one takes the new level.
+        - **Clinician:** starts the follow-up with `start_date` today, or
+          reactivates the one that ended.
+
+        Upper and lower case are the same, and spaces and dashes are ignored.
+        A wrong, used, cancelled or expired code answers 404
+        `invite_not_found`, without saying which. After 10 wrong codes in an
+        hour the API answers 429 until that hour has passed. The patient gets
+        a `care_team_changed` push.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CareInviteAcceptance'
+            example:
+              code: K7MQ2XRP
+      responses:
+        '200':
+          description: The caller now follows the patient.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AcceptedCareInvite'
+              examples:
+                caregiver:
+                  summary: A caregiver invite
+                  value:
+                    invite_type: caregiver
+                    patient_id: 30000000-0000-4000-8000-000000000001
+                    patient_full_name: Manuel Sousa
+                    link_id: a1000000-0000-4000-8000-000000000001
+                    permission_level: alerts_and_values
+                    assignment_id: null
+                clinician:
+                  summary: A clinician invite
+                  value:
+                    invite_type: health_professional
+                    patient_id: 30000000-0000-4000-8000-000000000001
+                    patient_full_name: Manuel Sousa
+                    link_id: null
+                    permission_level: null
+                    assignment_id: a2000000-0000-4000-8000-000000000001
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '404':
+          description: No pending invite that the caller can accept has this code.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: invite_not_found
+                message: This code is not valid or has expired. Ask the patient for a new one.
+                details: []
+        '422':
+          description: The patient tried to accept their own invite.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: self_link
+                message: You cannot follow yourself.
+                details: []
+        '429':
+          $ref: '#/components/responses/RateLimited'
+
+  /v1/me/care-team:
+    get:
+      tags: [Care team]
+      operationId: getCareTeam
+      summary: The patient's caregivers and clinicians
+      description: |
+        Caregivers with an active link first, then the ones whose link ended
+        (the history of the team). Clinicians with an active follow-up first,
+        then the ones that ended. Pending invites are in
+        `GET /v1/me/care-invites`.
+      responses:
+        '200':
+          description: The care team.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CareTeam'
+              example:
+                caregivers:
+                  - id: a1000000-0000-4000-8000-000000000001
+                    user_id: 20000000-0000-4000-8000-000000000002
+                    full_name: Ana Sousa
+                    relationship: Filha
+                    permission_level: alerts_and_values
+                    status: active
+                    linked_at: '2026-10-16T10:02:00Z'
+                    revoked_at: null
+                    revocation_reason: null
+                clinicians:
+                  - id: a2000000-0000-4000-8000-000000000001
+                    professional_id: a3000000-0000-4000-8000-000000000001
+                    full_name: Dra. Rita Almeida
+                    specialty: endocrinology
+                    specialty_label: Endocrinologia e Nutrição
+                    institution: Voltik clinical team
+                    status: active
+                    start_date: '2026-10-16'
+                    end_date: null
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '404':
+          $ref: '#/components/responses/NoPatientProfile'
+
+  /v1/me/caregivers/{link_id}:
+    patch:
+      tags: [Care team]
+      operationId: updateCaregiver
+      summary: Change a caregiver's permission level or relationship
+      description: |
+        Takes effect at once: the caregiver's next requests, pushes and texts
+        follow the new level. When the level changes, the caregiver gets a
+        `care_team_changed` push and the audit log records
+        `caregiver_level_changed`. Only an active link can be changed (409
+        `invalid_state` otherwise).
+      parameters:
+        - $ref: '#/components/parameters/LinkId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CaregiverUpdate'
+            example:
+              permission_level: full_access
+      responses:
+        '200':
+          description: The link after the change.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CaregiverLink'
+              example:
+                id: a1000000-0000-4000-8000-000000000001
+                user_id: 20000000-0000-4000-8000-000000000002
+                full_name: Ana Sousa
+                relationship: Filha
+                permission_level: full_access
+                status: active
+                linked_at: '2026-10-16T10:02:00Z'
+                revoked_at: null
+                revocation_reason: null
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '404':
+          $ref: '#/components/responses/NotFoundOrNoProfile'
+        '409':
+          description: The link is no longer active.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: invalid_state
+                message: This caregiver no longer follows you. Send a new invite instead.
+                details: []
+
+  /v1/me/caregivers/{link_id}/revoke:
+    post:
+      tags: [Care team]
+      operationId: revokeCaregiver
+      summary: Revoke a caregiver
+      description: |
+        The caregiver loses access at once: no more alerts, pushes or texts,
+        and the patient's data answers 404. Alerts already sent are not taken
+        back. The link stays in the team history, and a new invite reactivates
+        it. The audit log records `caregiver_revoked`. Revoking a link that is
+        no longer active changes nothing.
+      parameters:
+        - $ref: '#/components/parameters/LinkId'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CaregiverRevocation'
+            example:
+              reason: Já não preciso de acompanhamento.
+      responses:
+        '204':
+          description: Caregiver revoked.
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '404':
+          $ref: '#/components/responses/NotFoundOrNoProfile'
+
+  /v1/caregiving/{link_id}:
+    delete:
+      tags: [Care team]
+      operationId: leaveCaregiving
+      summary: Stop following a patient
+      description: |
+        The caregiver ends their own link. It works like a revocation, with
+        the reason `Saída do cuidador`. The patient gets a `care_team_changed`
+        push.
+      parameters:
+        - $ref: '#/components/parameters/LinkId'
+      responses:
+        '204':
+          description: The caregiver no longer follows the patient.
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '404':
+          description: The caller has no active link with this id.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: not_found
+                message: Not found.
+                details: []
+
+  /v1/assignments/{assignment_id}/end:
+    post:
+      tags: [Care team]
+      operationId: endAssignment
+      summary: End or transfer a clinical follow-up
+      description: |
+        The patient, the clinician or a platform admin ends the follow-up
+        (`completed`). It can also be marked as `transferred`, when another
+        clinician takes over by accepting a new invite. Future consultations
+        are cancelled. Past consultations, messages and reports stay. The
+        other side gets a `care_team_changed` push (both sides, when an admin
+        ends it), and the audit log records `follow_up_ended`. A new invite
+        reactivates the follow-up.
+      parameters:
+        - $ref: '#/components/parameters/AssignmentId'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AssignmentEnd'
+            example:
+              transfer: false
+      responses:
+        '204':
+          description: Follow-up ended.
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '404':
+          description: The follow-up does not exist, or the caller is not its patient, its clinician or a platform admin.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: not_found
+                message: Not found.
+                details: []
+        '409':
+          description: The follow-up has already ended.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: invalid_state
+                message: This follow-up has already ended.
+                details: []
+
+  /v1/caregiving/patients:
+    get:
+      tags: [Followed patients]
+      operationId: listFollowedPatients
+      summary: The patients the caregiver follows
+      description: |
+        Patients with an active link. Those with pending critical alerts come
+        first, then those with other pending alerts, then the rest by name.
+
+        What each item shows depends on the permission level. With
+        `alerts_only`, `latest_glucose` and `recent_series` are always `null`.
+        For every patient whose values are returned, the audit log records
+        `realtime_glucose_view`.
+      parameters:
+        - $ref: '#/components/parameters/PatientListFilterParam'
+        - $ref: '#/components/parameters/NameSearch'
+      responses:
+        '200':
+          description: The followed patients.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FollowedPatientList'
+              example:
+                items:
+                  - link_id: a1000000-0000-4000-8000-000000000001
+                    patient_id: 30000000-0000-4000-8000-000000000001
+                    full_name: Manuel Sousa
+                    permission_level: alerts_and_values
+                    linked_at: '2026-10-16T10:02:00Z'
+                    latest_glucose:
+                      value_mg_dl: 64
+                      trend: falling
+                      measured_at: '2026-10-16T11:55:00Z'
+                      range_status: low
+                    recent_series:
+                      - bucket_start: '2026-10-16T11:30:00Z'
+                        mean_mg_dl: 78
+                        min_mg_dl: 72
+                        max_mg_dl: 84
+                        readings_count: 3
+                      - bucket_start: '2026-10-16T11:45:00Z'
+                        mean_mg_dl: 67
+                        min_mg_dl: 64
+                        max_mg_dl: 70
+                        readings_count: 3
+                    pending_alerts: 0
+                    pending_critical_alerts: 0
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+
+  /v1/caregiving/alerts:
+    get:
+      tags: [Followed patients]
+      operationId: listCaregivingAlerts
+      summary: The alerts of every patient the caregiver follows
+      description: |
+        One list with the alerts of all the patients with an active link,
+        newest first. Each alert is shown as the permission level of its link
+        allows: with `alerts_only`, without the glucose value. For every
+        patient with an alert in the page, the audit log records
+        `realtime_glucose_view`.
+
+        A clinician reads the alerts of one patient at a time, with
+        `GET /v1/patients/{patient_id}/alerts`.
+      parameters:
+        - name: ack_status
+          in: query
+          description: Only alerts in this state.
+          schema:
+            $ref: '#/components/schemas/AlertAckStatus'
+        - name: from
+          in: query
+          description: Only alerts triggered at or after this instant.
+          schema:
+            type: string
+            format: date-time
+        - name: to
+          in: query
+          description: Only alerts triggered before this instant.
+          schema:
+            type: string
+            format: date-time
+        - name: alert_type
+          in: query
+          description: Only alerts of this type.
+          schema:
+            $ref: '#/components/schemas/AlertType'
+        - name: severity
+          in: query
+          description: Only alerts of this severity.
+          schema:
+            $ref: '#/components/schemas/AlertSeverity'
+        - $ref: '#/components/parameters/ListLimit'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: One page of alerts. Empty when the user follows no one.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CaregivingAlertPage'
+              example:
+                items:
+                  - patient_id: 30000000-0000-4000-8000-000000000001
+                    patient_full_name: Manuel Sousa
+                    alert:
+                      id: 80000000-0000-4000-8000-000000000002
+                      alert_type: critical_low
+                      severity: critical
+                      title: Glicemia muito baixa
+                      message: Às 17:42 a glicemia estava em 52 mg/dL.
+                      iris_suggested_action: null
+                      triggered_at: '2026-10-15T16:42:00Z'
+                      ack_status: pending
+                      acknowledged_at: null
+                      resolution_notes: null
+                      source_reading_id: 183950
+                      source_prediction_id: null
+                      device_id: null
+                      source_value_mg_dl: 52
+                      acknowledged_by: null
+                      recipients: []
+                      created_at: '2026-10-15T16:42:00Z'
+                next_cursor: null
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+
+  /v1/professional/patients:
+    get:
+      tags: [Followed patients]
+      operationId: listClinicianPatients
+      summary: The clinician's patients
+      description: |
+        Patients with an active follow-up. Each one comes with:
+
+        - time in range and time below range over the last 14 days, on the
+          consensus bands (70–180 mg/dL);
+        - the critical alerts of the last 7 days;
+        - the next consultation.
+
+        Patients with the most time below range come first. For every patient,
+        the audit log records `realtime_glucose_view`. Only Voltik clinicians
+        can call it (403 `forbidden` otherwise).
+      parameters:
+        - $ref: '#/components/parameters/PatientListFilterParam'
+        - $ref: '#/components/parameters/NameSearch'
+      responses:
+        '200':
+          description: The clinician's patients.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ClinicianPatientList'
+              example:
+                items:
+                  - assignment_id: a2000000-0000-4000-8000-000000000001
+                    patient_id: 30000000-0000-4000-8000-000000000001
+                    full_name: Manuel Sousa
+                    age: 58
+                    diabetes_type: type_2
+                    start_date: '2026-10-16'
+                    latest_glucose:
+                      value_mg_dl: 142
+                      trend: stable
+                      measured_at: '2026-10-16T11:55:00Z'
+                      range_status: in_range
+                    time_in_range_percent: 72.4
+                    time_below_range_percent: 3.1
+                    critical_alerts_7d: 1
+                    pending_alerts: 0
+                    next_consultation_at: null
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          description: The caller is not a Voltik clinician.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: forbidden
+                message: Only Voltik clinicians have patients.
+                details: []
+
+  /v1/patients/{patient_id}/dashboard:
+    get:
+      tags: [Followed patients]
+      operationId: getPatientDashboard
+      summary: A followed patient's dashboard, for caregivers
+      description: |
+        Everything the caregiver's permission level allows, for the range.
+        The range defaults to the last 24 hours and can be at most 14 days.
+        Fields the level does not allow are `null`.
+
+        | Field | `alerts_only` | `alerts_and_values` | `full_access` |
+        | --- | --- | --- | --- |
+        | `alerts` | yes, without values | yes | yes |
+        | `limits`, `latest_glucose`, `glucose_series`, `latest_heart_rate` | `null` | yes | yes |
+        | `meals`, `insulin_logs`, `activities` | `null` | `null` | yes |
+
+        The audit log records `realtime_glucose_view`, and also
+        `food_diary_view` with `full_access`. A user without an active link to
+        the patient gets 404. The patient's conversations with Iris and with
+        clinicians are never shown.
+      parameters:
+        - $ref: '#/components/parameters/PatientId'
+        - $ref: '#/components/parameters/OptionalFrom'
+        - $ref: '#/components/parameters/OptionalTo'
+        - name: resolution
+          in: query
+          description: Length of the buckets of `glucose_series`.
+          schema:
+            $ref: '#/components/schemas/GlucoseResolution'
+      responses:
+        '200':
+          description: The dashboard.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PatientDashboard'
+              example:
+                patient_id: 30000000-0000-4000-8000-000000000001
+                full_name: Manuel Sousa
+                permission_level: alerts_and_values
+                from: '2026-10-15T12:00:00Z'
+                to: '2026-10-16T12:00:00Z'
+                limits:
+                  target_min_mg_dl: 70
+                  target_max_mg_dl: 180
+                  critical_low_mg_dl: 55
+                  critical_high_mg_dl: 250
+                alerts: []
+                latest_glucose:
+                  value_mg_dl: 142
+                  trend: stable
+                  measured_at: '2026-10-16T11:55:00Z'
+                  range_status: in_range
+                glucose_series:
+                  resolution: 15m
+                  items:
+                    - bucket_start: '2026-10-16T11:45:00Z'
+                      mean_mg_dl: 141
+                      min_mg_dl: 139
+                      max_mg_dl: 143
+                      readings_count: 3
+                latest_heart_rate: null
+                meals: null
+                insulin_logs: null
+                activities: null
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /v1/patients/{patient_id}/clinical-record:
+    get:
+      tags: [Followed patients]
+      operationId: getClinicalRecord
+      summary: A patient's clinical record, for their clinician
+      description: |
+        For the range, which defaults to the last 14 days and can be at most 90:
+
+        - the profile, limits and clinical notes;
+        - the statistics and the chart;
+        - the meals, insulin, activities and alerts;
+        - the latest report and the next consultation.
+
+        Only the clinician with an active follow-up can open it (404
+        otherwise). The audit log records `realtime_glucose_view` and
+        `food_diary_view`. The patient's conversations with Iris and with
+        caregivers are never shown.
+      parameters:
+        - $ref: '#/components/parameters/PatientId'
+        - $ref: '#/components/parameters/OptionalFrom'
+        - $ref: '#/components/parameters/OptionalTo'
+        - name: resolution
+          in: query
+          description: Length of the buckets of `glucose_series`. `1h` when left out.
+          schema:
+            $ref: '#/components/schemas/GlucoseResolution'
+      responses:
+        '200':
+          description: The clinical record.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ClinicalRecord'
+              example:
+                patient_id: 30000000-0000-4000-8000-000000000001
+                full_name: Manuel Sousa
+                age: 58
+                assignment_id: a2000000-0000-4000-8000-000000000001
+                assignment_start_date: '2026-10-16'
+                profile:
+                  id: 30000000-0000-4000-8000-000000000001
+                  birth_date: '1968-03-14'
+                  gender: male
+                  occupation: Motorista
+                  diabetes_type: type_2
+                  current_therapy: oral_medication
+                  target_min_mg_dl: 70
+                  target_max_mg_dl: 180
+                  critical_low_mg_dl: 55
+                  critical_high_mg_dl: 250
+                  weight_kg: 82.5
+                  height_cm: 174
+                  weekly_reports_enabled: true
+                  clinical_notes: Rever a medicação oral na próxima consulta.
+                  created_at: '2026-10-16T09:00:00Z'
+                  updated_at: '2026-10-16T09:00:00Z'
+                from: '2026-10-02T12:00:00Z'
+                to: '2026-10-16T12:00:00Z'
+                stats:
+                  from: '2026-10-02T12:00:00Z'
+                  to: '2026-10-16T12:00:00Z'
+                  target_min_mg_dl: 70
+                  target_max_mg_dl: 180
+                  readings_count: 3950
+                  coverage_percent: 98
+                  time_in_range_percent: 72.4
+                  time_below_range_percent: 3.1
+                  time_below_54_percent: 0.6
+                  time_above_range_percent: 24.5
+                  time_above_250_percent: 5.2
+                  time_in_target_percent: 72.4
+                  mean_glucose_mg_dl: 152
+                  std_dev_mg_dl: 48.6
+                  coefficient_of_variation_percent: 32
+                  gmi_percent: 6.9
+                  hypo_episodes: 2
+                  hyper_episodes: 7
+                  active_minutes: 210
+                glucose_series:
+                  resolution: 1h
+                  items:
+                    - bucket_start: '2026-10-16T11:00:00Z'
+                      mean_mg_dl: 140
+                      min_mg_dl: 131
+                      max_mg_dl: 149
+                      readings_count: 12
+                alerts: []
+                meals: []
+                insulin_logs: []
+                activities: []
+                latest_report: null
+                next_consultation_at: null
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /v1/patients/{patient_id}/clinical-notes:
+    patch:
+      tags: [Followed patients]
+      operationId: updateClinicalNotes
+      summary: Write a patient's clinical notes
+      description: |
+        The clinician with an active follow-up replaces the notes, or clears
+        them with `null`. The patient sees them in `GET /v1/me/patient`. The
+        audit log records `clinical_notes_change`.
+      parameters:
+        - $ref: '#/components/parameters/PatientId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ClinicalNotesUpdate'
+            example:
+              clinical_notes: Rever a medicação oral na próxima consulta.
+      responses:
+        '200':
+          description: The notes after the change.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ClinicalNotes'
+              example:
+                clinical_notes: Rever a medicação oral na próxima consulta.
+                updated_at: '2026-10-16T12:05:00Z'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /v1/patients/{patient_id}/alerts:
+    get:
+      tags: [Followed patients]
+      operationId: listPatientAlerts
+      summary: A followed patient's alerts
+      description: |
+        Like `GET /v1/me/alerts`, for a caregiver with an active link or the
+        clinician with an active follow-up. With `alerts_only`, the alerts
+        come without glucose values. The audit log records
+        `realtime_glucose_view`.
+      parameters:
+        - $ref: '#/components/parameters/PatientId'
+        - name: ack_status
+          in: query
+          description: Only alerts in this state.
+          schema:
+            $ref: '#/components/schemas/AlertAckStatus'
+        - name: from
+          in: query
+          description: Only alerts triggered at or after this instant.
+          schema:
+            type: string
+            format: date-time
+        - name: to
+          in: query
+          description: Only alerts triggered before this instant.
+          schema:
+            type: string
+            format: date-time
+        - name: alert_type
+          in: query
+          description: Only alerts of this type.
+          schema:
+            $ref: '#/components/schemas/AlertType'
+        - name: severity
+          in: query
+          description: Only alerts of this severity.
+          schema:
+            $ref: '#/components/schemas/AlertSeverity'
+        - $ref: '#/components/parameters/ListLimit'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: One page of alerts.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AlertPage'
+              example:
+                items:
+                  - id: 80000000-0000-4000-8000-000000000002
+                    alert_type: critical_low
+                    severity: critical
+                    title: Glicemia muito baixa
+                    message: A glicemia está muito baixa.
+                    iris_suggested_action: null
+                    triggered_at: '2026-10-15T16:42:00Z'
+                    ack_status: acknowledged
+                    acknowledged_at: '2026-10-15T16:43:10Z'
+                    resolution_notes: null
+                    source_reading_id: 183950
+                    source_prediction_id: null
+                    device_id: null
+                    source_value_mg_dl: null
+                    acknowledged_by:
+                      user_id: 20000000-0000-4000-8000-000000000001
+                      full_name: Manuel Sousa
+                    recipients: []
+                    created_at: '2026-10-15T16:42:00Z'
+                next_cursor: null
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /v1/patients/{patient_id}/reports:
+    get:
+      tags: [Followed patients]
+      operationId: listPatientReports
+      summary: A followed patient's reports
+      description: |
+        Newest first, for the clinician with an active follow-up and for
+        caregivers with `full_access`. The PDF comes from
+        `GET /v1/reports/{report_id}/pdf`. The audit log records `report_view`.
+      parameters:
+        - $ref: '#/components/parameters/PatientId'
+        - $ref: '#/components/parameters/ListLimit'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: One page of reports.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReportPage'
+              example:
+                items:
+                  - id: 68000000-0000-4000-8000-000000000003
+                    period_type: custom
+                    start_date: '2026-10-02'
+                    end_date: '2026-10-15'
+                    generated_by_role: professional
+                    target_min_mg_dl: 70
+                    target_max_mg_dl: 180
+                    coverage_percent: 97.1
+                    low_coverage: false
+                    time_in_range_percent: 71.8
+                    time_below_range_percent: 3.4
+                    time_below_54_percent: 0.7
+                    time_above_range_percent: 24.8
+                    time_above_250_percent: 5.5
+                    time_in_target_percent: 71.8
+                    mean_glucose_mg_dl: 153
+                    std_dev_mg_dl: 49.2
+                    coefficient_of_variation_percent: 32.2
+                    gmi_percent: 6.97
+                    hypo_episodes: 3
+                    hyper_episodes: 11
+                    iris_summary: null
+                    work_impact_analysis: null
+                    created_at: '2026-10-16T12:10:00Z'
+                next_cursor: null
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    post:
+      tags: [Followed patients]
+      operationId: createPatientReport
+      summary: Generate a report as the patient's clinician
+      description: |
+        Like `POST /v1/me/reports`, with `generated_by_role: professional`.
+        Only the clinician with an active follow-up can do it. The Iris
+        summary is added only if the patient accepted
+        `external_ai_processing`. It counts towards the patient's quota of 20
+        reports in 24 hours, and the audit log records `report_view`.
+      parameters:
+        - $ref: '#/components/parameters/PatientId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReportCreate'
+            example:
+              period_type: custom
+              start_date: '2026-10-02'
+              end_date: '2026-10-15'
+      responses:
+        '201':
+          description: Report saved.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ClinicalReport'
+              example:
+                id: 68000000-0000-4000-8000-000000000003
+                period_type: custom
+                start_date: '2026-10-02'
+                end_date: '2026-10-15'
+                generated_by_role: professional
+                target_min_mg_dl: 70
+                target_max_mg_dl: 180
+                coverage_percent: 97.1
+                low_coverage: false
+                time_in_range_percent: 71.8
+                time_below_range_percent: 3.4
+                time_below_54_percent: 0.7
+                time_above_range_percent: 24.8
+                time_above_250_percent: 5.5
+                time_in_target_percent: 71.8
+                mean_glucose_mg_dl: 153
+                std_dev_mg_dl: 49.2
+                coefficient_of_variation_percent: 32.2
+                gmi_percent: 6.97
+                hypo_episodes: 3
+                hyper_episodes: 11
+                iris_summary: null
+                work_impact_analysis: null
+                created_at: '2026-10-16T12:10:00Z'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: The period has no glucose readings.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: no_readings
+                message: There are no glucose readings between 2026-10-02 and 2026-10-15.
+                details: []
+        '429':
+          $ref: '#/components/responses/RateLimited'
+
+  /v1/me/emergency-contacts:
+    get:
+      tags: [Emergency contacts]
+      operationId: listEmergencyContacts
+      summary: List the patient's emergency contacts
+      description: By `call_priority`, the order in which they get the escalation texts.
+      responses:
+        '200':
+          description: The emergency contacts.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EmergencyContactList'
+              example:
+                items:
+                  - id: a4000000-0000-4000-8000-000000000001
+                    full_name: Joana Sousa
+                    relationship: Mulher
+                    phone: '+351913456789'
+                    call_priority: 1
+                    notify_by_sms: true
+                    created_at: '2026-10-16T09:40:00Z'
+                    updated_at: '2026-10-16T09:40:00Z'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '404':
+          $ref: '#/components/responses/NoPatientProfile'
+    post:
+      tags: [Emergency contacts]
+      operationId: createEmergencyContact
+      summary: Add an emergency contact
+      description: |
+        Emergency contacts get a text when a critical alert is not
+        acknowledged in time, in the order of `call_priority`. They need no
+        Voltik account. The new contact goes to the end of the list.
+
+        `phone` is in E.164 format, e.g. `+351912345678`. A patient can have at
+        most 10 emergency contacts, each with a different number.
+
+        When `notify_by_sms` is true, the contact gets a text saying who added
+        them and that they can ask the patient to be removed. A patient sends
+        at most 5 of these texts in 24 hours, and one to each number: beyond
+        that the contact is added all the same, without the text.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EmergencyContactCreate'
+            example:
+              full_name: Joana Sousa
+              relationship: Mulher
+              phone: '+351913456789'
+              notify_by_sms: true
+      responses:
+        '201':
+          description: Contact added.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EmergencyContact'
+              example:
+                id: a4000000-0000-4000-8000-000000000001
+                full_name: Joana Sousa
+                relationship: Mulher
+                phone: '+351913456789'
+                call_priority: 1
+                notify_by_sms: true
+                created_at: '2026-10-16T09:40:00Z'
+                updated_at: '2026-10-16T09:40:00Z'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '404':
+          $ref: '#/components/responses/NoPatientProfile'
+        '409':
+          description: The patient already has 10 emergency contacts, or one with this phone number.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              examples:
+                contact_limit_reached:
+                  summary: Already 10 contacts
+                  value:
+                    code: contact_limit_reached
+                    message: You can have at most 10 emergency contacts.
+                    details: []
+                contact_exists:
+                  summary: The number is already in the list
+                  value:
+                    code: contact_exists
+                    message: You already have an emergency contact with this phone number.
+                    details: []
+
+  /v1/me/emergency-contacts/order:
+    put:
+      tags: [Emergency contacts]
+      operationId: reorderEmergencyContacts
+      summary: Change the order of the emergency contacts
+      description: |
+        Send every contact, in the new order: the first one gets priority 1.
+        If the list does not have exactly the contacts the server has (one was
+        added or removed in the meantime), the API answers 409
+        `list_outdated`: reload the list and try again.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EmergencyContactOrder'
+            example:
+              contact_ids:
+                - a4000000-0000-4000-8000-000000000002
+                - a4000000-0000-4000-8000-000000000001
+      responses:
+        '200':
+          description: The contacts in the new order.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EmergencyContactList'
+              example:
+                items:
+                  - id: a4000000-0000-4000-8000-000000000002
+                    full_name: Pedro Sousa
+                    relationship: Filho
+                    phone: '+351926789012'
+                    call_priority: 1
+                    notify_by_sms: true
+                    created_at: '2026-10-16T09:45:00Z'
+                    updated_at: '2026-10-16T10:00:00Z'
+                  - id: a4000000-0000-4000-8000-000000000001
+                    full_name: Joana Sousa
+                    relationship: Mulher
+                    phone: '+351913456789'
+                    call_priority: 2
+                    notify_by_sms: true
+                    created_at: '2026-10-16T09:40:00Z'
+                    updated_at: '2026-10-16T10:00:00Z'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '404':
+          $ref: '#/components/responses/NoPatientProfile'
+        '409':
+          description: The list sent is not the list the server has.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: list_outdated
+                message: The list of contacts changed. Reload it and try again.
+                details: []
+
+  /v1/me/emergency-contacts/{contact_id}:
+    patch:
+      tags: [Emergency contacts]
+      operationId: updateEmergencyContact
+      summary: Change an emergency contact
+      description: |
+        A new phone number, or turning `notify_by_sms` on, sends the notice
+        text again, within the limits of adding a contact. Change the order
+        with `PUT /v1/me/emergency-contacts/order`.
+      parameters:
+        - $ref: '#/components/parameters/ContactId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EmergencyContactUpdate'
+            example:
+              phone: '+351913456780'
+      responses:
+        '200':
+          description: The contact after the change.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EmergencyContact'
+              example:
+                id: a4000000-0000-4000-8000-000000000001
+                full_name: Joana Sousa
+                relationship: Mulher
+                phone: '+351913456780'
+                call_priority: 1
+                notify_by_sms: true
+                created_at: '2026-10-16T09:40:00Z'
+                updated_at: '2026-10-16T10:05:00Z'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '404':
+          $ref: '#/components/responses/NotFoundOrNoProfile'
+        '409':
+          description: Another contact of the patient has this phone number.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: contact_exists
+                message: You already have an emergency contact with this phone number.
+                details: []
+    delete:
+      tags: [Emergency contacts]
+      operationId: deleteEmergencyContact
+      summary: Remove an emergency contact
+      description: The contacts after it move up, so the priorities stay 1, 2, 3...
+      parameters:
+        - $ref: '#/components/parameters/ContactId'
+      responses:
+        '204':
+          description: Contact removed.
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '404':
+          $ref: '#/components/responses/NotFoundOrNoProfile'
+
+  /v1/patients/{patient_id}/emergency-contacts:
+    get:
+      tags: [Emergency contacts]
+      operationId: listPatientEmergencyContacts
+      summary: A followed patient's emergency contacts
+      description: |
+        Read-only, for caregivers with `full_access` (404 for anyone else). The
+        audit log records `emergency_contacts_view`.
+      parameters:
+        - $ref: '#/components/parameters/PatientId'
+      responses:
+        '200':
+          description: The emergency contacts, by `call_priority`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EmergencyContactList'
+              example:
+                items:
+                  - id: a4000000-0000-4000-8000-000000000001
+                    full_name: Joana Sousa
+                    relationship: Mulher
+                    phone: '+351913456789'
+                    call_priority: 1
+                    notify_by_sms: true
+                    created_at: '2026-10-16T09:40:00Z'
+                    updated_at: '2026-10-16T09:40:00Z'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /v1/me/license:
+    get:
+      tags: [License]
+      operationId: getLicense
+      summary: Where the patient's access comes from
+      description: |
+        The company licence and the subscription that cover the patient, and
+        the plan in force. A company licence counts as Premium Individual.
+        When both exist, the higher plan wins, and on a tie the company
+        licence. Without either, the plan is the free one.
+      responses:
+        '200':
+          description: The licence.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/License'
+              example:
+                source: company
+                plan_label: Plano Empresarial
+                company:
+                  company_name: Transportes Atlântico, S.A.
+                  contract_end_date: '2027-09-30'
+                  activated_at: '2026-10-16T09:50:00Z'
+                  active: true
+                subscription: null
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '404':
+          $ref: '#/components/responses/NoPatientProfile'
+    post:
+      tags: [License]
+      operationId: redeemLicense
+      summary: Redeem a company code
+      description: |
+        Activates the licence that the patient's employer pays for. Upper and
+        lower case are the same. The company never learns which patient used
+        the code. A patient can redeem one code only. After 10 wrong codes in
+        an hour the API answers 429 until that hour has passed.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LicenseRedemption'
+            example:
+              code: ATLANTICO-7F3K9Q
+      responses:
+        '200':
+          description: The licence, now from the company.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/License'
+              example:
+                source: company
+                plan_label: Plano Empresarial
+                company:
+                  company_name: Transportes Atlântico, S.A.
+                  contract_end_date: '2027-09-30'
+                  activated_at: '2026-10-16T09:50:00Z'
+                  active: true
+                subscription: null
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '404':
+          description: |
+            No company code is the one sent, or it was revoked (the answer is the
+            same, so codes cannot be found out); or the user has no patient profile.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              examples:
+                code_not_found:
+                  summary: Unknown code
+                  value:
+                    code: code_not_found
+                    message: This company code does not exist.
+                    details: []
+                patient_profile_not_found:
+                  summary: Onboarding not completed
+                  value:
+                    code: patient_profile_not_found
+                    message: Complete onboarding with POST /v1/me/patient first.
+                    details: []
+        '409':
+          description: The code cannot be used, or the patient already has a company licence.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              examples:
+                code_unavailable:
+                  summary: Used or expired code, or inactive company
+                  value:
+                    code: code_unavailable
+                    message: This company code cannot be used.
+                    details: []
+                already_licensed:
+                  summary: The patient already redeemed a code
+                  value:
+                    code: already_licensed
+                    message: You already have a company licence.
+                    details: []
+        '429':
+          $ref: '#/components/responses/RateLimited'
 
   /v1/files/{file_id}:
     get:
@@ -4608,6 +6068,71 @@ components:
       schema:
         type: string
         format: uuid
+    InviteId:
+      name: invite_id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    LinkId:
+      name: link_id
+      in: path
+      required: true
+      description: A caregiver link (`CaregiverLink.id` or `FollowedPatient.link_id`).
+      schema:
+        type: string
+        format: uuid
+    AssignmentId:
+      name: assignment_id
+      in: path
+      required: true
+      description: A clinical follow-up (`ClinicianAssignment.id` or `ClinicianPatient.assignment_id`).
+      schema:
+        type: string
+        format: uuid
+    PatientId:
+      name: patient_id
+      in: path
+      required: true
+      description: A patient the caller follows (`patient_id` in the lists of followed patients).
+      schema:
+        type: string
+        format: uuid
+    ContactId:
+      name: contact_id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    OptionalFrom:
+      name: from
+      in: query
+      description: Start of the range, inclusive (RFC 3339). Left out, the default range ends at `to`.
+      schema:
+        type: string
+        format: date-time
+    OptionalTo:
+      name: to
+      in: query
+      description: End of the range, exclusive (RFC 3339). Now when left out.
+      schema:
+        type: string
+        format: date-time
+    PatientListFilterParam:
+      name: filter
+      in: query
+      schema:
+        $ref: '#/components/schemas/PatientListFilter'
+    NameSearch:
+      name: q
+      in: query
+      description: Only patients whose name contains this text, in upper or lower case.
+      schema:
+        type: string
+        minLength: 1
+        maxLength: 100
 
   responses:
     BadRequest:
@@ -4640,6 +6165,25 @@ components:
             code: not_found
             message: Not found.
             details: []
+    NotFoundOrNoProfile:
+      description: The resource does not exist or belongs to someone else, or the user has not completed patient onboarding (`POST /v1/me/patient`).
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          examples:
+            not_found:
+              summary: Unknown resource
+              value:
+                code: not_found
+                message: Not found.
+                details: []
+            patient_profile_not_found:
+              summary: Onboarding not completed
+              value:
+                code: patient_profile_not_found
+                message: Complete onboarding with POST /v1/me/patient first.
+                details: []
     NoPatientProfile:
       description: The user has not completed patient onboarding (`POST /v1/me/patient`).
       content:
@@ -4988,8 +6532,8 @@ components:
           maxLength: 150
         phone:
           type: [string, 'null']
-          maxLength: 30
-          description: International format recommended, e.g. `+351912345678`. `null` removes it.
+          pattern: '^\+[1-9][0-9]{7,14}$'
+          description: E.164, e.g. `+351912345678`. A caregiver's escalation texts go to it. `null` removes it.
     AccountStatus:
       type: string
       enum: [active, suspended, pending, deactivated]
@@ -5206,6 +6750,7 @@ components:
         - weight_kg
         - height_cm
         - weekly_reports_enabled
+        - clinical_notes
         - created_at
         - updated_at
       properties:
@@ -5247,6 +6792,9 @@ components:
         weekly_reports_enabled:
           type: boolean
           description: Generate a report of the previous week every Monday morning.
+        clinical_notes:
+          type: [string, 'null']
+          description: Notes of the patient's clinician (`PATCH /v1/patients/{patient_id}/clinical-notes`). Read-only for the patient.
         created_at:
           type: string
           format: date-time
@@ -7194,3 +8742,649 @@ components:
             units:
               type: string
               enum: [mg/dl]
+
+    # --- Care team (DVT-87) -------------------------------------------------
+    CarePermission:
+      type: string
+      description: |
+        What a caregiver sees of the patient. `alerts_only`: the alerts,
+        without glucose values. `alerts_and_values`: also the glucose, the
+        chart and the heart rate. `full_access`: also the meals, insulin,
+        activity, reports and emergency contacts.
+      enum: [alerts_only, alerts_and_values, full_access]
+    CareInviteType:
+      type: string
+      enum: [caregiver, health_professional]
+    CareInviteCreate:
+      type: object
+      description: |
+        `permission_level` is required for a caregiver invite and must be left
+        out for a clinician. `relationship` is only for caregiver invites.
+      required: [invite_type]
+      properties:
+        invite_type:
+          $ref: '#/components/schemas/CareInviteType'
+        permission_level:
+          $ref: '#/components/schemas/CarePermission'
+        relationship:
+          type: [string, 'null']
+          maxLength: 50
+          description: How the caregiver is related to the patient, e.g. `Filha`. Shown to the patient only. A blank text is saved as `null`.
+    CareInvite:
+      type: object
+      required: [id, invite_type, code, permission_level, relationship, expires_at, created_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        invite_type:
+          $ref: '#/components/schemas/CareInviteType'
+        code:
+          type: string
+          description: 8 characters from `ABCDEFGHJKLMNPQRSTUVWXYZ23456789`.
+          pattern: '^[A-HJ-NP-Z2-9]{8}$'
+        permission_level:
+          description: '`null` for a clinician invite.'
+          anyOf:
+            - $ref: '#/components/schemas/CarePermission'
+            - type: 'null'
+        relationship:
+          type: [string, 'null']
+        expires_at:
+          type: string
+          format: date-time
+        created_at:
+          type: string
+          format: date-time
+    CareInviteList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/CareInvite'
+    CareInviteAcceptance:
+      type: object
+      required: [code]
+      properties:
+        code:
+          type: string
+          minLength: 1
+          maxLength: 20
+    AcceptedCareInvite:
+      type: object
+      required: [invite_type, patient_id, patient_full_name, link_id, permission_level, assignment_id]
+      properties:
+        invite_type:
+          $ref: '#/components/schemas/CareInviteType'
+        patient_id:
+          type: string
+          format: uuid
+        patient_full_name:
+          type: string
+        link_id:
+          type: [string, 'null']
+          format: uuid
+          description: The caregiver link. `null` for a clinician.
+        permission_level:
+          description: '`null` for a clinician.'
+          anyOf:
+            - $ref: '#/components/schemas/CarePermission'
+            - type: 'null'
+        assignment_id:
+          type: [string, 'null']
+          format: uuid
+          description: The clinical follow-up. `null` for a caregiver.
+    CaregiverLinkStatus:
+      type: string
+      description: '`revoked` also covers a caregiver who left.'
+      enum: [active, revoked]
+    CaregiverLink:
+      type: object
+      required: [id, user_id, full_name, relationship, permission_level, status, linked_at, revoked_at, revocation_reason]
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: The link, for `PATCH /v1/me/caregivers/{link_id}` and the revocation.
+        user_id:
+          type: string
+          format: uuid
+        full_name:
+          type: string
+        relationship:
+          type: [string, 'null']
+        permission_level:
+          $ref: '#/components/schemas/CarePermission'
+        status:
+          $ref: '#/components/schemas/CaregiverLinkStatus'
+        linked_at:
+          type: [string, 'null']
+          format: date-time
+        revoked_at:
+          type: [string, 'null']
+          format: date-time
+        revocation_reason:
+          type: [string, 'null']
+    CaregiverUpdate:
+      type: object
+      minProperties: 1
+      properties:
+        permission_level:
+          $ref: '#/components/schemas/CarePermission'
+        relationship:
+          type: [string, 'null']
+          maxLength: 50
+    CaregiverRevocation:
+      type: object
+      properties:
+        reason:
+          type: [string, 'null']
+          maxLength: 255
+    AssignmentStatus:
+      type: string
+      enum: [active, completed, transferred]
+    ClinicianAssignment:
+      type: object
+      required: [id, professional_id, full_name, specialty, specialty_label, institution, status, start_date, end_date]
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: The follow-up, for `POST /v1/assignments/{assignment_id}/end`.
+        professional_id:
+          type: string
+          format: uuid
+        full_name:
+          type: string
+        specialty:
+          type: string
+          description: Code of the specialty, e.g. `endocrinology`.
+        specialty_label:
+          type: string
+        institution:
+          type: [string, 'null']
+        status:
+          $ref: '#/components/schemas/AssignmentStatus'
+        start_date:
+          type: string
+          format: date
+        end_date:
+          type: [string, 'null']
+          format: date
+    AssignmentEnd:
+      type: object
+      properties:
+        transfer:
+          type: boolean
+          default: false
+          description: '`true` when another clinician takes over: the follow-up ends as `transferred` instead of `completed`.'
+    CareTeam:
+      type: object
+      required: [caregivers, clinicians]
+      properties:
+        caregivers:
+          type: array
+          items:
+            $ref: '#/components/schemas/CaregiverLink'
+        clinicians:
+          type: array
+          items:
+            $ref: '#/components/schemas/ClinicianAssignment'
+    PatientListFilter:
+      type: string
+      description: |
+        `with_alerts`: only patients with pending alerts. `out_of_range`: only
+        patients whose latest glucose is outside their target range, never
+        the ones followed with `alerts_only`. `all` when left out.
+      enum: [all, with_alerts, out_of_range]
+    GlucoseRangeStatus:
+      type: string
+      description: The glucose compared with the patient's own limits.
+      enum: [critical_low, low, in_range, high, critical_high]
+    GlucoseSnapshot:
+      type: object
+      required: [value_mg_dl, trend, measured_at, range_status]
+      properties:
+        value_mg_dl:
+          type: integer
+        trend:
+          $ref: '#/components/schemas/GlucoseTrend'
+        measured_at:
+          type: string
+          format: date-time
+        range_status:
+          $ref: '#/components/schemas/GlucoseRangeStatus'
+    GlucoseLimits:
+      type: object
+      required: [target_min_mg_dl, target_max_mg_dl, critical_low_mg_dl, critical_high_mg_dl]
+      properties:
+        target_min_mg_dl:
+          type: integer
+        target_max_mg_dl:
+          type: integer
+        critical_low_mg_dl:
+          type: integer
+        critical_high_mg_dl:
+          type: integer
+    FollowedPatient:
+      type: object
+      required: [link_id, patient_id, full_name, permission_level, linked_at, latest_glucose, recent_series, pending_alerts, pending_critical_alerts]
+      properties:
+        link_id:
+          type: string
+          format: uuid
+          description: The caregiver's link, for `DELETE /v1/caregiving/{link_id}`.
+        patient_id:
+          type: string
+          format: uuid
+        full_name:
+          type: string
+        permission_level:
+          $ref: '#/components/schemas/CarePermission'
+        linked_at:
+          type: string
+          format: date-time
+        latest_glucose:
+          description: The patient's latest reading, however old. `null` with `alerts_only` or without readings.
+          anyOf:
+            - $ref: '#/components/schemas/GlucoseSnapshot'
+            - type: 'null'
+        recent_series:
+          type: [array, 'null']
+          description: The last 3 hours in 15-minute buckets, for a small chart. `null` with `alerts_only`.
+          items:
+            $ref: '#/components/schemas/GlucoseSeriesPoint'
+        pending_alerts:
+          type: integer
+          minimum: 0
+        pending_critical_alerts:
+          type: integer
+          minimum: 0
+    FollowedPatientList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/FollowedPatient'
+    CaregivingAlert:
+      type: object
+      required: [patient_id, patient_full_name, alert]
+      properties:
+        patient_id:
+          type: string
+          format: uuid
+        patient_full_name:
+          type: string
+        alert:
+          $ref: '#/components/schemas/Alert'
+    CaregivingAlertPage:
+      type: object
+      required: [items, next_cursor]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/CaregivingAlert'
+        next_cursor:
+          type: [string, 'null']
+          description: Cursor for the next page. `null` on the last page.
+    ClinicianPatient:
+      type: object
+      required:
+        - assignment_id
+        - patient_id
+        - full_name
+        - age
+        - diabetes_type
+        - start_date
+        - latest_glucose
+        - time_in_range_percent
+        - time_below_range_percent
+        - critical_alerts_7d
+        - pending_alerts
+        - next_consultation_at
+      properties:
+        assignment_id:
+          type: string
+          format: uuid
+        patient_id:
+          type: string
+          format: uuid
+        full_name:
+          type: string
+        age:
+          type: integer
+        diabetes_type:
+          $ref: '#/components/schemas/DiabetesType'
+        start_date:
+          type: string
+          format: date
+          description: When the follow-up started.
+        latest_glucose:
+          anyOf:
+            - $ref: '#/components/schemas/GlucoseSnapshot'
+            - type: 'null'
+        time_in_range_percent:
+          type: [number, 'null']
+          format: double
+          description: Over the last 14 days, 70–180 mg/dL. `null` without readings.
+        time_below_range_percent:
+          type: [number, 'null']
+          format: double
+          description: Over the last 14 days, below 70 mg/dL. `null` without readings.
+        critical_alerts_7d:
+          type: integer
+          minimum: 0
+          description: Critical alerts of the last 7 days.
+        pending_alerts:
+          type: integer
+          minimum: 0
+        next_consultation_at:
+          type: [string, 'null']
+          format: date-time
+    ClinicianPatientList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/ClinicianPatient'
+    PatientDashboard:
+      type: object
+      required:
+        - patient_id
+        - full_name
+        - permission_level
+        - from
+        - to
+        - limits
+        - alerts
+        - latest_glucose
+        - glucose_series
+        - latest_heart_rate
+        - meals
+        - insulin_logs
+        - activities
+      properties:
+        patient_id:
+          type: string
+          format: uuid
+        full_name:
+          type: string
+        permission_level:
+          $ref: '#/components/schemas/CarePermission'
+        from:
+          type: string
+          format: date-time
+        to:
+          type: string
+          format: date-time
+        limits:
+          anyOf:
+            - $ref: '#/components/schemas/GlucoseLimits'
+            - type: 'null'
+        alerts:
+          type: array
+          description: The alerts triggered in the range, newest first, at most 100.
+          items:
+            $ref: '#/components/schemas/Alert'
+        latest_glucose:
+          anyOf:
+            - $ref: '#/components/schemas/GlucoseSnapshot'
+            - type: 'null'
+        glucose_series:
+          anyOf:
+            - $ref: '#/components/schemas/GlucoseSeries'
+            - type: 'null'
+        latest_heart_rate:
+          anyOf:
+            - $ref: '#/components/schemas/HeartRateSample'
+            - type: 'null'
+        meals:
+          type: [array, 'null']
+          description: The meals of the days in the range.
+          items:
+            $ref: '#/components/schemas/Meal'
+        insulin_logs:
+          type: [array, 'null']
+          items:
+            $ref: '#/components/schemas/InsulinLog'
+        activities:
+          type: [array, 'null']
+          items:
+            $ref: '#/components/schemas/Activity'
+    ClinicalRecord:
+      type: object
+      required:
+        - patient_id
+        - full_name
+        - age
+        - assignment_id
+        - assignment_start_date
+        - profile
+        - from
+        - to
+        - stats
+        - glucose_series
+        - alerts
+        - meals
+        - insulin_logs
+        - activities
+        - latest_report
+        - next_consultation_at
+      properties:
+        patient_id:
+          type: string
+          format: uuid
+        full_name:
+          type: string
+        age:
+          type: integer
+        assignment_id:
+          type: string
+          format: uuid
+        assignment_start_date:
+          type: string
+          format: date
+        profile:
+          $ref: '#/components/schemas/Patient'
+        from:
+          type: string
+          format: date-time
+        to:
+          type: string
+          format: date-time
+        stats:
+          $ref: '#/components/schemas/GlucoseStats'
+        glucose_series:
+          $ref: '#/components/schemas/GlucoseSeries'
+        alerts:
+          type: array
+          description: The alerts triggered in the range, newest first, at most 200.
+          items:
+            $ref: '#/components/schemas/Alert'
+        meals:
+          type: array
+          description: The meals of the days in the range.
+          items:
+            $ref: '#/components/schemas/Meal'
+        insulin_logs:
+          type: array
+          items:
+            $ref: '#/components/schemas/InsulinLog'
+        activities:
+          type: array
+          items:
+            $ref: '#/components/schemas/Activity'
+        latest_report:
+          anyOf:
+            - $ref: '#/components/schemas/ClinicalReport'
+            - type: 'null'
+        next_consultation_at:
+          type: [string, 'null']
+          format: date-time
+    ClinicalNotesUpdate:
+      type: object
+      required: [clinical_notes]
+      properties:
+        clinical_notes:
+          type: [string, 'null']
+          maxLength: 5000
+    ClinicalNotes:
+      type: object
+      required: [clinical_notes, updated_at]
+      properties:
+        clinical_notes:
+          type: [string, 'null']
+        updated_at:
+          type: string
+          format: date-time
+    EmergencyContact:
+      type: object
+      required: [id, full_name, relationship, phone, call_priority, notify_by_sms, created_at, updated_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        full_name:
+          type: string
+        relationship:
+          type: [string, 'null']
+        phone:
+          type: string
+          description: E.164, e.g. `+351912345678`.
+        call_priority:
+          type: integer
+          minimum: 1
+          maximum: 10
+          description: 1 gets the first text.
+        notify_by_sms:
+          type: boolean
+          description: Whether the contact gets the escalation texts.
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+    EmergencyContactCreate:
+      type: object
+      required: [full_name, phone]
+      properties:
+        full_name:
+          type: string
+          minLength: 1
+          maxLength: 150
+        relationship:
+          type: [string, 'null']
+          maxLength: 50
+        phone:
+          type: string
+          description: E.164, e.g. `+351912345678`.
+          pattern: '^\+[1-9][0-9]{7,14}$'
+        notify_by_sms:
+          type: boolean
+          default: true
+    EmergencyContactUpdate:
+      type: object
+      minProperties: 1
+      properties:
+        full_name:
+          type: string
+          minLength: 1
+          maxLength: 150
+        relationship:
+          type: [string, 'null']
+          maxLength: 50
+        phone:
+          type: string
+          pattern: '^\+[1-9][0-9]{7,14}$'
+        notify_by_sms:
+          type: boolean
+    EmergencyContactList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/EmergencyContact'
+    EmergencyContactOrder:
+      type: object
+      required: [contact_ids]
+      properties:
+        contact_ids:
+          type: array
+          description: Every contact of the patient, in the new order.
+          minItems: 1
+          maxItems: 10
+          uniqueItems: true
+          items:
+            type: string
+            format: uuid
+    LicenseRedemption:
+      type: object
+      required: [code]
+      properties:
+        code:
+          type: string
+          minLength: 1
+          maxLength: 30
+    LicenseSource:
+      type: string
+      description: Where the plan in force comes from.
+      enum: [free, company, subscription]
+    CompanyLicense:
+      type: object
+      required: [company_name, contract_end_date, activated_at, active]
+      properties:
+        company_name:
+          type: string
+        contract_end_date:
+          type: string
+          format: date
+        activated_at:
+          type: string
+          format: date-time
+        active:
+          type: boolean
+          description: '`false` before the contract starts, after it ends and while the company is suspended: the licence does not count.'
+    SubscriptionSummary:
+      type: object
+      required: [plan_code, plan_label, status, end_at]
+      properties:
+        plan_code:
+          type: string
+          description: e.g. `premium_family`.
+        plan_label:
+          type: string
+        status:
+          type: string
+          enum: [active, cancelled, expired, payment_pending]
+        end_at:
+          type: [string, 'null']
+          format: date-time
+    License:
+      type: object
+      required: [source, plan_label, company, subscription]
+      properties:
+        source:
+          $ref: '#/components/schemas/LicenseSource'
+        plan_label:
+          type: string
+          description: Name of the plan in force, e.g. `Plano Empresarial`.
+        company:
+          description: The company licence, if the patient redeemed a code.
+          anyOf:
+            - $ref: '#/components/schemas/CompanyLicense'
+            - type: 'null'
+        subscription:
+          description: The active subscription that covers the patient as a beneficiary, if any. The free plan is not one.
+          anyOf:
+            - $ref: '#/components/schemas/SubscriptionSummary'
+            - type: 'null'

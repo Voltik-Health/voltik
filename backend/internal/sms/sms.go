@@ -177,11 +177,11 @@ func NewOutbox(store Store, sender Sender, log *slog.Logger) *Outbox {
 	return &Outbox{store: store, sender: sender, log: log, now: time.Now}
 }
 
-// Drain sends every text that is due. A text that fails for a temporary
-// reason is tried 3 times, one that fails for good only once, and then marked
-// failed (UC117 A1); the escalation goes on with the next contact. When ctx
-// is cancelled (the API is stopping), the texts claimed and not tried are
-// given back.
+// Drain sends every escalation text that is due, and then a few of the
+// notices to new contacts. A text that fails for a temporary reason is tried
+// 3 times, one that fails for good only once, and then marked failed (UC117
+// A1); the escalation goes on with the next contact. When ctx is cancelled
+// (the API is stopping), the texts claimed and not tried are given back.
 func (o *Outbox) Drain(ctx context.Context) {
 	for ctx.Err() == nil {
 		jobs, err := o.store.ClaimSMSJobs(ctx, o.now(), claimBatch)
@@ -189,14 +189,19 @@ func (o *Outbox) Drain(ctx context.Context) {
 			o.log.Warn("sms outbox: could not read pending texts", "error", err)
 			return
 		}
+		notices := false
 		for i, j := range jobs {
 			if ctx.Err() != nil {
 				o.record(ctx, func(c context.Context) error { return o.store.ReleaseSMSJobs(c, jobs[i:]) })
 				return
 			}
 			o.send(ctx, j)
+			notices = notices || j.Notice
 		}
-		if len(jobs) < claimBatch {
+		// The escalations are claimed first, so a batch with a notice had the last
+		// ones. The other notices wait for the next Drain: sent all at once, they
+		// could hold up the next step of an escalation.
+		if len(jobs) < claimBatch || notices {
 			return
 		}
 	}

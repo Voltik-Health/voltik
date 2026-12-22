@@ -7,13 +7,16 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/voltik/voltik/backend/internal/auth"
 	"github.com/voltik/voltik/backend/internal/database/dbtest"
 	"github.com/voltik/voltik/backend/internal/domain"
 	"github.com/voltik/voltik/backend/internal/handler"
+	"github.com/voltik/voltik/backend/internal/jobs"
 	"github.com/voltik/voltik/backend/internal/repository"
 	"github.com/voltik/voltik/backend/internal/service"
 )
@@ -52,6 +55,7 @@ type testAPI struct {
 	alerts  *service.Alerts
 	diary   *service.Diary
 	history *service.History
+	care    *service.Care
 }
 
 const testSecret = "0123456789abcdef0123456789abcdef"
@@ -62,12 +66,14 @@ func newFullAPI(t *testing.T) testAPI {
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
 	files := service.NewFiles([]byte(testSecret), "http://voltik.test", store)
 	ai := &cannedAI{}
+	history := service.NewHistory(store, ai, quiet{}, files, log)
 	a := testAPI{
 		store:   store,
 		health:  service.NewHealth(store, quiet{}, service.NoPredictions{}, log),
-		alerts:  service.NewAlerts(store, quiet{}, quiet{}, log),
+		alerts:  service.NewAlerts(store, quiet{}, quiet{}, jobs.NewBackground(log), log),
 		diary:   service.NewDiary(store, ai, quiet{}, log),
-		history: service.NewHistory(store, ai, quiet{}, files, log),
+		history: history,
+		care:    service.NewCare(store, history, quiet{}, jobs.NewBackground(log), log),
 	}
 	a.Handler = handler.NewRouter(handler.Deps{
 		Log:         log,
@@ -89,6 +95,7 @@ func newFullAPI(t *testing.T) testAPI {
 		History:     a.history,
 		Files:       files,
 		SMSReceipts: store,
+		Care:        a.care,
 	})
 	return a
 }
@@ -118,6 +125,25 @@ func (c *client) must(want int, method, path, body string) map[string]any {
 		c.t.Fatalf("%s %s = %d %v, want %d", method, path, status, out, want)
 	}
 	return out
+}
+
+// atOnce makes n calls at the same time and returns their statuses, sorted.
+func atOnce(n int, call func() int) []int {
+	statuses := make([]int, n)
+	start := make(chan struct{})
+	var wg sync.WaitGroup
+	for i := range statuses {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			<-start
+			statuses[i] = call()
+		}()
+	}
+	close(start)
+	wg.Wait()
+	slices.Sort(statuses)
+	return statuses
 }
 
 // signUpPatient signs in with the fake Google and completes the onboarding.

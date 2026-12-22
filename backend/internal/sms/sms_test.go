@@ -83,9 +83,10 @@ type fakeStore struct {
 	released            []domain.SMSJob
 }
 
-func (f *fakeStore) ClaimSMSJobs(context.Context, time.Time, int) ([]domain.SMSJob, error) {
-	j := f.jobs
-	f.jobs = nil
+func (f *fakeStore) ClaimSMSJobs(_ context.Context, _ time.Time, limit int) ([]domain.SMSJob, error) {
+	n := min(limit, len(f.jobs))
+	j := f.jobs[:n]
+	f.jobs = f.jobs[n:]
 	return j, nil
 }
 func (f *fakeStore) SMSSent(_ context.Context, id uuid.UUID, _ int, _, _ string) error {
@@ -140,6 +141,31 @@ func TestOutboxWithoutProviderRecordsFailure(t *testing.T) {
 		t.Fatalf("a text only written to the log was not sent: sent %v failed %v", store.sent, store.reasons)
 	}
 }
+
+// A queue of notices to new contacts must not hold up the next step of an
+// escalation: each Drain sends every escalation and a few notices.
+func TestOutboxSendsEscalationsFirst(t *testing.T) {
+	log := slog.New(slog.NewTextHandler(io.Discard, nil))
+	store := &fakeStore{}
+	for i := range 40 {
+		store.jobs = append(store.jobs, domain.SMSJob{ID: uuid.New(), Phone: "+351912345678", Body: "x", Attempts: 1, Notice: i >= 7})
+	}
+	outbox := NewOutbox(store, accepting{}, log)
+	outbox.Drain(context.Background())
+	if n := len(store.sent); n < 7 || n > 10 {
+		t.Fatalf("sent %d texts, want the 7 escalations and at most 3 notices", n)
+	}
+	before := len(store.sent)
+	outbox.Drain(context.Background())
+	if n := len(store.sent) - before; n == 0 || n > claimBatch {
+		t.Fatalf("the next Drain sent %d notices, want at most %d", n, claimBatch)
+	}
+}
+
+type accepting struct{}
+
+func (accepting) Name() string                                         { return "accepting" }
+func (accepting) Send(context.Context, string, string) (string, error) { return "SM1", nil }
 
 func TestOutboxSkipsCancelledTexts(t *testing.T) {
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))

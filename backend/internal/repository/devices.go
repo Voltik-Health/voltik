@@ -46,7 +46,9 @@ func (s *Store) GetDevice(ctx context.Context, patientID, deviceID uuid.UUID) (d
 		 WHERE d.id = $1 AND d.patient_id = $2 AND d.deleted_at IS NULL`, deviceID, patientID))
 }
 
-// lockPatient serialises the changes to one patient's devices and alerts.
+// lockPatient serialises the changes to one patient's devices and alerts, and
+// what has a limit for each patient (reports, invites). Count what the limit
+// covers in a later statement: only then are the others' changes seen.
 func lockPatient(ctx context.Context, tx pgx.Tx, patientID uuid.UUID) error {
 	var id uuid.UUID
 	err := tx.QueryRow(ctx, `SELECT id FROM patients WHERE id = $1 AND deleted_at IS NULL FOR UPDATE`, patientID).Scan(&id)

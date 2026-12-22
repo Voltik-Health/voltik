@@ -38,18 +38,28 @@ const alertSelect = `SELECT ` + alertColumns + ` FROM alerts a` + alertSources
 
 // accessOf is what the user ($user) may see of the alerts of patient p: the
 // patient sees everything, a caregiver what their active link allows, and
-// anyone else nothing (NULL). It needs "patients p" in the FROM clause.
+// anyone else nothing (NULL). An account waiting for deletion ends the access
+// at once, the patient's as well as the caregiver's. Everything that shows,
+// changes or sends an alert to a person uses this rule. It needs "patients p"
+// in the FROM clause.
 func accessOf(user string) string {
-	return `CASE WHEN p.user_id = ` + user + ` THEN 'patient'
+	return `CASE WHEN p.deleted_at IS NOT NULL THEN NULL
+	             WHEN p.user_id = ` + user + ` THEN 'patient'
 	             ELSE (SELECT cl.permission_level FROM caregiver_links cl
+	                     JOIN users cu ON cu.id = cl.caregiver_user_id AND cu.deleted_at IS NULL AND cu.account_status = 'active'
 	                    WHERE cl.patient_id = p.id AND cl.caregiver_user_id = ` + user + ` AND cl.status = 'active') END`
+}
+
+// alertFields are the fields of alertColumns.
+func alertFields(a *domain.Alert) []any {
+	return []any{&a.ID, &a.PatientID, &a.Type, &a.Severity, &a.Title, &a.Message, &a.IrisSuggestedAction,
+		&a.TriggeredAt, &a.AckStatus, &a.AcknowledgedAt, &a.ResolutionNotes,
+		&a.SourceReadingID, &a.SourcePredictionID, &a.DeviceID, &a.SourceValueMgDl, &a.CreatedAt}
 }
 
 func scanAlert(row pgx.Row) (domain.Alert, error) {
 	var a domain.Alert
-	err := row.Scan(&a.ID, &a.PatientID, &a.Type, &a.Severity, &a.Title, &a.Message, &a.IrisSuggestedAction,
-		&a.TriggeredAt, &a.AckStatus, &a.AcknowledgedAt, &a.ResolutionNotes,
-		&a.SourceReadingID, &a.SourcePredictionID, &a.DeviceID, &a.SourceValueMgDl, &a.CreatedAt)
+	err := row.Scan(alertFields(&a)...)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return a, domain.ErrNotFound
 	}
@@ -222,31 +232,49 @@ func (s *Store) RaiseAlert(ctx context.Context, n domain.NewAlert, now time.Time
 	return a, created, err
 }
 
-// ListAlerts returns one page of the patient's alerts, newest first (UC120),
-// through alerts.patient_id (000005) and its index.
-func (s *Store) ListAlerts(ctx context.Context, patientID uuid.UUID, f domain.AlertFilter) ([]domain.Alert, string, error) {
-	var afterAt *time.Time
-	var afterID *uuid.UUID
-	if f.Cursor != "" {
-		t, raw, err := decodeCursor(f.Cursor)
-		if err != nil {
-			return nil, "", err
-		}
-		id, err := uuid.Parse(raw)
-		if err != nil {
-			return nil, "", domain.Invalid("cursor", "is not a cursor returned by the API")
-		}
-		afterAt, afterID = &t, &id
-	}
-	rows, err := s.pool.Query(ctx, alertSelect+`
-		 WHERE a.patient_id = $1
+// alertPage narrows a WHERE on alerts to one page, newest first: the filters
+// are $2 to $6, the last alert of the page before is $7 and $8 (alertCursor),
+// and $9 is the limit plus one, to know whether another page follows.
+const alertPage = `
 		   AND ($2::text IS NULL OR a.ack_status = $2)
 		   AND ($3::text IS NULL OR a.alert_type = $3)
 		   AND ($4::text IS NULL OR a.severity = $4)
 		   AND ($5::timestamptz IS NULL OR a.triggered_at >= $5)
 		   AND ($6::timestamptz IS NULL OR a.triggered_at < $6)
 		   AND ($7::timestamptz IS NULL OR (a.triggered_at, a.id) < ($7, $8))
-		 ORDER BY a.triggered_at DESC, a.id DESC LIMIT $9`,
+		 ORDER BY a.triggered_at DESC, a.id DESC LIMIT $9`
+
+// alertCursor reads the cursor of a page of alerts or reports; both are nil on the first.
+func alertCursor(cursor string) (*time.Time, *uuid.UUID, error) {
+	if cursor == "" {
+		return nil, nil, nil
+	}
+	t, raw, err := decodeCursor(cursor)
+	if err != nil {
+		return nil, nil, err
+	}
+	id, err := uuid.Parse(raw)
+	if err != nil {
+		return nil, nil, domain.Invalid("cursor", "is not a cursor returned by the API")
+	}
+	return &t, &id, nil
+}
+
+// CheckCursor is the 400 of a cursor that no list of alerts or reports
+// returned, for callers that must know before they record the read.
+func (s *Store) CheckCursor(cursor string) error {
+	_, _, err := alertCursor(cursor)
+	return err
+}
+
+// ListAlerts returns one page of the patient's alerts, newest first (UC120),
+// through alerts.patient_id (000005) and its index.
+func (s *Store) ListAlerts(ctx context.Context, patientID uuid.UUID, f domain.AlertFilter) ([]domain.Alert, string, error) {
+	afterAt, afterID, err := alertCursor(f.Cursor)
+	if err != nil {
+		return nil, "", err
+	}
+	rows, err := s.pool.Query(ctx, alertSelect+` WHERE a.patient_id = $1`+alertPage,
 		patientID, f.AckStatus, f.Type, f.Severity, f.From, f.To, afterAt, afterID, f.Limit+1)
 	if err != nil {
 		return nil, "", err
@@ -264,19 +292,27 @@ func (s *Store) ListAlerts(ctx context.Context, patientID uuid.UUID, f domain.Al
 	return items, next, withRecipients(ctx, s.pool, items)
 }
 
+// lockedAlert is an alert locked by someone who may act on it.
+type lockedAlert struct {
+	patientID uuid.UUID
+	status    string
+	access    string // what the person may see of it
+}
+
 // lockAlertForRecipient locks the alert and returns its state and what the
 // user may see of it. Only recipients who still have access act on it: the
 // patient, and the caregivers whose link is still active. A caregiver whose
 // link was revoked gets ErrNotFound, like anyone else.
-func lockAlertForRecipient(ctx context.Context, tx pgx.Tx, alertID, userID uuid.UUID) (status, access string, err error) {
+func lockAlertForRecipient(ctx context.Context, tx pgx.Tx, alertID, userID uuid.UUID) (lockedAlert, error) {
+	var l lockedAlert
 	var patientID *uuid.UUID
-	err = tx.QueryRow(ctx, `SELECT a.ack_status, `+alertPatient+` FROM alerts a`+alertSources+`
-		 WHERE a.id = $1 FOR UPDATE OF a`, alertID).Scan(&status, &patientID)
+	err := tx.QueryRow(ctx, `SELECT a.ack_status, `+alertPatient+` FROM alerts a`+alertSources+`
+		 WHERE a.id = $1 FOR UPDATE OF a`, alertID).Scan(&l.status, &patientID)
 	if errors.Is(err, pgx.ErrNoRows) || (err == nil && patientID == nil) {
-		return "", "", domain.ErrNotFound
+		return lockedAlert{}, domain.ErrNotFound
 	}
 	if err != nil {
-		return "", "", err
+		return lockedAlert{}, err
 	}
 	var level *string
 	err = tx.QueryRow(ctx, `
@@ -285,40 +321,64 @@ func lockAlertForRecipient(ctx context.Context, tx pgx.Tx, alertID, userID uuid.
 		 WHERE p.id = $2 AND EXISTS (SELECT 1 FROM alert_recipients r WHERE r.alert_id = $1 AND r.user_id = $3)`,
 		alertID, *patientID, userID).Scan(&level)
 	if errors.Is(err, pgx.ErrNoRows) || (err == nil && level == nil) {
-		return "", "", domain.ErrNotFound
+		return lockedAlert{}, domain.ErrNotFound
 	}
 	if err != nil {
-		return "", "", err
+		return lockedAlert{}, err
 	}
-	return status, *level, nil
+	l.patientID, l.access = *patientID, *level
+	return l, nil
 }
 
-// markHandled records on the user's delivered rows that they acknowledged the alert.
-func markHandled(ctx context.Context, tx pgx.Tx, alertID, userID uuid.UUID) error {
-	_, err := tx.Exec(ctx, `
+// record writes what a caregiver did to the alert in the audit log: the
+// operation when it happened now, or a read when nothing was left to do and
+// the answer only shows the alert. What patients do to their own alerts is
+// not recorded.
+func (l lockedAlert) record(ctx context.Context, tx pgx.Tx, userID uuid.UUID, operation string, done bool, meta domain.RequestMeta) error {
+	if l.access == domain.AccessPatient {
+		return nil
+	}
+	if !done {
+		operation = domain.AuditRealtimeGlucoseView
+	}
+	return insertAudit(ctx, tx, audit{actor: &userID, patient: &l.patientID, operation: operation, meta: meta})
+}
+
+// markHandled records on the user's delivered rows that they acknowledged the
+// alert, and says whether they had not done it before.
+func markHandled(ctx context.Context, tx pgx.Tx, alertID, userID uuid.UUID) (bool, error) {
+	tag, err := tx.Exec(ctx, `
 		UPDATE alert_recipients
 		   SET delivery_status = 'acknowledged', acknowledged_at = now(),
 		       read_at = COALESCE(read_at, now()), delivered_at = COALESCE(delivered_at, now())
 		 WHERE alert_id = $1 AND user_id = $2 AND sent_at IS NOT NULL AND delivery_status <> 'acknowledged'`,
 		alertID, userID)
-	return err
+	return tag.RowsAffected() > 0, err
 }
 
 // AcknowledgeAlert records the user's acknowledgement (UC118). The first one
 // moves a pending alert to acknowledged and stops the escalation; Changed
-// says whether that happened now.
-func (s *Store) AcknowledgeAlert(ctx context.Context, alertID, userID uuid.UUID) (domain.AlertChange, error) {
+// says whether that happened now. A caregiver's acknowledgement goes to the
+// audit log.
+func (s *Store) AcknowledgeAlert(ctx context.Context, alertID, userID uuid.UUID, meta domain.RequestMeta) (domain.AlertChange, error) {
 	var c domain.AlertChange
 	err := database.WithTx(ctx, s.pool, func(tx pgx.Tx) error {
-		status, access, err := lockAlertForRecipient(ctx, tx, alertID, userID)
+		alert, err := lockAlertForRecipient(ctx, tx, alertID, userID)
 		if err != nil {
 			return err
 		}
-		c.Access = access
-		if err := markHandled(ctx, tx, alertID, userID); err != nil {
+		c.Access = alert.access
+		handled, err := markHandled(ctx, tx, alertID, userID)
+		if err != nil {
 			return err
 		}
-		if status != domain.AlertPending {
+		// A caregiver whose push never left has no row to mark, and may still be
+		// the first one to acknowledge the alert.
+		done := handled || alert.status == domain.AlertPending
+		if err := alert.record(ctx, tx, userID, domain.AuditAlertAcknowledged, done, meta); err != nil {
+			return err
+		}
+		if alert.status != domain.AlertPending {
 			return nil
 		}
 		c.Changed = true
@@ -336,22 +396,22 @@ func (s *Store) AcknowledgeAlert(ctx context.Context, alertID, userID uuid.UUID)
 }
 
 // ResolveAlert closes the alert as resolved or dismissed (UC119). A closed
-// alert is returned unchanged.
-func (s *Store) ResolveAlert(ctx context.Context, alertID, userID uuid.UUID, status string, notes *string) (domain.AlertChange, error) {
+// alert is returned unchanged. A caregiver who closes one goes to the audit log.
+func (s *Store) ResolveAlert(ctx context.Context, alertID, userID uuid.UUID, status string, notes *string, meta domain.RequestMeta) (domain.AlertChange, error) {
 	var c domain.AlertChange
 	err := database.WithTx(ctx, s.pool, func(tx pgx.Tx) error {
-		current, access, err := lockAlertForRecipient(ctx, tx, alertID, userID)
+		alert, err := lockAlertForRecipient(ctx, tx, alertID, userID)
 		if err != nil {
 			return err
 		}
-		c.Access = access
-		if current == domain.AlertResolved || current == domain.AlertDismissed {
-			return nil
-		}
-		if err := markHandled(ctx, tx, alertID, userID); err != nil {
+		c.Access = alert.access
+		c.Changed = alert.status != domain.AlertResolved && alert.status != domain.AlertDismissed
+		if err := alert.record(ctx, tx, userID, domain.AuditAlertClosed, c.Changed, meta); err != nil || !c.Changed {
 			return err
 		}
-		c.Changed = true
+		if _, err := markHandled(ctx, tx, alertID, userID); err != nil {
+			return err
+		}
 		_, err = tx.Exec(ctx, `
 			UPDATE alerts SET ack_status = $2, resolution_notes = $3, next_escalation_at = NULL,
 			       acknowledged_at = COALESCE(acknowledged_at, GREATEST(now(), triggered_at))
@@ -652,7 +712,7 @@ func (s *Store) EscalateNext(ctx context.Context, now time.Time) (found bool, er
 			return err
 		}
 		found = true
-		if stop {
+		if stop || step >= domain.MaxEscalationSteps {
 			_, err = tx.Exec(ctx, `UPDATE alerts SET next_escalation_at = NULL WHERE id = $1`, alertID)
 			return err
 		}
@@ -683,12 +743,17 @@ func (s *Store) EscalateNext(ctx context.Context, now time.Time) (found bool, er
 				return err
 			}
 		} else {
+			// The next contact by priority whose number was not texted for this alert.
+			// Not the contact at a position: the patient may add, remove or reorder
+			// them while the alert escalates, and nobody may be skipped.
 			var contactID uuid.UUID
 			var phone string
 			err := tx.QueryRow(ctx, `
-				SELECT id, phone FROM emergency_contacts
-				 WHERE patient_id = $1 AND notify_by_sms
-				 ORDER BY call_priority, created_at, id OFFSET $2 LIMIT 1`, patientID, step-2).Scan(&contactID, &phone)
+				SELECT e.id, e.phone FROM emergency_contacts e
+				 WHERE e.patient_id = $1 AND e.notify_by_sms
+				   AND NOT EXISTS (SELECT 1 FROM sms_messages m
+				                    WHERE m.alert_id = $2 AND m.alert_recipient_id IS NULL AND m.phone = e.phone)
+				 ORDER BY e.call_priority, e.created_at, e.id LIMIT 1`, patientID, alertID).Scan(&contactID, &phone)
 			switch {
 			case errors.Is(err, pgx.ErrNoRows):
 				nextAt = nil // every contact was texted: the alert stays pending for the patient
@@ -711,9 +776,15 @@ func (s *Store) EscalateNext(ctx context.Context, now time.Time) (found bool, er
 }
 
 // ClaimSMSJobs takes up to limit pending SMS that are due, leased for 2
-// minutes, after giving up the texts already tried MaxSMSAttempts times.
-// Each job says when it must not be sent any more: its alert was closed, or
-// the caregiver's link was revoked meanwhile.
+// minutes, after giving up the texts already tried MaxSMSAttempts times. The
+// escalations come first: a notice to a new contact must never delay the
+// text of a critical alert.
+// Each job says when it must not be sent any more: the patient's account was
+// deleted, its alert was closed, the caregiver's link was revoked, or (for the
+// notice to a new emergency contact, which has no alert) the contact was
+// removed, turned the texts off or changed number meanwhile.
+// A caregiver who has alerts_only by now gets the text without the glucose
+// value, even if it was queued with it.
 func (s *Store) ClaimSMSJobs(ctx context.Context, now time.Time, limit int) ([]domain.SMSJob, error) {
 	if _, err := s.pool.Exec(ctx, `
 		WITH gave_up AS (
@@ -729,25 +800,39 @@ func (s *Store) ClaimSMSJobs(ctx context.Context, now time.Time, limit int) ([]d
 		WITH claimed AS (
 		    UPDATE sms_messages m SET next_attempt_at = $1::timestamptz + interval '2 minutes', attempts = m.attempts + 1
 		     WHERE m.id IN (SELECT id FROM sms_messages WHERE status = 'pending' AND next_attempt_at <= $1 AND attempts < $3
-		                     ORDER BY created_at LIMIT $2 FOR UPDATE SKIP LOCKED)
-		    RETURNING m.id, m.alert_id, m.alert_recipient_id, m.phone, m.body, m.attempts, m.created_at)
-		SELECT c.id, c.phone, c.body, c.attempts,
-		       CASE WHEN a.ack_status <> 'pending' THEN 'The alert was closed before the text was sent.'
-		            WHEN r.id IS NOT NULL AND NOT EXISTS (
-		                     SELECT 1 FROM caregiver_links cl
-		                      WHERE cl.patient_id = `+alertPatient+` AND cl.caregiver_user_id = r.user_id AND cl.status = 'active')
+		                     ORDER BY purpose = 'escalation' DESC, created_at LIMIT $2 FOR UPDATE SKIP LOCKED)
+		    RETURNING m.id, m.purpose, m.patient_id, m.alert_id, m.alert_recipient_id, m.emergency_contact_id,
+		              m.phone, m.body, m.attempts, m.created_at)
+		SELECT c.id, c.phone, c.body, c.attempts, c.purpose = 'contact_notice',
+		       CASE WHEN p.deleted_at IS NOT NULL THEN 'The patient''s account was deleted before the text was sent.'
+		            WHEN c.purpose = 'contact_notice' AND (ec.id IS NULL OR NOT ec.notify_by_sms OR ec.phone <> c.phone)
+		                 THEN 'The contact was removed or changed before the text was sent.'
+		            WHEN a.ack_status <> 'pending' THEN 'The alert was closed before the text was sent.'
+		            WHEN r.id IS NOT NULL AND (`+accessOf("r.user_id")+`) IS NULL
 		                 THEN 'The caregiver no longer follows the patient.'
-		            ELSE '' END
+		            ELSE '' END,
+		       COALESCE(r.id IS NOT NULL AND (`+accessOf("r.user_id")+`) = 'alerts_only', FALSE),
+		       COALESCE(pu.full_name, ''), COALESCE(a.alert_type, ''), COALESCE(gr.measured_at, c.created_at)
 		  FROM claimed c
-		  JOIN alerts a ON a.id = c.alert_id`+alertSources+`
+		  LEFT JOIN alerts a ON a.id = c.alert_id`+alertSources+`
+		  LEFT JOIN patients p ON p.id = COALESCE(c.patient_id, `+alertPatient+`)
+		  LEFT JOIN users pu ON pu.id = p.user_id
 		  LEFT JOIN alert_recipients r ON r.id = c.alert_recipient_id
-		 ORDER BY c.created_at`, now, limit, domain.MaxSMSAttempts)
+		  LEFT JOIN emergency_contacts ec ON ec.id = c.emergency_contact_id
+		 ORDER BY c.purpose = 'escalation' DESC, c.created_at`, now, limit, domain.MaxSMSAttempts)
 	if err != nil {
 		return nil, err
 	}
 	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (domain.SMSJob, error) {
 		var j domain.SMSJob
-		err := row.Scan(&j.ID, &j.Phone, &j.Body, &j.Attempts, &j.Cancelled)
+		var alertsOnly bool
+		var patientName, alertType string
+		var measuredAt time.Time
+		err := row.Scan(&j.ID, &j.Phone, &j.Body, &j.Attempts, &j.Notice, &j.Cancelled, &alertsOnly, &patientName, &alertType, &measuredAt)
+		if alertsOnly {
+			// The level may have changed since the text was queued: no value.
+			j.Body = domain.EscalationText(patientName, alertType, nil, measuredAt, true)
+		}
 		return j, err
 	})
 }

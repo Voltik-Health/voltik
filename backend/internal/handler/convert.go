@@ -94,6 +94,7 @@ func toPatient(p domain.Patient) api.Patient {
 		WeightKg:             nullableOf(p.WeightKg),
 		HeightCm:             nullableOf(p.HeightCm),
 		WeeklyReportsEnabled: p.WeeklyReportsEnabled,
+		ClinicalNotes:        nullableOf(p.ClinicalNotes),
 		CreatedAt:            p.CreatedAt.UTC(),
 		UpdatedAt:            p.UpdatedAt.UTC(),
 	}

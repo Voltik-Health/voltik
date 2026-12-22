@@ -16,36 +16,15 @@ func (s *Server) ListAlerts(ctx context.Context, req api.ListAlertsRequestObject
 		return nil, err
 	}
 	p := req.Params
-	limit, err := limitOr(p.Limit, defaultListLimit, maxListLimit)
+	f, err := alertFilterOf(p.AckStatus, p.From, p.To, p.AlertType, p.Severity, p.Limit, p.Cursor)
 	if err != nil {
-		return nil, err
-	}
-	f := domain.AlertFilter{From: utc(p.From), To: utc(p.To), Limit: limit, Cursor: cursorOf(p.Cursor)}
-	var v domain.ValidationError
-	if p.AckStatus != nil {
-		checkEnum(&v, "ack_status", p.AckStatus)
-		f.AckStatus = stringPtr(p.AckStatus)
-	}
-	if p.AlertType != nil {
-		checkEnum(&v, "alert_type", p.AlertType)
-		f.Type = stringPtr(p.AlertType)
-	}
-	if p.Severity != nil {
-		checkEnum(&v, "severity", p.Severity)
-		f.Severity = stringPtr(p.Severity)
-	}
-	if err := v.OrNil(); err != nil {
 		return nil, err
 	}
 	items, next, err := s.alerts.List(ctx, a, f)
 	if err != nil {
 		return nil, err
 	}
-	out := api.AlertPage{Items: make([]api.Alert, 0, len(items)), NextCursor: nextCursor(next)}
-	for _, al := range items {
-		out.Items = append(out.Items, toAlert(al))
-	}
-	return api.ListAlerts200JSONResponse(out), nil
+	return api.ListAlerts200JSONResponse(api.AlertPage{Items: toAlerts(items), NextCursor: nextCursor(next)}), nil
 }
 
 func (s *Server) AcknowledgeAlert(ctx context.Context, req api.AcknowledgeAlertRequestObject) (api.AcknowledgeAlertResponseObject, error) {
@@ -53,7 +32,7 @@ func (s *Server) AcknowledgeAlert(ctx context.Context, req api.AcknowledgeAlertR
 	if err != nil {
 		return nil, err
 	}
-	al, err := s.alerts.Acknowledge(ctx, a, req.AlertId)
+	al, err := s.alerts.Acknowledge(ctx, a, req.AlertId, requestMeta(ctx))
 	if err != nil {
 		return nil, err
 	}
@@ -70,7 +49,7 @@ func (s *Server) ResolveAlert(ctx context.Context, req api.ResolveAlertRequestOb
 	}
 	var notes *string
 	patchValue(req.Body.ResolutionNotes, &notes)
-	al, err := s.alerts.Resolve(ctx, a, req.AlertId, string(req.Body.Status), notes)
+	al, err := s.alerts.Resolve(ctx, a, req.AlertId, string(req.Body.Status), notes, requestMeta(ctx))
 	if err != nil {
 		return nil, err
 	}
