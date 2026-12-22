@@ -1,5 +1,6 @@
 package com.voltikhealth.app.ui.kit
 
+import androidx.annotation.StringRes
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
@@ -41,6 +42,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.voltikhealth.app.R
 import com.voltikhealth.app.domain.GlucoseStatus
+import com.voltikhealth.app.domain.HIGHEST_MGDL
+import com.voltikhealth.app.domain.LOWEST_MGDL
 import com.voltikhealth.app.domain.Trend
 import com.voltikhealth.app.ui.icons.VoltikIcons
 import com.voltikhealth.app.ui.theme.Brand
@@ -76,7 +79,8 @@ fun GlucoseGauge(
     val start by animateColorAsState(from, tween(600), label = "gaugeStart")
     val end by animateColorAsState(to, tween(600), label = "gaugeEnd")
     val description = if (value == null) stringResource(R.string.gauge_none)
-    else stringResource(R.string.gauge_a11y, value, trendText ?: "")
+    else stringResource(R.string.gauge_a11y, glucoseText(value), trendText ?: "")
+    val limit = limitOf(value)
     Box(modifier.size(size).semantics { contentDescription = description }, contentAlignment = Alignment.Center) {
         Canvas(Modifier.fillMaxSize()) {
             val k = this.size.width / 236f
@@ -96,7 +100,7 @@ fun GlucoseGauge(
         }
         Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.offset(y = (-10).dp).clearAndSetSemantics { }) {
             Text(
-                value?.toString() ?: "—",
+                limit?.let { stringResource(it.word) } ?: value?.toString() ?: "—",
                 style = VoltikTheme.type.glucoseHero.copy(
                     color = if (stale) c.textMuted else c.textPrimary,
                     fontSize = (72 * k).sp,
@@ -107,7 +111,7 @@ fun GlucoseGauge(
                     ),
                 ),
             )
-            Text(stringResource(R.string.unit_mgdl), Modifier.padding(top = 2.dp), style = VoltikTheme.type.bodyMd.copy(fontSize = (16 * k).sp, lineHeight = (20 * k).sp, color = c.textMuted))
+            Text(if (limit != null && value != null) stringResource(limit.range, value) else stringResource(R.string.unit_mgdl), Modifier.padding(top = 2.dp), style = VoltikTheme.type.bodyMd.copy(fontSize = (16 * k).sp, lineHeight = (20 * k).sp, color = c.textMuted))
             if (trendText != null) {
                 Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     Icon(trendIcon(trend), null, Modifier.size(17.dp), tint = c.textSecondary)
@@ -116,6 +120,26 @@ fun GlucoseGauge(
             }
         }
     }
+}
+
+/** The ends of what can be stored: a value there may be a meter's LO or HI, and then the real one is beyond it. */
+private enum class Limit(@StringRes val word: Int, @StringRes val range: Int) {
+    Low(R.string.glucose_lo, R.string.glucose_or_less),
+    High(R.string.glucose_hi, R.string.glucose_or_more),
+}
+
+private fun limitOf(mgDl: Int?): Limit? = when {
+    mgDl == null -> null
+    mgDl <= LOWEST_MGDL -> Limit.Low
+    mgDl >= HIGHEST_MGDL -> Limit.High
+    else -> null
+}
+
+/** "104 mg/dL", or "LO (20 mg/dL ou menos)" for a value at the limit. */
+@Composable
+fun glucoseText(mgDl: Int): String {
+    val limit = limitOf(mgDl) ?: return stringResource(R.string.mgdl_value, mgDl)
+    return "${stringResource(limit.word)} (${stringResource(limit.range, mgDl)})"
 }
 
 /** The two ends of the ring's gradient for a status (the same colour twice outside the range). */

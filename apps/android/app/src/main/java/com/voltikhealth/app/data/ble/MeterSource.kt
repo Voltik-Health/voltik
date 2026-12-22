@@ -12,7 +12,8 @@ import java.time.Instant
  * so MeterSync is tested on the JVM. Everything here may throw [MeterError].
  */
 interface MeterSource {
-    fun readiness(): MeterReadiness
+    /** Only a search ([toSearch]) needs location, up to Android 11: a paired meter is read without it. */
+    fun readiness(toSearch: Boolean): MeterReadiness
 
     /** The meters nearby, as they show up. Searches until it is cancelled. */
     fun search(): Flow<List<FoundMeter>>

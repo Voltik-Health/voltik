@@ -60,7 +60,7 @@ private class FakeMeter : MeterSource {
     var serial = "SN1"
     var unreadable = 0
     var onRead: suspend () -> Unit = {}
-    override fun readiness() = MeterReadiness.Ready
+    override fun readiness(toSearch: Boolean) = MeterReadiness.Ready
     override fun search() = emptyFlow<List<FoundMeter>>()
     override suspend fun read(address: String): MeterReadout {
         onRead()
@@ -316,5 +316,32 @@ class MeterSyncTest {
         sync.read(ADDRESS)
         val onDisk = file.data.first()[stringPreferencesKey("meter_state")]!!
         assertFalse(onDisk.contains("137") || onDisk.contains("valueMgDl"))
+    }
+
+    @Test fun `from now on, a meter whose clock is behind still sends what is measured next`() = runTest {
+        sync.attach("ana")
+        // The second one is someone else's too: only the clock, a little ahead, puts it after now.
+        val theirs = listOf(record(1, 60), record(2, -3))
+        meter.records = theirs
+        val first = sync.read(ADDRESS, fromNow = true)
+        assertEquals(0, first.new)
+        assertTrue(first.skipped.isEmpty())
+        meter.records = theirs + record(3, 62, 48) // measured now, on a clock an hour behind
+        assertEquals(1, sync.read(ADDRESS).new)
+        assertEquals(listOf(48), store.read().pending.map { it.valueMgDl })
+    }
+
+    @Test fun `a record the meter sends twice counts once`() = runTest {
+        sync.attach("ana")
+        meter.records = listOf(record(1, 5), record(1, 5), record(2, 4, null, MeterSkip.NoValue), record(2, 4, null, MeterSkip.NoValue))
+        val r = sync.read(ADDRESS)
+        assertEquals(1, r.new)
+        assertEquals(mapOf(MeterSkip.NoValue to 1), r.skipped)
+    }
+
+    @Test fun `an old record is old, even when the clock was wrong after it`() = runTest {
+        sync.attach("ana")
+        meter.records = listOf(record(1, 8 * 24 * 60), record(2, 30), record(3, -60))
+        assertEquals(mapOf(MeterSkip.TooOld to 1, MeterSkip.WrongClock to 2), sync.read(ADDRESS).skipped)
     }
 }

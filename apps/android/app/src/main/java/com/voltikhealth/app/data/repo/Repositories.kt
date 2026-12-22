@@ -100,11 +100,12 @@ interface DeviceRepository {
 /** The Bluetooth glucose meter. [search] and [read] fail with a [com.voltikhealth.app.domain.MeterError]. */
 interface MeterRepository {
     val status: Flow<MeterStatus>
-    fun readiness(): MeterReadiness
+    /** [toSearch]: for a search, which up to Android 11 needs more than reading a paired meter. */
+    fun readiness(toSearch: Boolean): MeterReadiness
     fun search(): Flow<List<FoundMeter>>
     /**
      * Goes on when the screen that asked is left. Sends the new readings too, now or when there is a network.
-     * [fromNow]: nothing that a meter read for the first time already has.
+     * [fromNow]: nothing that the meter has now, only what is measured from here on.
      */
     suspend fun read(address: String, fromNow: Boolean = false): Result<MeterReadResult>
 }

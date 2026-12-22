@@ -13,6 +13,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
 import com.voltikhealth.app.domain.ReadingSource
+import com.voltikhealth.app.ui.kit.glucoseText
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.async
 import androidx.compose.runtime.LaunchedEffect
@@ -198,7 +199,7 @@ private fun Readings(from: LocalDate, to: LocalDate) {
                 row {
                     val day = if (r.measuredAt.atZone(env.clock.zone).toLocalDate() == env.today) stringResource(R.string.today) else shortDate(r.measuredAt.atZone(env.clock.zone).toLocalDate())
                     val whence = if (r.source == ReadingSource.Fingerstick) " · " + stringResource(R.string.history_fingerstick) else ""
-                    Li(stringResource(R.string.mgdl_value, r.valueMgDl), "$day, ${timeOf(r.measuredAt)}$whence") {
+                    Li(glucoseText(r.valueMgDl), "$day, ${timeOf(r.measuredAt)}$whence") {
                         when (classify(r.valueMgDl, env.thresholds)) {
                             GlucoseStatus.InRange -> Chip(stringResource(R.string.in_range), ChipKind.Ok, compact = true)
                             GlucoseStatus.High -> Chip(stringResource(R.string.high), ChipKind.Warn, compact = true)

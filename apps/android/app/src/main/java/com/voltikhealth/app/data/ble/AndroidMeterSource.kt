@@ -34,12 +34,12 @@ class AndroidMeterSource(private val context: Context) : MeterSource {
     /** As found: a device made from only its address may be looked for with the wrong kind of address. */
     private val found = ConcurrentHashMap<String, Pair<BluetoothDevice, String?>>()
 
-    override fun readiness(): MeterReadiness = when {
+    override fun readiness(toSearch: Boolean): MeterReadiness = when {
         adapter == null || !context.packageManager.hasSystemFeature(PackageManager.FEATURE_BLUETOOTH_LE) -> MeterReadiness.Unsupported
-        PERMISSIONS.any { ContextCompat.checkSelfPermission(context, it) != PackageManager.PERMISSION_GRANTED } -> MeterReadiness.NotAllowed
+        (toSearch || Build.VERSION.SDK_INT >= 31) && PERMISSIONS.any { ContextCompat.checkSelfPermission(context, it) != PackageManager.PERMISSION_GRANTED } -> MeterReadiness.NotAllowed
         adapter?.isEnabled != true -> MeterReadiness.BluetoothOff
         // Up to Android 11 a search finds nothing, and says nothing, while location is off.
-        Build.VERSION.SDK_INT <= 30 && !LocationManagerCompat.isLocationEnabled(context.getSystemService(LocationManager::class.java)) -> MeterReadiness.LocationOff
+        toSearch && Build.VERSION.SDK_INT <= 30 && !LocationManagerCompat.isLocationEnabled(context.getSystemService(LocationManager::class.java)) -> MeterReadiness.LocationOff
         else -> MeterReadiness.Ready
     }
 
@@ -69,9 +69,9 @@ class AndroidMeterSource(private val context: Context) : MeterSource {
         }
         // Android says nothing when Bluetooth or location is turned off: the search would go on for ever, finding nothing.
         launch {
-            while (readiness() == MeterReadiness.Ready) delay(READINESS_CHECK_MS)
+            while (readiness(toSearch = true) == MeterReadiness.Ready) delay(READINESS_CHECK_MS)
             close(
-                when (readiness()) {
+                when (readiness(toSearch = true)) {
                     MeterReadiness.NotAllowed -> MeterError.NotAllowed()
                     MeterReadiness.LocationOff -> MeterError.LocationOff()
                     else -> MeterError.BluetoothOff()

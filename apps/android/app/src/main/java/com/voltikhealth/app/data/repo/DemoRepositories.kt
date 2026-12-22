@@ -485,7 +485,7 @@ fun demoRepositories(data: DemoData = DemoData()): Repositories {
         // Nothing to read: the example data does not look for real meters.
         meters = object : MeterRepository {
             override val status = flowOf(MeterStatus())
-            override fun readiness() = MeterReadiness.Unsupported
+            override fun readiness(toSearch: Boolean) = MeterReadiness.Unsupported
             override fun search() = emptyFlow<List<FoundMeter>>()
             override suspend fun read(address: String, fromNow: Boolean) = Result.failure<MeterReadResult>(MeterError.NotSupported())
         },

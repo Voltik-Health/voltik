@@ -1,6 +1,8 @@
 package com.voltikhealth.app.data.ble
 
 import android.bluetooth.BluetoothDevice
+import com.voltikhealth.app.domain.HIGHEST_MGDL
+import com.voltikhealth.app.domain.LOWEST_MGDL
 import com.voltikhealth.app.domain.MeterSkip
 import no.nordicsemi.android.ble.common.callback.glucose.GlucoseMeasurementResponse
 import no.nordicsemi.android.ble.common.profile.glucose.GlucoseMeasurementCallback.GlucoseStatus
@@ -9,10 +11,6 @@ import no.nordicsemi.android.ble.common.profile.glucose.GlucoseTypes
 import no.nordicsemi.android.ble.data.Data
 import java.util.Locale
 import kotlin.math.roundToInt
-
-/** What the API takes. "When the meter shows LO or HI, send 20 or 550" (createGlucoseReading in the contract). */
-internal const val LOWEST_MGDL = 20
-internal const val HIGHEST_MGDL = 550
 
 /**
  * "Sensor result higher" and "lower than the device can process": bits 5 and 6 of the status in the

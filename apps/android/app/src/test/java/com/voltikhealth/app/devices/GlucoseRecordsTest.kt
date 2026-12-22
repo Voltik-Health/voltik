@@ -130,6 +130,23 @@ class GlucoseRecordsTest {
         val declared = app.packageManager.getPackageInfo(app.packageName, PackageManager.GET_PERMISSIONS).requestedPermissions.orEmpty()
         assertTrue(declared.toList().containsAll(AndroidMeterSource.PERMISSIONS))
         org.robolectric.Shadows.shadowOf(app.packageManager).setSystemFeature(PackageManager.FEATURE_BLUETOOTH_LE, true)
-        assertEquals(MeterReadiness.NotAllowed, AndroidMeterSource(app).readiness())
+        assertEquals(MeterReadiness.NotAllowed, AndroidMeterSource(app).readiness(toSearch = true))
+        assertEquals(MeterReadiness.NotAllowed, AndroidMeterSource(app).readiness(toSearch = false))
+    }
+
+    @Test @Config(sdk = [30]) fun `up to Android 11 only a search needs location`() {
+        org.robolectric.Shadows.shadowOf(app.packageManager).setSystemFeature(PackageManager.FEATURE_BLUETOOTH_LE, true)
+        val adapter = app.getSystemService(android.bluetooth.BluetoothManager::class.java).adapter
+        org.robolectric.Shadows.shadowOf(adapter).setEnabled(true)
+        val location = org.robolectric.Shadows.shadowOf(app.getSystemService(android.location.LocationManager::class.java))
+        val source = AndroidMeterSource(app)
+        assertEquals(MeterReadiness.NotAllowed, source.readiness(toSearch = true))
+        assertEquals(MeterReadiness.Ready, source.readiness(toSearch = false))
+        org.robolectric.Shadows.shadowOf(app as android.app.Application).grantPermissions(android.Manifest.permission.ACCESS_FINE_LOCATION)
+        location.setLocationEnabled(false)
+        assertEquals(MeterReadiness.LocationOff, source.readiness(toSearch = true))
+        assertEquals(MeterReadiness.Ready, source.readiness(toSearch = false))
+        location.setLocationEnabled(true)
+        assertEquals(MeterReadiness.Ready, source.readiness(toSearch = true))
     }
 }

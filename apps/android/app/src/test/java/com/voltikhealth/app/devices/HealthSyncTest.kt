@@ -681,4 +681,53 @@ class HealthSyncTest {
         sync.detach(forget = false)
         assertTrue(sync.sharing().toggles.none { it.on })
     }
+
+    @Test fun `glucose and heart rate follow the limits of the API`() = runTest {
+        fun glucose(id: String, value: Int) = HealthRecord.Glucose(id, ago(5), value, fromSensor = false)
+        source.history += listOf(glucose("lo", 15), glucose("hi", 600), glucose("none", 0), glucose("ok", 104))
+        source.history += HealthRecord.HeartRate("r1", ago(9), WATCH, listOf(24, 25, 250, 251).mapIndexed { i, bpm -> HeartBeat(ago(9L - i), bpm) })
+        share(HealthShare.Glucose, HealthShare.HeartRate)
+        sync.sync()
+        assertEquals(
+            mapOf("hc-glucose-lo" to "20", "hc-glucose-hi" to "550", "hc-glucose-ok" to "104"),
+            api.stored.filterKeys { it.startsWith("hc-glucose") }.mapValues { it.value.text("value_mg_dl") },
+        )
+        assertEquals(listOf("25", "250"), api.stored.filterKeys { it.startsWith("hc-r1") }.values.map { it.text("bpm") })
+    }
+
+    @Test fun `a record that grows sends only what is new in it`() = runTest {
+        share(HealthShare.HeartRate)
+        sync.sync()
+        suspend fun sent(record: HealthRecord): Int {
+            api.batchSizes.clear()
+            source.written += record
+            sync.sync()
+            return api.batchSizes.sum()
+        }
+        assertEquals(3, sent(beats("day", 30, 29, 28)))
+        assertEquals(2, sent(beats("day", 30, 29, 28, 20, 19)))
+        assertEquals(0, sent(beats("day", 30, 29, 28, 20, 19)))
+        // Samples that arrive late, in the middle: all of it again, and none is lost.
+        assertEquals(7, sent(beats("day", 30, 29, 28, 25, 20, 19, 10)))
+        assertEquals(7, api.stored.size)
+        // Refused now, it may be taken later: not noted as sent.
+        api.rejectAll = true
+        assertEquals(1, sent(beats("day", 30, 29, 28, 25, 20, 19, 10, 5)))
+        api.rejectAll = false
+        assertEquals(1, sent(beats("day", 30, 29, 28, 25, 20, 19, 10, 5)))
+        assertEquals(8, api.stored.size)
+    }
+
+    @Test fun `a record that grew without a network is sent when it is back`() = runTest {
+        share(HealthShare.HeartRate)
+        sync.sync()
+        source.written += beats("day", 30)
+        sync.sync()
+        source.written += beats("day", 30, 20)
+        api.fail = api.batches + 1 to 503
+        assertEquals(SyncOutcome.Retry, sync.sync())
+        assertEquals(1, api.stored.size)
+        sync.sync()
+        assertEquals(2, api.stored.size)
+    }
 }

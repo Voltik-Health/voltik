@@ -57,7 +57,7 @@
     <string name="trend_falling_slow">a descer devagar</string>
     <string name="trend_falling">a descer</string>
     <string name="trend_falling_fast">a descer depressa</string>
-    <string name="gauge_a11y">Glicemia %1$d mg/dL, %2$s</string>
+    <string name="gauge_a11y">Glicemia %1$s, %2$s</string>
     <string name="gauge_none">Ainda não há leituras</string>
     <string name="chart_last3h_a11y">Gráfico da glicemia das últimas 3 horas, com o intervalo alvo</string>
     <string name="chart_last24h_a11y">Gráfico da glicemia das últimas 24 horas, com o intervalo alvo</string>
@@ -481,7 +481,7 @@
     <string name="meter_connect">Ligar medidor de glicemia</string>
     <string name="meter_read">Ler medições</string>
     <string name="meter_reading">A ler o medidor. Mantenha-o por perto. Se o telemóvel pedir para emparelhar, aceite. O código, se houver, está no medidor.</string>
-    <string name="meter_last">Última medição: %1$d\u00a0mg/dL · %2$s</string>
+    <string name="meter_last">Última medição: %1$s · %2$s</string>
     <string name="meter_no_readings">Ainda sem medições</string>
     <string name="meter_nothing_new">Não há medições novas.</string>
     <string name="meter_search_title">Ligar medidor</string>
@@ -501,14 +501,16 @@
     <string name="history_fingerstick">Picada no dedo</string>
     <string name="device_linked">Associado</string>
     <string name="device_remove_body_watch">Deixa de enviar dados para a Voltik. Os dados já enviados continuam no histórico. A glicemia do Health Connect desliga-se à parte, no interruptor Glicemia.</string>
-    <string name="meter_last_low">Última medição: LO (%1$d\u00a0mg/dL ou menos) · %2$s</string>
-    <string name="meter_last_high">Última medição: HI (%1$d\u00a0mg/dL ou mais) · %2$s</string>
     <string name="meter_not_allowed_location">Nesta versão do Android, a procura por Bluetooth precisa da autorização Localização. A Voltik não guarda a sua localização.</string>
     <string name="meter_search_failed">O telemóvel não conseguiu procurar. Aguarde um minuto e tente novamente.</string>
     <string name="meter_whose_title">O medidor é só seu?</string>
     <string name="meter_whose">A Voltik junta ao seu histórico todas as medições do medidor, e elas podem gerar alertas. Se outra pessoa o usar, as dela entram como se fossem suas.</string>
     <string name="meter_whose_mine">É só meu: trazer os últimos 7 dias</string>
     <string name="meter_whose_from_now">Só medições a partir de agora</string>
+    <string name="glucose_lo">LO</string>
+    <string name="glucose_hi">HI</string>
+    <string name="glucose_or_less">%1$d\u00a0mg/dL ou menos</string>
+    <string name="glucose_or_more">%1$d\u00a0mg/dL ou mais</string>
     <plurals name="meter_new">
         <item quantity="one">%1$d medição nova.</item>
         <item quantity="many">%1$d medições novas.</item>
@@ -550,9 +552,9 @@
         <item quantity="other">%1$d medições não foram enviadas, porque a hora do medidor estava errada. Acerte-a e volte a medir.</item>
     </plurals>
     <plurals name="meter_skip_old">
-        <item quantity="one">%1$d medição com mais de 7 dias ficou só no medidor. Se for recente, acerte a data do medidor.</item>
-        <item quantity="many">%1$d medições com mais de 7 dias ficaram só no medidor. Se forem recentes, acerte a data do medidor.</item>
-        <item quantity="other">%1$d medições com mais de 7 dias ficaram só no medidor. Se forem recentes, acerte a data do medidor.</item>
+        <item quantity="one">%1$d medição tem no medidor uma data com mais de 7 dias e não foi enviada. Se for recente, acerte a data do medidor e volte a medir.</item>
+        <item quantity="many">%1$d medições têm no medidor uma data com mais de 7 dias e não foram enviadas. Se forem recentes, acerte a data do medidor e volte a medir.</item>
+        <item quantity="other">%1$d medições têm no medidor uma data com mais de 7 dias e não foram enviadas. Se forem recentes, acerte a data do medidor e volte a medir.</item>
     </plurals>
     <plurals name="meter_at_limit">
         <item quantity="one">%1$d medição LO ou HI ficou registada como 20 ou 550\u00a0mg/dL.</item>

@@ -57,7 +57,7 @@
     <string name="trend_falling_slow">falling slowly</string>
     <string name="trend_falling">falling</string>
     <string name="trend_falling_fast">falling fast</string>
-    <string name="gauge_a11y">Glucose %1$d mg/dL, %2$s</string>
+    <string name="gauge_a11y">Glucose %1$s, %2$s</string>
     <string name="gauge_none">No readings yet</string>
     <string name="chart_last3h_a11y">Glucose chart of the last 3 hours, with the target range</string>
     <string name="chart_last24h_a11y">Glucose chart of the last 24 hours, with the target range</string>
@@ -480,7 +480,7 @@
     <string name="meter_connect">Connect a glucose meter</string>
     <string name="meter_read">Get readings</string>
     <string name="meter_reading">Reading the meter. Keep it close. If the phone asks to pair, accept. The code, if there is one, is on the meter.</string>
-    <string name="meter_last">Last reading: %1$d\u00a0mg/dL · %2$s</string>
+    <string name="meter_last">Last reading: %1$s · %2$s</string>
     <string name="meter_no_readings">No readings yet</string>
     <string name="meter_nothing_new">There are no new readings.</string>
     <string name="meter_search_title">Connect a meter</string>
@@ -500,14 +500,16 @@
     <string name="history_fingerstick">Finger-prick</string>
     <string name="device_linked">Linked</string>
     <string name="device_remove_body_watch">It stops sending data to Voltik. The data already sent stays in your history. Glucose from Health Connect is turned off separately, with the Glucose switch.</string>
-    <string name="meter_last_low">Last reading: LO (%1$d\u00a0mg/dL or less) · %2$s</string>
-    <string name="meter_last_high">Last reading: HI (%1$d\u00a0mg/dL or more) · %2$s</string>
     <string name="meter_not_allowed_location">On this Android version, the Bluetooth search needs the Location permission. Voltik does not store your location.</string>
     <string name="meter_search_failed">The phone could not search. Wait a minute and try again.</string>
     <string name="meter_whose_title">Is the meter only yours?</string>
     <string name="meter_whose">Voltik adds every reading on the meter to your history, and they can raise alerts. If someone else uses it, their readings count as yours.</string>
     <string name="meter_whose_mine">Only mine: bring the last 7 days</string>
     <string name="meter_whose_from_now">Only readings from now on</string>
+    <string name="glucose_lo">LO</string>
+    <string name="glucose_hi">HI</string>
+    <string name="glucose_or_less">%1$d\u00a0mg/dL or less</string>
+    <string name="glucose_or_more">%1$d\u00a0mg/dL or more</string>
     <plurals name="meter_new">
         <item quantity="one">%1$d new reading.</item>
         <item quantity="other">%1$d new readings.</item>
@@ -541,8 +543,8 @@
         <item quantity="other">%1$d readings were not sent, because the clock of the meter was wrong. Set it and measure again.</item>
     </plurals>
     <plurals name="meter_skip_old">
-        <item quantity="one">%1$d reading older than 7 days stays only on the meter. If it is recent, set the date of the meter.</item>
-        <item quantity="other">%1$d readings older than 7 days stay only on the meter. If they are recent, set the date of the meter.</item>
+        <item quantity="one">%1$d reading has a date on the meter more than 7 days ago and was not sent. If it is recent, set the date of the meter and measure again.</item>
+        <item quantity="other">%1$d readings have a date on the meter more than 7 days ago and were not sent. If they are recent, set the date of the meter and measure again.</item>
     </plurals>
     <plurals name="meter_at_limit">
         <item quantity="one">%1$d LO or HI reading was stored as 20 or 550\u00a0mg/dL.</item>

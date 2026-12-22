@@ -39,8 +39,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import com.voltikhealth.app.R
 import com.voltikhealth.app.data.ble.AndroidMeterSource
-import com.voltikhealth.app.data.ble.HIGHEST_MGDL
-import com.voltikhealth.app.data.ble.LOWEST_MGDL
 import com.voltikhealth.app.domain.FoundMeter
 import com.voltikhealth.app.domain.MeterActivity
 import com.voltikhealth.app.domain.MeterError
@@ -62,6 +60,7 @@ import com.voltikhealth.app.ui.kit.VButton
 import com.voltikhealth.app.ui.kit.VCard
 import com.voltikhealth.app.ui.kit.VList
 import com.voltikhealth.app.ui.kit.ago
+import com.voltikhealth.app.ui.kit.glucoseText
 import com.voltikhealth.app.ui.root.LocalEnv
 import com.voltikhealth.app.ui.theme.VoltikTheme
 import kotlinx.coroutines.delay
@@ -121,7 +120,7 @@ fun MeterSection(onChanged: () -> Unit) {
     fun goOn() {
         val target = waiting ?: return
         waiting = null
-        when (meters.readiness()) {
+        when (meters.readiness(toSearch = target == SEARCH)) {
             MeterReadiness.Ready -> start(target)
             MeterReadiness.NotAllowed -> problem = MeterProblem.NotAllowed
             MeterReadiness.BluetoothOff -> problem = MeterProblem.BluetoothOff
@@ -133,9 +132,9 @@ fun MeterSection(onChanged: () -> Unit) {
     // Back from the phone's settings: what was missing there may be given now.
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
         val given = when (problem) {
-            MeterProblem.NotAllowed -> meters.readiness() != MeterReadiness.NotAllowed
-            MeterProblem.BluetoothOff -> meters.readiness() != MeterReadiness.BluetoothOff
-            MeterProblem.LocationOff -> meters.readiness() != MeterReadiness.LocationOff
+            MeterProblem.NotAllowed -> meters.readiness(toSearch = true) != MeterReadiness.NotAllowed
+            MeterProblem.BluetoothOff -> meters.readiness(toSearch = true) != MeterReadiness.BluetoothOff
+            MeterProblem.LocationOff -> meters.readiness(toSearch = true) != MeterReadiness.LocationOff
             else -> false
         }
         if (given) problem = null
@@ -150,12 +149,12 @@ fun MeterSection(onChanged: () -> Unit) {
     }
 
     val permissions = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
-        if (meters.readiness() == MeterReadiness.BluetoothOff) askBluetooth() else goOn()
+        if (meters.readiness(toSearch = waiting == SEARCH) == MeterReadiness.BluetoothOff) askBluetooth() else goOn()
     }
 
     fun begin(target: String) {
         waiting = target
-        when (meters.readiness()) {
+        when (meters.readiness(toSearch = target == SEARCH)) {
             MeterReadiness.NotAllowed -> permissions.launch(AndroidMeterSource.PERMISSIONS.toTypedArray())
             MeterReadiness.BluetoothOff -> askBluetooth()
             else -> goOn()
@@ -168,14 +167,7 @@ fun MeterSection(onChanged: () -> Unit) {
             Body(m.model, bold = true)
             Muted(
                 if (m.lastValueMgDl != null && m.lastMeasuredAt != null) {
-                    stringResource(
-                        when {
-                            m.lastValueMgDl <= LOWEST_MGDL -> R.string.meter_last_low
-                            m.lastValueMgDl >= HIGHEST_MGDL -> R.string.meter_last_high
-                            else -> R.string.meter_last
-                        },
-                        m.lastValueMgDl, ago(m.lastMeasuredAt, now),
-                    )
+                    stringResource(R.string.meter_last, glucoseText(m.lastValueMgDl), ago(m.lastMeasuredAt, now))
                 } else stringResource(R.string.meter_no_readings),
                 Modifier.padding(bottom = 10.dp),
             )

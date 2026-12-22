@@ -34,7 +34,13 @@ data class KindProgress(
     val token: String? = null,
     val readFrom: Long? = null,
     val syncedAt: Long? = null,
+    /** Record id to how much of it was sent, for the latest heart rate records: some apps add to the same one all day. */
+    val sent: Map<String, SentBeats> = emptyMap(),
 )
+
+/** The API has the [count] samples of a record up to [until]. */
+@Serializable
+data class SentBeats(val until: Long, val count: Int)
 
 /** Holds no health values: only choices, positions and device ids. */
 @Serializable

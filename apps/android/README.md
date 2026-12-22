@@ -167,6 +167,10 @@ WorkManager, and when the app comes to the front.
 - Glucose is `health_connect_sync` only when the record says it was measured under the skin;
   anything else is `manual_fingerstick`, which the forecast does not use.
 - The intensity of a session is an estimate (`estimateIntensity`): Health Connect has none.
+- Glucose follows the meter's rules: below 20 goes as 20, above 550 as 550, and 0 stays out.
+  Heart rate outside 25–250 is not sent.
+- Some apps add to the same heart rate record all day. The app notes how far the latest records
+  were sent, so only the new samples go.
 - A session is sent 20 minutes after it ends, because its steps and heart rate often come later.
 - Once sent, a session is not corrected: if its steps or heart rate reach Health Connect
   later, or the session is edited or deleted there, the API keeps the first version.
@@ -192,8 +196,21 @@ person reads it again with "Ler medições"; nothing connects in the background.
 - A meter whose clock is behind cannot be detected: its readings get the wrong time. So do
   readings taken in another time zone, because the meter does not say which one it is in.
 - The first time the app asks if the meter is only theirs, and can start with nothing from before.
+  What the meter has at that moment is noted by its keys, not by the time, so a clock that is behind
+  does not keep out what is measured next.
+- Up to Android 11 searching needs location; reading a meter that is already paired does not.
 - If the meter's own app also writes to Health Connect and "Glicemia" is on there, the same
   reading arrives twice, with two different keys.
+
+## Differences from the SRS and the DVT-82 ticket
+
+| In the SRS or the ticket | In the app |
+|---|---|
+| UC089 (A1): an activity that overlaps another gives a warning and a question | Not done: both are kept |
+| The caregiver sees the heart rate, and the activity shows on the web portal ("Done when") | Waits for DVT-88 and DVT-83 |
+| The meter's readings belong to a `glucometer` device | The meter is registered, but its readings go without `device_id`: the contract only takes it for `cgm_sensor` |
+| UC090: the Health Connect session is the key of the activity | Done, but a session edited or deleted in Health Connect does not change in Voltik |
+| UC087: the heart rate comes from the watch | An app that does not say which device it used counts too, registered as a watch |
 
 ## Layout of the code
 

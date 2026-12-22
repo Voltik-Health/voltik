@@ -49,7 +49,7 @@ class RemoteMeterRepository(
         )
     }.distinctUntilChanged().catch { if (it is IOException) emit(MeterStatus()) else throw it }
 
-    override fun readiness(): MeterReadiness = source.readiness()
+    override fun readiness(toSearch: Boolean): MeterReadiness = source.readiness(toSearch)
 
     override fun search(): Flow<List<FoundMeter>> = source.search()
 

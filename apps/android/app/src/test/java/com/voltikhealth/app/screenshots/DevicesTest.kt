@@ -6,7 +6,11 @@ import androidx.activity.compose.LocalActivityResultRegistryOwner
 import androidx.activity.result.ActivityResultRegistry
 import androidx.activity.result.ActivityResultRegistryOwner
 import androidx.activity.result.contract.ActivityResultContract
+import androidx.compose.foundation.layout.Column
+import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.platform.UriHandler
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -16,6 +20,7 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.core.app.ActivityOptionsCompat
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.voltikhealth.app.FIXED_CLOCK
+import com.voltikhealth.app.HealthPrivacy
 import com.voltikhealth.app.NOW
 import com.voltikhealth.app.data.repo.DemoData
 import com.voltikhealth.app.data.repo.DeviceRepository
@@ -26,11 +31,15 @@ import com.voltikhealth.app.domain.BackgroundRead
 import com.voltikhealth.app.domain.Device
 import com.voltikhealth.app.domain.DeviceKind
 import com.voltikhealth.app.domain.DeviceStatus
+import com.voltikhealth.app.domain.GlucoseStatus
 import com.voltikhealth.app.domain.HealthSupport
 import com.voltikhealth.app.domain.Role
 import com.voltikhealth.app.domain.ShareKind
 import com.voltikhealth.app.domain.ShareToggle
+import com.voltikhealth.app.domain.Trend
 import com.voltikhealth.app.domain.WatchSharing
+import com.voltikhealth.app.ui.kit.GlucoseGauge
+import com.voltikhealth.app.ui.kit.glucoseText
 import com.voltikhealth.app.ui.root.AppShell
 import com.voltikhealth.app.ui.root.DevicesRoute
 import com.voltikhealth.app.ui.root.RootState
@@ -88,7 +97,7 @@ class DevicesTest : ShotsBase() {
         val nearby = MutableStateFlow(emptyList<FoundMeter>())
         var answer: Result<MeterReadResult> = Result.success(MeterReadResult(0, emptyMap()))
         val read = mutableListOf<String>()
-        override fun readiness() = ready
+        override fun readiness(toSearch: Boolean) = ready
         override fun search() = nearby
         override suspend fun read(address: String, fromNow: Boolean): Result<MeterReadResult> {
             read += if (fromNow) "$address from now" else address
@@ -265,5 +274,32 @@ class DevicesTest : ShotsBase() {
         open(WatchSharing(HealthSupport.Available, toggles()), listOf(Device("w", DeviceKind.Smartwatch, "Galaxy Watch6", DeviceStatus.Active, null, NOW.minusSeconds(86_400L * 30), null)))
         compose.onNodeWithText("Associado").assertExists()
         compose.onNodeWithText("Ligado").assertDoesNotExist()
+    }
+
+    @Test fun `a value at the limit is a LO or a HI on every screen`() {
+        set {
+            Column {
+                GlucoseGauge(20, GlucoseStatus.CriticalLow, Trend.Unknown)
+                GlucoseGauge(550, GlucoseStatus.CriticalHigh, Trend.Unknown)
+                GlucoseGauge(104, GlucoseStatus.InRange, Trend.Unknown)
+                Text(glucoseText(20))
+                Text(glucoseText(550))
+                Text(glucoseText(104))
+            }
+        }
+        shot("67_gauge_limits")
+        compose.onNodeWithText("LO (20\u00a0mg/dL ou menos)").assertExists()
+        compose.onNodeWithText("HI (550\u00a0mg/dL ou mais)").assertExists()
+        compose.onNodeWithText("104\u00a0mg/dL").assertExists()
+        compose.onNodeWithContentDescription("Glicemia LO (20", substring = true).assertExists()
+    }
+
+    @Test fun `the page Health Connect opens leads to the privacy policy`() {
+        val opened = mutableListOf<String>()
+        set {
+            CompositionLocalProvider(LocalUriHandler provides object : UriHandler { override fun openUri(uri: String) { opened += uri } }) { HealthPrivacy {} }
+        }
+        compose.onNodeWithText("Política de privacidade").performScrollTo().performClick()
+        assertTrue(opened.single().endsWith("/privacidade"))
     }
 }

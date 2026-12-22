@@ -16,7 +16,9 @@ import com.voltikhealth.app.data.healthconnect.usualIntensity
 import com.voltikhealth.app.data.repo.HealthUploads
 import com.voltikhealth.app.data.repo.api
 import com.voltikhealth.app.domain.BackgroundRead
+import com.voltikhealth.app.domain.HIGHEST_MGDL
 import com.voltikhealth.app.domain.HealthSupport
+import com.voltikhealth.app.domain.LOWEST_MGDL
 import com.voltikhealth.app.domain.ShareKind
 import com.voltikhealth.app.domain.ShareToggle
 import com.voltikhealth.app.domain.WatchSharing
@@ -402,14 +404,24 @@ class HealthSync(
         }
 
         private suspend fun sendHeartRate(records: List<HealthRecord.HeartRate>, floor: Instant) {
+            val before = progress().sent
+            val now = mutableMapOf<String, SentBeats>()
             val items = records.flatMap { r ->
                 // The API takes heart rate only from a watch or band.
-                val samples = r.samples.filter { it.at >= floor }
+                val samples = r.samples.filter { it.at >= floor && it.bpm in HEART_RATE_LIMITS }
                 val device = if (samples.isEmpty() || !r.origin.mayBeWearable) null else deviceId(r.origin)
-                if (device == null) emptyList()
-                else samples.map { HeartRateInputDto("hc-${r.id}-${it.at}", it.at.toString(), it.bpm, device) }
+                if (device == null) return@flatMap emptyList()
+                now[r.id] = SentBeats(samples.maxOf { it.at.toEpochMilli() }, samples.size)
+                // A record that grew comes back whole. Only its end is new, unless samples also came in the middle.
+                val had = before[r.id]
+                val (old, new) = samples.partition { had != null && it.at.toEpochMilli() <= had.until }
+                (if (old.size == had?.count) new else samples).map { HeartRateInputDto("hc-${r.id}-${it.at}", it.at.toString(), it.bpm, device) }
             }
-            upload(items, { it.deviceId }, uploads::heartRate)
+            val allTaken = upload(items, { it.deviceId }, uploads::heartRate)
+            // What was refused may be taken later (a watch's clock that is ahead), so it is not noted as sent.
+            if (allTaken && now.isNotEmpty()) {
+                save { p -> p.copy(sent = (p.sent + now).entries.sortedByDescending { it.value.until }.take(SENT_RECORDS).associate { it.key to it.value }) }
+            }
         }
 
         private suspend fun sendExercise(records: List<HealthRecord.Exercise>) {
@@ -451,11 +463,14 @@ class HealthSync(
         }
 
         private suspend fun sendGlucose(records: List<HealthRecord.Glucose>) {
-            val items = records.map { r ->
+            val items = records.mapNotNull { r ->
+                // The same rules as for the meter: out of the limits the API would refuse it, and a severe low would raise no alert.
+                if (r.valueMgDl <= 0) return@mapNotNull null
+                val value = r.valueMgDl.coerceIn(LOWEST_MGDL, HIGHEST_MGDL)
                 // A finger-prick among sensor readings would show as a jump in the forecast
                 // (GlucoseSource in the contract), so only what is surely a sensor counts as one.
                 val source = if (r.fromSensor) "health_connect_sync" else "manual_fingerstick"
-                GlucoseReadingInputDto("hc-glucose-${r.id}", r.startedAt.toString(), r.valueMgDl, source)
+                GlucoseReadingInputDto("hc-glucose-${r.id}", r.startedAt.toString(), value, source)
             }
             upload(items, { null }, uploads::glucose)
         }
@@ -468,11 +483,13 @@ class HealthSync(
             return age
         }
 
-        /** Throws the [AppError] of the first batch that fails; the position then stays where it was. */
-        private suspend fun <T> upload(items: List<T>, device: (T) -> String?, send: suspend (List<T>) -> Result<BatchResultDto>) {
+        /** Whether the API took all of them. Throws the [AppError] of the first batch that fails; the position then stays where it was. */
+        private suspend fun <T> upload(items: List<T>, device: (T) -> String?, send: suspend (List<T>) -> Result<BatchResultDto>): Boolean {
+            var allTaken = true
             for (batch in items.chunked(HealthUploads.MAX_BATCH)) {
                 val result = send(batch).getOrThrow()
                 if (result.rejected.isEmpty()) continue
+                allTaken = false
                 onRejected(result.rejected.size)
                 log("$kind: rejected ${result.rejected.groupingBy { it.code }.eachCount()}")
                 // Removed on the web or on another phone: respect it instead of registering it again.
@@ -484,6 +501,7 @@ class HealthSync(
                     }
                 }
             }
+            return allTaken
         }
     }
 
@@ -517,6 +535,10 @@ class HealthSync(
         private val CLOCK_TOLERANCE: Duration = Duration.ofMinutes(5)
         private val SETTLE_TIME: Duration = Duration.ofMinutes(20)
         private val REFUSED_SHOWN: Duration = Duration.ofDays(1)
+        /** What the API takes. */
+        private val HEART_RATE_LIMITS = 25..250
+        /** Only the latest records still grow; one that is forgotten is sent whole again, without duplicates. */
+        private const val SENT_RECORDS = 50
         private const val MAX_MINUTES = 1440L
         private const val MAX_TEXT = 100
         private const val ORIGIN_PREFIX = "hc:"
