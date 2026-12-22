@@ -115,7 +115,11 @@ class DemoData(private val clock: Clock = Clock.systemDefaultZone()) {
         return (earlier + recent).filter { !it.measuredAt.isBefore(from) && it.measuredAt.isBefore(to) }
     }
 
-    val prediction = Prediction(98, 30, listOf(108, 104, 101, 99, 98, 98))
+    /** The example forecast: a slow fall, coherent with the predicted-low alert that follows. */
+    val prediction = Prediction(
+        78, 30, listOf(108, 101, 95, 89, 83, 78),
+        ciLowMgDl = 58, ciHighMgDl = 96, predictedRisk = "imminent_hypoglycemia",
+    )
 
     fun series(period: Period): List<Int> = when (period) {
         Period.Day -> series(96, 11, 128, 34, 112)
@@ -236,13 +240,17 @@ class DemoData(private val clock: Clock = Clock.systemDefaultZone()) {
         id = "demo-alert",
         type = "predicted_low",
         severity = AlertSeverity.Warning,
-        title = "Risco de hipoglicemia em cerca de 25 minutos",
-        message = "Com o ritmo de trabalho atual, a glicemia vai descer.",
-        // The API's wording for a predicted low (iris_suggested_action, DVT-79).
-        suggestedAction = "Siga o seu plano para hipoglicemia e volte a medir dentro de 15 minutos.",
+        // The API's wording for a predicted low (domain.PredictedLowAlert, DVT-81).
+        title = "Risco de hipoglicemia",
+        message = "A previsão para daqui a 30 minutos é de cerca de 78 mg/dL (entre 58 e 96 mg/dL). " +
+            "A glicemia pode descer abaixo do intervalo alvo.",
+        suggestedAction = "Confirme a glicemia com uma picada no dedo e siga o plano para hipoglicemia combinado com o seu médico.",
         triggeredAt = clock.instant(),
         pending = true,
     )
+
+    /** Raised "now" each time, so the example alert never ages out of the sheet. */
+    fun pendingAlerts(): List<Alert> = listOfNotNull(predictedLow?.copy(triggeredAt = clock.instant()))
 
     // ---------- reports ----------
 
@@ -453,7 +461,7 @@ fun demoRepositories(data: DemoData = DemoData()): Repositories {
             override suspend fun addManual(valueMgDl: Int, measuredAt: Instant, idempotencyKey: String) = Result.success(ok())
         },
         alerts = object : AlertRepository {
-            override suspend fun pending() = Result.success(listOfNotNull(data.predictedLow))
+            override suspend fun pending() = Result.success(data.pendingAlerts())
             override suspend fun since(from: Instant) = Result.success(emptyList<Alert>())
             override suspend fun acknowledge(id: String): Result<Alert> {
                 val a = data.predictedLow ?: return Result.failure(com.voltikhealth.app.data.api.AppError.NotFound)

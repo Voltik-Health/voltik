@@ -1,0 +1,5 @@
+# The image copies only app/, three files of training/ and the model (see Dockerfile).
+.venv/
+data/
+tests/
+**/__pycache__/

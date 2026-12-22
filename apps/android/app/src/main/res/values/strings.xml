@@ -28,7 +28,6 @@
     <string name="low">Baixo</string>
     <string name="teleconsult">Teleconsulta</string>
     <string name="call_state_off">desligado</string>
-    <string name="no_notifications">Sem notificações novas</string>
     <string name="a11y_notifications">Notificações</string>
     <string name="a11y_profile">Perfil</string>
     <string name="a11y_less">Menos</string>
@@ -198,10 +197,15 @@
     <string name="tab_agenda">Consultas</string>
     <string name="home_hello">Olá, %1$s</string>
     <string name="home_range">Intervalo %1$d–%2$d</string>
-    <string name="home_forecast">Daqui a %1$d min: cerca de %2$d mg/dL</string>
-    <string name="home_forecast_ok">Deve manter-se dentro do intervalo. Não precisa de fazer nada.</string>
-    <string name="home_forecast_low">Pode descer abaixo do intervalo. Tenha um lanche à mão.</string>
-    <string name="home_forecast_high">Pode subir acima do intervalo.</string>
+    <string name="home_forecast">Daqui a %1$d min: cerca de %2$d\u00a0mg/dL</string>
+    <string name="home_forecast_at">Às %1$s: cerca de %2$d\u00a0mg/dL</string>
+    <string name="home_forecast_experimental">Previsão experimental</string>
+    <string name="home_forecast_interval">Valores prováveis: %1$d a %2$d\u00a0mg/dL</string>
+    <string name="home_forecast_ok">Deve manter-se dentro do intervalo alvo.</string>
+    <string name="home_forecast_low">Pode descer abaixo do intervalo alvo. Tenha hidratos de absorção rápida à mão.</string>
+    <string name="home_forecast_high">Pode subir acima do intervalo alvo.</string>
+    <string name="home_forecast_now_low">A glicemia já está abaixo do intervalo. Siga o seu plano para hipoglicemia.</string>
+    <string name="home_forecast_no_doses">Não use esta previsão para decidir doses.</string>
     <string name="home_last_3h">Últimas 3 h</string>
     <string name="home_last_24h">Últimas 24 h</string>
     <string name="home_sensor">Sensor</string>
@@ -220,7 +224,8 @@
     <string name="alert_log_carbs">Registar hidratos</string>
     <string name="alert_details">Ver detalhes</string>
     <!-- A suggestion, never an order (RNF07). %1$d: the patient's amount, 15 g by default. -->
-    <string name="alert_hypo_suggestion">Se ingerir cerca de %1$d g de hidratos de absorção rápida, poderá evitar a hipoglicemia.</string>
+    <string name="alert_hypo_suggestion">Cerca de %1$d g de hidratos de absorção rápida podem ajudar a subir a glicemia.</string>
+    <string name="alert_raised_at">Enviado às %1$s.</string>
     <string name="alert_follow_plan">Siga o plano combinado com o seu médico.</string>
     <string name="alert_ack_toast">Alerta confirmado. Volte a medir daqui a 15 minutos.</string>
     <string name="alert_ack_toast_short">Alerta confirmado.</string>

@@ -64,7 +64,7 @@ import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
-private object NoRoot : RootActions {
+internal object NoRoot : RootActions {
     override fun signOut() = Unit
     override fun setTheme(mode: ThemeMode) = Unit
     override suspend fun deleteAccount() = Result.success(Unit)

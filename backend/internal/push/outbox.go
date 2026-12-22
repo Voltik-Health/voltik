@@ -125,6 +125,9 @@ func (o *Outbox) send(ctx context.Context, j domain.PushJob) {
 	case j.AckStatus != domain.AlertPending:
 		fail("The alert was closed before the push was sent.", false)
 		return
+	case j.ForecastAt != nil && !o.now().Before(*j.ForecastAt):
+		fail("The forecast time passed before the push was sent.", false)
+		return
 	case j.Access == "":
 		fail("The caregiver no longer follows the patient.", false)
 		return
@@ -141,7 +144,12 @@ func (o *Outbox) send(ctx context.Context, j domain.PushJob) {
 		"title":        j.Title,
 		"body":         j.PushBody(),
 	}
-	high := j.Severity == domain.SeverityCritical
+	delivery := Delivery{HighPriority: j.Severity == domain.SeverityCritical}
+	if j.ForecastAt != nil {
+		// It warns before a low, often at night: wake the phone. Once the forecast
+		// time has passed the warning is useless, so a phone offline until then drops it.
+		delivery = Delivery{HighPriority: true, TTL: j.ForecastAt.Sub(o.now())}
+	}
 	// A push already on its way finishes even if the API is stopping.
 	sendCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), sendTimeout)
 	defer cancel()
@@ -149,7 +157,7 @@ func (o *Outbox) send(ctx context.Context, j domain.PushJob) {
 	var lastErr error
 	retry := false
 	for _, t := range j.Tokens {
-		id, err := o.sender.Send(sendCtx, t.Token, data, high)
+		id, err := o.sender.Send(sendCtx, t.Token, data, delivery)
 		switch {
 		case err == nil:
 			if sentID == "" {
@@ -193,7 +201,7 @@ func (o *Outbox) Notify(ctx context.Context, userIDs []uuid.UUID, data map[strin
 	}
 	for _, list := range tokens {
 		for _, t := range list {
-			_, err := o.sender.Send(ctx, t.Token, data, false)
+			_, err := o.sender.Send(ctx, t.Token, data, Delivery{})
 			switch {
 			case errors.Is(err, ErrInvalidToken):
 				_ = o.store.DeactivatePushToken(ctx, t.ID)

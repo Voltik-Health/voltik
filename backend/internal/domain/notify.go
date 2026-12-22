@@ -29,6 +29,9 @@ type PushJob struct {
 	Title       string
 	Message     string
 	AckStatus   string
+	// ForecastAt is the time a forecast alert (predicted_low) warns about: its push
+	// is useless after it.
+	ForecastAt *time.Time
 	// The patient's name goes in the push of caregivers.
 	PatientUserID uuid.UUID
 	PatientName   string

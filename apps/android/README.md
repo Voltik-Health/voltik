@@ -80,16 +80,16 @@ as in the prototype. The production app does not have this option
 Signed in with Google, the patient screens use the API (`api/openapi.yaml`, with the
 DVT-79 health data endpoints): account and patient profile (and `PATCH` of the target
 range), readings, stats, alerts and acknowledgement, devices, meals and food search,
-insulin, activities, reports and their PDF. What the API does not have yet shows
-**Disponível em breve** instead of made-up data: the 30-minute forecast (DVT-81), the
-Iris chat, teleconsultations and messages, emergency contacts, caregivers, subscription,
+insulin, activities, reports and their PDF, and the 30-minute forecast (DVT-81,
+`GET /v1/me/predictions/latest`). What the API does not have yet shows
+**Disponível em breve** instead of made-up data: the Iris chat, teleconsultations and messages, emergency contacts, caregivers, subscription,
 and the caregiver and professional profiles (the app says they come later).
 
 The screens do not call the API themselves. Each one asks a repository
 (`data/repo/Repositories.kt`), and `RemoteRepositories.kt` decides where the data comes
 from. Where an endpoint does not exist yet, the remote repository answers "not found"
 (`notYet()`) and the screen shows **Disponível em breve**. When the endpoint arrives
-(DVT-81 forecast, DVT-84 Iris, DVT-87 assignments and invite codes, DVT-88 caregivers,
+(DVT-84 Iris, DVT-87 assignments and invite codes, DVT-88 caregivers,
 DVT-89 teleconsultations and messages), only that repository function changes: the
 screens and the example data stay as they are.
 

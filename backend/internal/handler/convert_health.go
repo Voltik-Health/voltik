@@ -27,6 +27,21 @@ func toGlucoseReading(r domain.GlucoseReading) api.GlucoseReading {
 	}
 }
 
+func toGlucosePrediction(p domain.GlucosePrediction) api.GlucosePrediction {
+	basedOn := p.CreatedAt
+	if p.BasedOnMeasuredAt != nil {
+		basedOn = *p.BasedOnMeasuredAt
+	}
+	return api.GlucosePrediction{
+		Id: p.ID, HorizonMinutes: p.HorizonMinutes, PredictedMgDl: p.PredictedMgDl,
+		CiLowMgDl: p.CiLowMgDl, CiHighMgDl: p.CiHighMgDl,
+		PredictedRisk:     api.PredictionRisk(p.PredictedRisk),
+		ModelVersion:      p.ModelVersion,
+		BasedOnMeasuredAt: basedOn.UTC(),
+		CreatedAt:         p.CreatedAt.UTC(),
+	}
+}
+
 func toHeartRate(h domain.HeartRateSample) api.HeartRateSample {
 	return api.HeartRateSample{Id: h.ID, MeasuredAt: h.MeasuredAt.UTC(), Bpm: h.BPM, DeviceId: h.DeviceID, CreatedAt: h.CreatedAt.UTC()}
 }

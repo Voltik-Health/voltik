@@ -40,6 +40,11 @@ type ConsentService interface {
 	Revoke(ctx context.Context, a domain.Account, docType string, meta domain.RequestMeta) error
 }
 
+// PredictionService serves the current forecast (internal/prediction).
+type PredictionService interface {
+	Latest(ctx context.Context, a domain.Account) (domain.GlucosePrediction, error)
+}
+
 // Deps is everything the HTTP layer needs.
 type Deps struct {
 	Log         *slog.Logger
@@ -57,6 +62,7 @@ type Deps struct {
 	// Health data (DVT-79)
 	PublicURL       string // e.g. https://voltik-cgm-staging.duckdns.org, for links and the Nightscout URL
 	HealthData      *service.Health
+	Predictions     PredictionService
 	Alerts          *service.Alerts
 	Foods           *service.Foods
 	Diary           *service.Diary
@@ -79,6 +85,7 @@ type Server struct {
 
 	publicURL       string
 	healthData      *service.Health
+	predictions     PredictionService
 	alerts          *service.Alerts
 	foods           *service.Foods
 	diary           *service.Diary
@@ -106,6 +113,7 @@ func NewRouter(d Deps) http.Handler {
 
 		publicURL:       d.PublicURL,
 		healthData:      d.HealthData,
+		predictions:     d.Predictions,
 		alerts:          d.Alerts,
 		foods:           d.Foods,
 		diary:           d.Diary,

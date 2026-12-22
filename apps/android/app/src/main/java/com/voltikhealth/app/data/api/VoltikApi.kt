@@ -32,6 +32,9 @@ interface VoltikApi {
     @GET("v1/me/glucose-readings/latest")
     suspend fun latestGlucose(): Response<GlucoseReadingDto>
 
+    @GET("v1/me/predictions/latest")
+    suspend fun latestPrediction(): Response<GlucosePredictionDto>
+
     @GET("v1/me/glucose-readings")
     suspend fun glucoseReadings(
         @Query("from") from: String,
