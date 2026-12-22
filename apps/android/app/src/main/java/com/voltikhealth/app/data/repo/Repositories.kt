@@ -102,8 +102,11 @@ interface MeterRepository {
     val status: Flow<MeterStatus>
     fun readiness(): MeterReadiness
     fun search(): Flow<List<FoundMeter>>
-    /** Goes on when the screen that asked is left. Sends the new readings too, now or when there is a network. */
-    suspend fun read(address: String): Result<MeterReadResult>
+    /**
+     * Goes on when the screen that asked is left. Sends the new readings too, now or when there is a network.
+     * [fromNow]: nothing that a meter read for the first time already has.
+     */
+    suspend fun read(address: String, fromNow: Boolean = false): Result<MeterReadResult>
 }
 
 interface DiaryRepository {

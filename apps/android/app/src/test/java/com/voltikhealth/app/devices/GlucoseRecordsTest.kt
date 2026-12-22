@@ -12,9 +12,11 @@ import com.voltikhealth.app.data.ble.sentEverything
 import com.voltikhealth.app.domain.MeterError
 import com.voltikhealth.app.domain.MeterReadiness
 import com.voltikhealth.app.domain.MeterSkip
+import no.nordicsemi.android.ble.callback.FailCallback
 import no.nordicsemi.android.ble.data.Data
 import no.nordicsemi.android.ble.exception.BluetoothDisabledException
 import no.nordicsemi.android.ble.exception.DeviceDisconnectedException
+import no.nordicsemi.android.ble.exception.RequestFailedException
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -62,12 +64,34 @@ class GlucoseRecordsTest {
         assertEquals(null, skip(status = 0x0001)) // only the battery is low
         assertEquals(MeterSkip.ControlSolution, skip(type = 0x1A))
         assertEquals(MeterSkip.Unreliable, skip(status = 0x0004)) // too little blood
-        assertEquals(MeterSkip.OutOfRange, skip(status = 0x0040)) // HI
-        assertEquals(MeterSkip.OutOfRange, skip(low = 0xFF, high = 0x07)) // not a number
-        assertEquals(MeterSkip.OutOfRange, skip(low = 0xFE, high = 0x07)) // +infinity
-        assertEquals(MeterSkip.OutOfRange, skip(low = 10))
+        assertEquals(MeterSkip.NoValue, skip(low = 0xFF, high = 0x07)) // not a number
         assertEquals(MeterSkip.WrongClock, skip(status = 0x0800))
-        assertEquals(MeterSkip.OutOfRange, parse(0x00, *head)!!.skip) // no value at all
+        assertEquals(MeterSkip.NoValue, parse(0x00, *head)!!.skip) // no value at all
+    }
+
+    @Test fun `LO and HI are the limits of the API, never each other`() {
+        fun value(low: Int, high: Int, status: Int = 0) =
+            parse(0x0A, *head, low, high, 0x11, status and 0xFF, status shr 8)!!.let { Triple(it.valueMgDl, it.atLimit, it.skip) }
+        val lo = Triple(20, true, null)
+        val hi = Triple(550, true, null)
+        val nothing = Triple(null, false, MeterSkip.NoValue)
+        assertEquals(hi, value(0xFE, 0x07)) // +infinity
+        assertEquals(lo, value(0x02, 0x08)) // -infinity
+        // Bit 5 is higher and bit 6 lower in the specification. The library has them the other way round.
+        assertEquals(hi, value(0xFF, 0x07, 0x0020))
+        assertEquals(lo, value(0xFF, 0x07, 0x0040))
+        assertEquals(hi, value(0x58, 0xB2)) // 600 mg/dL
+        assertEquals(lo, value(10, 0xB0)) // 10 mg/dL
+        assertEquals(Triple(20, false, null), value(20, 0xB0))
+        // It says one thing and measures another: nobody knows which.
+        assertEquals(nothing, value(104, 0xB0, 0x0020))
+        assertEquals(nothing, value(104, 0xB0, 0x0040))
+        assertEquals(nothing, value(0xFE, 0x07, 0x0040))
+        assertEquals(nothing, value(0, 0xB0))
+    }
+
+    @Test fun `a control solution is also known by its place`() {
+        assertEquals(MeterSkip.ControlSolution, parse(0x02, *head, 104, 0xB0, 0x41)!!.skip) // type capillary, location 4
     }
 
     @Test fun `a date that the meter does not know is not made up`() {
@@ -89,6 +113,10 @@ class GlucoseRecordsTest {
         assertTrue(meterError(DeviceDisconnectedException(), connected = false) is MeterError.OutOfReach)
         assertTrue(meterError(DeviceDisconnectedException(), connected = true) is MeterError.Interrupted)
         assertTrue(meterError(BluetoothDisabledException(), connected = true) is MeterError.BluetoothOff)
+        assertTrue(meterError(RequestFailedException(null, 137), connected = true) is MeterError.NotPaired)
+        assertTrue(meterError(RequestFailedException(null, 8), connected = true) is MeterError.Interrupted) // the link was lost
+        assertTrue(meterError(RequestFailedException(null, FailCallback.REASON_TIMEOUT), connected = false) is MeterError.OutOfReach)
+        assertTrue(meterError(RequestFailedException(null, FailCallback.REASON_DEVICE_NOT_SUPPORTED), connected = false) is MeterError.NotSupported)
         assertTrue(meterError(SecurityException(), connected = true) is MeterError.NotAllowed)
     }
 

@@ -53,9 +53,11 @@ data class DeviceSyncState(
     val notAllowed: Set<HealthKind> = emptySet(),
     /** When everything shared and allowed was last sent. */
     val lastSyncAt: Long? = null,
-    /** How the last attempt that got to read ended, and how many items the API refused in it. */
+    /** How the last attempt that got to read ended. */
     val lastOutcome: SyncOutcome? = null,
+    /** How many items the API refused, and when. Kept for a day: the next sync, minutes later, would hide it. */
     val lastRejected: Int = 0,
+    val rejectedAt: Long? = null,
 )
 
 class DeviceSyncStore(private val store: DataStore<Preferences>, private val log: (String) -> Unit) {

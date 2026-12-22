@@ -263,11 +263,13 @@ class HealthSync(
         }
         val now = clock.millis()
         store.update {
+            val before = if (it.rejectedAt != null && now - it.rejectedAt < REFUSED_SHOWN.toMillis()) it.lastRejected else 0
             it.copy(
                 notAllowed = it.notAllowed - visited + notAllowed,
                 lastSyncAt = if (outcome == SyncOutcome.Done && notAllowed.size < kinds.size) now else it.lastSyncAt,
                 lastOutcome = if (outcome == SyncOutcome.Skipped) it.lastOutcome else outcome,
-                lastRejected = rejected,
+                lastRejected = before + rejected,
+                rejectedAt = if (rejected > 0) now else it.rejectedAt,
             )
         }
         return outcome
@@ -302,7 +304,7 @@ class HealthSync(
         suspend fun run() {
             var restarted = false
             while (true) {
-                readHistory()
+                if (!readHistory()) return
                 if (readChanges()) return
                 if (restarted) throw HealthConnectError.Temporary(IllegalStateException("token expired twice"))
                 restarted = true
@@ -333,19 +335,24 @@ class HealthSync(
             return result
         }
 
-        private suspend fun readHistory() {
+        /** False when it stopped at a session that is not settled yet: the next sync goes on from there. */
+        private suspend fun readHistory(): Boolean {
             if (progress().token == null) {
                 // Before reading, so what is written meanwhile shows up in the changes.
                 val token = whole { source.changesToken(kind) }
                 save { it.copy(token = token, readFrom = it.readFrom ?: it.floor) }
             }
-            val from = Instant.ofEpochMilli(progress().readFrom ?: return)
+            val from = Instant.ofEpochMilli(progress().readFrom ?: return true)
             val until = clock.instant()
             var page: String? = null
             if (from < until) {
                 do {
                     val p = whole { source.read(kind, from, until, page) }
                     send(p.records)
+                    unsettled(p.records).minOfOrNull { it.startedAt }?.let { first ->
+                        save { it.copy(readFrom = first.toEpochMilli()) }
+                        return false
+                    }
                     p.records.maxOfOrNull { it.startedAt }?.let { last ->
                         save { it.copy(readFrom = maxOf(it.readFrom ?: 0, last.toEpochMilli())) }
                     }
@@ -353,6 +360,7 @@ class HealthSync(
                 } while (page != null)
             }
             save { it.copy(readFrom = null, syncedAt = clock.millis()) }
+            return true
         }
 
         /** False when the token expired and the history must be read again. */
@@ -369,9 +377,20 @@ class HealthSync(
                     return false
                 }
                 send(c.records)
+                if (unsettled(c.records).isNotEmpty()) return true // this page comes again in the next sync
                 save { it.copy(token = c.nextToken, syncedAt = clock.millis()) }
             } while (c.hasMore)
             return true
+        }
+
+        /**
+         * Sessions that ended just now. Watches often write the steps and the heart rate some minutes after
+         * the session, or make a session that goes on longer, and the API keeps the first version it gets.
+         */
+        private fun unsettled(records: List<HealthRecord>): List<HealthRecord.Exercise> {
+            val now = clock.instant()
+            return records.filterIsInstance<HealthRecord.Exercise>()
+                .filter { it.endedAt > now.minus(SETTLE_TIME) && it.endedAt <= now.plus(CLOCK_TOLERANCE) }
         }
 
         private suspend fun send(records: List<HealthRecord>) {
@@ -396,7 +415,9 @@ class HealthSync(
         private suspend fun sendExercise(records: List<HealthRecord.Exercise>) {
             // The watch's clock may be a little ahead: the same tolerance as the API.
             val latest = clock.instant().plus(CLOCK_TOLERANCE)
+            val waiting = unsettled(records)
             val items = records.mapNotNull { r ->
+                if (r in waiting) return@mapNotNull null
                 val minutes = Duration.between(r.startedAt, r.endedAt).toMinutes()
                 // An unfinished session comes again, as a change, when it ends.
                 if (r.endedAt > latest || minutes !in 1..MAX_MINUTES || isRemoved(r.origin)) return@mapNotNull null
@@ -405,7 +426,12 @@ class HealthSync(
                     if (HealthShare.HeartRate in shares && HealthAccess.HeartRate in access) add(HealthAccess.HeartRate)
                     if (HealthAccess.Calories in access) add(HealthAccess.Calories)
                 }
-                val totals = whole { source.totals(r, wanted) }
+                val totals = try {
+                    whole { source.totals(r, wanted) }
+                } catch (e: HealthConnectError.NotAllowed) {
+                    // Steps, heart rate or calories were taken away meanwhile, not the sessions: the next sync knows it.
+                    throw HealthConnectError.Temporary(e)
+                }
                 // Out of the API's limits: left out, or the whole session would be refused.
                 val bpm = totals.avgBpm?.takeIf { it in 30..250 }?.toInt()
                 ActivityCreateDto(
@@ -489,6 +515,8 @@ class HealthSync(
         /** Without the history permission Health Connect shows 30 days. */
         val READABLE_DAYS: Duration = Duration.ofDays(30)
         private val CLOCK_TOLERANCE: Duration = Duration.ofMinutes(5)
+        private val SETTLE_TIME: Duration = Duration.ofMinutes(20)
+        private val REFUSED_SHOWN: Duration = Duration.ofDays(1)
         private const val MAX_MINUTES = 1440L
         private const val MAX_TEXT = 100
         private const val ORIGIN_PREFIX = "hc:"

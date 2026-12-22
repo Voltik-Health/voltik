@@ -250,7 +250,7 @@
     <string name="diary_activity">Atividade</string>
     <string name="diary_add_insulin">Registar insulina</string>
     <string name="diary_add_activity">Registar atividade</string>
-    <string name="diary_watch_note">A atividade do relógio entra sozinha. Só precisa de registar à mão o que o relógio não apanha.</string>
+    <string name="diary_watch_note">Se partilhar o nível de esforço do relógio, em Dispositivos, a atividade dele entra sozinha. Registe à mão só o que faltar.</string>
     <string name="insulin_title">Registar insulina</string>
     <string name="insulin_hint">Registe a dose que o seu médico indicou.</string>
     <string name="insulin_type">Tipo</string>
@@ -433,7 +433,7 @@
     <string name="device_sensor">Sensor de glicemia</string>
     <string name="device_sensor_sub">Ligado por Bluetooth · leitura %1$s</string>
     <string name="device_watch">Relógio</string>
-    <string name="device_watch_sub">%1$s · dados %2$s</string>
+    <string name="device_watch_sub">%1$s · sincronizado %2$s</string>
     <string name="device_meter">Medidor de glicemia</string>
     <string name="device_connected">Ligado</string>
     <string name="device_disconnected">Desligado</string>
@@ -450,9 +450,9 @@
     <string name="share_steps">Passos</string>
     <string name="share_steps_sub">Os passos de cada exercício. Liga também o nível de esforço.</string>
     <string name="share_effort">Nível de esforço</string>
-    <string name="share_effort_sub">Exercícios: duração, intensidade e calorias.</string>
+    <string name="share_effort_sub">Exercícios: duração, intensidade estimada e calorias, se as autorizar.</string>
     <string name="share_glucose">Glicemia</string>
-    <string name="share_glucose_sub">Leituras que outras apps guardam no Health Connect.</string>
+    <string name="share_glucose_sub">Leituras que outras apps guardam no Health Connect. Não ligue se a Voltik já recebe as mesmas do medidor ou do sensor: ficariam repetidas.</string>
     <string name="share_sleep">Sono</string>
     <string name="devices_hc_unavailable">Este telemóvel não suporta o Health Connect, por isso não é possível receber dados do relógio.</string>
     <string name="devices_hc_update">Para receber dados do relógio, instale ou atualize a app Health Connect, da Google.</string>
@@ -474,8 +474,8 @@
     <string name="devices_cannot_open">Não foi possível abrir. Procure Health Connect nas definições do telemóvel.</string>
     <string name="home_heart_rate">%1$d bpm · %2$s</string>
     <string name="health_privacy_title">Os seus dados de saúde</string>
-    <string name="health_privacy_what">Com a sua autorização, a Voltik lê do Health Connect o ritmo cardíaco, os exercícios (com passos e calorias) e a glicemia. Só lê o que escolher e nunca altera nem apaga nada no Health Connect.</string>
-    <string name="health_privacy_why">Os dados são enviados para a sua conta Voltik, para os ver junto da sua glicemia.</string>
+    <string name="health_privacy_what">Com a sua autorização, a Voltik lê do Health Connect o ritmo cardíaco, os exercícios (com passos e calorias) e a glicemia. Se o autorizar, lê também com a app fechada. Só lê o que escolher e nunca altera nem apaga nada no Health Connect.</string>
+    <string name="health_privacy_why">Os dados são enviados para a sua conta Voltik, para os ver junto da sua glicemia. A glicemia serve também para os alertas e para a previsão, e o ritmo cardíaco e a sua idade para estimar a intensidade dos exercícios.</string>
     <string name="health_privacy_choice">Pode deixar de partilhar quando quiser, em Perfil, Dispositivos, ou no próprio Health Connect. O que já foi enviado fica no histórico até apagar a conta.</string>
     <string name="health_privacy_company">A sua empresa nunca vê os seus dados de saúde.</string>
     <string name="meter_connect">Ligar medidor de glicemia</string>
@@ -488,7 +488,7 @@
     <string name="meter_search_how">Faça uma medição ou ligue o Bluetooth no medidor, e mantenha-o perto do telemóvel.</string>
     <string name="meter_search_choose">Toque no seu medidor.</string>
     <string name="meter_search_help">Ainda não encontrámos nenhum. Confirme que o medidor está em modo de emparelhamento. Só funcionam os que usam o perfil de glicemia normalizado do Bluetooth.</string>
-    <string name="meter_not_allowed">A Voltik precisa da sua autorização para usar o Bluetooth e encontrar o medidor.</string>
+    <string name="meter_not_allowed">A Voltik precisa da autorização Dispositivos próximos para encontrar o medidor.</string>
     <string name="meter_bluetooth_off">O Bluetooth do telemóvel está desligado.</string>
     <string name="meter_location_off">Nesta versão do Android, a procura por Bluetooth só funciona com a localização ligada. A Voltik não guarda a sua localização.</string>
     <string name="meter_unsupported">Este telemóvel não suporta a ligação ao medidor.</string>
@@ -498,15 +498,26 @@
     <string name="meter_interrupted">A leitura foi interrompida. As medições continuam no medidor. Tente novamente.</string>
     <string name="meter_open_settings">Abrir definições</string>
     <string name="meter_cannot_open">Não foi possível abrir as definições.</string>
+    <string name="history_fingerstick">Picada no dedo</string>
+    <string name="device_linked">Associado</string>
+    <string name="device_remove_body_watch">Deixa de enviar dados para a Voltik. Os dados já enviados continuam no histórico. A glicemia do Health Connect desliga-se à parte, no interruptor Glicemia.</string>
+    <string name="meter_last_low">Última medição: LO (%1$d\u00a0mg/dL ou menos) · %2$s</string>
+    <string name="meter_last_high">Última medição: HI (%1$d\u00a0mg/dL ou mais) · %2$s</string>
+    <string name="meter_not_allowed_location">Nesta versão do Android, a procura por Bluetooth precisa da autorização Localização. A Voltik não guarda a sua localização.</string>
+    <string name="meter_search_failed">O telemóvel não conseguiu procurar. Aguarde um minuto e tente novamente.</string>
+    <string name="meter_whose_title">O medidor é só seu?</string>
+    <string name="meter_whose">A Voltik junta ao seu histórico todas as medições do medidor, e elas podem gerar alertas. Se outra pessoa o usar, as dela entram como se fossem suas.</string>
+    <string name="meter_whose_mine">É só meu: trazer os últimos 7 dias</string>
+    <string name="meter_whose_from_now">Só medições a partir de agora</string>
     <plurals name="meter_new">
         <item quantity="one">%1$d medição nova.</item>
         <item quantity="many">%1$d medições novas.</item>
         <item quantity="other">%1$d medições novas.</item>
     </plurals>
     <plurals name="meter_waiting">
-        <item quantity="one">%1$d medição por enviar. Segue assim que houver ligação.</item>
-        <item quantity="many">%1$d medições por enviar. Seguem assim que houver ligação.</item>
-        <item quantity="other">%1$d medições por enviar. Seguem assim que houver ligação.</item>
+        <item quantity="one">%1$d medição ainda não foi enviada. A Voltik volta a tentar sozinha.</item>
+        <item quantity="many">%1$d medições ainda não foram enviadas. A Voltik volta a tentar sozinha.</item>
+        <item quantity="other">%1$d medições ainda não foram enviadas. A Voltik volta a tentar sozinha.</item>
     </plurals>
     <plurals name="meter_refused">
         <item quantity="one">%1$d medição não foi aceite e não está no histórico.</item>
@@ -523,10 +534,10 @@
         <item quantity="many">%1$d medições ignoradas: o medidor assinalou erros.</item>
         <item quantity="other">%1$d medições ignoradas: o medidor assinalou erros.</item>
     </plurals>
-    <plurals name="meter_skip_range">
-        <item quantity="one">%1$d medição fora do que a Voltik aceita (20 a 550\u00a0mg/dL, ou HI/LO) não foi enviada.</item>
-        <item quantity="many">%1$d medições fora do que a Voltik aceita (20 a 550\u00a0mg/dL, ou HI/LO) não foram enviadas.</item>
-        <item quantity="other">%1$d medições fora do que a Voltik aceita (20 a 550\u00a0mg/dL, ou HI/LO) não foram enviadas.</item>
+    <plurals name="meter_skip_no_value">
+        <item quantity="one">%1$d medição sem um valor válido não foi enviada.</item>
+        <item quantity="many">%1$d medições sem um valor válido não foram enviadas.</item>
+        <item quantity="other">%1$d medições sem um valor válido não foram enviadas.</item>
     </plurals>
     <plurals name="meter_skip_unreadable">
         <item quantity="one">%1$d registo do medidor não pôde ser lido.</item>
@@ -534,19 +545,24 @@
         <item quantity="other">%1$d registos do medidor não puderam ser lidos.</item>
     </plurals>
     <plurals name="meter_skip_clock">
-        <item quantity="one">%1$d medição não foi enviada: a hora do medidor está errada. Acerte-a.</item>
-        <item quantity="many">%1$d medições não foram enviadas: a hora do medidor está errada. Acerte-a.</item>
-        <item quantity="other">%1$d medições não foram enviadas: a hora do medidor está errada. Acerte-a.</item>
+        <item quantity="one">%1$d medição não foi enviada, porque a hora do medidor estava errada. Acerte-a e volte a medir.</item>
+        <item quantity="many">%1$d medições não foram enviadas, porque a hora do medidor estava errada. Acerte-a e volte a medir.</item>
+        <item quantity="other">%1$d medições não foram enviadas, porque a hora do medidor estava errada. Acerte-a e volte a medir.</item>
     </plurals>
     <plurals name="meter_skip_old">
         <item quantity="one">%1$d medição com mais de 7 dias ficou só no medidor. Se for recente, acerte a data do medidor.</item>
         <item quantity="many">%1$d medições com mais de 7 dias ficaram só no medidor. Se forem recentes, acerte a data do medidor.</item>
         <item quantity="other">%1$d medições com mais de 7 dias ficaram só no medidor. Se forem recentes, acerte a data do medidor.</item>
     </plurals>
+    <plurals name="meter_at_limit">
+        <item quantity="one">%1$d medição LO ou HI ficou registada como 20 ou 550\u00a0mg/dL.</item>
+        <item quantity="many">%1$d medições LO ou HI ficaram registadas como 20 ou 550\u00a0mg/dL.</item>
+        <item quantity="other">%1$d medições LO ou HI ficaram registadas como 20 ou 550\u00a0mg/dL.</item>
+    </plurals>
     <plurals name="devices_refused">
-        <item quantity="one">Um valor não foi aceite na última sincronização.</item>
-        <item quantity="many">%1$d valores não foram aceites na última sincronização.</item>
-        <item quantity="other">%1$d valores não foram aceites na última sincronização.</item>
+        <item quantity="one">Um valor enviado nas últimas horas não foi aceite.</item>
+        <item quantity="many">%1$d valores enviados nas últimas horas não foram aceites.</item>
+        <item quantity="other">%1$d valores enviados nas últimas horas não foram aceites.</item>
     </plurals>
     <string name="sub_active">Ativo</string>
     <string name="sub_inactive">Inativo</string>

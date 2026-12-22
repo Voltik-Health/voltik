@@ -167,6 +167,7 @@ WorkManager, and when the app comes to the front.
 - Glucose is `health_connect_sync` only when the record says it was measured under the skin;
   anything else is `manual_fingerstick`, which the forecast does not use.
 - The intensity of a session is an estimate (`estimateIntensity`): Health Connect has none.
+- A session is sent 20 minutes after it ends, because its steps and heart rate often come later.
 - Once sent, a session is not corrected: if its steps or heart rate reach Health Connect
   later, or the session is edited or deleted there, the API keeps the first version.
 
@@ -183,9 +184,14 @@ person reads it again with "Ler medições"; nothing connects in the background.
 - A reading goes as `manual_fingerstick`, without a device. Its idempotency key is
   `<serial>-<sequence number>-<time in the meter>`: the numbers start again when a meter is reset.
 - The first reading sends the last 7 days.
-- Never sent, and the person is told why: control solution tests, readings with an error, HI/LO
-  or outside 20–550 mg/dL, a clock that is ahead or not set, records that cannot be read.
-- A meter whose clock is behind cannot be detected: its readings get the wrong time.
+- LO and HI go as 20 and 550 mg/dL, as the API asks: a severe low must raise its alert. The bits
+  are read in `GlucoseRecords.kt` because the BLE library (2.11.0) has the two swapped.
+- Never sent, and the person is told why: control solution tests, readings with an error or
+  without a value, records that cannot be read, and a wrong clock. A reading in the future
+  proves the clock wrong for every reading before it, so those stay out too.
+- A meter whose clock is behind cannot be detected: its readings get the wrong time. So do
+  readings taken in another time zone, because the meter does not say which one it is in.
+- The first time the app asks if the meter is only theirs, and can start with nothing from before.
 - If the meter's own app also writes to Health Connect and "Glicemia" is on there, the same
   reading arrives twice, with two different keys.
 
@@ -198,7 +204,7 @@ app/src/main/java/com/voltikhealth/app/
 ├── data/api/      Retrofit interface and JSON models from api/openapi.yaml, error mapping
 ├── data/session/  session token (encrypted with the Android Keystore), settings, demo profile
 ├── data/repo/     repositories: Remote* (the API) and Demo* (the prototype's example data)
-├── data/healthconnect/   reads Health Connect; its SDK is not used anywhere else
+├── data/healthconnect/   reads Health Connect; outside it only the permission screens use its SDK
 ├── data/ble/      finds and reads the Bluetooth glucose meter; the BLE library is not used anywhere else
 ├── devices/       what is shared, how far it was sent, the 15-minute sync, and the meter's readings to send
 ├── auth/          Google sign-in with Credential Manager

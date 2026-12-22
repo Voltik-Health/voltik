@@ -57,7 +57,7 @@ class AndroidMeterSource(private val context: Context) : MeterSource {
             }
 
             override fun onScanFailed(errorCode: Int) {
-                close(MeterError.Interrupted(IllegalStateException("scan failed: $errorCode")))
+                close(MeterError.SearchFailed(IllegalStateException("scan failed: $errorCode")))
             }
         }
         try {
@@ -67,10 +67,16 @@ class AndroidMeterSource(private val context: Context) : MeterSource {
         } catch (e: IllegalStateException) {
             throw MeterError.BluetoothOff(e)
         }
-        // Android says nothing when Bluetooth is turned off: the search would go on for ever, finding nothing.
+        // Android says nothing when Bluetooth or location is turned off: the search would go on for ever, finding nothing.
         launch {
-            while (adapter?.isEnabled == true) delay(BLUETOOTH_CHECK_MS)
-            close(MeterError.BluetoothOff())
+            while (readiness() == MeterReadiness.Ready) delay(READINESS_CHECK_MS)
+            close(
+                when (readiness()) {
+                    MeterReadiness.NotAllowed -> MeterError.NotAllowed()
+                    MeterReadiness.LocationOff -> MeterError.LocationOff()
+                    else -> MeterError.BluetoothOff()
+                },
+            )
         }
         awaitClose {
             try {
@@ -106,7 +112,7 @@ class AndroidMeterSource(private val context: Context) : MeterSource {
             if (Build.VERSION.SDK_INT >= 31) listOf(Manifest.permission.BLUETOOTH_SCAN, Manifest.permission.BLUETOOTH_CONNECT)
             else listOf(Manifest.permission.ACCESS_FINE_LOCATION)
 
-        private const val BLUETOOTH_CHECK_MS = 2_000L
+        private const val READINESS_CHECK_MS = 2_000L
         private const val FIND_TIMEOUT_MS = 30_000L
     }
 }

@@ -47,6 +47,15 @@
     <queries>
         <!-- Up to Android 13 Health Connect is an app: without this Android hides it from us. -->
         <package android:name="com.google.android.apps.healthdata" />
+        <!-- The apps that use Health Connect, for the name of the one a watch's data comes from: every one of
+             them has to declare this page (up to Android 13 and since 14). -->
+        <intent>
+            <action android:name="androidx.health.ACTION_SHOW_PERMISSIONS_RATIONALE" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.VIEW_PERMISSION_USAGE" />
+            <category android:name="android.intent.category.HEALTH_PERMISSIONS" />
+        </intent>
     </queries>
 
     <application

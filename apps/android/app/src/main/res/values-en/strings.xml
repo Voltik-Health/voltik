@@ -249,7 +249,7 @@
     <string name="diary_activity">Activity</string>
     <string name="diary_add_insulin">Log insulin</string>
     <string name="diary_add_activity">Log activity</string>
-    <string name="diary_watch_note">Activity from the watch comes in by itself. Only log by hand what the watch misses.</string>
+    <string name="diary_watch_note">If you share the effort level of your watch, in Devices, its activity comes in by itself. Only log by hand what is missing.</string>
     <string name="insulin_title">Log insulin</string>
     <string name="insulin_hint">Log the dose your doctor prescribed.</string>
     <string name="insulin_type">Type</string>
@@ -432,7 +432,7 @@
     <string name="device_sensor">Glucose sensor</string>
     <string name="device_sensor_sub">Connected by Bluetooth · reading %1$s</string>
     <string name="device_watch">Watch</string>
-    <string name="device_watch_sub">%1$s · data %2$s</string>
+    <string name="device_watch_sub">%1$s · synced %2$s</string>
     <string name="device_meter">Glucose meter</string>
     <string name="device_connected">Connected</string>
     <string name="device_disconnected">Disconnected</string>
@@ -449,9 +449,9 @@
     <string name="share_steps">Steps</string>
     <string name="share_steps_sub">The steps of each exercise. Also turns on effort level.</string>
     <string name="share_effort">Effort level</string>
-    <string name="share_effort_sub">Exercise: duration, intensity and calories.</string>
+    <string name="share_effort_sub">Exercise: duration, estimated intensity and calories, if you allow them.</string>
     <string name="share_glucose">Glucose</string>
-    <string name="share_glucose_sub">Readings that other apps keep in Health Connect.</string>
+    <string name="share_glucose_sub">Readings that other apps keep in Health Connect. Leave it off if Voltik already gets the same ones from your meter or sensor: they would be repeated.</string>
     <string name="share_sleep">Sleep</string>
     <string name="devices_hc_unavailable">This phone does not support Health Connect, so data from a watch cannot be received.</string>
     <string name="devices_hc_update">To receive data from your watch, install or update the Health Connect app, by Google.</string>
@@ -473,8 +473,8 @@
     <string name="devices_cannot_open">Could not open it. Look for Health Connect in the settings of your phone.</string>
     <string name="home_heart_rate">%1$d bpm · %2$s</string>
     <string name="health_privacy_title">Your health data</string>
-    <string name="health_privacy_what">With your permission, Voltik reads your heart rate, exercise (with steps and calories) and glucose from Health Connect. It only reads what you choose, and never changes or deletes anything in Health Connect.</string>
-    <string name="health_privacy_why">The data is sent to your Voltik account, so you can see it next to your glucose.</string>
+    <string name="health_privacy_what">With your permission, Voltik reads your heart rate, exercise (with steps and calories) and glucose from Health Connect. If you allow it, it also reads with the app closed. It only reads what you choose, and never changes or deletes anything in Health Connect.</string>
+    <string name="health_privacy_why">The data is sent to your Voltik account, so you can see it next to your glucose. Glucose is also used for the alerts and the forecast, and your heart rate and age to estimate how intense your exercise was.</string>
     <string name="health_privacy_choice">You can stop sharing at any time in Profile, Devices, or in Health Connect itself. What was already sent stays in your history until you delete your account.</string>
     <string name="health_privacy_company">Your company never sees your health data.</string>
     <string name="meter_connect">Connect a glucose meter</string>
@@ -487,7 +487,7 @@
     <string name="meter_search_how">Take a reading or turn on Bluetooth on the meter, and keep it close to the phone.</string>
     <string name="meter_search_choose">Tap your meter.</string>
     <string name="meter_search_help">Nothing found yet. Check that the meter is in pairing mode. Only meters with the standard Bluetooth glucose profile work.</string>
-    <string name="meter_not_allowed">Voltik needs your permission to use Bluetooth and find the meter.</string>
+    <string name="meter_not_allowed">Voltik needs the Nearby devices permission to find the meter.</string>
     <string name="meter_bluetooth_off">Bluetooth is off on this phone.</string>
     <string name="meter_location_off">On this Android version, the Bluetooth search only works with location turned on. Voltik does not store your location.</string>
     <string name="meter_unsupported">This phone cannot connect to the meter.</string>
@@ -497,13 +497,24 @@
     <string name="meter_interrupted">The reading was interrupted. Your readings are still on the meter. Try again.</string>
     <string name="meter_open_settings">Open settings</string>
     <string name="meter_cannot_open">Could not open the settings.</string>
+    <string name="history_fingerstick">Finger-prick</string>
+    <string name="device_linked">Linked</string>
+    <string name="device_remove_body_watch">It stops sending data to Voltik. The data already sent stays in your history. Glucose from Health Connect is turned off separately, with the Glucose switch.</string>
+    <string name="meter_last_low">Last reading: LO (%1$d\u00a0mg/dL or less) · %2$s</string>
+    <string name="meter_last_high">Last reading: HI (%1$d\u00a0mg/dL or more) · %2$s</string>
+    <string name="meter_not_allowed_location">On this Android version, the Bluetooth search needs the Location permission. Voltik does not store your location.</string>
+    <string name="meter_search_failed">The phone could not search. Wait a minute and try again.</string>
+    <string name="meter_whose_title">Is the meter only yours?</string>
+    <string name="meter_whose">Voltik adds every reading on the meter to your history, and they can raise alerts. If someone else uses it, their readings count as yours.</string>
+    <string name="meter_whose_mine">Only mine: bring the last 7 days</string>
+    <string name="meter_whose_from_now">Only readings from now on</string>
     <plurals name="meter_new">
         <item quantity="one">%1$d new reading.</item>
         <item quantity="other">%1$d new readings.</item>
     </plurals>
     <plurals name="meter_waiting">
-        <item quantity="one">%1$d reading to send. It goes as soon as there is a connection.</item>
-        <item quantity="other">%1$d readings to send. They go as soon as there is a connection.</item>
+        <item quantity="one">%1$d reading has not been sent yet. Voltik will try again by itself.</item>
+        <item quantity="other">%1$d readings have not been sent yet. Voltik will try again by itself.</item>
     </plurals>
     <plurals name="meter_refused">
         <item quantity="one">%1$d reading was not accepted and is not in your history.</item>
@@ -517,25 +528,29 @@
         <item quantity="one">%1$d reading left out: the meter reported an error.</item>
         <item quantity="other">%1$d readings left out: the meter reported errors.</item>
     </plurals>
-    <plurals name="meter_skip_range">
-        <item quantity="one">%1$d reading outside what Voltik takes (20 to 550\u00a0mg/dL, or HI/LO) was not sent.</item>
-        <item quantity="other">%1$d readings outside what Voltik takes (20 to 550\u00a0mg/dL, or HI/LO) were not sent.</item>
+    <plurals name="meter_skip_no_value">
+        <item quantity="one">%1$d reading without a valid value was not sent.</item>
+        <item quantity="other">%1$d readings without a valid value were not sent.</item>
     </plurals>
     <plurals name="meter_skip_unreadable">
         <item quantity="one">%1$d record on the meter could not be read.</item>
         <item quantity="other">%1$d records on the meter could not be read.</item>
     </plurals>
     <plurals name="meter_skip_clock">
-        <item quantity="one">%1$d reading was not sent: the clock of the meter is wrong. Please set it.</item>
-        <item quantity="other">%1$d readings were not sent: the clock of the meter is wrong. Please set it.</item>
+        <item quantity="one">%1$d reading was not sent, because the clock of the meter was wrong. Set it and measure again.</item>
+        <item quantity="other">%1$d readings were not sent, because the clock of the meter was wrong. Set it and measure again.</item>
     </plurals>
     <plurals name="meter_skip_old">
         <item quantity="one">%1$d reading older than 7 days stays only on the meter. If it is recent, set the date of the meter.</item>
         <item quantity="other">%1$d readings older than 7 days stay only on the meter. If they are recent, set the date of the meter.</item>
     </plurals>
+    <plurals name="meter_at_limit">
+        <item quantity="one">%1$d LO or HI reading was stored as 20 or 550\u00a0mg/dL.</item>
+        <item quantity="other">%1$d LO or HI readings were stored as 20 or 550\u00a0mg/dL.</item>
+    </plurals>
     <plurals name="devices_refused">
-        <item quantity="one">One value was not accepted in the last sync.</item>
-        <item quantity="other">%1$d values were not accepted in the last sync.</item>
+        <item quantity="one">One value sent in the last hours was not accepted.</item>
+        <item quantity="other">%1$d values sent in the last hours were not accepted.</item>
     </plurals>
     <string name="sub_active">Active</string>
     <string name="sub_inactive">Inactive</string>

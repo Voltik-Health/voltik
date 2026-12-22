@@ -1,5 +1,7 @@
 package com.voltikhealth.app.screenshots
 
+import android.content.ContextWrapper
+import android.content.Intent
 import androidx.activity.compose.LocalActivityResultRegistryOwner
 import androidx.activity.result.ActivityResultRegistry
 import androidx.activity.result.ActivityResultRegistryOwner
@@ -19,8 +21,11 @@ import com.voltikhealth.app.data.repo.DemoData
 import com.voltikhealth.app.data.repo.DeviceRepository
 import com.voltikhealth.app.data.repo.demoRepositories
 import com.voltikhealth.app.data.session.SessionMode
+import com.voltikhealth.app.devices.openHealthConnect
 import com.voltikhealth.app.domain.BackgroundRead
 import com.voltikhealth.app.domain.Device
+import com.voltikhealth.app.domain.DeviceKind
+import com.voltikhealth.app.domain.DeviceStatus
 import com.voltikhealth.app.domain.HealthSupport
 import com.voltikhealth.app.domain.Role
 import com.voltikhealth.app.domain.ShareKind
@@ -43,6 +48,7 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -84,8 +90,8 @@ class DevicesTest : ShotsBase() {
         val read = mutableListOf<String>()
         override fun readiness() = ready
         override fun search() = nearby
-        override suspend fun read(address: String): Result<MeterReadResult> {
-            read += address
+        override suspend fun read(address: String, fromNow: Boolean): Result<MeterReadResult> {
+            read += if (fromNow) "$address from now" else address
             status.update { s -> s.copy(activity = answer.fold({ MeterActivity.Read(it, NOW) }, { MeterActivity.Failed(it, NOW) })) }
             return answer
         }
@@ -204,13 +210,18 @@ class DevicesTest : ShotsBase() {
         meters.nearby.value = listOf(FoundMeter("AA:BB", "Accu-Chek Guide"))
         compose.waitForIdle()
         shot("66_meter_search")
-        meters.answer = Result.success(MeterReadResult(2, mapOf(MeterSkip.ControlSolution to 1, MeterSkip.OutOfRange to 1)))
-        meters.status.value = MeterStatus(listOf(LinkedMeter("AA:BB", "Roche Accu-Chek Guide", NOW, 104, NOW.minusSeconds(300))), waiting = 2)
+        meters.answer = Result.success(MeterReadResult(2, mapOf(MeterSkip.ControlSolution to 1, MeterSkip.NoValue to 1), atLimit = 1))
         compose.onNodeWithText("Accu-Chek Guide").performClick()
+        compose.waitForIdle()
+        assertTrue("whose it is comes first", meters.read.isEmpty())
+        shot("66_meter_whose")
+        compose.onNodeWithText("É só meu", substring = true).performClick()
+        compose.waitForIdle()
+        meters.status.update { it.copy(meters = listOf(LinkedMeter("AA:BB", "Roche Accu-Chek Guide", 104, NOW.minusSeconds(300))), waiting = 2) }
         compose.waitForIdle()
         assertEquals(listOf("AA:BB"), meters.read)
         compose.onNodeWithText("2 medições novas.", substring = true).performScrollTo().assertExists()
-        compose.onNodeWithText("1 medição fora do que a Voltik aceita", substring = true).assertExists()
+        compose.onNodeWithText("1 medição LO ou HI ficou registada", substring = true).assertExists()
         shot("66_meter_read")
         meters.answer = Result.failure(MeterError.OutOfReach())
         compose.onNodeWithText("Ler medições").performClick()
@@ -226,5 +237,33 @@ class DevicesTest : ShotsBase() {
         compose.waitForIdle()
         compose.onNodeWithText("Abrir definições").assertExists()
         compose.onNodeWithText("Ligar medidor").assertDoesNotExist()
+    }
+
+    @Test fun `a LO shows as LO, and a shared meter starts from now`() {
+        open(WatchSharing(HealthSupport.Available, toggles()))
+        meters.nearby.value = listOf(FoundMeter("AA:BB", "Accu-Chek Guide"))
+        compose.onNodeWithText("Ligar medidor de glicemia").performScrollTo().performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Accu-Chek Guide").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Só medições a partir de agora").performClick()
+        compose.waitForIdle()
+        assertEquals(listOf("AA:BB from now"), meters.read)
+        meters.status.value = MeterStatus(listOf(LinkedMeter("AA:BB", "Roche", 20, NOW)))
+        compose.waitForIdle()
+        compose.onNodeWithText("LO (20", substring = true).assertExists()
+    }
+
+    @Test fun `opening Health Connect never crashes, even when the system forbids it`() {
+        val forbidding = object : ContextWrapper(null) {
+            override fun startActivity(intent: Intent) = throw SecurityException("not for us")
+        }
+        assertFalse(openHealthConnect(forbidding))
+    }
+
+    @Test fun `a watch in a drawer is not shown as connected`() {
+        open(WatchSharing(HealthSupport.Available, toggles()), listOf(Device("w", DeviceKind.Smartwatch, "Galaxy Watch6", DeviceStatus.Active, null, NOW.minusSeconds(86_400L * 30), null)))
+        compose.onNodeWithText("Associado").assertExists()
+        compose.onNodeWithText("Ligado").assertDoesNotExist()
     }
 }

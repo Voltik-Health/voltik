@@ -2,6 +2,8 @@ package com.voltikhealth.app.devices
 
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.work.ListenableWorker
+import androidx.work.NetworkType
 import com.voltikhealth.app.FIXED_CLOCK
 import com.voltikhealth.app.NOW
 import com.voltikhealth.app.data.api.ApiClient
@@ -76,6 +78,7 @@ class MeterSyncTest {
     private val fail = mutableMapOf<String, Int>()
     private val gone = mutableSetOf<String>()
     private var registered = 0
+    private var refuseFirst = false
     private var scheduled = 0
     private lateinit var sync: MeterSync
     private lateinit var store: MeterStore
@@ -95,7 +98,7 @@ class MeterSyncTest {
                 }
                 val items = body.values.single().jsonArray.map { it.jsonObject }
                 val inserted = items.count { stored.putIfAbsent(it["idempotency_key"]!!.jsonPrimitive.content, it) == null }
-                return json(200, """{"inserted":$inserted,"duplicates":${items.size - inserted},"rejected":[]}""")
+                return json(200, """{"inserted":$inserted,"duplicates":${items.size - inserted},"rejected":${if (refuseFirst) """[{"index":0,"code":"measured_at_in_future"}]""" else "[]"}}""")
             }
         }
         server.start()
@@ -159,15 +162,81 @@ class MeterSyncTest {
     @Test fun `what is not a sure blood reading stays out, and is counted once`() = runTest {
         sync.attach("ana")
         meter.records = listOf(
-            record(1, 5), record(2, 6, skip = MeterSkip.ControlSolution), record(3, 7, null, MeterSkip.OutOfRange),
-            record(4, -60), record(5, 8 * 24 * 60),
+            record(1, 5), record(2, 6, skip = MeterSkip.ControlSolution), record(3, 7, null, MeterSkip.NoValue),
+            record(4, 8 * 24 * 60),
         )
         val r = sync.read(ADDRESS)
         assertEquals(1, r.new)
-        assertEquals(mapOf(MeterSkip.ControlSolution to 1, MeterSkip.OutOfRange to 1, MeterSkip.WrongClock to 1, MeterSkip.TooOld to 1), r.skipped)
+        assertEquals(mapOf(MeterSkip.ControlSolution to 1, MeterSkip.NoValue to 1, MeterSkip.TooOld to 1), r.skipped)
         assertTrue(sync.read(ADDRESS).skipped.isEmpty())
         sync.send()
         assertEquals(1, stored.size)
+    }
+
+    @Test fun `a clock that is ahead makes the readings before it wrong too, and not those after it was set`() = runTest {
+        sync.attach("ana")
+        // One hour ahead: 1 looks fine, being old enough, and is an hour late. Then the person set the clock.
+        meter.records = listOf(record(1, 30, 48), record(2, -60, 90), record(3, 2, 120))
+        val r = sync.read(ADDRESS)
+        assertEquals(1, r.new)
+        assertEquals(mapOf(MeterSkip.WrongClock to 2), r.skipped)
+        assertEquals(listOf(120), store.read().pending.map { it.valueMgDl })
+    }
+
+    @Test fun `a time a little ahead is sent as now`() = runTest {
+        sync.attach("ana")
+        meter.records = listOf(record(1, -4))
+        sync.read(ADDRESS)
+        assertEquals(NOW.toEpochMilli(), store.read().pending.single().measuredAt)
+    }
+
+    @Test fun `a shared meter can start with nothing of what it has`() = runTest {
+        sync.attach("ana")
+        meter.records = listOf(record(1, 60), record(2, 5))
+        assertEquals(0, sync.read(ADDRESS, fromNow = true).new)
+        assertEquals(0, sync.read(ADDRESS).new)
+        assertTrue(store.read().pending.isEmpty())
+        assertEquals(1, store.read().meters.size)
+    }
+
+    @Test fun `each answer of the API keeps or lets go of the readings`() = runTest {
+        sync.attach("ana")
+        meter.records = listOf(record(1, 5))
+        sync.read(ADDRESS)
+        for ((status, outcome) in listOf(400 to SyncOutcome.Failed, 401 to SyncOutcome.Skipped, 429 to SyncOutcome.Retry, 500 to SyncOutcome.Retry)) {
+            fail["/batch"] = status
+            assertEquals("$status", outcome, sync.send())
+            assertEquals("$status", 1, store.read().pending.size)
+        }
+        fail.clear()
+        fail["/status"] = 503 // the reading went, the device did not
+        assertEquals(SyncOutcome.Retry, sync.send())
+        assertTrue(store.read().pending.isEmpty())
+        assertTrue(store.read().meters.single().toReport)
+    }
+
+    @Test fun `a reading the API refuses is told`() = runTest {
+        sync.attach("ana")
+        refuseFirst = true
+        meter.records = listOf(record(1, 5))
+        sync.read(ADDRESS)
+        assertEquals(SyncOutcome.Done, sync.send())
+        assertEquals(1, store.read().refused)
+        assertTrue(store.read().pending.isEmpty())
+    }
+
+    @Test fun `the upload waits for a network and is tried again only when that can help`() {
+        assertEquals(NetworkType.CONNECTED, MeterUploadWorker.request().workSpec.constraints.requiredNetworkType)
+        assertEquals(ListenableWorker.Result.retry(), MeterUploadWorker.resultOf(SyncOutcome.Retry))
+        SyncOutcome.entries.filter { it != SyncOutcome.Retry }.forEach { assertEquals(ListenableWorker.Result.success(), MeterUploadWorker.resultOf(it)) }
+    }
+
+    @Test fun `an exception nobody expects does not leave the screen reading for ever`() = runTest {
+        sync.attach("ana")
+        meter.onRead = { throw IllegalStateException("phone") }
+        val repo = RemoteMeterRepository(meter, sync, CoroutineScope(SupervisorJob() + Dispatchers.Default), FIXED_CLOCK) {}
+        assertTrue(repo.read(ADDRESS).isFailure)
+        assertTrue(repo.status.first().activity is MeterActivity.Failed)
     }
 
     @Test fun `a meter removed on the web and read again is registered again`() = runTest {
@@ -195,19 +264,19 @@ class MeterSyncTest {
     @Test fun `a reading stopped from outside is an answer, not silence`() = runTest {
         sync.attach("ana")
         meter.onRead = { throw kotlinx.coroutines.CancellationException("Request cancelled.") }
-        val repo = RemoteMeterRepository(meter, sync, CoroutineScope(SupervisorJob() + Dispatchers.Default), FIXED_CLOCK)
+        val repo = RemoteMeterRepository(meter, sync, CoroutineScope(SupervisorJob() + Dispatchers.Default), FIXED_CLOCK) {}
         assertTrue(repo.read(ADDRESS).exceptionOrNull() is MeterError.Interrupted)
         assertTrue(repo.status.first().activity is MeterActivity.Failed)
     }
 
     @Test fun `what stayed out is still told to who left the screen, and only to them`() = runTest {
         sync.attach("ana")
-        meter.records = listOf(record(1, 5, null, MeterSkip.OutOfRange))
+        meter.records = listOf(record(1, 5, null, MeterSkip.NoValue))
         meter.unreadable = 1
-        val repo = RemoteMeterRepository(meter, sync, CoroutineScope(SupervisorJob() + Dispatchers.Default), FIXED_CLOCK)
+        val repo = RemoteMeterRepository(meter, sync, CoroutineScope(SupervisorJob() + Dispatchers.Default), FIXED_CLOCK) {}
         repo.read(ADDRESS)
         val told = repo.status.first().activity as MeterActivity.Read
-        assertEquals(mapOf(MeterSkip.OutOfRange to 1, MeterSkip.Unreadable to 1), told.result.skipped)
+        assertEquals(mapOf(MeterSkip.NoValue to 1, MeterSkip.Unreadable to 1), told.result.skipped)
         sync.attach("rui")
         assertEquals(MeterActivity.None, repo.status.first().activity)
     }

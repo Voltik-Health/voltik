@@ -3,8 +3,6 @@ package com.voltikhealth.app.devices
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
-import android.health.connect.HealthConnectManager
-import android.os.Build
 import androidx.core.net.toUri
 import androidx.health.connect.client.HealthConnectClient
 import com.voltikhealth.app.data.healthconnect.AndroidHealthConnectSource
@@ -35,14 +33,11 @@ fun permissionsFor(kinds: Set<ShareKind>, background: Boolean): Set<String> {
     return access.map(AndroidHealthConnectSource.PERMISSIONS::getValue).toSet()
 }
 
-/** Opens what this app may read in Health Connect, where a refused permission can be given. False when nothing opens. */
-fun openHealthConnect(context: Context): Boolean = context.open(
-    if (Build.VERSION.SDK_INT >= 34) {
-        Intent(HealthConnectManager.ACTION_MANAGE_HEALTH_PERMISSIONS).putExtra(Intent.EXTRA_PACKAGE_NAME, context.packageName)
-    } else {
-        Intent(HealthConnectClient.ACTION_HEALTH_CONNECT_SETTINGS)
-    },
-)
+/**
+ * Opens Health Connect, where a refused permission can be given. False when nothing opens. Its first page and
+ * not the one of this app (ACTION_MANAGE_HEALTH_PERMISSIONS): from Android 15 only the system may open that one.
+ */
+fun openHealthConnect(context: Context): Boolean = context.open(Intent(HealthConnectClient.ACTION_HEALTH_CONNECT_SETTINGS))
 
 /** Up to Android 13: installs or updates the Health Connect app. */
 fun openHealthConnectInStore(context: Context): Boolean {
@@ -55,5 +50,7 @@ private fun Context.open(intent: Intent): Boolean = try {
     startActivity(intent)
     true
 } catch (e: ActivityNotFoundException) {
+    false
+} catch (e: SecurityException) { // it exists, but not for us
     false
 }

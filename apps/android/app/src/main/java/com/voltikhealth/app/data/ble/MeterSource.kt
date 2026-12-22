@@ -27,6 +27,6 @@ data class MeterReadout(val serial: String, val model: String, val batteryPercen
 /**
  * [baseTime] is the time as the meter wrote it, which never changes for a record;
  * [measuredAt] is what it means in the phone's time zone. [skip] is null when
- * [valueMgDl] is a good reading.
+ * [valueMgDl] is a good reading. [atLimit]: the meter said LO or HI, and the value is the API's limit.
  */
-data class MeterRecord(val sequence: Int, val baseTime: String, val measuredAt: Instant, val valueMgDl: Int?, val skip: MeterSkip?)
+data class MeterRecord(val sequence: Int, val baseTime: String, val measuredAt: Instant, val valueMgDl: Int?, val skip: MeterSkip?, val atLimit: Boolean = false)

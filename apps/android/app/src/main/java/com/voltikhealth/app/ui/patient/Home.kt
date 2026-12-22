@@ -113,6 +113,7 @@ private data class HomeData(
 /** How often the screens with the live value ask for the latest reading. */
 const val REFRESH_MS = 60_000L
 private const val CLOCK_TICK_MS = 30_000L
+private val HEART_RATE_SHOWN: Duration = Duration.ofHours(24)
 private const val PREDICTION_TIMEOUT_MS = 3_000L
 
 /**
@@ -306,8 +307,8 @@ private fun HomeContent(d: HomeData, now: java.time.Instant) {
         )
     }
 
-    // Heart rate of the watch, always with its age: it comes every 15 minutes at best.
-    d.heartRate?.let { h ->
+    // Heart rate of the watch, always with its age: it comes every 15 minutes at best. Not the one of a watch no longer used.
+    d.heartRate?.takeIf { it.measuredAt > now.minus(HEART_RATE_SHOWN) }?.let { h ->
         Row(Modifier.fillMaxWidth().padding(bottom = 14.dp)) {
             ConnTile(
                 stringResource(R.string.share_heart_rate),

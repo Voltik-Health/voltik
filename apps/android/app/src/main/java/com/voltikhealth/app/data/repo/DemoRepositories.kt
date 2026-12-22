@@ -487,7 +487,7 @@ fun demoRepositories(data: DemoData = DemoData()): Repositories {
             override val status = flowOf(MeterStatus())
             override fun readiness() = MeterReadiness.Unsupported
             override fun search() = emptyFlow<List<FoundMeter>>()
-            override suspend fun read(address: String) = Result.failure<MeterReadResult>(MeterError.NotSupported())
+            override suspend fun read(address: String, fromNow: Boolean) = Result.failure<MeterReadResult>(MeterError.NotSupported())
         },
         devices = object : DeviceRepository {
             override suspend fun devices() = Result.success(data.devices)

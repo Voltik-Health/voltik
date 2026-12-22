@@ -76,6 +76,8 @@ private class FakeSource : HealthConnectSource {
     var askedTotals: Set<HealthAccess>? = null
     val reads = mutableListOf<Instant>()
     var onRead: suspend () -> Unit = {}
+    var onChanges: suspend () -> Unit = {}
+    var totalsError: HealthConnectError? = null
     /** Whether Health Connect hides the records of other apps, as it does in the background. */
     var hidden: () -> Boolean = { false }
 
@@ -96,6 +98,10 @@ private class FakeSource : HealthConnectSource {
             expireOnce = false
             return HealthChanges(emptyList(), token, hasMore = false, expired = true)
         }
+        onChanges()
+        error?.let { throw it }
+        // As Health Connect does: no failure, no records, and a position past them.
+        if (hidden()) return HealthChanges(emptyList(), token.substringBefore('/').let { "$it/${written.of(HealthKind.valueOf(it)).size}" }, hasMore = false)
         val (kind, seen) = token.split("/").let { HealthKind.valueOf(it[0]) to it[1].toInt() }
         val all = written.of(kind)
         val next = minOf(seen + pageSize, all.size)
@@ -113,6 +119,7 @@ private class FakeSource : HealthConnectSource {
     }
     override suspend fun totals(session: HealthRecord.Exercise, access: Set<HealthAccess>): ExerciseTotals {
         askedTotals = access
+        totalsError?.let { throw it }
         return totals
     }
     override fun appName(packageName: String): String? = null
@@ -348,6 +355,98 @@ class HealthSyncTest {
         source.onRead = {}
         assertEquals(SyncOutcome.Done, sync.sync())
         assertEquals(3, api.stored.size)
+    }
+
+    @Test fun `leaving the app while the changes are read loses nothing either`() = runTest {
+        share(HealthShare.HeartRate)
+        source.access -= HealthAccess.Background
+        source.hidden = { !onScreen }
+        sync.sync()
+        source.written += beats("r1", 5)
+        source.onChanges = { onScreen = false }
+        assertEquals(SyncOutcome.Skipped, sync.sync())
+        assertTrue(api.stored.isEmpty())
+        source.onChanges = {}
+        onScreen = true
+        assertEquals(SyncOutcome.Done, sync.sync())
+        assertEquals(1, api.stored.size)
+    }
+
+    @Test fun `a change that cannot be read now is read next time`() = runTest {
+        share(HealthShare.HeartRate)
+        sync.sync()
+        source.written += beats("r1", 5)
+        source.error = HealthConnectError.Temporary(IllegalStateException())
+        assertEquals(SyncOutcome.Retry, sync.sync())
+        source.error = null
+        sync.sync()
+        assertEquals(1, api.stored.size)
+    }
+
+    @Test fun `a session waits until its steps and heart rate had time to come`() = runTest {
+        source.history += session("first", start = 40, end = 5)
+        source.history += session("older", start = 90, end = 60)
+        share(HealthShare.Effort)
+        sync.sync()
+        assertEquals(setOf("hc-exercise-older"), api.stored.keys)
+        now = NOW.plus(Duration.ofMinutes(15))
+        sync.sync()
+        assertEquals(setOf("hc-exercise-older", "hc-exercise-first"), api.stored.keys)
+
+        source.written += session("change", start = -5, end = -14) // ended a minute ago
+        sync.sync()
+        assertEquals(2, api.stored.size)
+        now = NOW.plus(Duration.ofMinutes(40))
+        source.totals = ExerciseTotals(steps = 900)
+        sync.sync()
+        assertEquals("900", api.stored["hc-exercise-change"]!!.text("total_steps"))
+    }
+
+    @Test fun `steps taken away in the middle do not stop the sessions`() = runTest {
+        source.history += session("s1")
+        share(HealthShare.Effort, HealthShare.Steps)
+        source.totalsError = HealthConnectError.NotAllowed(SecurityException())
+        assertEquals(SyncOutcome.Retry, sync.sync())
+        assertTrue(store.read().notAllowed.isEmpty())
+        source.totalsError = null
+        sync.sync()
+        assertEquals(1, api.stored.size)
+    }
+
+    @Test fun `the sessions of a removed watch stop too`() = runTest {
+        share(HealthShare.HeartRate, HealthShare.Effort)
+        source.history += beats("r1", 10)
+        source.history += beats("r2", 9, origin = WATCH.copy(model = "Other"))
+        sync.sync()
+        val first = store.read().devices.entries.first()
+        sync.deviceRemoved(first.value, first.key)
+        val origin = if (first.key.endsWith("Other")) WATCH.copy(model = "Other") else WATCH
+        source.written += session("s1", origin = origin)
+        sync.sync()
+        assertTrue(api.stored.keys.none { it.startsWith("hc-exercise") })
+    }
+
+    @Test fun `signed out by the API, nothing moves on`() = runTest {
+        source.history += beats("r1", 5)
+        share(HealthShare.HeartRate)
+        api.fail = 1 to 401
+        assertEquals(SyncOutcome.Skipped, sync.sync())
+        api.fail = null
+        sync.sync()
+        assertEquals(1, api.stored.size)
+    }
+
+    @Test fun `what was refused stays on the screen for a day`() = runTest {
+        source.history += beats("r1", 5)
+        share(HealthShare.HeartRate)
+        api.rejectAll = true
+        sync.sync()
+        api.rejectAll = false
+        sync.sync()
+        assertEquals(1, sync.sharing().refused)
+        now = NOW.plus(Duration.ofHours(25))
+        sync.sync()
+        assertEquals(0, sync.sharing().refused)
     }
 
     @Test fun `a sync cut by the network keeps what it knew about the other permissions`() = runTest {

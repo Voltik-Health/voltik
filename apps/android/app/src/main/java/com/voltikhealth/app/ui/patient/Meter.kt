@@ -5,6 +5,7 @@ import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -31,9 +32,15 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import com.voltikhealth.app.R
 import com.voltikhealth.app.data.ble.AndroidMeterSource
+import com.voltikhealth.app.data.ble.HIGHEST_MGDL
+import com.voltikhealth.app.data.ble.LOWEST_MGDL
 import com.voltikhealth.app.domain.FoundMeter
 import com.voltikhealth.app.domain.MeterActivity
 import com.voltikhealth.app.domain.MeterError
@@ -68,11 +75,13 @@ private const val HELP_AFTER_MS = 20_000L
 private val RESULT_SHOWN: Duration = Duration.ofMinutes(10)
 
 /** What stands between the person and their meter, each with its words and its way out. */
-private enum class MeterProblem { NotAllowed, BluetoothOff, LocationOff, Unsupported, OutOfReach, NotPaired, NotSupported, Interrupted }
+private enum class MeterProblem { NotAllowed, BluetoothOff, LocationOff, Unsupported, SearchFailed, OutOfReach, NotPaired, NotSupported, Interrupted }
 
 private fun problemOf(e: Throwable) = when (e) {
     is MeterError.NotAllowed -> MeterProblem.NotAllowed
     is MeterError.BluetoothOff -> MeterProblem.BluetoothOff
+    is MeterError.LocationOff -> MeterProblem.LocationOff
+    is MeterError.SearchFailed -> MeterProblem.SearchFailed
     is MeterError.OutOfReach -> MeterProblem.OutOfReach
     is MeterError.NotPaired -> MeterProblem.NotPaired
     is MeterError.NotSupported -> MeterProblem.NotSupported
@@ -90,19 +99,22 @@ fun MeterSection(onChanged: () -> Unit) {
     var problem by rememberSaveable { mutableStateOf<MeterProblem?>(null) }
     /** What goes on after Android's own dialogs: a meter's address, or [SEARCH]. Saved, they may recreate the screen. */
     var waiting by rememberSaveable { mutableStateOf<String?>(null) }
+    /** A meter found and never read: whose readings it has is asked first. */
+    var asking by rememberSaveable { mutableStateOf<String?>(null) }
+    val now = rememberNow()
     val activity = status.activity
     val reading = (activity as? MeterActivity.Reading)?.address
     // The meter shows in the list of devices once the API has it.
     LaunchedEffect(status.meters) { if (status.meters.isNotEmpty()) onChanged() }
 
-    fun start(target: String) {
+    fun start(target: String, fromNow: Boolean = false) {
         problem = null
         if (target == SEARCH) {
             searching = true
             return
         }
         if (reading != null) return
-        scope.launch { meters.read(target) } // goes on without this screen; how it ends is in the status
+        scope.launch { meters.read(target, fromNow) } // goes on without this screen; how it ends is in the status
     }
 
     /** Starts when nothing is missing any more; after the person answered a dialog, what is still missing is a problem. */
@@ -116,6 +128,17 @@ fun MeterSection(onChanged: () -> Unit) {
             MeterReadiness.LocationOff -> problem = MeterProblem.LocationOff
             MeterReadiness.Unsupported -> problem = MeterProblem.Unsupported
         }
+    }
+
+    // Back from the phone's settings: what was missing there may be given now.
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        val given = when (problem) {
+            MeterProblem.NotAllowed -> meters.readiness() != MeterReadiness.NotAllowed
+            MeterProblem.BluetoothOff -> meters.readiness() != MeterReadiness.BluetoothOff
+            MeterProblem.LocationOff -> meters.readiness() != MeterReadiness.LocationOff
+            else -> false
+        }
+        if (given) problem = null
     }
 
     val turnOn = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { goOn() }
@@ -145,7 +168,14 @@ fun MeterSection(onChanged: () -> Unit) {
             Body(m.model, bold = true)
             Muted(
                 if (m.lastValueMgDl != null && m.lastMeasuredAt != null) {
-                    stringResource(R.string.meter_last, m.lastValueMgDl, ago(m.lastMeasuredAt, env.clock.instant()))
+                    stringResource(
+                        when {
+                            m.lastValueMgDl <= LOWEST_MGDL -> R.string.meter_last_low
+                            m.lastValueMgDl >= HIGHEST_MGDL -> R.string.meter_last_high
+                            else -> R.string.meter_last
+                        },
+                        m.lastValueMgDl, ago(m.lastMeasuredAt, now),
+                    )
                 } else stringResource(R.string.meter_no_readings),
                 Modifier.padding(bottom = 10.dp),
             )
@@ -158,7 +188,6 @@ fun MeterSection(onChanged: () -> Unit) {
     if (reading != null) {
         Note(VoltikIcons.Bt, stringResource(R.string.meter_reading), Modifier.padding(bottom = 10.dp).semantics { liveRegion = LiveRegionMode.Polite })
     }
-    val now = env.clock.instant()
     when {
         problem != null -> problem?.let { Problem(it) }
         activity is MeterActivity.Read && activity.at > now - RESULT_SHOWN -> ReadResult(activity.result)
@@ -174,9 +203,19 @@ fun MeterSection(onChanged: () -> Unit) {
     if (searching) {
         MeterSearch(
             onDismiss = { searching = false },
-            onFound = { searching = false; start(it) },
+            onFound = { searching = false; if (status.meters.any { m -> m.address == it }) start(it) else asking = it },
             onProblem = { searching = false; problem = it },
         )
+    }
+    asking?.let { address ->
+        Sheet({ asking = null }, stringResource(R.string.meter_whose_title)) {
+            Body(stringResource(R.string.meter_whose), Modifier.padding(bottom = 14.dp))
+            VButton(stringResource(R.string.meter_whose_mine), { asking = null; start(address) }, full = true)
+            Gap(10.dp)
+            VButton(stringResource(R.string.meter_whose_from_now), { asking = null; start(address, fromNow = true) }, variant = BtnVariant.Soft, full = true)
+            Gap(10.dp)
+            VButton(stringResource(R.string.action_cancel), { asking = null }, variant = BtnVariant.Ghost, full = true)
+        }
     }
 }
 
@@ -186,11 +225,15 @@ private fun MeterSearch(onDismiss: () -> Unit, onFound: (String) -> Unit, onProb
     val meters = LocalEnv.current.repos.meters
     var found by remember { mutableStateOf(emptyList<FoundMeter>()) }
     var help by remember { mutableStateOf(false) }
-    LaunchedEffect(meters) {
-        try {
-            meters.search().collect { found = it }
-        } catch (e: MeterError) {
-            onProblem(problemOf(e))
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(meters, lifecycle) {
+        // Not while the app is behind: a search uses a lot of battery.
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            try {
+                meters.search().collect { found = it }
+            } catch (e: MeterError) {
+                onProblem(problemOf(e))
+            }
         }
     }
     LaunchedEffect(Unit) {
@@ -223,7 +266,9 @@ private fun MeterSearch(onDismiss: () -> Unit, onFound: (String) -> Unit, onProb
 @Composable
 private fun ReadResult(r: MeterReadResult) {
     val lines = buildList {
-        add(if (r.new == 0) stringResource(R.string.meter_nothing_new) else pluralStringResource(R.plurals.meter_new, r.new, r.new))
+        if (r.new > 0) add(pluralStringResource(R.plurals.meter_new, r.new, r.new))
+        else if (r.skipped.isEmpty()) add(stringResource(R.string.meter_nothing_new))
+        if (r.atLimit > 0) add(pluralStringResource(R.plurals.meter_at_limit, r.atLimit, r.atLimit))
         MeterSkip.entries.forEach { why ->
             val n = r.skipped[why] ?: return@forEach
             add(
@@ -232,7 +277,7 @@ private fun ReadResult(r: MeterReadResult) {
                         MeterSkip.ControlSolution -> R.plurals.meter_skip_control
                         MeterSkip.Unreliable -> R.plurals.meter_skip_unreliable
                         MeterSkip.Unreadable -> R.plurals.meter_skip_unreadable
-                        MeterSkip.OutOfRange -> R.plurals.meter_skip_range
+                        MeterSkip.NoValue -> R.plurals.meter_skip_no_value
                         MeterSkip.WrongClock -> R.plurals.meter_skip_clock
                         MeterSkip.TooOld -> R.plurals.meter_skip_old
                     },
@@ -241,7 +286,12 @@ private fun ReadResult(r: MeterReadResult) {
             )
         }
     }
-    Note(VoltikIcons.Check, lines.joinToString("\n"), Modifier.padding(bottom = 10.dp).semantics { liveRegion = LiveRegionMode.Polite })
+    // A tick would say that all is well with a LO, or with a reading that is missing.
+    val attention = r.atLimit > 0 || r.skipped.keys.any { it != MeterSkip.ControlSolution && it != MeterSkip.TooOld }
+    Note(
+        if (attention) VoltikIcons.Warn else VoltikIcons.Check, lines.joinToString("\n"),
+        Modifier.padding(bottom = 10.dp).semantics { liveRegion = LiveRegionMode.Polite }, risk = attention,
+    )
 }
 
 @Composable
@@ -253,7 +303,8 @@ private fun Problem(p: MeterProblem) {
         VoltikIcons.Warn,
         stringResource(
             when (p) {
-                MeterProblem.NotAllowed -> R.string.meter_not_allowed
+                MeterProblem.NotAllowed -> if (Build.VERSION.SDK_INT >= 31) R.string.meter_not_allowed else R.string.meter_not_allowed_location
+                MeterProblem.SearchFailed -> R.string.meter_search_failed
                 MeterProblem.BluetoothOff -> R.string.meter_bluetooth_off
                 MeterProblem.LocationOff -> R.string.meter_location_off
                 MeterProblem.Unsupported -> R.string.meter_unsupported

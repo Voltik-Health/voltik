@@ -32,6 +32,7 @@ class RemoteMeterRepository(
     private val sync: MeterSync,
     private val scope: CoroutineScope,
     private val clock: Clock,
+    private val log: (String) -> Unit,
 ) : MeterRepository {
     /** With whose it is, so nobody sees how the reading of another person ended. */
     private val activity = MutableStateFlow<Pair<String?, MeterActivity>>(null to MeterActivity.None)
@@ -40,7 +41,7 @@ class RemoteMeterRepository(
         // After a session ended, never what someone else measured.
         if (!s.active) MeterStatus() else MeterStatus(
             meters = s.meters.map {
-                LinkedMeter(it.address, it.model, Instant.ofEpochMilli(it.lastReadAt), it.lastValueMgDl, it.lastMeasuredAt?.let(Instant::ofEpochMilli), !it.toReport)
+                LinkedMeter(it.address, it.model, it.lastValueMgDl, it.lastMeasuredAt?.let(Instant::ofEpochMilli), !it.toReport)
             },
             waiting = s.pending.size,
             refused = s.refused,
@@ -52,22 +53,22 @@ class RemoteMeterRepository(
 
     override fun search(): Flow<List<FoundMeter>> = source.search()
 
-    override suspend fun read(address: String): Result<MeterReadResult> = scope.async {
+    override suspend fun read(address: String, fromNow: Boolean): Result<MeterReadResult> = scope.async {
         val owner = try {
             sync.state.first().userId
         } catch (e: IOException) {
             null
         }
         activity.value = owner to MeterActivity.Reading(address)
-        val result = tryRead(address)
+        val result = tryRead(address, fromNow)
         activity.value = owner to result.fold({ MeterActivity.Read(it, clock.instant()) }, { MeterActivity.Failed(it, clock.instant()) })
         // Not waited for: the person sees what was read without waiting for the network. MeterSync scheduled it too.
         if (result.isSuccess) scope.launch { sync.send() }
         result
     }.await()
 
-    private suspend fun tryRead(address: String): Result<MeterReadResult> = try {
-        Result.success(sync.read(address))
+    private suspend fun tryRead(address: String, fromNow: Boolean): Result<MeterReadResult> = try {
+        Result.success(sync.read(address, fromNow))
     } catch (e: CancellationException) {
         currentCoroutineContext().ensureActive()
         Result.failure(MeterError.Interrupted(e)) // stopped from outside, like removing the meter meanwhile
@@ -77,5 +78,9 @@ class RemoteMeterRepository(
         Result.failure(e)
     } catch (e: IOException) {
         Result.failure(MeterError.Interrupted(e)) // not saved on the phone: the meter still has it all
+    } catch (e: RuntimeException) {
+        // The Bluetooth of some phones throws what is not documented. Not caught, "a ler" would stay for ever.
+        log("read: ${e.javaClass.simpleName}")
+        Result.failure(MeterError.Interrupted(e))
     }
 }

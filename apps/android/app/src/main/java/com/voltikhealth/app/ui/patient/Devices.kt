@@ -11,6 +11,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -58,6 +59,8 @@ import com.voltikhealth.app.ui.kit.ago
 import com.voltikhealth.app.ui.kit.rememberLoad
 import com.voltikhealth.app.ui.root.LocalEnv
 import com.voltikhealth.app.ui.theme.VoltikTheme
+import java.time.Instant
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /** "Dispositivos": what is connected, and what the watch shares through Health Connect. */
@@ -102,7 +105,7 @@ fun DevicesScreen() {
         AlertDialog(
             onDismissRequest = { removing = null },
             title = { Text(stringResource(R.string.device_remove_title, d.model)) },
-            text = { Text(stringResource(R.string.device_remove_body)) },
+            text = { Text(stringResource(if (d.kind.isWearable) R.string.device_remove_body_watch else R.string.device_remove_body)) },
             confirmButton = {
                 TextButton({
                     removing = null
@@ -118,13 +121,31 @@ fun DevicesScreen() {
     }
 }
 
+/** The time, moving: "agora" must not stay on a screen that is left open. */
+@Composable
+internal fun rememberNow(): Instant {
+    val clock = LocalEnv.current.clock
+    val now by produceState(clock.instant()) {
+        while (true) {
+            delay(CLOCK_TICK_MS)
+            value = clock.instant()
+        }
+    }
+    return now
+}
+
+private const val CLOCK_TICK_MS = 30_000L
+
 private val DeviceKind.isWearable get() = this == DeviceKind.Smartwatch || this == DeviceKind.Smartband
 
 @Composable
 private fun DeviceRow(d: Device, onRemove: () -> Unit) {
     val c = VoltikTheme.colors
-    val now = LocalEnv.current.clock.instant()
+    val now = rememberNow()
     val ok = d.status == DeviceStatus.Active
+    // Only a sensor has a connection to lose. A watch or a meter is "active" in the API until it is
+    // removed, also in a drawer: green and "Ligado" would say more than anyone knows.
+    val live = d.kind == DeviceKind.CgmSensor || !ok
     val title = when (d.kind) {
         DeviceKind.CgmSensor -> stringResource(R.string.device_sensor)
         DeviceKind.Smartwatch -> stringResource(R.string.device_watch)
@@ -139,8 +160,12 @@ private fun DeviceRow(d: Device, onRemove: () -> Unit) {
         else -> d.model
     }
     // Not the sensor: that one is replaced, not removed.
-    Li(title, sub, lead = { StatusDot(if (ok) c.inRange.dot else c.low.dot) }, onClick = onRemove.takeIf { d.kind.isWearable || d.kind == DeviceKind.Glucometer }) {
-        Chip(stringResource(if (ok) R.string.device_connected else R.string.device_disconnected), if (ok) ChipKind.Ok else ChipKind.Risk, compact = true)
+    Li(title, sub, lead = { StatusDot(if (!live) c.stale.dot else if (ok) c.inRange.dot else c.low.dot) }, onClick = onRemove.takeIf { d.kind.isWearable || d.kind == DeviceKind.Glucometer }) {
+        Chip(
+            stringResource(if (!live) R.string.device_linked else if (ok) R.string.device_connected else R.string.device_disconnected),
+            if (!live) ChipKind.Plain else if (ok) ChipKind.Ok else ChipKind.Risk,
+            compact = true,
+        )
     }
 }
 
@@ -151,6 +176,7 @@ private fun DeviceRow(d: Device, onRemove: () -> Unit) {
 @Composable
 private fun WatchSharingSection(s: WatchSharing, noWatch: Boolean, reload: () -> Unit) {
     val env = LocalEnv.current
+    val now = rememberNow()
     val repo = env.repos.devices
     val context = LocalContext.current
     val toaster = LocalToaster.current
@@ -184,12 +210,12 @@ private fun WatchSharingSection(s: WatchSharing, noWatch: Boolean, reload: () ->
         asked = null
         scope.launch {
             // Asked again instead of using the answer, which leaves out what was already allowed.
-            val now = repo.sharing().getOrElse {
+            val answer = repo.sharing().getOrElse {
                 toaster.show(saveFailed)
                 return@launch
             }
-            backgroundRefused = now.background == BackgroundRead.Missing
-            refused = if (now.toggles.any { it.kind in kinds && !it.allowed }) kinds else emptySet()
+            backgroundRefused = answer.background == BackgroundRead.Missing
+            refused = if (answer.toggles.any { it.kind in kinds && !it.allowed }) kinds else emptySet()
             if (kinds.isNotEmpty() && refused.isEmpty()) save(kinds, on = true) else reload()
         }
     }
@@ -258,7 +284,7 @@ private fun WatchSharingSection(s: WatchSharing, noWatch: Boolean, reload: () ->
     if (s.failed) Note(VoltikIcons.Warn, stringResource(R.string.devices_failed), Modifier.padding(bottom = 10.dp), risk = true)
     if (s.refused > 0) Note(VoltikIcons.Info, pluralStringResource(R.plurals.devices_refused, s.refused, s.refused), Modifier.padding(bottom = 10.dp))
     Muted(
-        s.lastSyncAt?.let { stringResource(R.string.devices_last_sync, ago(it, env.clock.instant())) } ?: stringResource(R.string.devices_never_synced),
+        s.lastSyncAt?.let { stringResource(R.string.devices_last_sync, ago(it, now)) } ?: stringResource(R.string.devices_never_synced),
         Modifier.padding(bottom = 10.dp),
     )
     VButton(stringResource(R.string.devices_sync), { sync(tell = true) }, variant = BtnVariant.Soft, full = true, icon = VoltikIcons.Refresh, loading = syncing)

@@ -120,7 +120,7 @@ class AppContainer(context: Context) {
         glucose = RemoteGlucoseRepository(api, clock),
         alerts = RemoteAlertRepository(api, clock),
         devices = RemoteDeviceRepository(api, healthSync, meterSync, scope) { HealthSyncWorker.update(appContext, it) },
-        meters = RemoteMeterRepository(meterSource, meterSync, scope, clock),
+        meters = RemoteMeterRepository(meterSource, meterSync, scope, clock) { Log.w("MeterSync", it) },
         diary = RemoteDiaryRepository(api, clock),
         reports = RemoteReportRepository(api),
         care = RemoteCareRepository,

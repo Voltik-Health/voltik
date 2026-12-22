@@ -51,21 +51,36 @@ class MeterSync(
 
     val state: Flow<MeterState> get() = store.state
 
-    /** Reads the meter and keeps what is new. Sending it is [send]. */
-    suspend fun read(address: String): MeterReadResult = tracked {
+    /**
+     * Reads the meter and keeps what is new. Sending it is [send]. [fromNow]: a meter read for the first
+     * time starts empty, because what it has may be someone else's.
+     */
+    suspend fun read(address: String, fromNow: Boolean = false): MeterReadResult = tracked {
         if (detached || !store.read().active) throw AppError.SignedOut
         val readout = source.read(address)
         val now = clock.instant()
         var result = MeterReadResult(0, emptyMap())
         store.update { s ->
             val known = s.meters.firstOrNull { it.serial == readout.serial }
-            val floor = known?.floor ?: now.minus(HealthSync.FIRST_DAYS).toEpochMilli()
+            val floor = known?.floor ?: (if (fromNow) now else now.minus(HealthSync.FIRST_DAYS)).toEpochMilli()
             // The whole memory is read each time and compared: sequence numbers start again when a meter is reset.
-            val fresh = readout.records.filter { key(readout, it) !in known?.seen.orEmpty() }
-                .map { if (it.skip == null) it.copy(skip = timeProblem(it, floor, now)) else it }
+            val unseen = readout.records.filter { key(readout, it) !in known?.seen.orEmpty() }
+            // A record in the future means a wrong clock, for the ones before it too: they only look right
+            // because they are old enough. A low of an hour ago would alert as if it were now. Those
+            // measured after it are right again: the clock was set in between.
+            val wrongUntil = unseen.filter { it.measuredAt > now.plus(CLOCK_TOLERANCE) }.maxOfOrNull { it.sequence } ?: -1
+            val fresh = unseen.map {
+                when {
+                    it.skip != null -> it
+                    it.sequence <= wrongUntil -> it.copy(skip = MeterSkip.WrongClock)
+                    it.measuredAt.toEpochMilli() < floor -> it.copy(skip = MeterSkip.TooOld)
+                    // Within the tolerance it is now: a time ahead would hide the sensor's next readings.
+                    else -> it.copy(measuredAt = minOf(it.measuredAt, now))
+                }
+            }
             val good = fresh.filter { it.skip == null }
-            val skipped = fresh.mapNotNull { it.skip }.groupingBy { it }.eachCount()
-            result = MeterReadResult(good.size, if (readout.unreadable == 0) skipped else skipped + (MeterSkip.Unreadable to readout.unreadable))
+            val skipped = fresh.mapNotNull { it.skip }.filter { !(it == MeterSkip.TooOld && known == null && fromNow) }.groupingBy { it }.eachCount()
+            result = MeterReadResult(good.size, if (readout.unreadable == 0) skipped else skipped + (MeterSkip.Unreadable to readout.unreadable), good.count { it.atLimit })
             val newest = good.maxByOrNull { it.measuredAt }?.takeIf { it.measuredAt.toEpochMilli() >= (known?.lastMeasuredAt ?: 0) }
             val meter = StoredMeter(
                 address = address,
@@ -189,12 +204,6 @@ class MeterSync(
                 running = null
             }
         }
-    }
-
-    private fun timeProblem(r: MeterRecord, floor: Long, now: Instant): MeterSkip? = when {
-        r.measuredAt > now.plus(CLOCK_TOLERANCE) -> MeterSkip.WrongClock
-        r.measuredAt.toEpochMilli() < floor -> MeterSkip.TooOld
-        else -> null
     }
 
     companion object {

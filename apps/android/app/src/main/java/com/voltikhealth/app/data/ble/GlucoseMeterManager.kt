@@ -12,11 +12,13 @@ import com.voltikhealth.app.domain.MeterError
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import no.nordicsemi.android.ble.BleManager
+import no.nordicsemi.android.ble.Request
 import no.nordicsemi.android.ble.callback.FailCallback
 import no.nordicsemi.android.ble.common.callback.RecordAccessControlPointResponse
 import no.nordicsemi.android.ble.common.data.RecordAccessControlPointData
@@ -52,6 +54,11 @@ private const val FIRST_CONNECT_TIMEOUT_MS = 60_000L
 /** A full memory is about a thousand records. */
 private const val READ_TIMEOUT_MS = 90_000L
 private const val DISCONNECT_TIMEOUT_MS = 3_000L
+/** For one read or write, which can include a pairing that Android asks for. */
+private const val STEP_TIMEOUT_MS = 40_000L
+private const val PAIRING_TIMEOUT_MS = 60_000L
+private const val CONNECT_RETRIES = 2
+private const val RETRY_DELAY_MS = 300L
 
 /**
  * One connection to a glucose meter, for one reading. The pairing, which the Glucose
@@ -92,7 +99,7 @@ internal class GlucoseMeterManager(context: Context) : BleManager(context) {
         var connected = false
         try {
             val timeout = if (device.bondState == BluetoothDevice.BOND_BONDED) CONNECT_TIMEOUT_MS else FIRST_CONNECT_TIMEOUT_MS
-            connect(device).retry(2, 300).timeout(timeout).suspend()
+            connectTo(device, timeout)
             connected = true
             return readConnected(device, name)
         } catch (e: CancellationException) {
@@ -109,20 +116,20 @@ internal class GlucoseMeterManager(context: Context) : BleManager(context) {
     }
 
     private suspend fun readConnected(device: BluetoothDevice, name: String?): MeterReadout {
-        pair()
+        pair(device)
         val records = Collections.synchronizedList(mutableListOf<MeterRecord>())
         val unreadable = AtomicInteger()
-        // On the Bluetooth thread, so every record is in the list before the answer that ends them.
+        // Without a handler, in the order they arrive, so every record is in the list before the answer that ends them.
         setNotificationCallback(measurement).setHandler(null).with { d, data ->
             glucoseRecord(d, data)?.let(records::add) ?: unreadable.incrementAndGet()
         }
-        enableNotifications(measurement).suspend()
-        enableIndications(recordAccess).suspend()
+        enableNotifications(measurement).finish()
+        enableIndications(recordAccess).finish()
         // Not optional once the meter has it: with the address instead, the same meter would become another device.
         val serialNumber = serial?.let { text(it) }
         val modelName = listOfNotNull(optionalText(manufacturer), optionalText(model)).joinToString(" ")
         val batteryPercent = battery?.let { c ->
-            optional { readCharacteristic(c).suspend().getIntValue(Data.FORMAT_UINT8, 0) }
+            optional { read(c)?.getIntValue(Data.FORMAT_UINT8, 0) }
         }
         val answer = waitForIndication(recordAccess)
             .trigger(writeCharacteristic(recordAccess, RecordAccessControlPointData.reportAllStoredRecords(), BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT))
@@ -139,10 +146,64 @@ internal class GlucoseMeterManager(context: Context) : BleManager(context) {
     }
 
     /**
+     * Tries again here and not with the library's retry(), which can still connect after close(), when the
+     * reading was cancelled between two attempts. Android often fails the first attempt (status 133).
+     */
+    private suspend fun connectTo(device: BluetoothDevice, timeout: Long) {
+        repeat(CONNECT_RETRIES) {
+            try {
+                return connect(device).timeout(timeout).suspend()
+            } catch (e: RequestFailedException) {
+                if (e.status == FailCallback.REASON_TIMEOUT || e.status == FailCallback.REASON_DEVICE_NOT_SUPPORTED) throw e
+            } catch (e: DeviceDisconnectedException) {
+                // Again.
+            }
+            delay(RETRY_DELAY_MS)
+        }
+        connect(device).timeout(timeout).suspend()
+    }
+
+    /**
+     * Instead of the library's suspend() for reads and writes, which cannot be cancelled and has no limit:
+     * with a meter that stops answering, signing out would wait for ever.
+     */
+    private suspend fun Request.finish() {
+        withTimeoutOrNull(STEP_TIMEOUT_MS) {
+            suspendCancellableCoroutine<Unit> { waiting ->
+                done { waiting.resume(Unit) }
+                    .fail { _, status ->
+                        waiting.resumeWithException(
+                            when (status) {
+                                FailCallback.REASON_DEVICE_DISCONNECTED -> DeviceDisconnectedException()
+                                FailCallback.REASON_BLUETOOTH_DISABLED -> BluetoothDisabledException()
+                                else -> RequestFailedException(this@finish, status)
+                            },
+                        )
+                    }
+                    .invalid { waiting.resumeWithException(InvalidRequestException(this@finish)) }
+                    .enqueue()
+            }
+        } ?: throw MeterError.Interrupted()
+    }
+
+    private suspend fun read(c: BluetoothGattCharacteristic): Data? {
+        var data: Data? = null
+        readCharacteristic(c).with { _, d -> data = d }.finish()
+        return data
+    }
+
+    /**
      * Does nothing when the meter is already paired. Not the library's suspend(), which cannot be
      * cancelled: signing out would wait for as long as the question is on the screen.
      */
-    private suspend fun pair() = suspendCancellableCoroutine { waiting ->
+    @SuppressLint("MissingPermission")
+    private suspend fun pair(device: BluetoothDevice) {
+        // Some meters ask to pair by themselves: a second request would fail, with the first one still on the screen.
+        withTimeoutOrNull(PAIRING_TIMEOUT_MS) { while (device.bondState == BluetoothDevice.BOND_BONDING) delay(RETRY_DELAY_MS) }
+        askToPair()
+    }
+
+    private suspend fun askToPair() = suspendCancellableCoroutine { waiting ->
         createBondInsecure()
             .done { waiting.resume(Unit) }
             .fail { _, status ->
@@ -160,7 +221,7 @@ internal class GlucoseMeterManager(context: Context) : BleManager(context) {
 
     /** Null when the meter left it empty, also as only zeros. */
     private suspend fun text(c: BluetoothGattCharacteristic): String? =
-        readCharacteristic(c).suspend().getStringValue(0)?.trim { it.isWhitespace() || it == '\u0000' }?.takeIf { s -> s.any { it != '0' } }
+        read(c)?.getStringValue(0)?.trim { it.isWhitespace() || it == '\u0000' }?.takeIf { s -> s.any { it != '0' } }
 
     private suspend fun optionalText(c: BluetoothGattCharacteristic?): String? = c?.let { optional { text(it) } }
 
