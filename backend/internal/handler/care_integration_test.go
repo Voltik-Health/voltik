@@ -22,7 +22,7 @@ import (
 // once the licence is checked (there is no endpoint for it in the MVP).
 func makeClinician(t *testing.T, userID string) {
 	t.Helper()
-	dbtest.Exec(t, `INSERT INTO health_professionals (user_id, license_number, specialty_id) VALUES ($1, 'OM-'||left($1::text, 8), 1)`, userID)
+	dbtest.Exec(t, `INSERT INTO health_professionals (user_id, license_number, specialty_id) VALUES ($1::uuid, 'OM-'||left($1::uuid::text, 8), 1)`, userID)
 }
 
 // invite creates an invite as the patient and returns its code.
@@ -235,7 +235,7 @@ func TestCareTeam(t *testing.T) {
 	}
 	followUp := clinicians[0].(map[string]any)
 	if followUp["full_name"] != "Test rita" || followUp["specialty"] != "endocrinology" || followUp["specialty_label"] != "Endocrinologia e Nutrição" ||
-		followUp["status"] != "active" || followUp["start_date"] == nil || followUp["end_date"] != nil || followUp["institution"] != nil {
+		followUp["status"] != "active" || followUp["start_date"] == nil || followUp["end_date"] != nil || followUp["institution"] != "Voltik clinical team" {
 		t.Fatalf("clinician: %v", followUp)
 	}
 	expectCode(t, ana, 404, "patient_profile_not_found", "GET", "/v1/me/care-team", "")
