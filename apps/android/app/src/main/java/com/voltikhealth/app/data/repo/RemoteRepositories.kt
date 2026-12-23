@@ -10,9 +10,11 @@ import com.voltikhealth.app.data.api.InsulinLogCreateDto
 import com.voltikhealth.app.data.api.MealCreateDto
 import com.voltikhealth.app.data.api.MealEatenDto
 import com.voltikhealth.app.data.api.MealItemInputDto
+import com.voltikhealth.app.data.api.MicrosoftSignInRequest
 import com.voltikhealth.app.data.api.PatientCreateDto
 import com.voltikhealth.app.data.api.PatientUpdateDto
 import com.voltikhealth.app.data.api.PushTokenRegistrationDto
+import com.voltikhealth.app.data.api.SessionDto
 import com.voltikhealth.app.data.api.VoltikApi
 import com.voltikhealth.app.data.api.apiCall
 import com.voltikhealth.app.data.api.httpError
@@ -72,10 +74,15 @@ import java.time.LocalTime
 import java.time.Period as DatePeriod
 
 class RemoteAccountRepository(private val api: VoltikApi, private val session: SessionStore) : AccountRepository {
-    override suspend fun signInWithGoogle(idToken: String): Result<User> = apiCall {
-        val s = api.signInWithGoogle(GoogleSignInRequest(idToken))
+    override suspend fun signInWithGoogle(idToken: String): Result<User> =
+        apiCall { start(api.signInWithGoogle(GoogleSignInRequest(idToken))) }
+
+    override suspend fun signInWithMicrosoft(idToken: String): Result<User> =
+        apiCall { start(api.signInWithMicrosoft(MicrosoftSignInRequest(idToken))) }
+
+    private suspend fun start(s: SessionDto): User {
         session.saveApiSession(s.accessToken, runCatching { Instant.parse(s.expiresAt) }.getOrNull())
-        s.user.toUser()
+        return s.user.toUser()
     }
 
     override suspend fun me(): Result<User> = apiCall { api.getMe().toUser() }
