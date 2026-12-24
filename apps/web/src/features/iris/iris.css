@@ -1,0 +1,98 @@
+/* Iris (DVT-84). Only design tokens, so it follows the light and dark themes. */
+.iris {
+  display: grid;
+  gap: 1rem;
+  max-width: 44rem;
+}
+
+.iris__card,
+.iris__log,
+.iris__log article {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.iris__card {
+  padding: 1.25rem;
+  border: 1px solid var(--v-border);
+  border-radius: 1.375rem;
+  background: var(--v-surface);
+}
+
+.iris__bubble {
+  justify-self: start;
+  max-width: 85%;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--v-border);
+  border-radius: 1.125rem;
+  background: var(--v-surface);
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+.iris__bubble--me {
+  justify-self: end;
+  border-color: transparent;
+  background: var(--v-action-primary-bg);
+  color: var(--v-action-primary-fg);
+}
+
+.iris button {
+  min-height: var(--v-button-height-compact);
+  padding: 0 1rem;
+  border: 1px solid var(--v-action-secondary-border);
+  border-radius: 999px;
+  background: var(--v-action-secondary-bg);
+  color: var(--v-action-secondary-fg);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.iris button.iris__primary,
+.iris button[aria-pressed='true'] {
+  border-color: transparent;
+  background: var(--v-action-primary-bg);
+  color: var(--v-action-primary-fg);
+}
+
+.iris button:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.iris .iris__withdraw {
+  justify-self: start;
+}
+
+.iris__rate {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.iris__suggestions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.iris__compose {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.iris__compose input {
+  flex: 1;
+  min-width: 0;
+  min-height: var(--v-button-height-compact);
+  padding: 0 1rem;
+  border: 1px solid var(--v-border-strong);
+  border-radius: 999px;
+  background: var(--v-surface);
+  color: var(--v-text-primary);
+  font: inherit;
+}
