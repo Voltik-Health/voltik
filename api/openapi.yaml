@@ -4446,9 +4446,10 @@ paths:
       summary: Ask Iris a question
       description: |
         Iris answers from the patient's last 24 hours and 7 days. The question,
-        the answer and exactly what was sent to the AI model are stored. The
-        patient's own name, emails, ids and phone numbers written in the question
-        are taken out before it is sent. At most 20 questions per user per hour.
+        the answer and exactly what was sent to the AI model are stored. Emails,
+        ids, phone numbers, the birth date and the names of the patient, their
+        caregivers, clinicians and emergency contacts are taken out of the
+        question before it is sent. At most 20 questions per user per hour.
       requestBody:
         required: true
         content:
@@ -9581,7 +9582,7 @@ components:
     # --- Iris (DVT-84) --------------------------------------------------------
     IrisLanguage:
       type: string
-      description: Language of the app. Iris answers in the language of the question, and in this one when it cannot tell. `pt` when left out.
+      description: Language of the app, `pt` when left out. Iris answers in Portuguese or English. It uses the language of the question, or this one when the question is in neither.
       enum: [pt, en]
     IrisRating:
       type: string

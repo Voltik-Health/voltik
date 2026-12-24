@@ -16,6 +16,7 @@ import (
 	"github.com/voltik/voltik/backend/internal/database/dbtest"
 	"github.com/voltik/voltik/backend/internal/domain"
 	"github.com/voltik/voltik/backend/internal/handler"
+	"github.com/voltik/voltik/backend/internal/iris"
 	"github.com/voltik/voltik/backend/internal/jobs"
 	"github.com/voltik/voltik/backend/internal/repository"
 	"github.com/voltik/voltik/backend/internal/service"
@@ -56,6 +57,7 @@ type testAPI struct {
 	diary   *service.Diary
 	history *service.History
 	care    *service.Care
+	ai      *cannedAI
 }
 
 const testSecret = "0123456789abcdef0123456789abcdef"
@@ -74,6 +76,7 @@ func newFullAPI(t *testing.T) testAPI {
 		diary:   service.NewDiary(store, ai, quiet{}, log),
 		history: history,
 		care:    service.NewCare(store, history, quiet{}, jobs.NewBackground(log), log),
+		ai:      ai,
 	}
 	a.Handler = handler.NewRouter(handler.Deps{
 		Log:         log,
@@ -96,6 +99,7 @@ func newFullAPI(t *testing.T) testAPI {
 		Files:       files,
 		SMSReceipts: store,
 		Care:        a.care,
+		Iris:        iris.NewService(store, ai, log),
 	})
 	return a
 }

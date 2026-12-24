@@ -43,12 +43,18 @@ type History struct {
 	ai       AI
 	notifier Notifier
 	files    *Files
+	limiter  *HourlyLimiter
 	log      *slog.Logger
 	now      func() time.Time
 }
 
+// MaxSummariesPerHour limits the summaries each user can ask for: every one
+// calls the AI model.
+const MaxSummariesPerHour = 20
+
 func NewHistory(store HistoryStore, ai AI, notifier Notifier, files *Files, log *slog.Logger) *History {
-	return &History{store: store, ai: ai, notifier: notifier, files: files, log: log, now: time.Now}
+	return &History{store: store, ai: ai, notifier: notifier, files: files,
+		limiter: NewHourlyLimiter(MaxSummariesPerHour), log: log, now: time.Now}
 }
 
 // Stats computes the metrics of [from, to) with the patient's limits.
@@ -132,6 +138,61 @@ func (h *History) generate(ctx context.Context, patientID, userID uuid.UUID, ass
 	if err := h.store.SetReportSummary(ctx, patientID, r.ID, summary, impact); err != nil {
 		h.log.Warn("report summary: could not save it", "error", err)
 		return r, nil
+	}
+	r.IrisSummary, r.WorkImpactAnalysis = summary, impact
+	return r, nil
+}
+
+// SummarizeReport asks Iris for the summary of a report that has none: it was
+// made before the consent, or the AI model did not answer then (DVT-84).
+func (h *History) SummarizeReport(ctx context.Context, a domain.Account, id uuid.UUID) (domain.Report, error) {
+	pid, err := patientOf(a)
+	if err != nil {
+		return domain.Report{}, err
+	}
+	consent, err := h.store.HasActiveConsent(ctx, a.ID, domain.DocExternalAIProcessing)
+	if err != nil {
+		return domain.Report{}, err
+	}
+	if !consent {
+		return domain.Report{}, domain.ErrConsentRequired
+	}
+	r, err := h.store.GetReport(ctx, pid, id)
+	if err != nil || r.IrisSummary != nil {
+		return r, err
+	}
+	if h.ai == nil || !h.ai.Configured() {
+		return domain.Report{}, domain.ErrServiceUnavailable
+	}
+	if ok, wait := h.limiter.Allow(a.ID, h.now()); !ok {
+		return domain.Report{}, domain.RateLimited("At most 20 report summaries can be asked for in an hour.", wait)
+	}
+	from, to := domain.DayStart(r.StartDate), domain.DayStart(r.EndDate.AddDate(0, 0, 1))
+	points, err := h.store.ReadingPoints(ctx, pid, from, to)
+	if err != nil {
+		return domain.Report{}, err
+	}
+	active, err := h.store.ActiveMinutes(ctx, pid, from, to)
+	if err != nil {
+		return domain.Report{}, err
+	}
+	card, err := h.store.PatientCard(ctx, pid)
+	if err != nil {
+		return domain.Report{}, err
+	}
+	if r.TargetMin != nil && r.TargetMax != nil { // the target the report was made with
+		card.TargetMin, card.TargetMax = *r.TargetMin, *r.TargetMax
+	}
+	s := domain.ComputeStats(points, from, to, card.Thresholds, active)
+	if s.ReadingsCount == 0 {
+		return domain.Report{}, domain.ErrNoReadings
+	}
+	summary, impact := h.summary(ctx, s, domain.Profile(points, card.Thresholds), r.EndDate.Sub(r.StartDate)/(24*time.Hour)+1)
+	if summary == nil {
+		return domain.Report{}, domain.ErrServiceUnavailable
+	}
+	if err := h.store.SetReportSummary(ctx, pid, r.ID, summary, impact); err != nil {
+		return domain.Report{}, err
 	}
 	r.IrisSummary, r.WorkImpactAnalysis = summary, impact
 	return r, nil

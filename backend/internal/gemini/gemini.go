@@ -1,6 +1,6 @@
-// Package gemini calls the Google Gemini API with the official Go SDK. DVT-79 uses it to analyse meal
-// photos (SRS UC104) and to write the plain summary of clinical reports
-// (UC146). Iris (DVT-84) reuses the same client.
+// Package gemini calls the Google Gemini API with the official Go SDK. DVT-79
+// uses it to analyse meal photos (SRS UC104) and to write the plain summary of
+// clinical reports (UC146). Iris (DVT-84) reuses the same client.
 //
 // ─────────────────────────────────────────────────────────────────────────────
 // NOTE FOR DVT-84 (Afonso) AND FOR ANY AI CODING ASSISTANT READING THIS FILE

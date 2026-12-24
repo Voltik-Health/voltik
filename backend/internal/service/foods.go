@@ -46,7 +46,7 @@ type ProductLookup interface {
 type Foods struct {
 	store    FoodStore
 	products ProductLookup
-	lookups  *hourlyLimiter
+	lookups  *HourlyLimiter
 	log      *slog.Logger
 	now      func() time.Time
 }
@@ -57,21 +57,25 @@ const MaxBarcodeLookupsPerHour = 30
 
 func NewFoods(store FoodStore, products ProductLookup, log *slog.Logger) *Foods {
 	return &Foods{store: store, products: products, log: log, now: time.Now,
-		lookups: &hourlyLimiter{limit: MaxBarcodeLookupsPerHour, counts: map[uuid.UUID]int{}}}
+		lookups: NewHourlyLimiter(MaxBarcodeLookupsPerHour)}
 }
 
-// hourlyLimiter counts what each user did in the current clock hour. It is in
+// HourlyLimiter counts what each user did in the current clock hour. It is in
 // memory: each API instance counts on its own and a restart resets it, which
 // is enough to stop one app from flooding an outside service.
-type hourlyLimiter struct {
+type HourlyLimiter struct {
 	mu     sync.Mutex
 	limit  int
 	window time.Time
 	counts map[uuid.UUID]int
 }
 
-// allow counts one more for the user, or says how long until the next hour.
-func (l *hourlyLimiter) allow(user uuid.UUID, now time.Time) (bool, time.Duration) {
+func NewHourlyLimiter(limit int) *HourlyLimiter {
+	return &HourlyLimiter{limit: limit, counts: map[uuid.UUID]int{}}
+}
+
+// Allow counts one more for the user, or says how long until the next hour.
+func (l *HourlyLimiter) Allow(user uuid.UUID, now time.Time) (bool, time.Duration) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	if w := now.Truncate(time.Hour); !w.Equal(l.window) {
@@ -107,7 +111,7 @@ func (s *Foods) ByBarcode(ctx context.Context, a domain.Account, ean string) (do
 	if !errors.Is(err, domain.ErrNotFound) {
 		return f, err
 	}
-	if ok, wait := s.lookups.allow(a.ID, s.now()); !ok {
+	if ok, wait := s.lookups.Allow(a.ID, s.now()); !ok {
 		return domain.Food{}, domain.RateLimited("You can look up at most 30 new barcodes per hour.", wait)
 	}
 	lookup, cancel := context.WithTimeout(ctx, 4*time.Second)
