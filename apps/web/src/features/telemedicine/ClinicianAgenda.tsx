@@ -112,7 +112,9 @@ function ConsultationCard({ request, consultation: c, now, onChanged }: CardProp
   const t = useCopy(copy);
   const locale = useLocale();
   const field = useId();
-  const [notes, setNotes] = useState(c.clinical_notes ?? '');
+  // Until something is typed, the field follows the notes on the server.
+  const [draft, setDraft] = useState<string>();
+  const notes = draft ?? c.clinical_notes ?? '';
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<'saved' | 'failed'>();
   const open = c.status === 'scheduled' || c.status === 'in_progress';
@@ -171,7 +173,7 @@ function ConsultationCard({ request, consultation: c, now, onChanged }: CardProp
           }}
         >
           <label htmlFor={field}>{t.notes}</label>
-          <textarea id={field} rows={3} maxLength={5000} value={notes} aria-describedby={`${field}-seen`} onChange={(e) => setNotes(e.target.value)} />
+          <textarea id={field} rows={3} maxLength={5000} value={notes} aria-describedby={`${field}-seen`} onChange={(e) => setDraft(e.target.value)} />
           <p id={`${field}-seen`}>{t.notesSeen}</p>
           <button type="submit" className="tele__start" disabled={busy || notes.trim() === (c.clinical_notes ?? '')}>
             {t.save}

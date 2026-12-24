@@ -54,12 +54,16 @@ const en: typeof pt = {
 
 const copy = { pt, en };
 
+/** The button that was pressed is gone: whoever uses the keyboard goes on from the new heading. */
+const focusOn = (heading: HTMLElement | null) => heading?.focus();
+
 /** The conversations of one side, with what is unread, and the one that is open. */
 export function Messages({ request, side }: { request: TelemedicineRequest; side: Role }) {
   const t = useCopy(copy);
   const locale = useLocale();
   const title = useId();
   const [open, setOpen] = useState<Conversation>();
+  const [cameBack, setCameBack] = useState(false);
   const list = useLoad(useCallback(() => listConversations(request, side), [request, side]), 60_000);
 
   if (open)
@@ -70,13 +74,14 @@ export function Messages({ request, side }: { request: TelemedicineRequest; side
         conversation={open}
         onBack={() => {
           setOpen(undefined);
+          setCameBack(true);
           list.reload();
         }}
       />
     );
   return (
     <section className="tele" aria-labelledby={title}>
-      <h2 id={title}>{t.title}</h2>
+      <h2 id={title} tabIndex={-1} ref={cameBack ? focusOn : undefined}>{t.title}</h2>
       <LoadState load={list} />
       {list.data?.length === 0 && <p>{t.none[side]}</p>}
       {!!list.data?.length && (
@@ -135,7 +140,7 @@ function Thread({ request, conversation, onBack }: { request: TelemedicineReques
       <button type="button" className="tele__start" onClick={onBack}>
         {t.back}
       </button>
-      <h2 id={`${id}-title`}>{otherName(conversation)}</h2>
+      <h2 id={`${id}-title`} tabIndex={-1} ref={focusOn}>{otherName(conversation)}</h2>
       {me === 'patient' && <p>{t.urgent}</p>}
       <LoadState load={load} />
       {messages?.length === 0 && <p>{t.noMessages}</p>}
