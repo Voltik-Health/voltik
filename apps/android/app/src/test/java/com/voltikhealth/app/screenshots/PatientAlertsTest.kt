@@ -1,5 +1,6 @@
 package com.voltikhealth.app.screenshots
 
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -54,11 +55,21 @@ class PatientAlertsTest : ShotsBase() {
         openWithWarning()
         answer = { listOf(critical, warning) }
         compose.mainClock.advanceTimeBy(61_000)
-        compose.onNodeWithText("Alerta de teste").assertIsDisplayed()
+        compose.onNodeWithText("Glicemia baixa").assertIsDisplayed() // the full screen with the plan and 112
+        compose.onNodeWithText("Ligar 112").assertIsDisplayed()
         compose.onNodeWithText("Aviso de teste").assertDoesNotExist()
-        compose.onNodeWithText("Confirmar").performClick()
+        compose.onNodeWithText("Já tratei, avisar daqui a 15 min").performClick()
         compose.waitForIdle()
         assertEquals(listOf("c"), acknowledged)
+    }
+
+    @Test fun `the forecast never covers a very low glucose already on screen`() {
+        app(start = com.voltikhealth.app.ui.root.AlertsRoute, alerts = true)
+        compose.onNodeWithText("Ver um exemplo de valor muito baixo").performScrollTo().performClick()
+        compose.onNodeWithText("Glicemia baixa").assertIsDisplayed()
+        compose.mainClock.advanceTimeBy(16_000) // the forecast warning arrives
+        compose.onNodeWithText("Glicemia baixa").assertIsDisplayed()
+        compose.onNodeWithText("Ligar 112").assertIsDisplayed()
     }
 
     @Test fun `an alert confirmed while the pending ones are being asked does not open again`() {
@@ -66,12 +77,30 @@ class PatientAlertsTest : ShotsBase() {
         val network = CompletableDeferred<Unit>()
         answer = { network.await(); listOf(warning) } // answered before the confirmation reached the API
         compose.mainClock.advanceTimeBy(61_000)
-        compose.onNodeWithText("Confirmar").performClick()
+        compose.onNodeWithText("Já vi").performClick()
         compose.waitForIdle()
         network.complete(Unit)
         compose.mainClock.advanceTimeBy(2_000)
         compose.waitForIdle()
         compose.onNodeWithText("Aviso de teste").assertDoesNotExist()
         assertEquals(listOf("p"), acknowledged)
+    }
+
+    @Test fun `an alert opened from the list is confirmed too`() {
+        val data = DemoData(FIXED_CLOCK)
+        val repos = demoRepositories(data)
+        val alerts = object : AlertRepository by repos.alerts {
+            override suspend fun pending() = Result.success(if ("p" in acknowledged) emptyList() else listOf(warning))
+            override suspend fun acknowledge(id: String): Result<Alert> { acknowledged += id; return Result.success(warning.copy(pending = false)) }
+        }
+        val ready = RootState.Ready(data.user, data.patient, Role.Patient, SessionMode.Api, repos.copy(alerts = alerts))
+        set { AppShell(ready, NoRoot, FIXED_CLOCK, true, ThemeMode.Light, start = com.voltikhealth.app.ui.root.AlertsRoute, alerts = false) }
+        compose.waitForIdle()
+        compose.onNodeWithText("Aviso de teste").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Já vi").performClick()
+        compose.waitForIdle()
+        assertEquals(listOf("p"), acknowledged)
+        compose.onNodeWithText("Aviso de teste").assertDoesNotExist() // the list knows
     }
 }

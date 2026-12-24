@@ -19,7 +19,7 @@ import org.robolectric.annotation.GraphicsMode
 
 /**
  * The alert sheet suggests, never instructs, and logs nothing by itself (PR #15
- * review): "Confirmar" only acknowledges; carbohydrates are only offered to log for
+ * review): "Já vi" only acknowledges; carbohydrates are only offered to log for
  * a low, and a quantity is only suggested once glucose is very low (DVT-81).
  */
 @RunWith(AndroidJUnit4::class)
@@ -43,7 +43,7 @@ class AlertSheetTest : ShotsBase() {
         compose.onNodeWithText("Enviado às", substring = true).assertIsDisplayed()
         compose.onNodeWithText("Já comi").assertDoesNotExist()
         compose.onNodeWithText("Registar hidratos").assertIsDisplayed()
-        compose.onNodeWithText("Confirmar").performClick()
+        compose.onNodeWithText("Já vi").performClick()
         assertEquals(listOf("confirm"), calls)
     }
 
@@ -63,7 +63,7 @@ class AlertSheetTest : ShotsBase() {
         for (t in listOf("critical_high", "predicted_high", "sensor_disconnected")) {
             type = t
             compose.waitForIdle()
-            compose.onNodeWithText("Confirmar").assertIsDisplayed()
+            compose.onNodeWithText("Já vi").assertIsDisplayed()
             compose.onNodeWithText("Registar hidratos").assertDoesNotExist()
             compose.onNodeWithText("hidratos de absorção rápida", substring = true).assertDoesNotExist()
             compose.onNodeWithText("Já comi").assertDoesNotExist()
@@ -73,10 +73,10 @@ class AlertSheetTest : ShotsBase() {
     @Test fun `in the app, the example predicted low opens the sheet without "Já comi"`() {
         app(alerts = true)
         compose.mainClock.advanceTimeBy(16_000)
-        compose.onNodeWithText("Confirmar").assertIsDisplayed()
+        compose.onNodeWithText("Já vi").assertIsDisplayed()
         compose.onNodeWithText("Já comi").assertDoesNotExist()
-        compose.onNodeWithText("Confirmar").performClick()
+        compose.onNodeWithText("Já vi").performClick()
         compose.mainClock.advanceTimeBy(500)
-        compose.onNodeWithText("Alerta confirmado. Volte a medir daqui a 15 minutos.").assertIsDisplayed()
+        compose.onNodeWithText("Visto. Volte a medir daqui a 15 minutos.").assertIsDisplayed()
     }
 }

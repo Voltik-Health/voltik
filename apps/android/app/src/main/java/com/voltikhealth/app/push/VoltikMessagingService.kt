@@ -1,12 +1,20 @@
 package com.voltikhealth.app.push
 
+import androidx.appcompat.app.AppCompatDelegate
 import com.google.firebase.messaging.FirebaseMessagingService
 import com.google.firebase.messaging.RemoteMessage
 import com.voltikhealth.app.VoltikApplication
+import com.voltikhealth.app.data.repo.alertMessage
+import com.voltikhealth.app.data.repo.alertTitle
+import com.voltikhealth.app.domain.AppLanguage
+import com.voltikhealth.app.domain.UserPrefs
+import com.voltikhealth.app.domain.inText
+import java.time.LocalTime
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeoutOrNull
@@ -32,12 +40,23 @@ class VoltikMessagingService : FirebaseMessagingService() {
             data["alert_id"]?.let { Notifications.cancel(this, it) }
             return
         }
+        // The API writes in Portuguese; with the app in English the notification is in English too.
+        val chosen = AppCompatDelegate.getApplicationLocales().takeIf { !it.isEmpty }?.get(0) ?: resources.configuration.locales[0]
+        AppLanguage.english = chosen?.language == "en"
+        val type = data["alert_type"].orEmpty()
+        val prefs = runBlocking { withTimeoutOrNull(1_000) { container.session.prefs.first() } } ?: UserPrefs()
+        // Turned off by the person ("Avisos"). The alert is still in the app; the critical ones cannot be turned off.
+        if (type == "predicted_low" && !prefs.warnFalling || type == "sensor_disconnected" && !prefs.warnSensor) return
         val title = data["title"] ?: message.notification?.title ?: return
         val body = data["body"] ?: message.notification?.body ?: ""
         val id = data["alert_id"] ?: message.messageId ?: title
         // A predicted low comes before the low, often at night: it rings like a critical alert.
         val loud = data["severity"] == "critical" || data["alert_type"] == "predicted_low"
-        Notifications.showAlert(this, id, title, body, critical = loud)
+        val hour = LocalTime.now(container.clock).hour
+        Notifications.showAlert(
+            this, id, prefs.units.glucose.inText(alertTitle(type, title)), prefs.units.glucose.inText(alertMessage(type, body)), critical = loud,
+            hideOnLockScreen = prefs.hideOnLockScreen, quiet = prefs.quietNights && (hour >= 23 || hour < 7),
+        )
     }
 
     /** Firebase rotated this phone's token: tell the API, if someone is signed in. See PushRegistrar on why tokens, not FIDs. */

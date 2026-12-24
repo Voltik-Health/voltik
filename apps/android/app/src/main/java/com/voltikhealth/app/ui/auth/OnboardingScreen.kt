@@ -17,23 +17,28 @@ import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.SelectableDates
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.toMutableStateList
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.voltikhealth.app.BuildConfig
 import com.voltikhealth.app.R
@@ -55,20 +60,24 @@ import com.voltikhealth.app.ui.kit.VButton
 import com.voltikhealth.app.ui.kit.VCard
 import com.voltikhealth.app.ui.kit.VSwitch
 import com.voltikhealth.app.ui.kit.longDate
+import com.voltikhealth.app.ui.kit.s
+import com.voltikhealth.app.ui.patient.LimitCards
+import com.voltikhealth.app.ui.patient.PlanFields
 import com.voltikhealth.app.ui.theme.VoltikTheme
-import kotlinx.coroutines.launch
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
+import kotlin.math.max
+import kotlinx.coroutines.launch
 
 /**
- * First use after signing in with the API as a patient, in two steps: the diabetes
- * (what the alerts and the time in range need) and the two mandatory consents (terms
+ * First use after signing in with the API as a patient: the diabetes, the limits, the
+ * plan for a low (it can be written later) and the two mandatory consents (terms
  * of service and processing of health data, GDPR art. 9). Ends with POST /v1/me/patient.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun OnboardingScreen(firstName: String, onSubmit: suspend (NewPatient) -> Result<Unit>, onSignOut: () -> Unit) {
+fun OnboardingScreen(firstName: String, onSubmit: suspend (NewPatient) -> Result<Unit>, onSignOut: () -> Unit, onPlan: (List<String>) -> Unit = {}) {
     var step by rememberSaveable { mutableIntStateOf(0) }
     var birthEpochDay by rememberSaveable { mutableStateOf<Long?>(null) }
     var diabetes by rememberSaveable { mutableStateOf<DiabetesType?>(null) }
@@ -78,6 +87,7 @@ fun OnboardingScreen(firstName: String, onSubmit: suspend (NewPatient) -> Result
     var targetMax by rememberSaveable { mutableIntStateOf(180) }
     var acceptTerms by rememberSaveable { mutableStateOf(false) }
     var acceptHealth by rememberSaveable { mutableStateOf(false) }
+    val plan = rememberSaveable(saver = listSaver({ it.toList() }, { it.toMutableStateList() })) { mutableStateListOf("", "", "") }
     var picking by remember { mutableStateOf(false) }
     var submitting by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<Throwable?>(null) }
@@ -90,10 +100,10 @@ fun OnboardingScreen(firstName: String, onSubmit: suspend (NewPatient) -> Result
         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             if (step > 0) VButton(stringResource(R.string.action_back), { step-- }, variant = BtnVariant.Ghost, small = true, icon = VoltikIcons.Back)
             else VButton(stringResource(R.string.action_sign_out), onSignOut, variant = BtnVariant.Ghost, small = true, icon = VoltikIcons.Logout)
-            Text(stringResource(R.string.onboarding_step, step + 1, 2), Modifier.weight(1f).padding(end = 8.dp), style = VoltikTheme.type.bodyMd.copy(color = VoltikTheme.colors.textMuted), textAlign = androidx.compose.ui.text.style.TextAlign.End)
+            Text(stringResource(R.string.onboarding_step, step + 1, 4), Modifier.weight(1f).padding(end = 8.dp), style = VoltikTheme.type.bodyMd.copy(color = VoltikTheme.colors.textMuted), textAlign = androidx.compose.ui.text.style.TextAlign.End)
         }
         Column(
-            Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp),
+            Modifier.weight(1f).fillMaxWidth().verticalScroll(key(step) { rememberScrollState() }).padding(horizontal = 20.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Column(Modifier.widthIn(max = 520.dp).fillMaxWidth()) {
@@ -120,15 +130,16 @@ fun OnboardingScreen(firstName: String, onSubmit: suspend (NewPatient) -> Result
                             ChoiceCard(therapy == t, { therapy = if (therapy == t) null else t }) { Body(therapyLabel(t), size = 18, bold = true) }
                         }
                     }
-                    Sect(stringResource(R.string.profile_target))
-                    Body(stringResource(R.string.target_low), Modifier.padding(bottom = 6.dp), size = 16, bold = true)
-                    Stepper("$targetMin", stringResource(R.string.unit_mgdl), { targetMin = (targetMin - 5).coerceAtLeast(60) }, { targetMin = (targetMin + 5).coerceAtMost(targetMax - 20) }, Modifier.padding(bottom = 14.dp))
-                    Body(stringResource(R.string.target_high), Modifier.padding(bottom = 6.dp), size = 16, bold = true)
-                    Stepper("$targetMax", stringResource(R.string.unit_mgdl), { targetMax = (targetMax - 5).coerceAtLeast(targetMin + 20) }, { targetMax = (targetMax + 5).coerceAtMost(245) }, Modifier.padding(bottom = 10.dp))
-                    Note(VoltikIcons.Target, stringResource(R.string.onboarding_target_note))
-
                     Sect(stringResource(R.string.field_occupation))
                     Field(stringResource(R.string.field_occupation_why), occupation, { occupation = it.take(80) }, placeholder = stringResource(R.string.field_occupation_hint))
+                } else if (step == 1) {
+                    Display(s(R.string.limits_title), 28, Modifier.padding(top = 6.dp, bottom = 10.dp).semantics { heading() })
+                    LimitCards(targetMin, targetMax, 245) { a, b -> targetMin = a; targetMax = b }
+                } else if (step == 2) {
+                    Display(s(R.string.plan_low), 28, Modifier.padding(top = 6.dp, bottom = 4.dp).semantics { heading() })
+                    Muted(s(R.string.plan_start), Modifier.padding(bottom = 14.dp), size = 17)
+                    PlanFields(plan, title = false)
+                    Note(VoltikIcons.Doctor, s(R.string.plan_later))
                 } else {
                     Display(stringResource(R.string.onboarding_consent_title), 28, Modifier.padding(top = 6.dp, bottom = 4.dp).semantics { heading() })
                     Muted(stringResource(R.string.onboarding_consent_body), Modifier.padding(bottom = 14.dp), size = 17)
@@ -152,15 +163,16 @@ fun OnboardingScreen(firstName: String, onSubmit: suspend (NewPatient) -> Result
                 }
             }
         }
-        val canContinue = if (step == 0) birthEpochDay != null && diabetes != null else acceptTerms && acceptHealth
+        val canContinue = when (step) { 0 -> birthEpochDay != null && diabetes != null; 3 -> acceptTerms && acceptHealth; else -> true }
         VButton(
-            stringResource(if (step == 0) R.string.action_continue else R.string.onboarding_create),
+            stringResource(if (step < 3) R.string.action_continue else R.string.onboarding_create),
             {
-                if (step == 0) step = 1 else {
+                if (step < 3) step++ else {
                     submitting = true
                     error = null
                     scope.launch {
-                        onSubmit(NewPatient(LocalDate.ofEpochDay(birthEpochDay!!), diabetes!!, therapy, occupation.ifBlank { null }, targetMin, targetMax)).onFailure { error = it }
+                        onSubmit(NewPatient(LocalDate.ofEpochDay(birthEpochDay!!), diabetes!!, therapy, occupation.ifBlank { null }, targetMin, targetMax))
+                            .onSuccess { onPlan(plan.map { it.trim() }.filter { it.isNotEmpty() }) }.onFailure { error = it }
                         submitting = false
                     }
                 }

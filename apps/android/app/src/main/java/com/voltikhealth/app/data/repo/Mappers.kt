@@ -3,40 +3,46 @@ package com.voltikhealth.app.data.repo
 import com.voltikhealth.app.data.api.ActivityDto
 import com.voltikhealth.app.data.api.AlertDto
 import com.voltikhealth.app.data.api.ClinicalReportDto
-import com.voltikhealth.app.data.api.InsulinLogDto
-import com.voltikhealth.app.data.api.MealDto
 import com.voltikhealth.app.data.api.DeviceDto
 import com.voltikhealth.app.data.api.GlucosePredictionDto
 import com.voltikhealth.app.data.api.GlucoseReadingDto
+import com.voltikhealth.app.data.api.InsulinLogDto
 import com.voltikhealth.app.data.api.MeDto
+import com.voltikhealth.app.data.api.MealDto
 import com.voltikhealth.app.data.api.PatientDto
 import com.voltikhealth.app.domain.ActivityEntry
 import com.voltikhealth.app.domain.Alert
 import com.voltikhealth.app.domain.AlertItem
 import com.voltikhealth.app.domain.AlertLevel
+import com.voltikhealth.app.domain.AlertSeverity
+import com.voltikhealth.app.domain.AppLanguage
+import com.voltikhealth.app.domain.Device
+import com.voltikhealth.app.domain.DeviceKind
+import com.voltikhealth.app.domain.DeviceStatus
+import com.voltikhealth.app.domain.DiabetesType
 import com.voltikhealth.app.domain.DiaryItem
+import com.voltikhealth.app.domain.GlucoseReading
 import com.voltikhealth.app.domain.InsulinDose
 import com.voltikhealth.app.domain.InsulinKind
 import com.voltikhealth.app.domain.Intensity
 import com.voltikhealth.app.domain.MealSlot
-import com.voltikhealth.app.domain.PeriodStats
-import com.voltikhealth.app.domain.Report
-import com.voltikhealth.app.domain.AlertSeverity
-import com.voltikhealth.app.domain.DiabetesType
-import com.voltikhealth.app.domain.Device
-import com.voltikhealth.app.domain.DeviceKind
-import com.voltikhealth.app.domain.DeviceStatus
-import com.voltikhealth.app.domain.GlucoseReading
 import com.voltikhealth.app.domain.Patient
+import com.voltikhealth.app.domain.PeriodStats
 import com.voltikhealth.app.domain.Prediction
 import com.voltikhealth.app.domain.ProfileType
 import com.voltikhealth.app.domain.ReadingSource
+import com.voltikhealth.app.domain.Report
 import com.voltikhealth.app.domain.Therapy
 import com.voltikhealth.app.domain.Thresholds
 import com.voltikhealth.app.domain.Trend
 import com.voltikhealth.app.domain.User
+import com.voltikhealth.app.domain.tr
 import java.time.Instant
 import java.time.LocalDate
+import java.time.LocalTime
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 
 // From the API's JSON (snake_case strings) to the app's types. Unknown enum values
 // become Unknown instead of crashing, so a newer API never breaks an older app.
@@ -56,6 +62,7 @@ internal fun MeDto.toUser() = User(
             else -> ProfileType.Unknown
         }
     }.toSet(),
+    phone = phone,
 )
 
 internal fun PatientDto.toPatient() = Patient(
@@ -64,6 +71,9 @@ internal fun PatientDto.toPatient() = Patient(
     therapy = Therapy.from(currentTherapy),
     occupation = occupation,
     thresholds = Thresholds(targetMin, targetMax, criticalLow, criticalHigh),
+    gender = com.voltikhealth.app.domain.Gender.from(gender),
+    weightKg = weightKg,
+    heightCm = heightCm,
 )
 
 internal fun GlucoseReadingDto.toReading() = GlucoseReading(
@@ -96,6 +106,39 @@ internal fun GlucosePredictionDto.toPrediction() = Prediction(
     createdAt = Instant.parse(createdAt),
 )
 
+/**
+ * The API writes its alerts in Portuguese only. In English the app says the same in its
+ * own words, from the kind of alert, so the two languages never mix on screen.
+ */
+fun alertTitle(type: String, fromApi: String): String = if (!AppLanguage.english) fromApi else when (type) {
+    "critical_low" -> "Very low glucose"
+    "predicted_low" -> "Risk of low glucose"
+    "critical_high" -> "Very high glucose"
+    "predicted_high" -> "Risk of high glucose"
+    "sensor_disconnected" -> "Sensor disconnected"
+    else -> "Voltik alert"
+}
+
+fun alertMessage(type: String, fromApi: String): String {
+    if (!AppLanguage.english) return fromApi
+    val value = Regex("""\d{2,3}(?=(?:\s| )*mg/dL)""").find(fromApi)?.value
+    return when (type) {
+        "critical_low" -> if (value != null) "Your glucose is $value mg/dL." else "Your glucose is very low."
+        "predicted_low" -> if (value != null) "The experimental forecast for the next 30 minutes is about $value mg/dL." else "Your glucose may drop below your range in the next 30 minutes."
+        "critical_high" -> if (value != null) "Your glucose is $value mg/dL." else "Your glucose is very high."
+        "predicted_high" -> "Your glucose may rise above your range in the next 30 minutes."
+        "sensor_disconnected" -> "There are no new readings from the sensor."
+        else -> "Open Voltik to see what happened."
+    }
+}
+
+private fun alertAction(type: String): String? = when (type) {
+    "critical_low", "predicted_low" -> "Check with a finger-prick and follow the plan for lows agreed with your doctor."
+    "critical_high", "predicted_high" -> "Check with a finger-prick and follow the plan agreed with your doctor."
+    "sensor_disconnected" -> "Bring the phone close to the sensor."
+    else -> null
+}
+
 internal fun AlertDto.toAlert() = Alert(
     id = id,
     type = alertType,
@@ -104,9 +147,9 @@ internal fun AlertDto.toAlert() = Alert(
         "warning" -> AlertSeverity.Warning
         else -> AlertSeverity.Info
     },
-    title = title,
-    message = message,
-    suggestedAction = suggestedAction,
+    title = alertTitle(alertType, title),
+    message = alertMessage(alertType, message),
+    suggestedAction = if (AppLanguage.english && suggestedAction != null) alertAction(alertType) else suggestedAction,
     triggeredAt = Instant.parse(triggeredAt),
     pending = ackStatus == "pending",
 )
@@ -132,6 +175,8 @@ internal fun DeviceDto.toDevice() = Device(
     batteryPercent = batteryPercent,
     lastSyncedAt = lastSyncedAt?.let(Instant::parse),
     sensorExpiresAt = sensorExpiresAt?.let(Instant::parse),
+    startedAt = firstReadingAt?.let(Instant::parse),
+    serial = serialOrMac,
 )
 
 internal fun Alert.toAlertItem() = AlertItem(
@@ -167,11 +212,14 @@ internal fun apiMealType(slot: MealSlot): String = when (slot) {
  * Each item of a meal becomes a diary line. The id is the meal's: "Comi isto"
  * confirms the whole planned meal (POST /v1/me/meals/{id}/eaten).
  */
-internal fun MealDto.toDiaryItems(): List<DiaryItem> {
+internal fun MealDto.toDiaryItems(zone: ZoneId = ZoneId.systemDefault()): List<DiaryItem> {
     val eaten = status == "eaten"
-    if (items.isEmpty()) return listOf(DiaryItem(id, "Refeição", 1.0, "dose", totalCarbsG, eaten))
+    val at = eatenAt?.let(Instant::parse)
+        ?: plannedTime?.let { t -> runCatching { LocalDate.parse(mealDate).atTime(LocalTime.parse(t.take(5))).atZone(zone).toInstant() }.getOrNull() }
+    // Only carbohydrates: the quantity is the grams. A dish of the person's own has its name in the notes.
+    if (items.isEmpty()) return listOf(DiaryItem(id, notes?.takeIf { it.isNotBlank() } ?: tr("Refeição", "Meal"), totalCarbsG, "g", totalCarbsG, eaten, at))
     return items.filter { it.isEaten || !eaten }.map {
-        DiaryItem(id, it.foodName, it.servingQuantity, it.servingDescription, it.carbsG, eaten)
+        DiaryItem(id, it.foodName, it.servingQuantity, it.servingDescription, it.carbsG, eaten, at, it.id, it.servingId)
     }
 }
 
@@ -200,33 +248,39 @@ internal fun ActivityDto.toActivity() = ActivityEntry(
     },
 )
 
-private val MON = listOf("jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez")
-private val MONL = listOf("janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro")
+private fun day(d: LocalDate): String = DateTimeFormatter.ofPattern("d MMM", if (AppLanguage.english) Locale.UK else Locale.forLanguageTag("pt-PT")).format(d).replace(".", "")
+private fun month(d: LocalDate): String = d.month.getDisplayName(java.time.format.TextStyle.FULL_STANDALONE, if (AppLanguage.english) Locale.UK else Locale.forLanguageTag("pt-PT"))
 
-/** "Semana de 16 a 22 nov", "Mês de outubro": the API's reports are in Portuguese. */
-internal fun reportTitle(periodType: String, start: LocalDate, end: LocalDate): String = when {
-    periodType == "month" || periodType == "monthly" -> "Mês de ${MONL[start.monthValue - 1]}"
-    periodType == "day" -> "${start.dayOfMonth} ${MON[start.monthValue - 1]}"
-    periodType == "custom" && start.month == end.month -> "${start.dayOfMonth} a ${end.dayOfMonth} ${MON[end.monthValue - 1]}"
-    periodType == "custom" -> "${start.dayOfMonth} ${MON[start.monthValue - 1]} a ${end.dayOfMonth} ${MON[end.monthValue - 1]}"
-    start.month == end.month -> "Semana de ${start.dayOfMonth} a ${end.dayOfMonth} ${MON[end.monthValue - 1]}"
-    else -> "Semana de ${start.dayOfMonth} ${MON[start.monthValue - 1]} a ${end.dayOfMonth} ${MON[end.monthValue - 1]}"
+/** "Semana de 16 a 22 nov" / "Week of 16 to 22 Nov", "Mês de outubro" / "October". */
+internal fun reportTitle(periodType: String, start: LocalDate, end: LocalDate): String {
+    val range = (if (start.month == end.month) "${start.dayOfMonth}" else day(start)) + tr(" a ", " to ") + day(end)
+    return when (periodType) {
+        "month", "monthly" -> tr("Mês de ${month(start)}", month(start))
+        "day" -> day(start)
+        "custom" -> range
+        else -> tr("Semana de $range", "Week of $range")
+    }
 }
 
 internal fun ClinicalReportDto.toReport(): Report {
     val tir = timeInRange.toInt()
-    val stats = PeriodStats(tir, mean, hypoEpisodes, hyperEpisodes)
-    val gmiText = gmi?.let { "; GMI estimado ${"%.1f".format(java.util.Locale.ROOT, it).replace('.', ',')}%" } ?: ""
+    val stats = PeriodStats(tir, mean, hypoEpisodes, hyperEpisodes, timeBelowRange.toInt(), 100 - tir - timeBelowRange.toInt())
+    val gmiText = gmi?.let {
+        val n = "%.1f".format(Locale.ROOT, it)
+        tr("; GMI estimado ${n.replace('.', ',')}%", "; estimated GMI $n%")
+    } ?: ""
     return Report(
         id = id,
         title = reportTitle(periodType, LocalDate.parse(startDate), LocalDate.parse(endDate)),
         stats = stats,
-        simple = listOfNotNull(irisSummary, workImpact).ifEmpty { listOf("Esteve **$tir% do tempo** dentro do seu intervalo.") },
+        simple = listOfNotNull(irisSummary, workImpact).ifEmpty { listOf(tr("Esteve **$tir% do tempo** dentro do seu intervalo.", "You were in range **$tir% of the time**.")) },
         technical = listOfNotNull(
-            "TIR 70–180 mg/dL: $tir% (TBR: ${timeBelowRange.toInt()}%; TAR: ${timeAboveRange.toInt()}%). Glicemia média $mean mg/dL$gmiText.",
-            "$hypoEpisodes episódios de hipoglicemia e $hyperEpisodes de hiperglicemia no período.",
+            "TIR 70–180 mg/dL: $tir% (TBR: ${timeBelowRange.toInt()}%; TAR: ${timeAboveRange.toInt()}%). " +
+                tr("Glicemia média", "Mean glucose") + " $mean mg/dL$gmiText.",
+            tr("$hypoEpisodes episódios de hipoglicemia e $hyperEpisodes de hiperglicemia no período.", "$hypoEpisodes hypoglycaemia and $hyperEpisodes hyperglycaemia episodes in the period."),
             workImpact,
         ),
         lowCoverage = lowCoverage,
+        from = LocalDate.parse(startDate), to = LocalDate.parse(endDate),
     )
 }

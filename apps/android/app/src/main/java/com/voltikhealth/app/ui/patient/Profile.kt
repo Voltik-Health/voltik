@@ -1,373 +1,387 @@
 package com.voltikhealth.app.ui.patient
 
+import android.content.Intent
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.voltikhealth.app.R
+import com.voltikhealth.app.data.api.AppError
+import com.voltikhealth.app.data.repo.api
 import com.voltikhealth.app.domain.CarePermission
-import com.voltikhealth.app.domain.DeviceKind
-import com.voltikhealth.app.domain.DeviceStatus
+import com.voltikhealth.app.domain.Caregiver
 import com.voltikhealth.app.domain.EmergencyContact
+import com.voltikhealth.app.domain.Patient
+import com.voltikhealth.app.domain.Role
+import com.voltikhealth.app.domain.SavedContact
 import com.voltikhealth.app.domain.Thresholds
+import com.voltikhealth.app.domain.User
 import com.voltikhealth.app.domain.initialsOf
+import com.voltikhealth.app.domain.step
 import com.voltikhealth.app.ui.auth.diabetesFull
-import com.voltikhealth.app.ui.common.AccountBlock
-import com.voltikhealth.app.ui.common.ProfileHead
+import com.voltikhealth.app.ui.auth.therapyLabel
+import com.voltikhealth.app.ui.common.SignOutAndNotice
+import com.voltikhealth.app.ui.common.firstName
+import com.voltikhealth.app.ui.common.lookRows
+import com.voltikhealth.app.ui.common.rememberCanNotify
+import com.voltikhealth.app.ui.common.rememberContacts
 import com.voltikhealth.app.ui.icons.VoltikIcons
 import com.voltikhealth.app.ui.kit.Avatar
-import com.voltikhealth.app.ui.kit.BackHeader
 import com.voltikhealth.app.ui.kit.Body
 import com.voltikhealth.app.ui.kit.BtnVariant
-import com.voltikhealth.app.ui.kit.Chip
-import com.voltikhealth.app.ui.kit.ChipKind
-import com.voltikhealth.app.ui.kit.ChoiceCard
 import com.voltikhealth.app.ui.kit.Display
-import com.voltikhealth.app.ui.kit.Estimate
+import com.voltikhealth.app.ui.kit.EmptyState
 import com.voltikhealth.app.ui.kit.Field
-import com.voltikhealth.app.ui.kit.Li
+import com.voltikhealth.app.ui.kit.IconCircle
 import com.voltikhealth.app.ui.kit.LeadIcon
+import com.voltikhealth.app.ui.kit.Li
 import com.voltikhealth.app.ui.kit.ListEmpty
-import com.voltikhealth.app.ui.kit.LocalToaster
+import com.voltikhealth.app.ui.kit.Load
+import com.voltikhealth.app.ui.kit.Loadable
 import com.voltikhealth.app.ui.kit.Loaded
+import com.voltikhealth.app.ui.kit.LocalToaster
+import com.voltikhealth.app.ui.kit.LocalUnits
 import com.voltikhealth.app.ui.kit.Muted
 import com.voltikhealth.app.ui.kit.Note
-import com.voltikhealth.app.ui.kit.ScrollBody
+import com.voltikhealth.app.ui.kit.Page
+import com.voltikhealth.app.ui.kit.PickChips
+import com.voltikhealth.app.ui.kit.RadioRow
 import com.voltikhealth.app.ui.kit.Sect
 import com.voltikhealth.app.ui.kit.Sheet
-import com.voltikhealth.app.ui.kit.StatusDot
-import com.voltikhealth.app.ui.kit.Stepper
+import com.voltikhealth.app.ui.kit.StepNumber
 import com.voltikhealth.app.ui.kit.Tag
 import com.voltikhealth.app.ui.kit.VButton
 import com.voltikhealth.app.ui.kit.VCard
 import com.voltikhealth.app.ui.kit.VList
-import com.voltikhealth.app.ui.kit.VSwitch
-import com.voltikhealth.app.ui.kit.ago
+import com.voltikhealth.app.ui.kit.VListScope
+import com.voltikhealth.app.ui.kit.dial
+import com.voltikhealth.app.ui.kit.glucoseNumber
+import com.voltikhealth.app.ui.kit.glucoseText
+import com.voltikhealth.app.ui.kit.glucoseUnit
 import com.voltikhealth.app.ui.kit.rememberLoad
+import com.voltikhealth.app.ui.kit.s
+import com.voltikhealth.app.ui.root.AppEnv
 import com.voltikhealth.app.ui.root.CaregiversRoute
 import com.voltikhealth.app.ui.root.DevicesRoute
 import com.voltikhealth.app.ui.root.EmergencyRoute
 import com.voltikhealth.app.ui.root.LocalEnv
 import com.voltikhealth.app.ui.root.PersonalDataRoute
+import com.voltikhealth.app.ui.root.PlanRoute
 import com.voltikhealth.app.ui.root.SubscriptionRoute
 import com.voltikhealth.app.ui.root.TargetRoute
+import com.voltikhealth.app.ui.root.WarningsRoute
 import com.voltikhealth.app.ui.theme.VoltikTheme
+import java.time.Clock
 import kotlinx.coroutines.launch
 
+/** What each access lets the person see, in plain words. */
 @Composable
-fun permissionName(p: CarePermission): String = stringResource(
-    when (p) {
-        CarePermission.AlertsOnly -> R.string.perm_alerts
-        CarePermission.AlertsAndValues -> R.string.perm_alerts_values
-        CarePermission.Full -> R.string.perm_full
-    },
-)
+fun permissionName(p: CarePermission): String = when (p) {
+    CarePermission.AlertsOnly -> s(R.string.perm_alerts)
+    CarePermission.AlertsAndValues -> s(R.string.perm_alerts_values)
+    CarePermission.Full -> s(R.string.perm_full)
+}
 
-/** "Perfil" of the patient: the entries of the prototype, then account and app settings. */
+@Composable
+private fun permissionInvite(p: CarePermission): String = when (p) {
+    CarePermission.AlertsOnly -> s(R.string.perm_alerts_sub)
+    CarePermission.AlertsAndValues -> s(R.string.perm_values_sub)
+    CarePermission.Full -> s(R.string.perm_full_sub)
+}
+
+@Composable
+private fun permissionSees(p: CarePermission): String = when (p) {
+    CarePermission.AlertsOnly -> s(R.string.sees_alerts)
+    CarePermission.AlertsAndValues -> s(R.string.sees_values)
+    CarePermission.Full -> s(R.string.sees_all)
+}
+
+/** "Perfil": the person and the sensor first, then what protects them, then the app. */
 @Composable
 fun ProfileScreen() {
     val env = LocalEnv.current
-    val data = rememberLoad { env.repos.circle.personalData() }
-    val sos = rememberLoad { env.repos.circle.emergencyContacts() }
-    val carers = rememberLoad { env.repos.circle.caregivers() }
-    val sub = rememberLoad { env.repos.circle.subscription() }
+    val contacts = rememberContacts()
+    val carers = rememberLoad(env.requests.version) { env.repos.circle.caregivers() }
+    val plan = rememberLoad { env.repos.circle.subscription() }
+    val (devices, now) = rememberDevices()
     val t = env.thresholds
-    Column(Modifier.fillMaxSize()) {
-        BackHeader(stringResource(R.string.tab_profile)) { env.back() }
-        ScrollBody {
-            ProfileHead()
-            val p = data.value
-            val soon = stringResource(R.string.soon_short)
-            VList {
-                row {
-                    Li(
-                        stringResource(R.string.profile_personal),
-                        p?.let { listOfNotNull(it.age?.let { a -> stringResource(R.string.age_years, a) }, it.occupation, it.diabetesType?.let { d -> diabetesFull(d) }).joinToString(" · ") } ?: "…",
-                        lead = { LeadIcon(VoltikIcons.User) }, onClick = { env.go(PersonalDataRoute) },
-                    )
-                }
-                row { Li(stringResource(R.string.profile_target), stringResource(R.string.range_text, t.targetMin, t.targetMax), lead = { LeadIcon(VoltikIcons.Target) }, onClick = { env.go(TargetRoute) }) }
-                row {
-                    Li(
-                        stringResource(R.string.profile_sos),
-                        sos.value?.firstOrNull()?.let { "${it.name} (${it.relation.lowercase()})" } ?: if (sos.value != null) stringResource(R.string.sos_none_short) else soon,
-                        lead = { LeadIcon(VoltikIcons.Heart) }, onClick = { env.go(EmergencyRoute) },
-                    )
-                }
-                row { Li(stringResource(R.string.profile_caregivers), carers.value?.let { stringResource(R.string.caregivers_count, it.size) } ?: soon, lead = { LeadIcon(VoltikIcons.Users) }, onClick = { env.go(CaregiversRoute) }) }
-                row { Li(stringResource(R.string.profile_devices), stringResource(R.string.profile_devices_sub), lead = { LeadIcon(VoltikIcons.Sensor) }, onClick = { env.go(DevicesRoute) }) }
-                row { Li(stringResource(R.string.profile_subscription), sub.value?.planName ?: soon, lead = { LeadIcon(VoltikIcons.Card) }, onClick = { env.go(SubscriptionRoute) }) }
+    Page(s(R.string.tab_profile), { env.back() }) {
+        ProfileCard(
+            env.ready.user.fullName, com.voltikhealth.app.domain.initialsOf(env.ready.user.fullName),
+            listOfNotNull(env.patient?.diabetesType?.let { diabetesFull(it) }, env.patient?.therapy?.let { therapyLabel(it) }).joinToString("\n").replace(Regex(" (?=\\d)"), "\u00A0"), // "tipo 1" never splits
+        )
+        VList(Modifier.padding(top = 14.dp)) {
+            personalRow(env)
+            row { Li(s(R.string.devices_title), devices.value?.let { sensorLine(it, now) }, lead = { LeadIcon(VoltikIcons.Sensor) }, onClick = { env.go(DevicesRoute) }) }
+            row {
+                Li(
+                    s(R.string.profile_caregivers),
+                    carers.value?.let { if (it.isEmpty()) s(R.string.people_none) else if (it.size == 1) s(R.string.people_one) else s(R.string.people_many, it.size) } ?: soonText(carers),
+                    lead = { LeadIcon(VoltikIcons.Users) }, onClick = { env.go(CaregiversRoute) },
+                )
             }
-            AccountBlock()
+        }
+        Sect(s(R.string.profile_safety))
+        VList {
+            row { Li(s(R.string.plan_title), if (env.planLow.isEmpty()) s(R.string.plan_missing) else s(R.string.plan_what), lead = { LeadIcon(VoltikIcons.Doc) }, onClick = { env.go(PlanRoute()) }) }
+            row { Li(s(R.string.profile_sos), contacts.joinToString(", ") { firstName(it.name) }.ifEmpty { s(R.string.sos_none_short) }, lead = { LeadIcon(VoltikIcons.Phone) }, onClick = { env.go(EmergencyRoute) }) }
+            row { Li(s(R.string.profile_target), s(R.string.range_text, glucoseNumber(t.targetMin), glucoseText(t.targetMax)), lead = { LeadIcon(VoltikIcons.Target) }, onClick = { env.go(TargetRoute) }) }
+            row { Li(s(R.string.warnings_title), if (!rememberCanNotify()) s(R.string.notif_off_short) else if (env.prefs.quietNights) s(R.string.quiet_on) else s(R.string.quiet_off), lead = { LeadIcon(VoltikIcons.Bell) }, onClick = { env.go(WarningsRoute) }) }
+        }
+        Sect(s(R.string.profile_app))
+        VList {
+            lookRows(env)
+            row { Li(s(R.string.profile_subscription), plan.value?.planName ?: soonText(plan), lead = { LeadIcon(VoltikIcons.Card) }, onClick = { env.go(SubscriptionRoute) }) }
+        }
+        SignOutAndNotice()
+    }
+}
+
+/** "Disponível em breve" only when the API does not have it yet, not while it loads. */
+@Composable
+private fun soonText(load: com.voltikhealth.app.ui.kit.Loadable<*>): String? =
+    if ((load.state as? com.voltikhealth.app.ui.kit.Load.Failed)?.error is com.voltikhealth.app.data.api.AppError.NotFound) s(R.string.soon_short) else null
+
+/** Who is using the app, at the top of every profile. Touching it opens "Dados pessoais". */
+@Composable
+fun ProfileCard(name: String, initials: String, subtitle: String, navy: Boolean = false) {
+    val env = LocalEnv.current
+    VCard(padding = 16.dp, onClick = { env.go(PersonalDataRoute) }) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            Avatar(initials, 62.dp, navy = navy)
+            Column(Modifier.weight(1f)) {
+                Display(name, 21)
+                if (subtitle.isNotEmpty()) Muted(subtitle, size = 16)
+            }
+            Icon(VoltikIcons.Chev, null, Modifier.size(20.dp), tint = VoltikTheme.colors.textMuted)
         }
     }
 }
 
-/** "Dados pessoais": what the account and the patient profile say; account deletion. */
-@Composable
-fun PersonalDataScreen() {
-    val env = LocalEnv.current
-    val load = rememberLoad { env.repos.circle.personalData() }
-    var confirm by remember { mutableStateOf(false) }
-    var deleting by remember { mutableStateOf(false) }
-    val scope = rememberCoroutineScope()
-    val toaster = LocalToaster.current
-    val failed = stringResource(R.string.error_server_title)
-    Column(Modifier.fillMaxSize()) {
-        BackHeader(stringResource(R.string.profile_personal)) { env.back() }
-        ScrollBody {
-            Loaded(load) { p ->
-                VList(Modifier.padding(bottom = 14.dp)) {
-                    row { Li(stringResource(R.string.data_name), p.name) }
-                    p.age?.let { row { Li(stringResource(R.string.data_age), stringResource(R.string.age_years, it)) } }
-                    p.occupation?.let { row { Li(stringResource(R.string.data_job), it) } }
-                    p.diabetesType?.let { row { Li(stringResource(R.string.field_diabetes_type), diabetesFull(it)) } }
-                    p.company?.let { row { Li(stringResource(R.string.data_company), it) } }
-                    row { Li(stringResource(R.string.profile_account), p.account) }
-                }
-                Note(VoltikIcons.Lock, stringResource(R.string.data_note), Modifier.padding(bottom = 14.dp))
-                VButton(stringResource(R.string.delete_account), { confirm = true }, variant = BtnVariant.Danger, full = true, icon = VoltikIcons.Trash, loading = deleting)
-            }
-        }
-    }
-    if (confirm) {
-        AlertDialog(
-            onDismissRequest = { confirm = false },
-            title = { Text(stringResource(R.string.delete_title)) },
-            text = { Text(stringResource(R.string.delete_body)) },
-            confirmButton = {
-                TextButton({
-                    confirm = false
-                    deleting = true
-                    scope.launch { env.root.deleteAccount().onFailure { toaster.show(failed) }; deleting = false }
-                }) { Text(stringResource(R.string.delete_confirm), color = VoltikTheme.colors.low.fg) }
-            },
-            dismissButton = { TextButton({ confirm = false }) { Text(stringResource(R.string.action_cancel)) } },
+/** The "Dados pessoais" row, the same in every profile. */
+fun com.voltikhealth.app.ui.kit.VListScope.personalRow(env: AppEnv) {
+    row {
+        Li(
+            s(R.string.profile_personal),
+            if (env.role == com.voltikhealth.app.domain.Role.Patient) s(R.string.personal_sub) else s(R.string.personal_sub_short),
+            lead = { LeadIcon(VoltikIcons.User) }, onClick = { env.go(PersonalDataRoute) },
         )
     }
 }
 
-/** "Intervalo alvo": the range agreed with the doctor, in steps of 5 mg/dL. */
+/** "Limites": the range agreed with the doctor, in steps of 5 mg/dL. */
 @Composable
 fun TargetScreen() {
     val env = LocalEnv.current
     val toaster = LocalToaster.current
-    val scope = rememberCoroutineScope()
     var lo by rememberSaveable { mutableIntStateOf(env.thresholds.targetMin) }
     var hi by rememberSaveable { mutableIntStateOf(env.thresholds.targetMax) }
     var saving by remember { mutableStateOf(false) }
-    val saved = stringResource(R.string.target_saved, lo, hi)
-    val failed = stringResource(R.string.error_rejected_title)
-    val unit = stringResource(R.string.unit_mgdl)
-    Column(Modifier.fillMaxSize()) {
-        BackHeader(stringResource(R.string.profile_target)) { env.back() }
-        ScrollBody {
-            Body(stringResource(R.string.target_low), Modifier.padding(bottom = 6.dp), size = 16, bold = true)
-            Stepper("$lo", unit, { lo = (lo - 5).coerceAtLeast(60) }, { lo = (lo + 5).coerceAtMost(hi - 20) }, Modifier.padding(bottom = 14.dp))
-            Body(stringResource(R.string.target_high), Modifier.padding(bottom = 6.dp), size = 16, bold = true)
-            val maxAllowed = (env.thresholds.criticalHigh - 5).coerceAtLeast(lo + 20)
-            Stepper("$hi", unit, { hi = (hi - 5).coerceAtLeast(lo + 20) }, { hi = (hi + 5).coerceAtMost(maxAllowed) }, Modifier.padding(bottom = 14.dp))
-            Note(VoltikIcons.Target, stringResource(R.string.target_note), Modifier.padding(bottom = 14.dp))
-            VButton(stringResource(R.string.target_save), {
-                saving = true
-                scope.launch {
-                    val current = env.thresholds
-                    env.repos.account.updateThresholds(Thresholds(lo, hi, current.criticalLow, current.criticalHigh))
-                        .onSuccess { env.root.patientUpdated(it); toaster.show(saved); env.back() }
-                        .onFailure { toaster.show(failed) }
-                    saving = false
-                }
-            }, full = true, loading = saving)
+    val saved = s(R.string.target_saved, glucoseNumber(lo), glucoseNumber(hi))
+    val failed = s(R.string.error_rejected_title)
+    val dirty = lo != env.thresholds.targetMin || hi != env.thresholds.targetMax
+    Page(s(R.string.profile_target), rememberLeave(dirty, saving) { env.back() }, foot = {
+        VButton(s(R.string.target_save), {
+            saving = true
+            env.scope.launch {
+                val current = env.thresholds
+                env.repos.account.updateThresholds(Thresholds(lo, hi, current.criticalLow, current.criticalHigh))
+                    .onSuccess { env.root.patientUpdated(it); toaster.show(saved); env.back() }
+                    .onFailure { toaster.show(failed) }
+                saving = false
+            }
+        }, full = true, loading = saving)
+    }) { LimitCards(lo, hi, (env.thresholds.criticalHigh - 5).coerceAtLeast(lo + 20)) { a, b -> lo = a; hi = b } }
+}
+
+/** The two limits with big buttons. Shared with the first set-up. */
+@Composable
+fun LimitCards(lo: Int, hi: Int, maxHigh: Int, onChange: (Int, Int) -> Unit) {
+    val unit = glucoseUnit()
+    val g = LocalUnits.current.glucose
+    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Body(s(R.string.limits_intro))
+        VCard {
+            Body(s(R.string.target_low), Modifier.padding(bottom = 8.dp), bold = true)
+            BigStepper(glucoseNumber(lo), unit, { onChange(g.step(lo, false).coerceAtLeast(60), hi) }, { onChange(g.step(lo, true).coerceAtMost(hi - 20), hi) })
         }
+        VCard {
+            Body(s(R.string.target_high), Modifier.padding(bottom = 8.dp), bold = true)
+            BigStepper(glucoseNumber(hi), unit, { onChange(lo, g.step(hi, false).coerceAtLeast(lo + 20)) }, { onChange(lo, g.step(hi, true).coerceAtMost(maxHigh)) })
+        }
+        Note(VoltikIcons.Info, s(R.string.limits_note, glucoseNumber(70), glucoseNumber(180)))
     }
 }
 
-/** "Contactos de emergência": who gets an SMS, in this order, when a critical alert is not confirmed. */
+/** "Contactos de emergência": who to call, in order, one tap away. */
 @Composable
 fun EmergencyScreen() {
     val env = LocalEnv.current
-    val toaster = LocalToaster.current
-    val scope = rememberCoroutineScope()
-    val load = rememberLoad { env.repos.circle.emergencyContacts() }
+    val context = LocalContext.current
+    val list = rememberContacts()
     var adding by remember { mutableStateOf(false) }
-    val removed = stringResource(R.string.sos_removed)
-    Column(Modifier.fillMaxSize()) {
-        BackHeader(stringResource(R.string.profile_sos)) { env.back() }
-        ScrollBody {
-            Note(VoltikIcons.Bell, stringResource(R.string.sos_note), Modifier.padding(bottom = 14.dp))
-            Loaded(load, soon = stringResource(R.string.circle_soon)) { list ->
-                VList(Modifier.padding(bottom = 14.dp), empty = { ListEmpty(stringResource(R.string.sos_empty)) }) {
-                    list.forEachIndexed { i, c ->
-                        row {
-                            Li("${i + 1}. ${c.name}", "${c.relation} · ${c.phone}", below = true) {
-                                if (i > 0) VButton(stringResource(R.string.sos_up), { scope.launch { env.repos.circle.moveEmergencyContactUp(i).onSuccess { load.reload() } } }, variant = BtnVariant.Soft, small = true)
-                                VButton(stringResource(R.string.action_remove), {
-                                    scope.launch { env.repos.circle.removeEmergencyContact(i).onSuccess { toaster.show(removed.format(c.name)); load.reload() } }
-                                }, variant = BtnVariant.Danger, small = true)
+    val saved = rememberSaved()
+    val res = LocalResources.current
+    fun save(all: List<EmergencyContact>) = env.updatePrefs { p -> p.copy(contacts = all.map { SavedContact(it.name, it.relation, it.phone) }) }
+    fun remove(i: Int, c: EmergencyContact) {
+        env.scope.launch {
+            if (env.isDemo) env.repos.circle.removeEmergencyContact(i) else save(list.filterIndexed { j, _ -> j != i })
+            saved(res.getString(R.string.sos_removed, c.name)) {
+                if (env.isDemo) env.repos.circle.addEmergencyContact(c) else { save(list); Result.success(Unit) }
+            }
+        }
+    }
+    fun up(i: Int) {
+        env.scope.launch {
+            if (env.isDemo) env.repos.circle.moveEmergencyContactUp(i) else save(list.toMutableList().apply { add(i - 1, removeAt(i)) })
+            env.changed()
+        }
+    }
+    Page(s(R.string.profile_sos), { env.back() }) {
+        Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            Body(
+                if (env.isDemo) s(R.string.sos_note)
+                else s(R.string.sos_note_local),
+            )
+            VList(empty = { ListEmpty(s(R.string.sos_empty)) }) {
+                list.forEachIndexed { i, c ->
+                    row {
+                        Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 12.dp, top = 12.dp, bottom = 8.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                StepNumber(i + 1)
+                                Column(Modifier.weight(1f)) { Body(c.name, bold = true); Muted("${c.relation}, ${c.phone}") }
+                                IconCircle(VoltikIcons.Phone, s(R.string.call_person, firstName(c.name)), { dial(context, c.phone) })
+                            }
+                            Row {
+                                if (i > 0) VButton(s(R.string.sos_up), { up(i) }, variant = BtnVariant.Ghost, small = true)
+                                VButton(s(R.string.action_remove), { remove(i, c) }, variant = BtnVariant.Ghost, small = true)
                             }
                         }
                     }
                 }
-                VButton(stringResource(R.string.sos_add), { adding = true }, full = true, icon = VoltikIcons.Plus)
             }
+            VButton(s(R.string.sos_add), { adding = true }, variant = BtnVariant.Soft, full = true, icon = VoltikIcons.Plus)
+            Note(VoltikIcons.Info, s(R.string.sos_112))
         }
     }
-    if (adding) AddContactSheet(onDone = { adding = false; load.reload() }, onDismiss = { adding = false })
+    if (adding) AddContactSheet({ adding = false }) { c ->
+        adding = false
+        env.scope.launch { if (env.isDemo) env.repos.circle.addEmergencyContact(c) else save(list + c); env.changed() }
+    }
 }
 
 @Composable
-private fun AddContactSheet(onDone: () -> Unit, onDismiss: () -> Unit) {
-    val env = LocalEnv.current
-    val toaster = LocalToaster.current
-    val scope = rememberCoroutineScope()
-    val relations = listOf(stringResource(R.string.rel_child), stringResource(R.string.rel_spouse), stringResource(R.string.rel_sibling), stringResource(R.string.rel_neighbour), stringResource(R.string.rel_colleague))
+private fun AddContactSheet(onDismiss: () -> Unit, onSave: (EmergencyContact) -> Unit) {
+    val relations = listOf(
+        s(R.string.rel_child), s(R.string.rel_spouse), s(R.string.rel_sibling), s(R.string.rel_neighbour),
+        s(R.string.rel_colleague), s(R.string.rel_other),
+    )
     var name by rememberSaveable { mutableStateOf("") }
     var phone by rememberSaveable { mutableStateOf("") }
     var relation by rememberSaveable { mutableIntStateOf(0) }
-    var error by remember { mutableStateOf(false) }
-    val added = stringResource(R.string.sos_added)
-    Sheet(onDismiss, stringResource(R.string.sos_add_title)) {
-        Field(stringResource(R.string.data_name), name, { name = it.take(80) })
-        Body(stringResource(R.string.sos_relation), Modifier.padding(bottom = 6.dp), size = 16, bold = true)
-        Column(Modifier.padding(bottom = 14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            relations.forEachIndexed { i, r -> ChoiceCard(i == relation, { relation = i }) { Body(r, size = 17, bold = true) } }
-        }
-        Field(stringResource(R.string.sos_phone), phone, { phone = it.take(20) }, placeholder = "+351 9…", keyboard = KeyboardType.Phone)
-        if (error) Note(VoltikIcons.Warn, stringResource(R.string.sos_error), Modifier.padding(bottom = 14.dp), risk = true)
-        VButton(stringResource(R.string.sos_save), {
-            if (name.isBlank() || phone.isBlank()) { error = true; return@VButton }
-            scope.launch {
-                env.repos.circle.addEmergencyContact(EmergencyContact(name.trim(), relations[relation], phone.trim()))
-                    .onSuccess { toaster.show(added); onDone() }
-            }
-        }, full = true)
+    val ok = name.isNotBlank() && phone.count { it.isDigit() } >= 6
+    Sheet(onDismiss, s(R.string.sos_add)) {
+        Field(s(R.string.data_name), name, { name = it.take(80) })
+        Field(s(R.string.sos_phone), phone, { phone = it.take(20) }, placeholder = "912 345 678", keyboard = KeyboardType.Phone)
+        Body(s(R.string.sos_relation), Modifier.padding(bottom = 8.dp), bold = true)
+        PickChips(relations, relation, Modifier.padding(bottom = 18.dp)) { relation = it }
+        VButton(s(R.string.sos_save), { onSave(EmergencyContact(name.trim(), relations[relation], phone.trim())) }, enabled = ok, full = true)
     }
 }
 
-/** "Cuidadores": who can see the data, with what access; invite with a code. */
+/** "Quem vê os meus dados": what each person sees, in words; change it or take it away at any time. */
 @Composable
 fun CaregiversScreen() {
     val env = LocalEnv.current
-    val toaster = LocalToaster.current
-    val scope = rememberCoroutineScope()
-    val load = rememberLoad { env.repos.circle.caregivers() }
-    var inviting by remember { mutableStateOf(false) }
-    val revoked = stringResource(R.string.caregiver_revoked)
-    Column(Modifier.fillMaxSize()) {
-        BackHeader(stringResource(R.string.profile_caregivers)) { env.back() }
-        ScrollBody {
-            Note(VoltikIcons.Lock, stringResource(R.string.caregivers_note), Modifier.padding(bottom = 14.dp))
-            Loaded(load, soon = stringResource(R.string.circle_soon)) { list ->
-                VList(Modifier.padding(bottom = 14.dp), empty = { ListEmpty(stringResource(R.string.caregivers_empty)) }) {
-                    list.forEachIndexed { i, c ->
-                        row {
-                            Li(c.name, "${c.relation} · ${permissionName(c.permission)}", lead = { Avatar(initialsOf(c.name), 40.dp) }, below = true) {
-                                VButton(stringResource(R.string.caregiver_revoke), {
-                                    scope.launch { env.repos.circle.revokeCaregiver(i).onSuccess { toaster.show(revoked.format(c.name)); load.reload() } }
-                                }, variant = BtnVariant.Danger, small = true)
-                            }
+    val load = rememberLoad(env.requests.version) { env.repos.circle.caregivers() }
+    var inviting by rememberSaveable { mutableStateOf(false) }
+    var changing by rememberSaveable { mutableStateOf<Int?>(null) }
+    if (inviting) { InviteScreen { inviting = false }; return }
+    Page(s(R.string.profile_caregivers), { env.back() }, foot = if (load.value == null) null else ({
+        VButton(s(R.string.caregiver_invite), { inviting = true }, full = true, icon = VoltikIcons.Plus)
+    })) {
+        Loaded(load, soon = s(R.string.circle_soon)) { list ->
+            if (list.isEmpty()) VCard { EmptyState(s(R.string.caregivers_empty), s(R.string.caregivers_empty_sub), icon = VoltikIcons.Users) }
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                list.forEachIndexed { i, c ->
+                    VCard {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Avatar(com.voltikhealth.app.domain.initialsOf(c.name), 46.dp)
+                            Column(Modifier.weight(1f)) { Body(c.name, bold = true); Muted(c.relation) }
+                            VButton(s(R.string.change), { changing = i }, variant = BtnVariant.Ghost, small = true)
                         }
+                        Body(permissionSees(c.permission), Modifier.padding(top = 8.dp))
                     }
                 }
-                VButton(stringResource(R.string.caregiver_invite), { inviting = true }, full = true, icon = VoltikIcons.Plus)
             }
         }
     }
-    if (inviting) InviteSheet { inviting = false }
+    val person = changing?.let { load.value?.getOrNull(it) }
+    if (person != null) ChangeAccess(person, changing!!) { changing = null }
 }
 
 @Composable
-private fun InviteSheet(onDismiss: () -> Unit) {
+private fun ChangeAccess(c: Caregiver, index: Int, onDone: () -> Unit) {
     val env = LocalEnv.current
     val toaster = LocalToaster.current
+    var asking by remember { mutableStateOf(false) }
+    val gone = s(R.string.caregiver_revoked, c.name)
+    val saved = s(R.string.changes_saved)
+    Sheet(onDone, c.name) {
+        VList(Modifier.padding(top = 6.dp, bottom = 14.dp)) {
+            CarePermission.entries.forEach { p ->
+                row { RadioRow(permissionName(p), permissionInvite(p), p == c.permission) { env.scope.launch { env.repos.circle.setPermission(index, p).onSuccess { env.changed(); toaster.show(saved) } }; onDone() } }
+            }
+        }
+        // Taking the access away also stops the alerts that person gets: ask once.
+        if (asking) Body(s(R.string.revoke_ask), Modifier.padding(bottom = 10.dp))
+        VButton(if (asking) s(R.string.revoke_yes) else s(R.string.caregiver_revoke), {
+            if (!asking) asking = true else { env.scope.launch { env.repos.circle.revokeCaregiver(index).onSuccess { env.changed(); toaster.show(gone) } }; onDone() }
+        }, variant = BtnVariant.Danger, full = true)
+    }
+}
+
+/** "Convidar alguém": what they will see, and the exact message they will get. */
+@Composable
+private fun InviteScreen(onBack: () -> Unit) {
+    val env = LocalEnv.current
+    val context = LocalContext.current
     var permission by rememberSaveable { mutableStateOf(CarePermission.AlertsAndValues) }
     val code = rememberLoad(permission) { env.repos.circle.inviteCaregiver(permission) }
-    val shared = stringResource(R.string.invite_shared)
-    val context = androidx.compose.ui.platform.LocalContext.current
-    val shareText = stringResource(R.string.invite_share_text, code.value?.code ?: "")
-    Sheet(onDismiss, stringResource(R.string.invite_title)) {
-        Muted(stringResource(R.string.invite_body), size = 16)
-        Loaded(code) { c ->
-            Estimate(c.code, stringResource(R.string.invite_valid, c.validHours), letterSpacing = true)
-        }
-        Body(stringResource(R.string.invite_access), Modifier.padding(bottom = 6.dp), size = 16, bold = true)
-        Column(Modifier.padding(bottom = 14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            CarePermission.entries.forEach { p -> ChoiceCard(p == permission, { permission = p }) { Body(permissionName(p), size = 17, bold = true) } }
-        }
-        VButton(stringResource(R.string.invite_share), {
-            val send = android.content.Intent(android.content.Intent.ACTION_SEND).setType("text/plain").putExtra(android.content.Intent.EXTRA_TEXT, shareText)
+    val text = s(R.string.invite_share_text, env.ready.user.firstName, code.value?.code ?: "…")
+    BackHandler { onBack() }
+    Page(s(R.string.caregiver_invite), onBack, foot = {
+        VButton(s(R.string.invite_share), {
+            val send = android.content.Intent(android.content.Intent.ACTION_SEND).setType("text/plain").putExtra(android.content.Intent.EXTRA_TEXT, text)
             runCatching { context.startActivity(android.content.Intent.createChooser(send, null)) }
-            toaster.show(shared)
-        }, full = true, icon = VoltikIcons.Share)
-    }
-}
-
-/** "Dispositivos": the sensor and the watch, and what the watch shares. */
-@Composable
-fun DevicesScreen() {
-    val env = LocalEnv.current
-    val c = VoltikTheme.colors
-    val toaster = LocalToaster.current
-    val scope = rememberCoroutineScope()
-    val devices = rememberLoad { env.repos.devices.devices() }
-    val shared = rememberLoad { env.repos.devices.shared() }
-    val searching = stringResource(R.string.devices_searching)
-    val now = env.clock.instant()
-    Column(Modifier.fillMaxSize()) {
-        BackHeader(stringResource(R.string.profile_devices)) { env.back() }
-        ScrollBody {
-            Loaded(devices) { list ->
-                VList(Modifier.padding(bottom = 4.dp), empty = { ListEmpty(stringResource(R.string.devices_empty)) }) {
-                    list.forEach { d ->
-                        row {
-                            val ok = d.status == DeviceStatus.Active
-                            val title = when (d.kind) {
-                                DeviceKind.CgmSensor -> stringResource(R.string.device_sensor)
-                                DeviceKind.Smartwatch, DeviceKind.Smartband -> stringResource(R.string.device_watch)
-                                DeviceKind.Glucometer -> stringResource(R.string.device_meter)
-                                DeviceKind.Unknown -> d.model
-                            }
-                            val sub = when (d.kind) {
-                                DeviceKind.CgmSensor -> d.lastSyncedAt?.let { stringResource(R.string.device_sensor_sub, ago(it, now)) } ?: d.model
-                                DeviceKind.Smartwatch, DeviceKind.Smartband -> stringResource(R.string.device_watch_sub)
-                                else -> d.model
-                            }
-                            Li(title, sub, lead = { StatusDot(if (ok) c.inRange.dot else c.low.dot) }) {
-                                Chip(stringResource(if (ok) R.string.device_connected else R.string.device_disconnected), if (ok) ChipKind.Ok else ChipKind.Risk, compact = true)
-                            }
-                        }
-                    }
-                }
+        }, enabled = code.value != null, full = true, icon = VoltikIcons.Send)
+    }) {
+        Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            Body(s(R.string.invite_access), bold = true)
+            VList { CarePermission.entries.forEach { p -> row { RadioRow(permissionName(p), permissionInvite(p), p == permission) { permission = p } } } }
+            VCard {
+                Display(s(R.string.invite_message), 18, Modifier.padding(bottom = 6.dp))
+                Body(text)
             }
-            val toggles = shared.value
-            if (toggles != null) {
-                Sect(stringResource(R.string.devices_shared))
-                VList(Modifier.padding(bottom = 14.dp)) {
-                    toggles.forEach { t ->
-                        row {
-                            Li(t.label) {
-                                VSwitch(t.on, { on -> scope.launch { env.repos.devices.setShared(t.key, on).onSuccess { shared.reload() } } }, t.label)
-                            }
-                        }
-                    }
-                }
-            } else androidx.compose.foundation.layout.Spacer(Modifier.padding(bottom = 10.dp))
-            VButton(stringResource(R.string.devices_add), { toaster.show(searching) }, variant = BtnVariant.Soft, full = true, icon = VoltikIcons.Bt)
+            Loaded(code) { Note(VoltikIcons.Clock, s(R.string.invite_valid, it.validHours)) }
         }
     }
 }
@@ -376,25 +390,15 @@ fun DevicesScreen() {
 @Composable
 fun SubscriptionScreen() {
     val env = LocalEnv.current
-    val toaster = LocalToaster.current
     val load = rememberLoad { env.repos.circle.subscription() }
-    val individual = stringResource(R.string.sub_individual_toast)
-    Column(Modifier.fillMaxSize()) {
-        BackHeader(stringResource(R.string.profile_subscription)) { env.back() }
-        ScrollBody {
-            Loaded(load, soon = stringResource(R.string.sub_soon)) { s ->
-                VCard(Modifier.padding(bottom = 14.dp)) {
-                    Tag(stringResource(if (s.active) R.string.sub_active else R.string.sub_inactive))
-                    Display(s.planName, 19, Modifier.padding(top = 10.dp, bottom = 4.dp))
-                    s.sponsor?.let { Muted(stringResource(R.string.sub_offered_by, it), size = 16) }
-                }
-                Note(VoltikIcons.Shield, stringResource(R.string.sub_note), Modifier.padding(bottom = 14.dp))
-                VCard {
-                    Display(stringResource(R.string.sub_individual), 19, Modifier.padding(bottom = 4.dp))
-                    Muted(stringResource(R.string.sub_individual_body), Modifier.padding(bottom = 12.dp), size = 16)
-                    VButton(stringResource(R.string.sub_individual_see), { toaster.show(individual) }, variant = BtnVariant.Soft, full = true)
-                }
+    Page(s(R.string.profile_subscription), { env.back() }) {
+        Loaded(load, soon = s(R.string.sub_soon)) { sub ->
+            VCard(Modifier.padding(bottom = 14.dp)) {
+                Tag(stringResource(if (sub.active) R.string.sub_active else R.string.sub_inactive))
+                Display(sub.planName, 19, Modifier.padding(top = 10.dp, bottom = 4.dp))
+                sub.sponsor?.let { Muted(stringResource(R.string.sub_offered_by, it), size = 16) }
             }
+            Note(VoltikIcons.Shield, s(R.string.sub_note))
         }
     }
 }

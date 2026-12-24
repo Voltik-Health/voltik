@@ -1,5 +1,6 @@
 package com.voltikhealth.app.ui.root
 
+import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.voltikhealth.app.AppContainer
@@ -8,14 +9,21 @@ import com.voltikhealth.app.data.api.AppError
 import com.voltikhealth.app.data.repo.Repositories
 import com.voltikhealth.app.data.session.Session
 import com.voltikhealth.app.data.session.SessionMode
+import com.voltikhealth.app.devices.HealthSyncWorker
+import com.voltikhealth.app.devices.MeterUploadWorker
+import com.voltikhealth.app.devices.SyncOutcome
 import com.voltikhealth.app.domain.NewPatient
 import com.voltikhealth.app.domain.Patient
 import com.voltikhealth.app.domain.ProfileType
 import com.voltikhealth.app.domain.Role
 import com.voltikhealth.app.domain.User
+import com.voltikhealth.app.domain.UserPrefs
+import com.voltikhealth.app.push.Notifications
 import com.voltikhealth.app.push.PushRegistrar
 import com.voltikhealth.app.ui.theme.ThemeMode
+import java.io.IOException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -49,6 +57,7 @@ interface RootActions {
     fun setTheme(mode: ThemeMode)
     suspend fun deleteAccount(): Result<Unit>
     fun patientUpdated(patient: Patient)
+    fun profileUpdated(user: User, patient: Patient?)
 }
 
 /**
@@ -89,7 +98,12 @@ class RootViewModel(private val container: AppContainer) : ViewModel(), RootActi
     private fun onSession(session: Session?) {
         loadJob?.cancel()
         when {
-            session == null -> loadJob = viewModelScope.launch { holdSplash(); if (_state.value !is RootState.SignedOut) _state.value = RootState.SignedOut() }
+            session == null -> loadJob = viewModelScope.launch {
+                // Also when the stored token can no longer be read, which does not go through endSession.
+                stopDevices(forget = false)
+                holdSplash()
+                if (_state.value !is RootState.SignedOut) _state.value = RootState.SignedOut()
+            }
             session.mode == SessionMode.Demo && !BuildConfig.DEMO_ALLOWED -> viewModelScope.launch { container.session.clear() }
             !session.isValid(container.clock.instant()) -> viewModelScope.launch { endSession(Notice.SessionExpired, End.Expired) }
             else -> loadJob = viewModelScope.launch { load(session) }
@@ -107,6 +121,8 @@ class RootViewModel(private val container: AppContainer) : ViewModel(), RootActi
         val mode = session.mode
         val repos = container.repositories(mode)
         val user = repos.account.me().getOrElse { return fail(it) }
+        // The choices on this phone belong to one account: someone else starts without them.
+        container.session.updatePrefs { p -> if (p.owner == null || p.owner == user.id) p.copy(owner = user.id) else UserPrefs(owner = user.id) }
         val next = when {
             mode == SessionMode.Demo && session.demoRole != Role.Patient -> RootState.Ready(user, null, session.demoRole, mode, repos)
             user.needsOnboarding -> RootState.Onboarding(user, repos)
@@ -116,9 +132,45 @@ class RootViewModel(private val container: AppContainer) : ViewModel(), RootActi
                 if (patient == null) RootState.Onboarding(user, repos) else RootState.Ready(user, patient, Role.Patient, mode, repos)
             }
         }
+        val startsDevices = mode == SessionMode.Api && next is RootState.Ready
+        if (startsDevices) attachDevices(user)
         holdSplash()
         _state.value = next
-        if (mode == SessionMode.Api && next is RootState.Ready) push.sync()
+        if (startsDevices) {
+            push.sync() // first: the alerts must not wait for the watch
+            syncDevices()
+        }
+    }
+
+    /** From here on the watch data goes to [user]'s account, if they share it. Before any screen, where they can change it. */
+    private suspend fun attachDevices(user: User) {
+        try {
+            container.meterSync.attach(user.id)
+        } catch (e: IOException) {
+            Log.w("MeterSync", "store: ${e.javaClass.simpleName}") // the rest works without the meter
+        }
+        val state = try {
+            container.healthSync.attach(user.id)
+        } catch (e: IOException) {
+            Log.w("HealthSync", "store: ${e.javaClass.simpleName}")
+            return // the rest of the app works without the watch
+        }
+        HealthSyncWorker.update(container.appContext, state)
+    }
+
+    private suspend fun stopDevices(forget: Boolean) {
+        container.healthSync.detach(forget)
+        HealthSyncWorker.cancel(container.appContext)
+        container.meterSync.detach(forget)
+        MeterUploadWorker.cancel(container.appContext)
+    }
+
+    /** Also called each time the app comes to the front, so Início has a fresh heart rate. */
+    fun syncDevices() {
+        val ready = _state.value as? RootState.Ready ?: return
+        if (ready.mode != SessionMode.Api) return
+        viewModelScope.launch { container.healthSync.sync() }
+        viewModelScope.launch { if (container.meterSync.send() == SyncOutcome.Retry) MeterUploadWorker.schedule(container.appContext) }
     }
 
     private suspend fun fail(error: Throwable) {
@@ -149,14 +201,23 @@ class RootViewModel(private val container: AppContainer) : ViewModel(), RootActi
         return current.repos.account.completeOnboarding(patient).map { created ->
             val user = current.user.copy(profileTypes = current.user.profileTypes + ProfileType.Patient)
             val mode = container.session.session.first()?.mode ?: SessionMode.Api
+            if (mode == SessionMode.Api) attachDevices(user)
             _state.value = RootState.Ready(user, created, Role.Patient, mode, current.repos)
-            if (mode == SessionMode.Api) push.sync()
+            // Not in the caller's scope: the onboarding screen goes away with the line above.
+            if (mode == SessionMode.Api) viewModelScope.launch {
+                push.sync()
+                syncDevices()
+            }
         }
     }
 
     /** The target range changed in the profile: the home screen and charts follow it. */
     override fun patientUpdated(patient: Patient) {
         _state.update { s -> if (s is RootState.Ready) s.copy(patient = patient) else s }
+    }
+
+    override fun profileUpdated(user: User, patient: Patient?) {
+        _state.update { s -> if (s is RootState.Ready) s.copy(user = user, patient = patient ?: s.patient) else s }
     }
 
     override fun signOut() {
@@ -178,12 +239,19 @@ class RootViewModel(private val container: AppContainer) : ViewModel(), RootActi
 
     private suspend fun endSession(notice: Notice?, why: End) {
         val wasApi = container.session.session.first()?.mode == SessionMode.Api
+        // First of all: no upload may still be running when the next person signs in.
+        stopDevices(forget = wasApi && why != End.Expired)
         when (why) {
             // The session still works: tell the API, then delete the FCM token too.
             End.SignedOut -> if (wasApi) push.forgetPhone(tellApi = true)
             // The account is gone, so the API can't be told: deleting the FCM token is enough.
             End.AccountDeleted -> push.forgetPhone(tellApi = false)
             End.Expired -> Unit
+        }
+        // What was on the way for this person must not reach the next one: the reminder to measure and what is in the shade.
+        if (why != End.Expired) {
+            Notifications.clearAll(container.appContext)
+            container.session.updatePrefs { it.copy(recheckAt = null) }
         }
         _state.update { RootState.SignedOut(notice) }
         container.session.clear(keepAlerts = why == End.Expired)

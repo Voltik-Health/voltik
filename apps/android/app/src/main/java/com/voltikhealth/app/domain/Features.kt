@@ -46,6 +46,14 @@ data class Prediction(
     /** When the forecast is for. */
     val targetAt: Instant? get() = basedOnAt?.plus(Duration.ofMinutes(minutesAhead.toLong()))
 
+    /**
+     * A finger-prick out of range taken after the readings behind the forecast proves it wrong:
+     * "keep sugar at hand" must never be under a 320. In range, a warning of a low still stands.
+     */
+    fun contradictedBy(latest: GlucoseReading?, t: Thresholds): Boolean =
+        latest?.source == ReadingSource.Fingerstick && (basedOnAt == null || latest.measuredAt.isAfter(basedOnAt)) &&
+            (latest.valueMgDl < t.targetMin || latest.valueMgDl > t.targetMax)
+
     /** A forecast is shown for 15 minutes, like the API serves it: never an old one as current. */
     fun isCurrent(now: Instant): Boolean =
         createdAt == null || Duration.between(createdAt, now) < Duration.ofMinutes(FRESH_MINUTES)
@@ -95,6 +103,11 @@ data class DiaryItem(
     val carbs: Double,
     /** false: planned for later. "Comi isto" turns it into eaten. */
     val eaten: Boolean,
+    /** When it was eaten or is planned for; null when nobody said. */
+    val at: Instant? = null,
+    /** The item inside the API's meal ([id] is the meal's); null for a meal with only carbohydrates. */
+    val itemId: String? = null,
+    val servingId: String? = null,
 )
 
 enum class InsulinKind { Rapid, Long }
@@ -102,6 +115,22 @@ enum class InsulinKind { Rapid, Long }
 data class InsulinDose(val id: String, val at: Instant, val units: Double, val kind: InsulinKind)
 
 enum class Intensity { Light, Moderate, Vigorous }
+
+/**
+ * An estimate of the effort of a session a watch recorded, because Health Connect
+ * does not say it: the average heart rate against the usual maximum for the age
+ * (220 - age), below 64 % light, below 77 % moderate, vigorous from there.
+ * [usual] is the answer without a heart rate or an age.
+ */
+fun estimateIntensity(avgBpm: Int?, age: Int?, usual: Intensity): Intensity {
+    if (avgBpm == null || age == null || age !in 1..120) return usual
+    val percent = avgBpm * 100.0 / (220 - age)
+    return when {
+        percent < 64 -> Intensity.Light
+        percent < 77 -> Intensity.Moderate
+        else -> Intensity.Vigorous
+    }
+}
 
 data class ActivityEntry(
     val id: String,
@@ -143,7 +172,18 @@ data class PeriodStats(
     val meanMgDl: Int,
     val lowEpisodes: Int,
     val highEpisodes: Int,
+    /** Share of the time below and above the range, when known. */
+    val belowPct: Int? = null,
+    val abovePct: Int? = null,
+    /** Under 54 and over 250 mg/dL, inside the two above: what is dangerous, apart from what is only out of range. */
+    val veryLowPct: Int? = null,
+    val veryHighPct: Int? = null,
+    /** Share of the period with readings. */
+    val coveragePct: Int? = null,
 )
+
+/** Time in range (%) by time of day; null when there are no readings then. */
+data class DayParts(val night: Int?, val morning: Int?, val afternoon: Int?, val evening: Int?)
 
 data class Report(
     val id: String,
@@ -155,6 +195,11 @@ data class Report(
     val technical: List<String>,
     /** Coverage under 70 %: "dados insuficientes para conclusões clínicas". */
     val lowCoverage: Boolean = false,
+    /** The days it covers; null when the server only gives a title. */
+    val from: LocalDate? = null,
+    val to: LocalDate? = null,
+    /** See [typicalDay]; empty with too few days. */
+    val typicalDay: List<List<Int>> = emptyList(),
 )
 
 /** One line of the alert lists. */
@@ -166,14 +211,23 @@ data class AlertItem(val whenLabel: String?, val title: String, val detail: Stri
 // ---------- doctor ----------
 
 data class Professional(val name: String, val specialty: String) {
-    val initials: String get() = initialsOf(name.removePrefix("Dra. ").removePrefix("Dr. ").removePrefix("Enf.ª "))
+    val initials: String get() = initialsOf(name.removePrefix("Dra. ").removePrefix("Dr. ").removePrefix("Dr ").removePrefix("Enf.ª ").removePrefix("Nurse "))
 }
 
-data class Appointment(val id: String, val professional: Professional, val at: Instant)
+data class Appointment(val id: String, val professional: Professional, val at: Instant, val reason: String? = null) {
+    /** The video room opens 10 minutes before and stays open for an hour. */
+    val opensAt: Instant get() = at.minus(Duration.ofMinutes(ROOM_MINUTES))
+    fun canJoin(now: Instant): Boolean = !now.isBefore(opensAt) && now.isBefore(at.plus(Duration.ofHours(1)))
 
-data class ChatMessage(val fromMe: Boolean, val text: String, val attachment: String? = null)
+    companion object { const val ROOM_MINUTES = 10L }
+}
 
-data class Thread(val id: String, val with: String, val initials: String, val subtitle: String, val messages: List<ChatMessage>)
+data class ChatMessage(val fromMe: Boolean, val text: String, val attachment: String? = null, val at: Instant? = null, val read: Boolean = false, val urgent: Boolean = false, val link: ChatLink? = null)
+
+/** Where an answer of Iris can take the person ("Ver a semana"). */
+enum class ChatLink { Week, Visits, Alerts, Diary }
+
+data class Thread(val id: String, val with: String, val initials: String, val subtitle: String, val messages: List<ChatMessage>, val phone: String? = null)
 
 // ---------- profile ----------
 
@@ -185,7 +239,32 @@ data class Caregiver(val name: String, val relation: String, val permission: Car
 
 data class InviteCode(val code: String, val validHours: Int)
 
-data class ShareToggle(val key: String, val label: String, val on: Boolean)
+/** What a watch can share. Sleep exists only in the prototype's example data. */
+enum class ShareKind { HeartRate, Steps, Effort, Glucose, Sleep }
+
+/** [allowed]: Health Connect lets the app read it. */
+data class ShareToggle(val kind: ShareKind, val on: Boolean, val allowed: Boolean = true)
+
+/** [UpdateRequired]: up to Android 13 Health Connect is an app, missing or too old here. */
+enum class HealthSupport { Available, UpdateRequired, Unavailable }
+
+/** Reading with the app closed: allowed, not asked or refused, or not offered by this phone. */
+enum class BackgroundRead { Allowed, Missing, Unsupported }
+
+data class WatchSharing(
+    val support: HealthSupport,
+    val toggles: List<ShareToggle>,
+    val background: BackgroundRead = BackgroundRead.Allowed,
+    val lastSyncAt: Instant? = null,
+    /** The last sync ended in an error that will not go away by itself. */
+    val failed: Boolean = false,
+    /** Readings the API did not accept in the last sync. */
+    val refused: Int = 0,
+    /** Some watch was removed from the account: what it measures is not sent. */
+    val removedWatch: Boolean = false,
+)
+
+data class HeartRate(val bpm: Int, val measuredAt: Instant)
 
 data class Subscription(val planName: String, val sponsor: String?, val active: Boolean)
 
@@ -209,7 +288,18 @@ data class FollowedPerson(
     val status: GlucoseStatus,
     val syncedAgo: String,
     val permission: CarePermission,
+    /** The last 3 hours, evenly spaced. */
     val series: List<Int>,
+    val trend: Trend = Trend.Stable,
+    val phone: String? = null,
+    /** One line on how the night and the day went. */
+    val summary: String = "",
+    /** Last night, 23:00 to 07:00. */
+    val night: List<Int> = emptyList(),
+    val lastMeal: Pair<String, String>? = null,
+    val threadId: String? = null,
+    /** Their experimental forecast points to a low, even with the value of now in range. */
+    val atRisk: Boolean = false,
 )
 
 // ---------- health professional ----------
@@ -225,6 +315,47 @@ data class PatientSummary(
     val syncedAgo: String,
     val glucose: Int,
     val status: GlucoseStatus,
+    /** Why this patient should be seen first; null when nothing changed. */
+    val reason: String? = null,
+    val note: String = "",
+    val trend: Trend = Trend.Stable,
+    /** Low episodes and share of the time under 54 mg/dL, in the last 14 days. */
+    val lows: Int = 0,
+    val veryLowPct: Int = 0,
 )
 
-data class AgendaEntry(val time: LocalTime, val patient: PatientSummary)
+/** The chosen days of a patient, as in clinical reports. */
+data class PatientFile(
+    val from: LocalDate,
+    val to: LocalDate,
+    val coveragePct: Int,
+    val below: Int,
+    val within: Int,
+    val above: Int,
+    val meanMgDl: Int,
+    val gmi: Double,
+    val cvPct: Int,
+    /** Twenty-four hours from midnight: 10th, 25th, 50th, 75th and 90th percentiles. */
+    val typicalDay: List<List<Int>>,
+    val pattern: Pair<String, String>?,
+    val treatment: String,
+    val stats: PeriodStats = PeriodStats(within, meanMgDl, 0, 0, below, above),
+)
+
+data class AgendaEntry(val id: String, val date: LocalDate, val time: LocalTime, val patient: PatientSummary, val reason: String = "", val done: Boolean = false)
+
+/**
+ * What "Dados pessoais" can change. [patient] is null for a caregiver or a professional,
+ * who only have a name and a phone number.
+ */
+data class ProfileEdit(val fullName: String, val phone: String?, val patient: PatientEdit?)
+
+data class PatientEdit(
+    val birthDate: java.time.LocalDate,
+    val gender: Gender?,
+    val occupation: String?,
+    val diabetesType: DiabetesType,
+    val therapy: Therapy?,
+    val weightKg: Double?,
+    val heightCm: Int?,
+)

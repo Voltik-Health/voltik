@@ -116,6 +116,8 @@ dependencies {
     implementation(libs.androidx.datastore.preferences)
     // Confirms an alert from its notification, also when the phone is offline at that moment.
     implementation(libs.androidx.work.runtime.ktx)
+    // Heart rate, exercise and glucose that watches and bands leave on the phone (DVT-82).
+    implementation(libs.androidx.health.connect)
 
     implementation(platform(libs.compose.bom))
     implementation(libs.compose.ui)
@@ -132,6 +134,8 @@ dependencies {
     implementation(platform(libs.firebase.bom))
     implementation(libs.firebase.messaging)
 
+    implementation(libs.nordic.ble.ktx)
+    implementation(libs.nordic.ble.common)
     implementation(libs.retrofit)
     implementation(libs.retrofit.kotlinx.serialization)
     implementation(libs.okhttp)

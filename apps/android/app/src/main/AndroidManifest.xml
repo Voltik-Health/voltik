@@ -9,6 +9,54 @@
     <!-- Lets critical alerts ring with "Não incomodar" on. Granted by the person in the
          system settings, after the app explains why (profile). -->
     <uses-permission android:name="android.permission.ACCESS_NOTIFICATION_POLICY" />
+    <!-- Health Connect (DVT-82), read only. The same list as AndroidHealthConnectSource.PERMISSIONS;
+         the person grants each one, and Google Play asks for a declaration of their use. -->
+    <uses-permission android:name="android.permission.health.READ_HEART_RATE" />
+    <uses-permission android:name="android.permission.health.READ_STEPS" />
+    <uses-permission android:name="android.permission.health.READ_EXERCISE" />
+    <uses-permission android:name="android.permission.health.READ_ACTIVE_CALORIES_BURNED" />
+    <uses-permission android:name="android.permission.health.READ_BLOOD_GLUCOSE" />
+    <uses-permission android:name="android.permission.health.READ_HEALTH_DATA_IN_BACKGROUND" />
+
+    <!-- The Bluetooth glucose meter (DVT-82), asked when the person looks for one. From Android 12
+         "nearby devices"; before that a search needs the location permission. -->
+    <uses-permission
+        android:name="android.permission.BLUETOOTH_SCAN"
+        android:usesPermissionFlags="neverForLocation"
+        tools:targetApi="31" />
+    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+    <uses-permission
+        android:name="android.permission.BLUETOOTH"
+        android:maxSdkVersion="30" />
+    <uses-permission
+        android:name="android.permission.BLUETOOTH_ADMIN"
+        android:maxSdkVersion="30" />
+    <uses-permission
+        android:name="android.permission.ACCESS_COARSE_LOCATION"
+        android:maxSdkVersion="30" />
+    <uses-permission
+        android:name="android.permission.ACCESS_FINE_LOCATION"
+        android:maxSdkVersion="30" />
+    <uses-feature
+        android:name="android.hardware.bluetooth_le"
+        android:required="false" />
+    <uses-feature
+        android:name="android.hardware.location"
+        android:required="false" />
+
+    <queries>
+        <!-- Up to Android 13 Health Connect is an app: without this Android hides it from us. -->
+        <package android:name="com.google.android.apps.healthdata" />
+        <!-- The apps that use Health Connect, for the name of the one a watch's data comes from: every one of
+             them has to declare this page (up to Android 13 and since 14). -->
+        <intent>
+            <action android:name="androidx.health.ACTION_SHOW_PERMISSIONS_RATIONALE" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.VIEW_PERMISSION_USAGE" />
+            <category android:name="android.intent.category.HEALTH_PERMISSIONS" />
+        </intent>
+    </queries>
 
     <application
         android:name=".VoltikApplication"
@@ -36,6 +84,26 @@
             </intent-filter>
         </activity>
 
+        <!-- Why Voltik reads health data. Health Connect opens it, and does not show its
+             permission dialog without it: the first filter up to Android 13, the alias after. -->
+        <activity
+            android:name=".HealthPrivacyActivity"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="androidx.health.ACTION_SHOW_PERMISSIONS_RATIONALE" />
+            </intent-filter>
+        </activity>
+        <activity-alias
+            android:name=".HealthPermissionUsage"
+            android:exported="true"
+            android:permission="android.permission.START_VIEW_PERMISSION_USAGE"
+            android:targetActivity=".HealthPrivacyActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW_PERMISSION_USAGE" />
+                <category android:name="android.intent.category.HEALTH_PERMISSIONS" />
+            </intent-filter>
+        </activity-alias>
+
         <service
             android:name=".push.VoltikMessagingService"
             android:exported="false">
@@ -48,6 +116,11 @@
              PendingIntent can reach it. -->
         <receiver
             android:name=".push.AlertActionReceiver"
+            android:exported="false" />
+
+        <!-- "Avisar daqui a 15 min" after treating a low. Only our own PendingIntent reaches it. -->
+        <receiver
+            android:name=".push.RecheckReceiver"
             android:exported="false" />
 
         <meta-data
