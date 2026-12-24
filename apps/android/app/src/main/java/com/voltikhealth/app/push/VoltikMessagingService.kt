@@ -21,7 +21,8 @@ import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * Receives Firebase Cloud Messaging pushes. The API sends data messages with: type
- * ("alert" or "alert_closed"), alert_id, alert_type, title, body, severity. Data
+ * ("alert" or "alert_closed"), alert_id, alert_type, title, body, severity. Messages and
+ * appointments have their own types, with ids only ([CareNotice]). Data
  * messages always reach this method, also with the app closed, so the app decides
  * how loud to be.
  */
@@ -45,6 +46,9 @@ class VoltikMessagingService : FirebaseMessagingService() {
         AppLanguage.english = chosen?.language == "en"
         val type = data["alert_type"].orEmpty()
         val prefs = runBlocking { withTimeoutOrNull(1_000) { container.session.prefs.first() } } ?: UserPrefs()
+        val hour = LocalTime.now(container.clock).hour
+        val quiet = prefs.quietNights && (hour >= 23 || hour < 7)
+        CareNotice.of(data)?.let { return Notifications.showAlert(this, it.id, it.title, it.body, critical = false, hideOnLockScreen = prefs.hideOnLockScreen, quiet = quiet) }
         // Turned off by the person ("Avisos"). The alert is still in the app; the critical ones cannot be turned off.
         if (type == "predicted_low" && !prefs.warnFalling || type == "sensor_disconnected" && !prefs.warnSensor) return
         val title = data["title"] ?: message.notification?.title ?: return
@@ -52,10 +56,9 @@ class VoltikMessagingService : FirebaseMessagingService() {
         val id = data["alert_id"] ?: message.messageId ?: title
         // A predicted low comes before the low, often at night: it rings like a critical alert.
         val loud = data["severity"] == "critical" || data["alert_type"] == "predicted_low"
-        val hour = LocalTime.now(container.clock).hour
         Notifications.showAlert(
             this, id, prefs.units.glucose.inText(alertTitle(type, title)), prefs.units.glucose.inText(alertMessage(type, body)), critical = loud,
-            hideOnLockScreen = prefs.hideOnLockScreen, quiet = prefs.quietNights && (hour >= 23 || hour < 7),
+            hideOnLockScreen = prefs.hideOnLockScreen, quiet = quiet,
         )
     }
 

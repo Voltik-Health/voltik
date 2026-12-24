@@ -72,12 +72,15 @@ import com.voltikhealth.app.domain.GlucoseUnit
 import com.voltikhealth.app.domain.HeightUnit
 import com.voltikhealth.app.domain.Patient
 import com.voltikhealth.app.domain.Professional
+import com.voltikhealth.app.domain.Report
 import com.voltikhealth.app.domain.Role as UserRole
 import com.voltikhealth.app.domain.Thread
 import com.voltikhealth.app.domain.Units
 import com.voltikhealth.app.domain.WeightUnit
+import com.voltikhealth.app.domain.datesTitle
 import com.voltikhealth.app.domain.number
 import com.voltikhealth.app.domain.text
+import com.voltikhealth.app.push.CareNotice
 import com.voltikhealth.app.push.Notifications
 import com.voltikhealth.app.ui.auth.diabetesLabel
 import com.voltikhealth.app.ui.icons.IrisMark
@@ -92,6 +95,7 @@ import com.voltikhealth.app.ui.kit.Display
 import com.voltikhealth.app.ui.kit.IconCircle
 import com.voltikhealth.app.ui.kit.LeadIcon
 import com.voltikhealth.app.ui.kit.Li
+import com.voltikhealth.app.ui.kit.ListEmpty
 import com.voltikhealth.app.ui.kit.Loaded
 import com.voltikhealth.app.ui.kit.LocalToaster
 import com.voltikhealth.app.ui.kit.Muted
@@ -100,6 +104,7 @@ import com.voltikhealth.app.ui.kit.NoteText
 import com.voltikhealth.app.ui.kit.Page
 import com.voltikhealth.app.ui.kit.PlainInput
 import com.voltikhealth.app.ui.kit.RadioRow
+import com.voltikhealth.app.ui.kit.RefreshEvery
 import com.voltikhealth.app.ui.kit.ScrollBody
 import com.voltikhealth.app.ui.kit.Sect
 import com.voltikhealth.app.ui.kit.Seg
@@ -134,6 +139,7 @@ import com.voltikhealth.app.ui.root.personFor
 import com.voltikhealth.app.ui.theme.ThemeMode
 import com.voltikhealth.app.ui.theme.VoltikTheme
 import java.time.Instant
+import java.time.LocalDate
 import kotlin.math.max
 import kotlin.math.min
 import kotlinx.coroutines.delay
@@ -206,6 +212,10 @@ private fun CallButton(icon: ImageVector, label: String, pressed: Boolean, end: 
     ) { Icon(icon, null, Modifier.size(26.dp), tint = if (pressed) Color(0xFF0D1B26) else Color.White) }
 }
 
+/** How often an open conversation asks for new messages, and the longest one the API takes. */
+private const val POLL_MS = 10_000L
+private const val MESSAGE_MAX = 2000
+
 /**
  * A conversation: who it is with, each message with its hour and whether it was read. The
  * caregiver gets ready answers and "Ligar"; the professional sees the patient's glucose on top.
@@ -223,9 +233,15 @@ fun ThreadScreen(id: String) {
     val listState = rememberLazyListState()
     val attachText = s(R.string.thread_attachment_text)
     val failed = s(R.string.thread_failed)
-    val shown = load.value
+    var shown by remember(load.value) { mutableStateOf(load.value) }
+    // What the other side writes appears while the conversation is on screen. The example data has no one writing.
+    val scope = rememberCoroutineScope()
+    LaunchedEffect(id) { Notifications.cancel(context, CareNotice.CHAT + id) }
+    if (!env.isDemo) RefreshEvery(POLL_MS, id) {
+        shown?.let { known -> scope.launch { repos.care.thread(id, known).onSuccess { shown = it } } }
+    }
     LaunchedEffect(shown?.messages?.size) { shown?.let { if (it.messages.isNotEmpty()) listState.animateScrollToItem(it.messages.size - 1) } }
-    fun send(message: String, attachment: String? = null) = env.scope.launch { repos.care.send(id, message, attachment).onSuccess { env.changed() }.onFailure { toaster.show(failed); if (attachment == null) text = message } }
+    fun send(message: String, attachment: Report? = null) = env.scope.launch { repos.care.send(id, message, attachment).onSuccess { env.changed() }.onFailure { toaster.show(failed); if (attachment == null) text = message } }
     val patient = if (env.role == UserRole.Professional) rememberLoad(Unit) { repos.professional.patients() }.value?.firstOrNull { it.name == shown?.with } else null
 
     Column(Modifier.fillMaxSize().imePadding()) {
@@ -234,7 +250,8 @@ fun ThreadScreen(id: String) {
             row { Li("${glucoseText(patient.glucose)}, ${patient.syncedAgo}", s(R.string.thread_patient, patient.diabetesLabel, patient.timeInRangePct), lead = { Avatar(patient.initials, 44.dp) }, onClick = { env.go(PatientFileRoute(patient.index)) }) }
         }
         Box(Modifier.weight(1f).fillMaxWidth()) {
-            Loaded(load) { t ->
+            Loaded(load) { first ->
+                val t = shown ?: first
                 LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     itemsIndexed(t.messages) { i, m ->
                         val day = m.at?.atZone(zone)?.toLocalDate()
@@ -247,8 +264,9 @@ fun ThreadScreen(id: String) {
             }
         }
         val quick = if (env.role == UserRole.Caregiver) listOf(s(R.string.quick_ok), s(R.string.quick_measure), s(R.string.quick_call)) else emptyList()
-        Composer(
-            value = text, onChange = { text = it }, placeholder = s(R.string.thread_placeholder),
+        if (shown?.ended == true) Note(VoltikIcons.Info, s(R.string.thread_ended), Modifier.navigationBarsPadding().padding(16.dp))
+        else Composer(
+            value = text, onChange = { text = it.take(MESSAGE_MAX) }, placeholder = s(R.string.thread_placeholder),
             onAttach = if (env.role == UserRole.Patient) ({ attaching = true }) else null,
             onSend = { val msg = text.trim(); if (msg.isNotEmpty()) { text = ""; send(msg) } },
             top = if (quick.isEmpty()) null else ({ Suggestions(quick) { send(it) } }),
@@ -257,7 +275,17 @@ fun ThreadScreen(id: String) {
     if (attaching) {
         val reports = rememberLoad(Unit) { repos.reports.reports() }
         com.voltikhealth.app.ui.kit.Sheet({ attaching = false }, s(R.string.thread_pick)) {
-            Loaded(reports) { list -> VList(Modifier.padding(top = 6.dp)) { list.forEach { r -> row { Li(r.title, lead = { LeadIcon(VoltikIcons.Doc) }, onClick = { attaching = false; send(attachText, r.title) }) } } } }
+            Loaded(reports) { list ->
+                VList(Modifier.padding(top = 6.dp), empty = { ListEmpty(s(R.string.thread_no_reports)) }) {
+                    env.prefs.reports.forEach { o ->
+                        row { Li(datesTitle(LocalDate.ofEpochDay(o.from), LocalDate.ofEpochDay(o.to)), lead = { LeadIcon(VoltikIcons.Doc) }, onClick = {
+                            attaching = false
+                            env.scope.launch { loadReport(env, ownReportId(o.from, o.to)).onSuccess { send(attachText, it) }.onFailure { toaster.show(failed) } }
+                        }) }
+                    }
+                    list.forEach { r -> row { Li(r.title, lead = { LeadIcon(VoltikIcons.Doc) }, onClick = { attaching = false; send(attachText, r) }) } }
+                }
+            }
         }
     }
 }
@@ -281,7 +309,7 @@ fun Bubble(m: ChatMessage, iris: Boolean = false) {
             Body(richText(if (iris) inUnits(m.text) else m.text), size = 17, color = if (m.fromMe) c.actionPrimaryFg else c.textPrimary, lineHeight = 1.4)
             m.attachment?.let {
                 val env = LocalEnv.current
-                val report = rememberLoad(it) { runCatching { sentReport(env, it) } }.value
+                val report = m.reportId ?: rememberLoad(it) { runCatching { sentReport(env, it) } }.value
                 Row(
                     Modifier.padding(top = 8.dp).clip(RoundedCornerShape(12.dp))
                         .then(if (report == null) Modifier else Modifier.clickable(role = androidx.compose.ui.semantics.Role.Button) { env.go(ReportRoute(report)) }.heightIn(min = 48.dp))
@@ -352,7 +380,8 @@ fun ThreadList(threads: List<Thread>, onOpen: (Thread) -> Unit) {
                 val last = t.messages.lastOrNull()
                 val words = last?.text?.replace("**", "").orEmpty()
                 Li(t.with, if (words.length > 58) words.take(58) + "…" else words, lead = { Avatar(t.initials, 44.dp, navy = t.phone == null) }, onClick = { onOpen(t) }, chevron = false) {
-                    if (env.role == UserRole.Professional && t.waits()) Chip(s(R.string.reply), ChipKind.Warn, compact = true)
+                    if (t.unread > 0) Chip(s(R.string.thread_unread, t.unread), ChipKind.Warn, compact = true)
+                    else if (env.role == UserRole.Professional && t.waits()) Chip(s(R.string.reply), ChipKind.Warn, compact = true)
                     else last?.at?.let { at ->
                         val d = at.atZone(env.clock.zone).toLocalDate()
                         Muted(if (d == env.today) timeOf(at) else if (d == env.today.minusDays(1)) s(R.string.yesterday_lower) else weekdayShort(d), size = 14)

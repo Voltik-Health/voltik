@@ -161,4 +161,33 @@ interface VoltikApi {
 
     @GET("v1/reports/{id}/pdf")
     suspend fun reportPdf(@Path("id") id: String): FileLinkDto
+
+    // --- Messages and teleconsultations (DVT-89) ---
+
+    @POST("v1/me/reports")
+    suspend fun createReport(@Body body: ReportCreateDto): ClinicalReportDto
+
+    @GET("v1/me/conversations")
+    suspend fun conversations(): ConversationListDto
+
+    @GET("v1/conversations/{id}/messages")
+    suspend fun messages(@Path("id") id: String, @Query("after") after: String?): MessagePageDto
+
+    @POST("v1/conversations/{id}/messages")
+    suspend fun sendMessage(@Path("id") id: String, @Body body: MessageCreateDto): MessageDto
+
+    @POST("v1/conversations/{id}/read")
+    suspend fun markConversationRead(@Path("id") id: String): Response<Unit>
+
+    @GET("v1/me/teleconsultations/slots")
+    suspend fun teleconsultationSlots(@Query("professional_id") professionalId: String, @Query("date") date: String): SlotListDto
+
+    @GET("v1/me/teleconsultations")
+    suspend fun teleconsultations(@Query("from") from: String?, @Query("to") to: String?): TeleconsultationListDto
+
+    @POST("v1/me/teleconsultations")
+    suspend fun bookTeleconsultation(@Body body: TeleconsultationCreateDto): TeleconsultationDto
+
+    @POST("v1/teleconsultations/{id}/cancel")
+    suspend fun cancelTeleconsultation(@Path("id") id: String): Response<Unit>
 }

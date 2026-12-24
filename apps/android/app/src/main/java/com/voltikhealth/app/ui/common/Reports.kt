@@ -28,6 +28,7 @@ import com.voltikhealth.app.devices.share
 import com.voltikhealth.app.domain.CarePermission
 import com.voltikhealth.app.domain.Caregiver
 import com.voltikhealth.app.domain.Patient
+import com.voltikhealth.app.domain.OWN_REPORT
 import com.voltikhealth.app.domain.Period
 import com.voltikhealth.app.domain.PeriodStats
 import com.voltikhealth.app.domain.Professional
@@ -91,12 +92,12 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /** The id of a report the person made: only its dates, so the numbers are always worked out from the readings. */
-fun ownReportId(from: Long, to: Long) = "own:$from:$to"
+fun ownReportId(from: Long, to: Long) = "$OWN$from:$to"
 
 /** The same, made by a professional about one patient. */
 fun patientReportId(index: Int, from: Long, to: Long) = "patient:$index:$from:$to"
 
-private const val OWN = "own:"
+private const val OWN = OWN_REPORT
 private const val PATIENT = "patient:"
 
 /** Whose report it is, when it was made here. */
@@ -109,7 +110,7 @@ suspend fun sentReport(env: AppEnv, title: String): String? {
     return env.repos.reports.reports().getOrNull()?.firstOrNull { it.title == title }?.id
 }
 
-private suspend fun loadReport(env: AppEnv, id: String): Result<Report> {
+internal suspend fun loadReport(env: AppEnv, id: String): Result<Report> {
     val parts = id.split(':')
     val own = id.startsWith(OWN)
     if (!own && !id.startsWith(PATIENT)) return env.repos.reports.report(id)
@@ -243,6 +244,7 @@ fun ReportScreen(id: String, technical: Boolean) {
     val team = pros.sortedBy { nextWith(it) ?: java.time.Instant.MAX }
     val patient = patientOf(id)?.let { i -> rememberLoad(Unit) { env.repos.professional.patients() }.value?.getOrNull(i) }
     val soon = s(R.string.soon_short)
+    val notSent = s(R.string.report_not_sent)
     val units = LocalUnits.current.glucose
     val r = load.value
     // A caregiver reads the report of the one person who shares everything; with several, no name is better than a wrong one.
@@ -274,7 +276,7 @@ fun ReportScreen(id: String, technical: Boolean) {
             VButton(s(R.string.send), {
                 asking = false
                 env.scope.launch {
-                    env.repos.professional.threadFor(patient).mapCatching { t -> env.repos.care.send(t, sentText, r.title).getOrThrow(); t }
+                    env.repos.professional.threadFor(patient).mapCatching { t -> env.repos.care.send(t, sentText, r).getOrThrow(); t }
                         .onSuccess { env.changed(); env.go(ThreadRoute(it)) }.onFailure { toaster.show(soon) }
                 }
             }, full = true, icon = VoltikIcons.Send)
@@ -336,7 +338,7 @@ fun ReportScreen(id: String, technical: Boolean) {
                     env.repos.reports.share(r, to).onSuccess { thread ->
                         env.changed()
                         env.go(ThreadRoute(thread))
-                    }.onFailure { toaster.show(soon) }
+                    }.onFailure { toaster.show(notSent) }
                 }
             }, full = true)
             VButton(s(R.string.not_now), { asking = false }, variant = BtnVariant.Soft, full = true)

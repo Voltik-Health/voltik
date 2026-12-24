@@ -33,7 +33,6 @@ import com.voltikhealth.app.domain.ActivityEntry
 import com.voltikhealth.app.domain.AgendaEntry
 import com.voltikhealth.app.domain.Alert
 import com.voltikhealth.app.domain.AlertItem
-import com.voltikhealth.app.domain.Appointment
 import com.voltikhealth.app.domain.Availability
 import com.voltikhealth.app.domain.CarePermission
 import com.voltikhealth.app.domain.Caregiver
@@ -71,6 +70,7 @@ import com.voltikhealth.app.domain.Thresholds
 import com.voltikhealth.app.domain.User
 import com.voltikhealth.app.domain.WatchSharing
 import com.voltikhealth.app.domain.dayPartsOf
+import com.voltikhealth.app.domain.tr
 import java.io.IOException
 import java.time.Clock
 import java.time.Instant
@@ -448,11 +448,13 @@ class RemoteDiaryRepository(private val api: VoltikApi, private val clock: Clock
     }
 }
 
-class RemoteReportRepository(private val api: VoltikApi) : ReportRepository {
+class RemoteReportRepository(private val api: VoltikApi, private val care: CareRepository) : ReportRepository {
     override suspend fun reports(): Result<List<Report>> = apiCall { api.reports().items.map { it.toReport() } }
     override suspend fun report(id: String): Result<Report> = apiCall { api.report(id).toReport() }
-    /** Sharing goes with the clinical team's messages, which the API does not have yet. */
-    override suspend fun share(report: Report, to: Professional): Result<String> = notYet()
+    override suspend fun share(report: Report, to: Professional): Result<String> = care.threadWith(to).mapCatching { thread ->
+        care.send(thread, tr("Envio o relatório.", "Here is the report."), report).getOrThrow()
+        thread
+    }
     override suspend fun pdfLink(id: String): Result<String?> = apiCall { api.reportPdf(id).url }
 }
 
@@ -489,21 +491,6 @@ class RemoteCircleRepository(private val account: AccountRepository, private val
     override suspend fun subscription(): Result<Subscription> = notYet()
 }
 
-/** Teleconsultations and messages: not in the API yet. */
-object RemoteCareRepository : CareRepository {
-    override suspend fun professionals(): Result<List<Professional>> = notYet()
-    override suspend fun upcoming(): Result<List<Appointment>> = notYet()
-    override suspend fun past(): Result<List<Appointment>> = notYet()
-    override suspend fun book(professional: Professional, at: Instant, reason: String?): Result<Appointment> = notYet()
-    override suspend fun threads(): Result<List<Thread>> = notYet()
-    override suspend fun thread(id: String): Result<Thread> = notYet()
-    override suspend fun send(threadId: String, text: String, attachment: String?): Result<Thread> = notYet()
-    override suspend fun slots(professional: Professional, date: LocalDate): Result<List<LocalTime>> = notYet()
-    override suspend fun reschedule(id: String, at: Instant): Result<Appointment> = notYet()
-    override suspend fun cancel(id: String): Result<Unit> = notYet()
-    override suspend fun threadWith(professional: Professional): Result<String> = notYet()
-}
-
 /** The Iris chat needs the assistant service; until then the app does not pretend. */
 object RemoteIrisRepository : IrisRepository {
     override suspend fun greeting(): Result<String> = notYet()
@@ -538,7 +525,7 @@ object RemoteProfessionalRepository : ProfessionalRepository {
 private fun <T> notYet(): Result<T> = Result.failure(AppError.NotFound)
 
 /** The body of a successful response, or the matching [AppError]. */
-private fun <T> Response<T>.orThrow(): T? {
+internal fun <T> Response<T>.orThrow(): T? {
     if (isSuccessful) return body()
     throw httpError(code(), errorBody()?.string())
 }

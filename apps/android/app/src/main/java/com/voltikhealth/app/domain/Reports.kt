@@ -69,6 +69,9 @@ const val GMI_DAYS = 14L
 
 private fun oneDecimal(v: Double) = "%.1f".format(Locale.ROOT, v).let { if (AppLanguage.english) it else it.replace('.', ',') }
 
+/** How the id of a report the person made begins: it is only on this phone. */
+const val OWN_REPORT = "own:"
+
 /** "6 a 12 dez", "28 nov a 4 dez". */
 fun datesTitle(from: LocalDate, to: LocalDate): String {
     fun short(d: LocalDate) = DateTimeFormatter.ofPattern("d MMM", if (AppLanguage.english) Locale.UK else Locale.forLanguageTag("pt-PT")).format(d).replace(".", "")

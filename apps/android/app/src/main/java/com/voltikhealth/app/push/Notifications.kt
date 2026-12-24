@@ -127,7 +127,7 @@ object Notifications {
             // "Noites sem som" never reaches the alerts that always ring.
             .setSilent(quiet && !critical)
             .setContentIntent(open)
-        if (id != RECHECK_ID && id != TEST_ID) {
+        if (id != RECHECK_ID && id != TEST_ID && !CareNotice.isOne(id)) {
             builder.addAction(
                 NotificationCompat.Action.Builder(
                     R.drawable.ic_notification,

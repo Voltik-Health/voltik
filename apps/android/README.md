@@ -80,18 +80,30 @@ as in the prototype. The production app does not have this option
 Signed in with Google, the patient screens use the API (`api/openapi.yaml`, with the
 DVT-79 health data endpoints): account and patient profile (and `PATCH` of the target
 range), readings, stats, alerts and acknowledgement, devices, meals and food search,
-insulin, activities, reports and their PDF, and the 30-minute forecast (DVT-81,
-`GET /v1/me/predictions/latest`). What the API does not have yet shows
-**Disponível em breve** instead of made-up data: the Iris chat, teleconsultations and messages, emergency contacts, caregivers, subscription,
+insulin, activities, reports and their PDF, the 30-minute forecast (DVT-81,
+`GET /v1/me/predictions/latest`), and the messages and teleconsultations of the **Médico**
+tab (DVT-89, `RemoteTelemedicine.kt`). What the API does not have yet shows
+**Disponível em breve** instead of made-up data: the Iris chat, emergency contacts, caregivers, subscription,
 and the caregiver and professional profiles (the app says they come later).
 
 The screens do not call the API themselves. Each one asks a repository
 (`data/repo/Repositories.kt`), and `RemoteRepositories.kt` decides where the data comes
 from. Where an endpoint does not exist yet, the remote repository answers "not found"
 (`notYet()`) and the screen shows **Disponível em breve**. When the endpoint arrives
-(DVT-84 Iris, DVT-87 assignments and invite codes, DVT-88 caregivers,
-DVT-89 teleconsultations and messages), only that repository function changes: the
+(DVT-84 Iris, DVT-87 assignments and invite codes, DVT-88 caregivers), only that repository function changes: the
 screens and the example data stay as they are.
+
+### Messages and teleconsultations
+
+- An open conversation asks for new messages every 10 seconds. Tapping the notification of a
+  message opens the conversation; the notification has no name and no text.
+- **Entrar na consulta** works from 10 minutes before and opens the Jitsi link of the API in
+  the browser. The example data keeps its own call screen.
+- A report made in **Histórico** lives on the phone. Sending it to the doctor makes the same
+  report on the server first (`POST /v1/me/reports`), so the doctor can open it.
+- Rescheduling books the new hour and then cancels the old one: the API has no single step for it.
+- The reason of the appointment is only asked for in the example data: the API does not keep it.
+- Sessions of health professionals use the web portal for this; here it is only for the patient.
 
 ## Google sign-in
 

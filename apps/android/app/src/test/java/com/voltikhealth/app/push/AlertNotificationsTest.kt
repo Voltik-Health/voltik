@@ -71,6 +71,21 @@ class AlertNotificationsTest {
         assertEquals("a1", sent.savedIntent.getStringExtra(Notifications.EXTRA_ALERT_ID))
     }
 
+    @Test fun `a message or an appointment is a quiet notice with no names, no text and nothing to confirm`() {
+        val message = CareNotice.of(mapOf("type" to "chat_message", "conversation_id" to "a1"))!!
+        assertEquals(CareNotice("chat:a1", "Nova mensagem", "Abra a Voltik para a ler."), message)
+        assertEquals("Consulta marcada", CareNotice.of(mapOf("type" to "teleconsultation_changed", "event" to "booked", "teleconsultation_id" to "v1"))!!.title)
+        assertEquals("Consulta desmarcada", CareNotice.of(mapOf("type" to "teleconsultation_changed", "event" to "cancelled", "teleconsultation_id" to "v1"))!!.title)
+        assertNull(CareNotice.of(mapOf("type" to "alert", "alert_id" to "a1")))
+
+        Notifications.createChannels(app)
+        Notifications.showAlert(app, message.id, message.title, message.body, critical = false)
+        val posted = shadowOf(manager).allNotifications.single()
+        assertEquals(Notifications.CHANNEL_OTHER, posted.channelId)
+        assertNull(posted.actions)
+        assertEquals("chat:a1", shadowOf(posted.contentIntent).savedIntent.getStringExtra(Notifications.EXTRA_ALERT_ID))
+    }
+
     @Test fun `Confirmar closes the notification and queues one acknowledgement that waits for a network`() {
         Notifications.createChannels(app)
         Notifications.showAlert(app, "a1", "Glicemia muito baixa", "52 mg/dL", critical = true)

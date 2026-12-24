@@ -74,6 +74,7 @@ import com.voltikhealth.app.domain.UserPrefs
 import com.voltikhealth.app.domain.initialsOf
 import com.voltikhealth.app.domain.nextAlertSheet
 import com.voltikhealth.app.domain.tr
+import com.voltikhealth.app.push.CareNotice
 import com.voltikhealth.app.push.Notifications
 import com.voltikhealth.app.ui.caregiver.CaregiverAlertsScreen
 import com.voltikhealth.app.ui.caregiver.FollowedPersonScreen
@@ -366,7 +367,11 @@ fun AppShell(
     LaunchedEffect(openAlertId, ready.role) {
         if (openAlertId != null) {
             if (ready.role == Role.Patient) {
-                env.go(if (openAlertId == Notifications.RECHECK_ID) RecheckRoute else AlertsRoute)
+                when {
+                    openAlertId.startsWith(CareNotice.CHAT) -> env.go(ThreadRoute(openAlertId.removePrefix(CareNotice.CHAT)))
+                    openAlertId.startsWith(CareNotice.VISIT) -> env.tab(DoctorRoute)
+                    else -> env.go(if (openAlertId == Notifications.RECHECK_ID) RecheckRoute else AlertsRoute)
+                }
             } else if (ready.role == Role.Caregiver) {
                 env.tab(CaregiverAlertsRoute)
             }

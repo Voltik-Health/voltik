@@ -44,12 +44,14 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.voltikhealth.app.R
+import com.voltikhealth.app.data.repo.slotTaken
 import com.voltikhealth.app.domain.Appointment
 import com.voltikhealth.app.domain.ChatLink
 import com.voltikhealth.app.domain.ChatMessage
@@ -77,6 +79,7 @@ import com.voltikhealth.app.ui.kit.ChipKind
 import com.voltikhealth.app.ui.kit.ChipRow
 import com.voltikhealth.app.ui.kit.ComingSoon
 import com.voltikhealth.app.ui.kit.Display
+import com.voltikhealth.app.ui.kit.EmptyState
 import com.voltikhealth.app.ui.kit.Field
 import com.voltikhealth.app.ui.kit.IconCircle
 import com.voltikhealth.app.ui.kit.Li
@@ -88,6 +91,7 @@ import com.voltikhealth.app.ui.kit.Note
 import com.voltikhealth.app.ui.kit.Page
 import com.voltikhealth.app.ui.kit.PickChips
 import com.voltikhealth.app.ui.kit.RadioRow
+import com.voltikhealth.app.ui.kit.RefreshEvery
 import com.voltikhealth.app.ui.kit.ScrollBody
 import com.voltikhealth.app.ui.kit.Sect
 import com.voltikhealth.app.ui.kit.Seg
@@ -128,6 +132,9 @@ import kotlinx.coroutines.withTimeoutOrNull
 
 private data class DoctorData(val upcoming: List<Appointment>, val past: List<Appointment>, val team: List<Professional>)
 
+/** How often the appointments and the list of conversations load again while on screen. */
+private const val CARE_REFRESH_MS = 60_000L
+
 /** "Médico": the appointments and everyone who looks after the person, and apart the messages with each of them. */
 @Composable
 fun DoctorScreen() {
@@ -141,7 +148,8 @@ fun DoctorScreen() {
             Seg(listOf(s(R.string.tab_agenda), s(R.string.tab_messages)), tab, { tab = it }, Modifier.padding(bottom = 14.dp))
             if (tab == 0) Visits(soon) else {
                 val load = rememberLoad(env.requests.version) { env.repos.care.threads() }
-                Loaded(load, soon = soon) { ThreadList(it) { t -> env.go(ThreadRoute(t.id)) } }
+                if (!env.isDemo) RefreshEvery(CARE_REFRESH_MS, Unit) { load.reload() }
+                Loaded(load, soon = soon) { list -> if (list.isEmpty()) NoTeam() else ThreadList(list) { t -> env.go(ThreadRoute(t.id)) } }
             }
         }
     }
@@ -160,11 +168,13 @@ private fun Visits(soon: String) {
             }
         }
     }
+    if (!env.isDemo) RefreshEvery(CARE_REFRESH_MS, Unit) { load.reload() }
     val now by produceState(env.clock.instant()) { while (true) { delay(30_000); value = env.clock.instant() } }
     Loaded(load, soon = soon) { d ->
+        if (d.team.isEmpty() && d.upcoming.isEmpty() && d.past.isEmpty()) return@Loaded NoTeam()
         val next = d.upcoming.filter { now.isBefore(it.at.plus(Duration.ofHours(1))) }
         Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            VButton(s(R.string.doctor_book), { env.go(BookRoute()) }, Modifier.weight(1f).fillMaxHeight(), small = true, icon = VoltikIcons.Plus)
+            VButton(s(R.string.doctor_book), { env.go(BookRoute()) }, enabled = d.team.isNotEmpty(), modifier = Modifier.weight(1f).fillMaxHeight(), small = true, icon = VoltikIcons.Plus)
             VButton(s(R.string.send_report), { env.go(NewReportRoute()) }, Modifier.weight(1f).fillMaxHeight(), variant = BtnVariant.Soft, small = true, icon = VoltikIcons.Doc)
         }
         Sect(s(R.string.doctor_upcoming))
@@ -172,7 +182,7 @@ private fun Visits(soon: String) {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) { next.forEachIndexed { i, a -> VisitCard(a, now, first = i == 0) } }
         Muted(s(R.string.doctor_note), Modifier.padding(top = 10.dp, start = 4.dp, end = 4.dp))
         Sect(s(R.string.doctor_team))
-        VList {
+        if (d.team.isEmpty()) NoTeam() else VList {
             d.team.forEachIndexed { i, p ->
                 row {
                     Li(p.name, p.specialty, lead = { Avatar(p.initials, 46.dp, navy = true) }, below = true) {
@@ -184,10 +194,21 @@ private fun Visits(soon: String) {
         }
         if (d.past.isNotEmpty()) {
             Sect(s(R.string.doctor_past))
-            VList { d.past.forEach { a -> row { Li(a.professional.name, "${dayAndTime(a.at)}, " + s(R.string.by_video_short), lead = { Avatar(a.professional.initials, 40.dp, navy = true) }) } } }
+            VList {
+                d.past.forEach { a ->
+                    row {
+                        val how = if (a.missed) s(R.string.visit_missed) else s(R.string.by_video_short)
+                        Li(a.professional.name, listOfNotNull("${dayAndTime(a.at)}, $how", a.notes?.let { s(R.string.visit_notes, it) }).joinToString("\n"), lead = { Avatar(a.professional.initials, 40.dp, navy = true) })
+                    }
+                }
+            }
         }
     }
 }
+
+/** Appointments and messages are only with who follows the person. */
+@Composable
+private fun NoTeam() = VCard { EmptyState(s(R.string.doctor_no_team), s(R.string.doctor_no_team_body), icon = VoltikIcons.Doctor) }
 
 /** One appointment: who, when, why, and what can be done with it. The video room opens 10 minutes before. */
 @Composable
@@ -199,6 +220,13 @@ private fun VisitCard(a: Appointment, now: Instant, first: Boolean) {
     var cancelling by remember { mutableStateOf(false) }
     val cancelled = s(R.string.visit_cancelled)
     val failed = s(R.string.error_rejected_title)
+    val noRoom = s(R.string.join_failed)
+    val uri = LocalUriHandler.current
+    fun join() {
+        env.scope.launch {
+            env.repos.care.joinLink(a).mapCatching { if (it == null) env.call(a.professional.name, me) else uri.openUri(it) }.onFailure { toaster.show(noRoom) }
+        }
+    }
     VCard {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Avatar(a.professional.initials, navy = true)
@@ -215,7 +243,7 @@ private fun VisitCard(a: Appointment, now: Instant, first: Boolean) {
         val sameDay = a.at.atZone(env.clock.zone).toLocalDate() == env.today
         if (open || sameDay) VButton(
             if (open) s(R.string.doctor_join) else s(R.string.join_from, timeOf(a.opensAt)),
-            { env.call(a.professional.name, me) }, Modifier.padding(bottom = 10.dp), enabled = open, full = true, icon = VoltikIcons.Video,
+            ::join, Modifier.padding(bottom = 10.dp), enabled = open, full = true, icon = VoltikIcons.Video,
         )
         if (!open) Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             VButton(s(R.string.visit_move), { env.go(BookRoute(move = a.id)) }, Modifier.weight(1f), variant = BtnVariant.Soft, small = true)
@@ -282,6 +310,8 @@ fun BookScreen(first: Int = 0, move: String? = null) {
     val booked = s(R.string.book_done)
     val moved = s(R.string.visit_moved)
     val failed = s(R.string.error_rejected_title)
+    val taken = s(R.string.book_taken)
+    var tries by remember { mutableIntStateOf(0) }
     val load = rememberLoad(Unit) {
         env.repos.care.professionals().mapCatching { pros -> pros to move?.let { id -> env.repos.care.upcoming().getOrThrow().firstOrNull { it.id == id } } }
     }
@@ -297,7 +327,8 @@ fun BookScreen(first: Int = 0, move: String? = null) {
                 saving = true
                 env.scope.launch {
                     (if (move != null) env.repos.care.reschedule(move, at) else env.repos.care.book(p, at, reason.trim().ifEmpty { null }))
-                        .onSuccess { env.changed(); toaster.show(if (move != null) moved else booked); env.back() }.onFailure { toaster.show(failed) }
+                        .onSuccess { env.changed(); toaster.show(if (move != null) moved else booked); env.back() }
+                        .onFailure { toaster.show(if (it.slotTaken) taken else failed); if (it.slotTaken) { slot = null; tries++ } }
                     saving = false
                 }
             },
@@ -305,7 +336,7 @@ fun BookScreen(first: Int = 0, move: String? = null) {
         )
     }) {
         Loaded(load, soon = s(R.string.doctor_soon)) { (list, visit) ->
-            val p = visit?.professional ?: list[pro.coerceIn(list.indices)]
+            val p = visit?.professional ?: list.getOrNull(pro) ?: return@Loaded NoTeam()
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 VList(Modifier.animateContentSize()) {
                     if (visit != null) row { Li(p.name, s(R.string.visit_was, dayAndTime(visit.at)), lead = { Avatar(p.initials, 44.dp, navy = true) }) }
@@ -316,8 +347,9 @@ fun BookScreen(first: Int = 0, move: String? = null) {
                         }
                     }
                 }
-                androidx.compose.runtime.key(p.name) { PickSlot(days, day, { day = it; slot = null }, slot?.let { LocalTime.parse(it) }, { slot = it.toString() }) { env.repos.care.slots(p, it) } }
-                if (move == null) Field(s(R.string.book_reason), reason, { reason = it.take(200) }, placeholder = s(R.string.book_reason_hint))
+                androidx.compose.runtime.key(p.name, tries) { PickSlot(days, day, { day = it; slot = null }, slot?.let { LocalTime.parse(it) }, { slot = it.toString() }) { env.repos.care.slots(p, it) } }
+                // The API does not keep the reason yet.
+                if (move == null && env.isDemo) Field(s(R.string.book_reason), reason, { reason = it.take(200) }, placeholder = s(R.string.book_reason_hint))
                 Note(VoltikIcons.Video, s(R.string.book_note))
             }
         }

@@ -166,12 +166,15 @@ interface CareRepository {
     suspend fun past(): Result<List<Appointment>>
     suspend fun book(professional: Professional, at: Instant, reason: String? = null): Result<Appointment>
     suspend fun threads(): Result<List<Thread>>
-    suspend fun thread(id: String): Result<Thread>
-    suspend fun send(threadId: String, text: String, attachment: String? = null): Result<Thread>
+    /** With [known], the same conversation with what arrived since then. */
+    suspend fun thread(id: String, known: Thread? = null): Result<Thread>
+    suspend fun send(threadId: String, text: String, attachment: Report? = null): Result<Unit>
     /** The hours still free for an appointment with [professional]. */
     suspend fun slots(professional: Professional, date: LocalDate): Result<List<LocalTime>>
     suspend fun reschedule(id: String, at: Instant): Result<Appointment>
     suspend fun cancel(id: String): Result<Unit>
+    /** The video room, to open in the browser; null in the example data, which has its own screen. */
+    suspend fun joinLink(visit: Appointment): Result<String?> = Result.success(null)
     /** The conversation with one of the doctors, for "Mensagem" beside their name. */
     suspend fun threadWith(professional: Professional): Result<String>
 }
