@@ -14,10 +14,17 @@ data class User(
     val email: String?,
     val photoUrl: String?,
     val profileTypes: Set<ProfileType>,
+    /** E.164, "+351912345678". */
+    val phone: String? = null,
 ) {
     val firstName: String get() = fullName.trim().substringBefore(' ').ifBlank { fullName }
     /** Onboarding is done once the user has at least one profile. */
     val needsOnboarding: Boolean get() = profileTypes.isEmpty()
+}
+
+enum class Gender(val api: String) {
+    Female("female"), Male("male"), Other("other"), Undisclosed("undisclosed");
+    companion object { fun from(api: String?) = entries.firstOrNull { it.api == api } }
 }
 
 enum class DiabetesType(val api: String) {
@@ -47,6 +54,9 @@ data class Patient(
     val therapy: Therapy?,
     val occupation: String?,
     val thresholds: Thresholds,
+    val gender: Gender? = null,
+    val weightKg: Double? = null,
+    val heightCm: Int? = null,
 )
 
 /** Filled in during onboarding. */
@@ -97,5 +107,7 @@ data class Device(
     val batteryPercent: Int?,
     val lastSyncedAt: Instant?,
     val sensorExpiresAt: Instant?,
+    /** When the first reading of this sensor arrived. */
+    val startedAt: Instant? = null,
     val serial: String? = null,
 )

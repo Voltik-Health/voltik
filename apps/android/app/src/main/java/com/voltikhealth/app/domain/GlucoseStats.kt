@@ -25,6 +25,8 @@ data class GlucoseStats(
     val lowEpisodes: Int,
     /** Share of the period covered by data, 0–100. Under 70 the figures are not reliable. */
     val coveragePct: Int,
+    /** At least 15 consecutive minutes above 180 mg/dL, counted like the lows. */
+    val highEpisodes: Int = 0,
 ) {
     val belowRangePct: Int get() = veryLowPct + lowPct
     val aboveRangePct: Int get() = highPct + veryHighPct
@@ -49,6 +51,10 @@ data class GlucoseStats(
             var lowRun = 0L      // ms below 70 in the current run
             var inRangeRun = 0L  // ms back at >= 70 since the run started recovering
             var inEpisode = false
+            var highs = 0
+            var highRun = 0L
+            var calmRun = 0L
+            var inHigh = false
 
             for ((i, r) in sorted.withIndex()) {
                 val next = sorted.getOrNull(i + 1)?.measuredAt ?: minOf(to, r.measuredAt.plus(MAX_GAP))
@@ -64,6 +70,14 @@ data class GlucoseStats(
                 }
                 millis[band] += span
 
+                if (r.valueMgDl > Clinical.DEFAULT_TARGET_MAX) {
+                    highRun += span
+                    calmRun = 0
+                    if (!inHigh && highRun >= EPISODE.toMillis()) { inHigh = true; highs++ }
+                } else {
+                    calmRun += span
+                    if (calmRun >= EPISODE.toMillis()) { inHigh = false; highRun = 0 }
+                }
                 if (r.valueMgDl < Clinical.DEFAULT_TARGET_MIN) {
                     lowRun += span
                     inRangeRun = 0
@@ -92,6 +106,7 @@ data class GlucoseStats(
                 veryHighPct = pct(millis[4]),
                 lowEpisodes = episodes,
                 coveragePct = (covered * 100.0 / period).roundToInt().coerceIn(0, 100),
+                highEpisodes = highs,
             )
         }
     }

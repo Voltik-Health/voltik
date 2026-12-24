@@ -60,6 +60,9 @@ data class PatientDto(
     @SerialName("target_max_mg_dl") val targetMax: Int,
     @SerialName("critical_low_mg_dl") val criticalLow: Int,
     @SerialName("critical_high_mg_dl") val criticalHigh: Int,
+    val gender: String? = null,
+    @SerialName("weight_kg") val weightKg: Double? = null,
+    @SerialName("height_cm") val heightCm: Int? = null,
 )
 
 @Serializable
@@ -118,6 +121,7 @@ data class DeviceDto(
     @SerialName("serial_or_mac") val serialOrMac: String? = null,
     @SerialName("battery_percent") val batteryPercent: Int? = null,
     @SerialName("sensor_expires_at") val sensorExpiresAt: String? = null,
+    @SerialName("first_reading_at") val firstReadingAt: String? = null,
     @SerialName("last_synced_at") val lastSyncedAt: String? = null,
 )
 
@@ -210,6 +214,8 @@ data class MealItemDto(
     @SerialName("serving_quantity") val servingQuantity: Double,
     @SerialName("carbs_g") val carbsG: Double,
     @SerialName("is_eaten") val isEaten: Boolean = true,
+    @SerialName("food_id") val foodId: String? = null,
+    @SerialName("serving_id") val servingId: String? = null,
 )
 
 @Serializable
@@ -219,6 +225,9 @@ data class MealDto(
     @SerialName("meal_date") val mealDate: String,
     val status: String,
     @SerialName("total_carbs_g") val totalCarbsG: Double = 0.0,
+    @SerialName("eaten_at") val eatenAt: String? = null,
+    @SerialName("planned_time") val plannedTime: String? = null,
+    val notes: String? = null,
     val items: List<MealItemDto> = emptyList(),
 )
 
@@ -229,6 +238,34 @@ data class MealListDto(val items: List<MealDto>)
 data class MealItemInputDto(
     @SerialName("serving_id") val servingId: String,
     @SerialName("serving_quantity") val servingQuantity: Double,
+    /** Only when replacing the items of a meal, to keep an existing one. */
+    val id: String? = null,
+    @SerialName("is_eaten") val isEaten: Boolean? = null,
+)
+
+@Serializable
+data class MealItemsReplaceDto(val items: List<MealItemInputDto>)
+
+@Serializable
+data class MealUpdateDto(
+    @SerialName("eaten_at") val eatenAt: String? = null,
+    @SerialName("planned_time") val plannedTime: String? = null,
+    @SerialName("total_carbs_g") val totalCarbsG: Double? = null,
+)
+
+@Serializable
+data class InsulinLogUpdateDto(
+    @SerialName("insulin_type") val insulinType: String,
+    @SerialName("dose_units") val doseUnits: Double,
+    @SerialName("administered_at") val administeredAt: String,
+)
+
+@Serializable
+data class ActivityUpdateDto(
+    @SerialName("activity_name") val name: String,
+    @SerialName("started_at") val startedAt: String,
+    @SerialName("duration_minutes") val durationMinutes: Int,
+    val intensity: String,
 )
 
 @Serializable
@@ -238,6 +275,7 @@ data class MealCreateDto(
     val status: String,
     @SerialName("meal_date") val mealDate: String? = null,
     @SerialName("eaten_at") val eatenAt: String? = null,
+    @SerialName("planned_time") val plannedTime: String? = null,
     val items: List<MealItemInputDto>? = null,
     @SerialName("total_carbs_g") val totalCarbsG: Double? = null,
     val notes: String? = null,

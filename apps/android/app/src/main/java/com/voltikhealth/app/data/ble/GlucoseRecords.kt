@@ -26,7 +26,7 @@ private const val NOT_LOW_ABOVE = 70
 private const val LOCATION_CONTROL_SOLUTION = 4
 
 /** The same factor as Health Connect, so a reading is the same number whichever way it comes. */
-private const val MG_DL_PER_MMOL_L = 18.0
+private const val MG_DL_PER_MMOL_L = com.voltikhealth.app.domain.MG_DL_PER_MMOL_L
 
 /** One Glucose Measurement (0x2A18), or null when it does not follow the profile. */
 internal fun glucoseRecord(device: BluetoothDevice, data: Data): MeterRecord? {

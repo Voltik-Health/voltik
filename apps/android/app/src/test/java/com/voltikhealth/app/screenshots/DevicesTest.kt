@@ -14,6 +14,8 @@ import androidx.compose.ui.platform.UriHandler
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -28,7 +30,13 @@ import com.voltikhealth.app.data.repo.demoRepositories
 import com.voltikhealth.app.data.session.SessionMode
 import com.voltikhealth.app.devices.openHealthConnect
 import com.voltikhealth.app.domain.BackgroundRead
+import com.voltikhealth.app.data.api.AppError
 import com.voltikhealth.app.domain.Device
+import com.voltikhealth.app.domain.SyncResult
+import com.voltikhealth.app.domain.isSame
+import com.voltikhealth.app.ui.patient.less
+import com.voltikhealth.app.ui.patient.more
+import com.voltikhealth.app.ui.patient.unitText
 import com.voltikhealth.app.domain.DeviceKind
 import com.voltikhealth.app.domain.DeviceStatus
 import com.voltikhealth.app.domain.GlucoseStatus
@@ -76,14 +84,18 @@ class DevicesTest : ShotsBase() {
         val saved = mutableListOf<Pair<Set<ShareKind>, Boolean>>()
         var syncs = 0
         val removed = mutableListOf<String>()
-        override suspend fun devices() = Result.success(devices)
+        override suspend fun devices() = if (down) Result.failure(AppError.Server) else Result.success(devices)
+        var down = false
+        var reconnected = 0
+        var ended = SyncResult.Done
+        override suspend fun reconnectWatches(): Result<Unit> { reconnected++; return Result.success(Unit) }
         override suspend fun sharing() = Result.success(state)
         override suspend fun setShared(kinds: Set<ShareKind>, on: Boolean): Result<Unit> {
             saved += kinds to on
             state = state.copy(toggles = state.toggles.map { if (it.kind in kinds) it.copy(on = on) else it })
             return Result.success(Unit)
         }
-        override suspend fun syncNow(): Result<Unit> { syncs++; return Result.success(Unit) }
+        override suspend fun syncNow(): Result<SyncResult> { syncs++; return Result.success(ended) }
         override suspend fun remove(device: Device): Result<Unit> { removed += device.id; devices = emptyList(); return Result.success(Unit) }
         override val sharingChanges = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
     }
@@ -110,10 +122,10 @@ class DevicesTest : ShotsBase() {
     private var asked: Set<String>? = null
     private var answer: () -> Unit = {}
 
-    private fun open(state: WatchSharing, devices: List<Device> = emptyList()): Repo {
+    private fun open(state: WatchSharing, devices: List<Device> = emptyList(), down: Boolean = false): Repo {
         val data = DemoData(FIXED_CLOCK)
         val demo = demoRepositories(data)
-        val repo = Repo(state, demo.devices).also { it.devices = devices }
+        val repo = Repo(state, demo.devices).also { it.devices = devices; it.down = down }
         val registry = object : ActivityResultRegistry() {
             override fun <I, O> onLaunch(requestCode: Int, contract: ActivityResultContract<I, O>, input: I, options: ActivityOptionsCompat?) {
                 @Suppress("UNCHECKED_CAST")
@@ -133,6 +145,13 @@ class DevicesTest : ShotsBase() {
         return repo
     }
 
+    private fun newDevice(name: String) {
+        compose.onNodeWithText("Ligar novo dispositivo").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText(name).performClick()
+        compose.waitForIdle()
+    }
+
     private fun switch(name: String) = compose.onNodeWithContentDescription(name)
 
     @Test fun `turning on asks Health Connect first, then shares and syncs`() {
@@ -145,7 +164,7 @@ class DevicesTest : ShotsBase() {
         assertEquals(listOf(setOf(ShareKind.Steps, ShareKind.Effort) to true), repo.saved)
         assertEquals(1, repo.syncs)
         switch("Passos").assertIsOn()
-        switch("Nível de esforço").assertIsOn()
+        switch("Exercício").assertIsOn()
     }
 
     @Test fun `refused, the switch stays off and the screen says how to allow it`() {
@@ -173,9 +192,9 @@ class DevicesTest : ShotsBase() {
 
     @Test fun `already allowed, nothing is asked, and turning off never asks`() {
         val repo = open(WatchSharing(HealthSupport.Available, toggles(allowed = all)))
-        switch("Glicemia").performClick()
+        switch("Glicemia de outras apps").performClick()
         compose.waitForIdle()
-        switch("Glicemia").performClick()
+        switch("Glicemia de outras apps").performClick()
         compose.waitForIdle()
         assertEquals(null, asked)
         assertEquals(listOf(setOf(ShareKind.Glucose) to true, setOf(ShareKind.Glucose) to false), repo.saved)
@@ -194,12 +213,100 @@ class DevicesTest : ShotsBase() {
         val watch = DemoData(FIXED_CLOCK).devices.first { it.id == "w1" }.copy(model = "Samsung Galaxy Watch6")
         val repo = open(WatchSharing(HealthSupport.Available, toggles(all, all), BackgroundRead.Missing, NOW.minusSeconds(240), refused = 3), listOf(watch))
         shot("65_devices_sharing")
-        compose.onNodeWithText("Relógio").performClick()
+        compose.onNodeWithText("Desligar").performScrollTo().performClick()
         compose.waitForIdle()
         assertTrue(repo.removed.isEmpty())
-        compose.onNodeWithText("Desligar").performClick()
+        shot("65_devices_disconnect")
+        compose.onAllNodesWithText("Desligar").onLast().performClick()
         compose.waitForIdle()
         assertEquals(listOf("w1"), repo.removed)
+    }
+
+    @Test fun `sync now syncs, once`() {
+        val repo = open(WatchSharing(HealthSupport.Available, toggles(all, all), lastSyncAt = NOW.minusSeconds(3600)))
+        compose.onNodeWithText("Última sincronização: há 1 h", substring = true).assertExists()
+        compose.onNodeWithText("Sincronizar agora").performClick()
+        compose.waitForIdle()
+        assertEquals(1, repo.syncs)
+        compose.onNodeWithText("Tudo sincronizado").assertExists()
+    }
+
+    @Test fun `with nothing to send it does not say that everything was synced`() {
+        val repo = open(WatchSharing(HealthSupport.Available, toggles()))
+        repo.ended = SyncResult.Nothing
+        compose.onNodeWithText("Sincronizar agora").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Valores atualizados").assertExists()
+        compose.onNodeWithText("Tudo sincronizado").assertDoesNotExist()
+    }
+
+    @Test fun `with the API down, what lives on the phone still works`() {
+        val repo = open(WatchSharing(HealthSupport.Available, toggles(all, all)), down = true)
+        meters.status.value = MeterStatus(listOf(LinkedMeter("AA:BB", "Accu-Chek Guide", 104, NOW)))
+        compose.waitForIdle()
+        shot("65_devices_api_down")
+        compose.onNodeWithText("Ler medições").performScrollTo().performClick()
+        compose.waitForIdle()
+        assertEquals(listOf("AA:BB"), meters.read)
+        switch("Ritmo cardíaco").performScrollTo().performClick()
+        compose.waitForIdle()
+        assertEquals(listOf(setOf(ShareKind.HeartRate) to false), repo.saved)
+    }
+
+    @Test fun `connecting a sensor leaves a disconnected watch alone`() {
+        val repo = open(WatchSharing(HealthSupport.Available, toggles(allowed = all), removedWatch = true))
+        newDevice("Sensor de glicemia")
+        compose.onNodeWithText("Receber do Health Connect").performClick()
+        compose.waitForIdle()
+        assertEquals(listOf(setOf(ShareKind.Glucose) to true), repo.saved)
+        assertEquals(0, repo.reconnected)
+    }
+
+    @Test fun `two meters of the same model are two meters`() {
+        fun meter(id: String, serial: String) = Device(id, DeviceKind.Glucometer, "Guide", DeviceStatus.Active, null, null, null, serial = serial)
+        val linked = LinkedMeter("AA", "Guide", null, null, deviceId = "1", serial = "S1")
+        assertTrue(linked.isSame(meter("1", "S1")))
+        assertFalse(linked.isSame(meter("2", "S2")))
+    }
+
+    @Test fun `a meal in grams is changed in grams, and never the wrong way`() {
+        assertEquals(50.0, more(45.0, "g"), 0.0)
+        assertEquals(40.0, less(45.0, "g"), 0.0)
+        assertEquals(1.0, less(3.0, "g"), 0.0)
+        assertEquals(600.0, more(600.0, "g"), 0.0)
+        assertEquals(12.0, more(12.0, "fatia"), 0.0)
+        assertEquals("g", unitText(45.0, "g"))
+    }
+
+    @Test fun `a new watch asks for its permissions and starts sharing`() {
+        val repo = open(WatchSharing(HealthSupport.Available, toggles()))
+        shot("65_devices_new_before")
+        newDevice("Relógio ou pulseira")
+        shot("65_devices_new_watch")
+        answer = { repo.state = repo.state.copy(toggles = toggles(allowed = all)) }
+        compose.onNodeWithText("Ligar").performClick()
+        compose.waitForIdle()
+        assertEquals(listOf(setOf(ShareKind.HeartRate, ShareKind.Steps, ShareKind.Effort) to true), repo.saved)
+        assertEquals(1, repo.syncs)
+    }
+
+    @Test fun `a band can be disconnected too`() {
+        val band = Device("b", DeviceKind.Smartband, "Mi Band 8", DeviceStatus.Active, 50, NOW.minusSeconds(240), null)
+        val repo = open(WatchSharing(HealthSupport.Available, toggles(all, all), lastSyncAt = NOW), listOf(band))
+        compose.onNodeWithText("Pulseira").assertExists()
+        compose.onNodeWithText("Desligar").performScrollTo().performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Desligar a pulseira?").assertExists()
+        compose.onNodeWithText("Cancelar").performClick()
+        compose.waitForIdle()
+        assertTrue(repo.removed.isEmpty())
+    }
+
+    @Test fun `the sensor's own way in never promises a direct connection`() {
+        open(WatchSharing(HealthSupport.Available, toggles()))
+        newDevice("Sensor de glicemia")
+        compose.onNodeWithText("ainda não se liga diretamente", substring = true).assertExists()
+        shot("65_devices_new_sensor")
     }
 
     @Test fun `a phone without Health Connect gets the way to install it, not dead switches`() {
@@ -213,7 +320,7 @@ class DevicesTest : ShotsBase() {
         open(WatchSharing(HealthSupport.Available, toggles()))
         meters.ready = MeterReadiness.NotAllowed
         answer = { meters.ready = MeterReadiness.Ready }
-        compose.onNodeWithText("Ligar medidor de glicemia").performScrollTo().performClick()
+        newDevice("Medidor de picada")
         compose.waitForIdle()
         assertEquals(2, asked!!.size)
         meters.nearby.value = listOf(FoundMeter("AA:BB", "Accu-Chek Guide"))
@@ -229,6 +336,7 @@ class DevicesTest : ShotsBase() {
         meters.status.update { it.copy(meters = listOf(LinkedMeter("AA:BB", "Roche Accu-Chek Guide", 104, NOW.minusSeconds(300))), waiting = 2) }
         compose.waitForIdle()
         assertEquals(listOf("AA:BB"), meters.read)
+        compose.waitUntil(8_000) { compose.onAllNodesWithText("2 medições novas.", substring = true).fetchSemanticsNodes().size == 1 } // the message goes, the result stays
         compose.onNodeWithText("2 medições novas.", substring = true).performScrollTo().assertExists()
         compose.onNodeWithText("1 medição LO ou HI ficou registada", substring = true).assertExists()
         shot("66_meter_read")
@@ -242,7 +350,7 @@ class DevicesTest : ShotsBase() {
     @Test fun `without permission there is no search, and the way to give it`() {
         open(WatchSharing(HealthSupport.Available, toggles()))
         meters.ready = MeterReadiness.NotAllowed
-        compose.onNodeWithText("Ligar medidor de glicemia").performScrollTo().performClick()
+        newDevice("Medidor de picada")
         compose.waitForIdle()
         compose.onNodeWithText("Abrir definições").assertExists()
         compose.onNodeWithText("Ligar medidor").assertDoesNotExist()
@@ -251,7 +359,7 @@ class DevicesTest : ShotsBase() {
     @Test fun `a LO shows as LO, and a shared meter starts from now`() {
         open(WatchSharing(HealthSupport.Available, toggles()))
         meters.nearby.value = listOf(FoundMeter("AA:BB", "Accu-Chek Guide"))
-        compose.onNodeWithText("Ligar medidor de glicemia").performScrollTo().performClick()
+        newDevice("Medidor de picada")
         compose.waitForIdle()
         compose.onNodeWithText("Accu-Chek Guide").performClick()
         compose.waitForIdle()
@@ -272,7 +380,7 @@ class DevicesTest : ShotsBase() {
 
     @Test fun `a watch in a drawer is not shown as connected`() {
         open(WatchSharing(HealthSupport.Available, toggles()), listOf(Device("w", DeviceKind.Smartwatch, "Galaxy Watch6", DeviceStatus.Active, null, NOW.minusSeconds(86_400L * 30), null)))
-        compose.onNodeWithText("Associado").assertExists()
+        compose.onNodeWithText("Sem dados recentes").assertExists()
         compose.onNodeWithText("Ligado").assertDoesNotExist()
     }
 

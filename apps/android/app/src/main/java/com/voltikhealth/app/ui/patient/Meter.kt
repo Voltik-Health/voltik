@@ -39,6 +39,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import com.voltikhealth.app.R
 import com.voltikhealth.app.data.ble.AndroidMeterSource
+import com.voltikhealth.app.domain.isSame
+import com.voltikhealth.app.domain.Device
 import com.voltikhealth.app.domain.FoundMeter
 import com.voltikhealth.app.domain.MeterActivity
 import com.voltikhealth.app.domain.MeterError
@@ -87,9 +89,12 @@ private fun problemOf(e: Throwable) = when (e) {
     else -> MeterProblem.Interrupted
 }
 
-/** The Bluetooth glucose meter in "Dispositivos": its last reading, "Ler medições" and the search for one. */
+/**
+ * The Bluetooth glucose meter in "Dispositivos": its last reading, "Ler medições" and the search for one,
+ * which "Ligar novo dispositivo" starts through [request]. [devices]: the meters of the account.
+ */
 @Composable
-fun MeterSection(onChanged: () -> Unit) {
+fun MeterSection(devices: List<Device>, request: ConnectRequest, onRemove: (Device) -> Unit, onChanged: () -> Unit) {
     val env = LocalEnv.current
     val meters = env.repos.meters
     val scope = rememberCoroutineScope()
@@ -161,7 +166,40 @@ fun MeterSection(onChanged: () -> Unit) {
         }
     }
 
-    if (status.meters.isNotEmpty()) Sect(stringResource(R.string.device_meter), top = 8.dp)
+    val dialogs: @Composable () -> Unit = {
+        if (searching) {
+            MeterSearch(
+                onDismiss = { searching = false },
+                onFound = { searching = false; if (status.meters.any { m -> m.address == it }) start(it) else asking = it },
+                onProblem = { searching = false; problem = it },
+            )
+        }
+        asking?.let { address ->
+            Sheet({ asking = null }, stringResource(R.string.meter_whose_title)) {
+                Body(stringResource(R.string.meter_whose), Modifier.padding(bottom = 14.dp))
+                VButton(stringResource(R.string.meter_whose_mine), { asking = null; start(address) }, full = true)
+                Gap(10.dp)
+                VButton(stringResource(R.string.meter_whose_from_now), { asking = null; start(address, fromNow = true) }, variant = BtnVariant.Soft, full = true)
+                Gap(10.dp)
+                VButton(stringResource(R.string.action_cancel), { asking = null }, variant = BtnVariant.Ghost, full = true)
+            }
+        }
+    }
+
+    LaunchedEffect(request.asked) {
+        if (request.asked != NewDevice.Meter) return@LaunchedEffect
+        request.asked = null
+        if (reading == null) begin(SEARCH)
+    }
+
+    val shown = activity is MeterActivity.Read && activity.at > now - RESULT_SHOWN || activity is MeterActivity.Failed && activity.at > now - RESULT_SHOWN
+    if (status.meters.isEmpty() && devices.isEmpty() && reading == null && problem == null && !shown && status.waiting == 0 && status.refused == 0) {
+        if (searching || asking != null) dialogs()
+        return
+    }
+    Sect(stringResource(R.string.device_meter))
+    // A meter read by this phone and the same one in the account are one card.
+    val elsewhere = devices.filter { d -> status.meters.none { it.isSame(d) } }
     status.meters.forEach { m ->
         VCard(Modifier.padding(bottom = 10.dp)) {
             Body(m.model, bold = true)
@@ -169,12 +207,22 @@ fun MeterSection(onChanged: () -> Unit) {
                 if (m.lastValueMgDl != null && m.lastMeasuredAt != null) {
                     stringResource(R.string.meter_last, glucoseText(m.lastValueMgDl), ago(m.lastMeasuredAt, now))
                 } else stringResource(R.string.meter_no_readings),
-                Modifier.padding(bottom = 10.dp),
+                Modifier.padding(bottom = 12.dp), size = 16,
             )
             VButton(
                 stringResource(R.string.meter_read), { begin(m.address) },
-                variant = BtnVariant.Soft, full = true, icon = VoltikIcons.Bt, loading = reading == m.address, enabled = reading == null,
+                variant = BtnVariant.Soft, small = true, full = true, icon = VoltikIcons.Refresh, loading = reading == m.address, enabled = reading == null,
             )
+            devices.firstOrNull { m.isSame(it) }?.let { d ->
+                VButton(stringResource(R.string.device_remove), { onRemove(d) }, Modifier.padding(top = 8.dp), variant = BtnVariant.Ghost, small = true, full = true, enabled = reading == null)
+            }
+        }
+    }
+    elsewhere.forEach { d ->
+        VCard(Modifier.padding(bottom = 10.dp)) {
+            Body(d.model, bold = true)
+            d.lastSyncedAt?.let { Muted(stringResource(R.string.device_data, ago(it, now)), size = 16) }
+            VButton(stringResource(R.string.device_remove), { onRemove(d) }, Modifier.padding(top = 10.dp), variant = BtnVariant.Soft, small = true, full = true)
         }
     }
     if (reading != null) {
@@ -191,24 +239,7 @@ fun MeterSection(onChanged: () -> Unit) {
     if (status.refused > 0) {
         Note(VoltikIcons.Info, pluralStringResource(R.plurals.meter_refused, status.refused, status.refused), Modifier.padding(bottom = 10.dp))
     }
-    VButton(stringResource(R.string.meter_connect), { begin(SEARCH) }, variant = BtnVariant.Soft, full = true, icon = VoltikIcons.Search, enabled = reading == null)
-    if (searching) {
-        MeterSearch(
-            onDismiss = { searching = false },
-            onFound = { searching = false; if (status.meters.any { m -> m.address == it }) start(it) else asking = it },
-            onProblem = { searching = false; problem = it },
-        )
-    }
-    asking?.let { address ->
-        Sheet({ asking = null }, stringResource(R.string.meter_whose_title)) {
-            Body(stringResource(R.string.meter_whose), Modifier.padding(bottom = 14.dp))
-            VButton(stringResource(R.string.meter_whose_mine), { asking = null; start(address) }, full = true)
-            Gap(10.dp)
-            VButton(stringResource(R.string.meter_whose_from_now), { asking = null; start(address, fromNow = true) }, variant = BtnVariant.Soft, full = true)
-            Gap(10.dp)
-            VButton(stringResource(R.string.action_cancel), { asking = null }, variant = BtnVariant.Ghost, full = true)
-        }
-    }
+    dialogs()
 }
 
 /** The meters nearby. Searches only while it is open. */

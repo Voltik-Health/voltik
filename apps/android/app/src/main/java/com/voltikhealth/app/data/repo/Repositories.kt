@@ -1,5 +1,8 @@
 package com.voltikhealth.app.data.repo
 
+import java.time.LocalTime
+import com.voltikhealth.app.domain.Availability
+import com.voltikhealth.app.domain.SyncResult
 import com.voltikhealth.app.domain.ActivityEntry
 import com.voltikhealth.app.domain.AgendaEntry
 import com.voltikhealth.app.domain.Alert
@@ -7,29 +10,35 @@ import com.voltikhealth.app.domain.AlertItem
 import com.voltikhealth.app.domain.Appointment
 import com.voltikhealth.app.domain.CarePermission
 import com.voltikhealth.app.domain.Caregiver
+import com.voltikhealth.app.domain.DayParts
 import com.voltikhealth.app.domain.Device
 import com.voltikhealth.app.domain.DiaryDay
+import com.voltikhealth.app.domain.DiaryItem
 import com.voltikhealth.app.domain.EmergencyContact
-import com.voltikhealth.app.domain.Food
 import com.voltikhealth.app.domain.FollowedPerson
+import com.voltikhealth.app.domain.Food
+import com.voltikhealth.app.domain.FoundMeter
 import com.voltikhealth.app.domain.GlucoseReading
 import com.voltikhealth.app.domain.HeartRate
-import com.voltikhealth.app.domain.FoundMeter
+import com.voltikhealth.app.domain.InsulinDose
 import com.voltikhealth.app.domain.InsulinKind
-import com.voltikhealth.app.domain.MeterReadResult
-import com.voltikhealth.app.domain.MeterReadiness
-import com.voltikhealth.app.domain.MeterStatus
 import com.voltikhealth.app.domain.Intensity
 import com.voltikhealth.app.domain.InviteCode
 import com.voltikhealth.app.domain.MealSlot
+import com.voltikhealth.app.domain.MeterReadResult
+import com.voltikhealth.app.domain.MeterReadiness
+import com.voltikhealth.app.domain.MeterStatus
 import com.voltikhealth.app.domain.NewPatient
 import com.voltikhealth.app.domain.Patient
+import com.voltikhealth.app.domain.PatientFile
 import com.voltikhealth.app.domain.PatientSummary
 import com.voltikhealth.app.domain.Period
 import com.voltikhealth.app.domain.PeriodStats
 import com.voltikhealth.app.domain.PersonalData
 import com.voltikhealth.app.domain.Prediction
 import com.voltikhealth.app.domain.Professional
+import com.voltikhealth.app.domain.ProfileEdit
+import com.voltikhealth.app.domain.ReadingSource
 import com.voltikhealth.app.domain.Report
 import com.voltikhealth.app.domain.ShareKind
 import com.voltikhealth.app.domain.Subscription
@@ -37,9 +46,9 @@ import com.voltikhealth.app.domain.Thread
 import com.voltikhealth.app.domain.Thresholds
 import com.voltikhealth.app.domain.User
 import com.voltikhealth.app.domain.WatchSharing
-import kotlinx.coroutines.flow.Flow
 import java.time.Instant
 import java.time.LocalDate
+import kotlinx.coroutines.flow.Flow
 
 // What the screens can ask for. Each interface has two implementations: Remote*
 // (the Voltik API, api/openapi.yaml) and Demo* (the prototype's example data,
@@ -56,6 +65,8 @@ interface AccountRepository {
     suspend fun completeOnboarding(patient: NewPatient): Result<Patient>
     /** PATCH /v1/me/patient with the new target range. */
     suspend fun updateThresholds(thresholds: Thresholds): Result<Patient>
+    /** PATCH /v1/me and /v1/me/patient, only with what changed since [user] and [patient]. */
+    suspend fun updateProfile(user: User, patient: Patient?, edit: ProfileEdit): Result<Pair<User, Patient?>>
     /** Starts the GDPR erasure: the account is deactivated now and erased after 30 days. */
     suspend fun deleteAccount(): Result<Unit>
 }
@@ -72,6 +83,13 @@ interface GlucoseRepository {
     suspend fun stats(period: Period, from: LocalDate, to: LocalDate): Result<PeriodStats?>
     /** A fingerstick value typed by the patient. Safe to retry: the same reading is never stored twice. */
     suspend fun addManual(valueMgDl: Int, measuredAt: Instant, idempotencyKey: String): Result<Unit>
+    /** Only fingerstick values can be deleted; a sensor's cannot. */
+    suspend fun deleteManual(id: Long): Result<Unit>
+    /** The fingerstick values of a day, for the diary. */
+    suspend fun manual(from: Instant, to: Instant): Result<List<GlucoseReading>> =
+        range(from, to).map { list -> list.filter { it.source == ReadingSource.Fingerstick } }
+    /** Time in range by time of day over a period. */
+    suspend fun dayParts(from: LocalDate, to: LocalDate, thresholds: Thresholds): Result<DayParts>
 }
 
 interface AlertRepository {
@@ -93,7 +111,7 @@ interface DeviceRepository {
     suspend fun setShared(kinds: Set<ShareKind>, on: Boolean): Result<Unit>
     /** Watches that were removed may send again. */
     suspend fun reconnectWatches(): Result<Unit>
-    suspend fun syncNow(): Result<Unit>
+    suspend fun syncNow(): Result<SyncResult>
     /** Emits when [sharing] changed, also when a sync in the background ended. */
     val sharingChanges: Flow<Unit>
 }
@@ -111,21 +129,32 @@ interface MeterRepository {
     suspend fun read(address: String, fromNow: Boolean = false): Result<MeterReadResult>
 }
 
+/** The functions that add something give back its id, so the person can undo it. */
 interface DiaryRepository {
     suspend fun day(date: LocalDate): Result<DiaryDay>
     /** Dishes and foods matching [query]; the example data lists all of them for a blank query. */
     suspend fun foods(query: String): Result<List<Food>>
-    suspend fun addFood(date: LocalDate, slot: MealSlot, food: Food, quantity: Double, eaten: Boolean, idempotencyKey: String): Result<Unit>
-    /** "Comi isto": a planned item was eaten. */
-    suspend fun markEaten(date: LocalDate, itemId: String): Result<Unit>
-    suspend fun addInsulin(at: Instant, units: Double, kind: InsulinKind, idempotencyKey: String): Result<Unit>
-    suspend fun addActivity(name: String, startedAt: Instant, minutes: Int, intensity: Intensity, idempotencyKey: String): Result<Unit>
+    suspend fun addFood(date: LocalDate, slot: MealSlot, food: Food, quantity: Double, eaten: Boolean, idempotencyKey: String, at: Instant? = null): Result<String>
+    /** Dishes logged in the last days, most recent first. */
+    suspend fun recentFoods(): Result<List<Food>>
+    /** A new quantity and time for something already logged. */
+    suspend fun updateFood(date: LocalDate, item: DiaryItem, quantity: Double, at: Instant?): Result<Unit>
+    suspend fun deleteFood(date: LocalDate, item: DiaryItem): Result<Unit>
+    suspend fun updateInsulin(dose: InsulinDose): Result<Unit>
+    suspend fun deleteInsulin(id: String): Result<Unit>
+    suspend fun updateActivity(activity: ActivityEntry): Result<Unit>
+    suspend fun deleteActivity(id: String): Result<Unit>
+    /** "Comi isto": a planned item was eaten, at [at] or now. */
+    suspend fun markEaten(date: LocalDate, itemId: String, at: Instant? = null): Result<Unit>
+    suspend fun addInsulin(at: Instant, units: Double, kind: InsulinKind, idempotencyKey: String): Result<String>
+    suspend fun addActivity(name: String, startedAt: Instant, minutes: Int, intensity: Intensity, idempotencyKey: String): Result<String>
 }
 
 interface ReportRepository {
     suspend fun reports(): Result<List<Report>>
     suspend fun report(id: String): Result<Report>
-    suspend fun shareWithDoctor(id: String): Result<String>
+    /** Sends the report as a message to [to]; gives back the id of that conversation. */
+    suspend fun share(report: Report, to: Professional): Result<String>
     /** A temporary link to the report's PDF; null in the example data (nothing to download). */
     suspend fun pdfLink(id: String): Result<String?>
 }
@@ -135,10 +164,16 @@ interface CareRepository {
     suspend fun professionals(): Result<List<Professional>>
     suspend fun upcoming(): Result<List<Appointment>>
     suspend fun past(): Result<List<Appointment>>
-    suspend fun book(professional: Professional, at: Instant): Result<Appointment>
+    suspend fun book(professional: Professional, at: Instant, reason: String? = null): Result<Appointment>
     suspend fun threads(): Result<List<Thread>>
     suspend fun thread(id: String): Result<Thread>
     suspend fun send(threadId: String, text: String, attachment: String? = null): Result<Thread>
+    /** The hours still free for an appointment with [professional]. */
+    suspend fun slots(professional: Professional, date: LocalDate): Result<List<LocalTime>>
+    suspend fun reschedule(id: String, at: Instant): Result<Appointment>
+    suspend fun cancel(id: String): Result<Unit>
+    /** The conversation with one of the doctors, for "Mensagem" beside their name. */
+    suspend fun threadWith(professional: Professional): Result<String>
 }
 
 /** The Iris assistant. Never suggests doses or diagnoses. */
@@ -157,6 +192,7 @@ interface CircleRepository {
     suspend fun moveEmergencyContactUp(index: Int): Result<Unit>
     suspend fun caregivers(): Result<List<Caregiver>>
     suspend fun revokeCaregiver(index: Int): Result<Unit>
+    suspend fun setPermission(index: Int, permission: CarePermission): Result<Unit>
     suspend fun inviteCaregiver(permission: CarePermission): Result<InviteCode>
     suspend fun subscription(): Result<Subscription>
 }
@@ -165,11 +201,25 @@ interface CaregiverRepository {
     suspend fun followed(): Result<List<FollowedPerson>>
     suspend fun alertsFor(person: FollowedPerson): Result<List<AlertItem>>
     suspend fun threads(): Result<List<Thread>>
+    /** Starts to follow the person who sent [code]. */
+    suspend fun join(code: String): Result<Unit>
 }
 
 interface ProfessionalRepository {
     suspend fun patients(): Result<List<PatientSummary>>
-    suspend fun agenda(): Result<Pair<LocalDate, List<AgendaEntry>>>
+    suspend fun file(patient: PatientSummary, from: LocalDate, to: LocalDate): Result<PatientFile>
+    suspend fun readings(patient: PatientSummary, from: Instant, to: Instant): Result<List<GlucoseReading>>
+    suspend fun diary(patient: PatientSummary, date: LocalDate): Result<DiaryDay>
+    suspend fun alerts(patient: PatientSummary): Result<List<AlertItem>>
+    /** The appointments of one day, by hour. */
+    suspend fun agenda(date: LocalDate): Result<List<AgendaEntry>>
+    /** The patient is told in the conversation, in both cases. */
+    suspend fun reschedule(id: String, date: LocalDate, time: LocalTime): Result<Unit>
+    suspend fun cancel(id: String, message: String): Result<Unit>
+    /** The hours still free on [date]. */
+    suspend fun slots(date: LocalDate): Result<List<LocalTime>>
+    suspend fun availability(): Result<Availability>
+    suspend fun setAvailability(availability: Availability): Result<Unit>
     suspend fun threads(): Result<List<Thread>>
     /** The conversation with one patient, for "Mensagem" on the patient's page. */
     suspend fun threadFor(patient: PatientSummary): Result<String>

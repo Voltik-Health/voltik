@@ -9,17 +9,21 @@ import com.voltikhealth.app.data.api.AppError
 import com.voltikhealth.app.data.repo.Repositories
 import com.voltikhealth.app.data.session.Session
 import com.voltikhealth.app.data.session.SessionMode
+import com.voltikhealth.app.devices.HealthSyncWorker
+import com.voltikhealth.app.devices.MeterUploadWorker
+import com.voltikhealth.app.devices.SyncOutcome
 import com.voltikhealth.app.domain.NewPatient
 import com.voltikhealth.app.domain.Patient
 import com.voltikhealth.app.domain.ProfileType
 import com.voltikhealth.app.domain.Role
 import com.voltikhealth.app.domain.User
-import com.voltikhealth.app.devices.HealthSyncWorker
-import com.voltikhealth.app.devices.MeterUploadWorker
-import com.voltikhealth.app.devices.SyncOutcome
+import com.voltikhealth.app.domain.UserPrefs
+import com.voltikhealth.app.push.Notifications
 import com.voltikhealth.app.push.PushRegistrar
 import com.voltikhealth.app.ui.theme.ThemeMode
+import java.io.IOException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -30,7 +34,6 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import java.io.IOException
 
 /** Where the app is, from launch to the main screens. */
 sealed interface RootState {
@@ -54,6 +57,7 @@ interface RootActions {
     fun setTheme(mode: ThemeMode)
     suspend fun deleteAccount(): Result<Unit>
     fun patientUpdated(patient: Patient)
+    fun profileUpdated(user: User, patient: Patient?)
 }
 
 /**
@@ -117,6 +121,8 @@ class RootViewModel(private val container: AppContainer) : ViewModel(), RootActi
         val mode = session.mode
         val repos = container.repositories(mode)
         val user = repos.account.me().getOrElse { return fail(it) }
+        // The choices on this phone belong to one account: someone else starts without them.
+        container.session.updatePrefs { p -> if (p.owner == null || p.owner == user.id) p.copy(owner = user.id) else UserPrefs(owner = user.id) }
         val next = when {
             mode == SessionMode.Demo && session.demoRole != Role.Patient -> RootState.Ready(user, null, session.demoRole, mode, repos)
             user.needsOnboarding -> RootState.Onboarding(user, repos)
@@ -214,6 +220,10 @@ class RootViewModel(private val container: AppContainer) : ViewModel(), RootActi
         _state.update { s -> if (s is RootState.Ready) s.copy(patient = patient) else s }
     }
 
+    override fun profileUpdated(user: User, patient: Patient?) {
+        _state.update { s -> if (s is RootState.Ready) s.copy(user = user, patient = patient ?: s.patient) else s }
+    }
+
     override fun signOut() {
         viewModelScope.launch { endSession(null, End.SignedOut) }
     }
@@ -241,6 +251,11 @@ class RootViewModel(private val container: AppContainer) : ViewModel(), RootActi
             // The account is gone, so the API can't be told: deleting the FCM token is enough.
             End.AccountDeleted -> push.forgetPhone(tellApi = false)
             End.Expired -> Unit
+        }
+        // What was on the way for this person must not reach the next one: the reminder to measure and what is in the shade.
+        if (why != End.Expired) {
+            Notifications.clearAll(container.appContext)
+            container.session.updatePrefs { it.copy(recheckAt = null) }
         }
         _state.update { RootState.SignedOut(notice) }
         container.session.clear(keepAlerts = why == End.Expired)

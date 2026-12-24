@@ -1,15 +1,20 @@
 package com.voltikhealth.app.data.repo
 
 import com.voltikhealth.app.data.api.ActivityCreateDto
+import com.voltikhealth.app.data.api.ActivityUpdateDto
 import com.voltikhealth.app.data.api.AppError
 import com.voltikhealth.app.data.api.ConsentAcceptanceDto
 import com.voltikhealth.app.data.api.GlucoseReadingBatchDto
 import com.voltikhealth.app.data.api.GlucoseReadingInputDto
 import com.voltikhealth.app.data.api.GoogleSignInRequest
 import com.voltikhealth.app.data.api.InsulinLogCreateDto
+import com.voltikhealth.app.data.api.InsulinLogUpdateDto
 import com.voltikhealth.app.data.api.MealCreateDto
 import com.voltikhealth.app.data.api.MealEatenDto
+import com.voltikhealth.app.data.api.MealItemDto
 import com.voltikhealth.app.data.api.MealItemInputDto
+import com.voltikhealth.app.data.api.MealItemsReplaceDto
+import com.voltikhealth.app.data.api.MealUpdateDto
 import com.voltikhealth.app.data.api.MicrosoftSignInRequest
 import com.voltikhealth.app.data.api.PatientCreateDto
 import com.voltikhealth.app.data.api.PatientUpdateDto
@@ -24,54 +29,68 @@ import com.voltikhealth.app.devices.HealthSync
 import com.voltikhealth.app.devices.MeterSync
 import com.voltikhealth.app.devices.SyncOutcome
 import com.voltikhealth.app.devices.share
+import com.voltikhealth.app.domain.ActivityEntry
 import com.voltikhealth.app.domain.AgendaEntry
 import com.voltikhealth.app.domain.Alert
 import com.voltikhealth.app.domain.AlertItem
 import com.voltikhealth.app.domain.Appointment
+import com.voltikhealth.app.domain.Availability
 import com.voltikhealth.app.domain.CarePermission
 import com.voltikhealth.app.domain.Caregiver
+import com.voltikhealth.app.domain.Clinical
+import com.voltikhealth.app.domain.DayParts
 import com.voltikhealth.app.domain.Device
 import com.voltikhealth.app.domain.DiaryDay
+import com.voltikhealth.app.domain.DiaryItem
 import com.voltikhealth.app.domain.EmergencyContact
-import com.voltikhealth.app.domain.Food
 import com.voltikhealth.app.domain.FollowedPerson
+import com.voltikhealth.app.domain.Food
 import com.voltikhealth.app.domain.GlucoseReading
 import com.voltikhealth.app.domain.HeartRate
+import com.voltikhealth.app.domain.InsulinDose
 import com.voltikhealth.app.domain.InsulinKind
 import com.voltikhealth.app.domain.Intensity
 import com.voltikhealth.app.domain.InviteCode
 import com.voltikhealth.app.domain.MealSlot
 import com.voltikhealth.app.domain.NewPatient
 import com.voltikhealth.app.domain.Patient
+import com.voltikhealth.app.domain.PatientFile
 import com.voltikhealth.app.domain.PatientSummary
 import com.voltikhealth.app.domain.Period
 import com.voltikhealth.app.domain.PeriodStats
 import com.voltikhealth.app.domain.PersonalData
 import com.voltikhealth.app.domain.Prediction
 import com.voltikhealth.app.domain.Professional
+import com.voltikhealth.app.domain.ProfileEdit
 import com.voltikhealth.app.domain.Report
 import com.voltikhealth.app.domain.ShareKind
 import com.voltikhealth.app.domain.Subscription
+import com.voltikhealth.app.domain.SyncResult
 import com.voltikhealth.app.domain.Thread
 import com.voltikhealth.app.domain.Thresholds
 import com.voltikhealth.app.domain.User
 import com.voltikhealth.app.domain.WatchSharing
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.NonCancellable
-import kotlinx.coroutines.async
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.catch
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.drop
-import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.withContext
-import retrofit2.Response
+import com.voltikhealth.app.domain.dayPartsOf
 import java.io.IOException
 import java.time.Clock
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.Period as DatePeriod
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import retrofit2.Response
 
 class RemoteAccountRepository(private val api: VoltikApi, private val session: SessionStore) : AccountRepository {
     override suspend fun signInWithGoogle(idToken: String): Result<User> =
@@ -111,6 +130,28 @@ class RemoteAccountRepository(private val api: VoltikApi, private val session: S
         api.updatePatient(PatientUpdateDto(targetMin = thresholds.targetMin, targetMax = thresholds.targetMax)).toPatient()
     }
 
+    override suspend fun updateProfile(user: User, patient: Patient?, edit: ProfileEdit): Result<Pair<User, Patient?>> = apiCall {
+        val me = buildJsonObject {
+            if (edit.fullName != user.fullName) put("full_name", edit.fullName)
+            if (edit.phone != user.phone) put("phone", edit.phone)
+        }
+        val p = edit.patient
+        val fields = buildJsonObject {
+            if (p == null || patient == null) return@buildJsonObject
+            if (p.birthDate != patient.birthDate) put("birth_date", p.birthDate.toString())
+            if (p.gender != patient.gender) put("gender", p.gender?.api)
+            if (p.occupation != patient.occupation) put("occupation", p.occupation)
+            if (p.diabetesType != patient.diabetesType) put("diabetes_type", p.diabetesType.api)
+            if (p.therapy != patient.therapy) put("current_therapy", p.therapy?.api)
+            if (p.weightKg != patient.weightKg) put("weight_kg", p.weightKg)
+            if (p.heightCm != patient.heightCm) put("height_cm", p.heightCm)
+        }
+        // The clinical fields first: they are the ones the API may refuse.
+        val newPatient = if (fields.isEmpty()) patient else api.updatePatientFields(fields).toPatient()
+        val newUser = if (me.isEmpty()) user else api.updateMe(me).toUser()
+        newUser to newPatient
+    }
+
     override suspend fun deleteAccount(): Result<Unit> = apiCall { api.deleteMe().orThrow().let { } }
 }
 
@@ -147,7 +188,17 @@ class RemoteGlucoseRepository(private val api: VoltikApi, private val clock: Clo
         val tir = s.timeInRange
         val mean = s.mean
         if (s.readingsCount == 0 || tir == null || mean == null) null
-        else PeriodStats(tir.toInt(), mean, s.hypoEpisodes, s.hyperEpisodes)
+        else {
+            val below = s.timeBelowRange?.toInt()
+            PeriodStats(tir.toInt(), mean, s.hypoEpisodes, s.hyperEpisodes, below, below?.let { (100 - tir.toInt() - it).coerceAtLeast(0) }, coveragePct = s.coveragePercent.toInt())
+        }
+    }
+
+    override suspend fun deleteManual(id: Long): Result<Unit> = apiCall { api.deleteGlucose(id).orThrow(); Unit }
+
+    override suspend fun dayParts(from: LocalDate, to: LocalDate, thresholds: Thresholds): Result<DayParts> {
+        val (start, end) = bounds(from, to)
+        return range(start, end).map { dayPartsOf(it, thresholds, clock.zone) }
     }
 
     override suspend fun addManual(valueMgDl: Int, measuredAt: Instant, idempotencyKey: String): Result<Unit> = apiCall {
@@ -176,14 +227,19 @@ class RemoteGlucoseRepository(private val api: VoltikApi, private val clock: Clo
         const val MAX_READINGS = 30_000
         const val CHART_POINTS = 180
 
-        /** Averages consecutive values so a long period stays a readable line. */
+        /** Averages consecutive values so a long period stays a readable line, but never averages away a low or a high. */
         fun downsample(values: List<Int>, points: Int): List<Int> {
             if (values.size <= points) return values
             val size = values.size.toDouble() / points
             return (0 until points).map { i ->
                 val a = (i * size).toInt()
                 val b = ((i + 1) * size).toInt().coerceAtMost(values.size).coerceAtLeast(a + 1)
-                values.subList(a, b).average().toInt()
+                val part = values.subList(a, b)
+                when {
+                    part.min() < Clinical.DEFAULT_TARGET_MIN -> part.min()
+                    part.max() > Clinical.DEFAULT_TARGET_MAX -> part.max()
+                    else -> part.average().toInt()
+                }
             }
         }
     }
@@ -238,9 +294,15 @@ class RemoteDeviceRepository(
 
     override suspend fun reconnectWatches(): Result<Unit> = apiCall { watch.reconnectWatches().let { } }
 
-    override suspend fun syncNow(): Result<Unit> = when (scope.async { watch.sync() }.await()) {
-        SyncOutcome.Done, SyncOutcome.Busy, SyncOutcome.Skipped -> Result.success(Unit)
-        SyncOutcome.Retry, SyncOutcome.Failed -> Result.failure(AppError.Server)
+    /** The watch, and what the meter read and was not sent yet. */
+    override suspend fun syncNow(): Result<SyncResult> {
+        val ended = scope.async { listOf(watch.sync(), meters.send()) }.await()
+        return when {
+            ended.any { it == SyncOutcome.Retry || it == SyncOutcome.Failed } -> Result.failure(AppError.Server)
+            SyncOutcome.Busy in ended -> Result.success(SyncResult.Running)
+            SyncOutcome.Done in ended -> Result.success(SyncResult.Done)
+            else -> Result.success(SyncResult.Nothing)
+        }
     }
 
     override val sharingChanges: Flow<Unit> = watch.state
@@ -259,7 +321,7 @@ class RemoteDiaryRepository(private val api: VoltikApi, private val clock: Clock
         val activities = api.activities(from, to).items.map { it.toActivity() }
         DiaryDay(
             date = date,
-            meals = meals.groupBy { slotOf(it.mealType) }.mapValues { (_, list) -> list.flatMap { it.toDiaryItems() } },
+            meals = meals.groupBy { slotOf(it.mealType) }.mapValues { (_, list) -> list.flatMap { it.toDiaryItems(zone) } },
             insulin = insulin,
             activities = activities,
         )
@@ -275,27 +337,89 @@ class RemoteDiaryRepository(private val api: VoltikApi, private val clock: Clock
         }
     }
 
-    override suspend fun addFood(date: LocalDate, slot: MealSlot, food: Food, quantity: Double, eaten: Boolean, idempotencyKey: String): Result<Unit> = apiCall {
-        val serving = food.servingId ?: throw AppError.Rejected(400, "serving_required")
+    override suspend fun addFood(date: LocalDate, slot: MealSlot, food: Food, quantity: Double, eaten: Boolean, idempotencyKey: String, at: Instant?): Result<String> = apiCall {
+        // No serving of the catalogue: a dish of the person's own, or only carbohydrates.
+        val serving = food.servingId
+        val time = at ?: if (eaten) eatenAt(date, slot) else null
         api.createMeal(
             MealCreateDto(
                 idempotencyKey = idempotencyKey,
                 mealType = apiMealType(slot),
                 status = if (eaten) "eaten" else "planned",
                 mealDate = date.toString(),
-                eatenAt = if (eaten) eatenAt(date, slot).toString() else null,
-                items = listOf(MealItemInputDto(serving, quantity)),
+                eatenAt = time?.takeIf { eaten }?.let { minOf(it, clock.instant()) }?.toString(),
+                plannedTime = time?.takeUnless { eaten }?.let(::hourMinute),
+                items = serving?.let { listOf(MealItemInputDto(it, quantity)) },
+                totalCarbsG = if (serving == null) food.carbsPerUnit * quantity else null,
+                notes = if (serving == null) food.name.ifBlank { null } else null,
             ),
-        )
+        ).id
+    }
+
+    private fun hourMinute(at: Instant): String = LocalTime.from(at.atZone(clock.zone)).toString().take(5)
+
+    /** The dishes of the last five days, so what someone eats every day is one tap away. */
+    override suspend fun recentFoods(): Result<List<Food>> = apiCall {
+        val today = LocalDate.now(clock)
+        coroutineScope {
+            (0L..4L).map { d -> async { api.meals(today.minusDays(d).toString()).items } }.awaitAll()
+        }.flatten().flatMap { it.items }.mapNotNull { i ->
+            val serving = i.servingId ?: return@mapNotNull null
+            if (i.servingQuantity <= 0) null else Food(i.foodId ?: serving, i.foodName, i.servingDescription, i.carbsG / i.servingQuantity, serving)
+        }.distinctBy { it.servingId }
+    }
+
+    override suspend fun updateFood(date: LocalDate, item: DiaryItem, quantity: Double, at: Instant?): Result<Unit> = apiCall {
+        if (item.itemId != null) {
+            val items = api.meal(item.id).items
+            api.replaceMealItems(item.id, MealItemsReplaceDto(items.map { it.toInput(if (it.id == item.itemId) quantity else it.servingQuantity) }))
+        }
+        val time = at?.takeIf { it != item.at }
+        val carbs = if (item.itemId == null) quantity else null
+        if (time != null || carbs != null) {
+            api.updateMeal(
+                item.id,
+                MealUpdateDto(
+                    eatenAt = time?.takeIf { item.eaten }?.let { minOf(it, clock.instant()) }?.toString(),
+                    plannedTime = time?.takeUnless { item.eaten }?.let(::hourMinute),
+                    totalCarbsG = carbs,
+                ),
+            )
+        }
         Unit
     }
 
-    override suspend fun markEaten(date: LocalDate, itemId: String): Result<Unit> = apiCall {
-        api.mealEaten(itemId, MealEatenDto(clock.instant().toString()))
+    /** Takes one food out of its meal; the last one takes the meal with it. */
+    override suspend fun deleteFood(date: LocalDate, item: DiaryItem): Result<Unit> = apiCall {
+        val others = if (item.itemId == null) emptyList() else api.meal(item.id).items.filter { it.id != item.itemId }
+        if (others.isEmpty()) api.deleteMeal(item.id).orThrow()
+        else api.replaceMealItems(item.id, MealItemsReplaceDto(others.map { it.toInput(it.servingQuantity) }))
         Unit
     }
 
-    override suspend fun addInsulin(at: Instant, units: Double, kind: InsulinKind, idempotencyKey: String): Result<Unit> = apiCall {
+    private fun MealItemDto.toInput(quantity: Double) =
+        MealItemInputDto(servingId ?: throw AppError.Rejected(400, "serving_required"), quantity, id, isEaten)
+
+    override suspend fun updateInsulin(dose: InsulinDose): Result<Unit> = apiCall {
+        api.updateInsulinLog(dose.id, InsulinLogUpdateDto(if (dose.kind == InsulinKind.Rapid) "rapid_bolus" else "basal", dose.units, dose.at.toString()))
+        Unit
+    }
+
+    override suspend fun deleteInsulin(id: String): Result<Unit> = apiCall { api.deleteInsulinLog(id).orThrow(); Unit }
+
+    override suspend fun updateActivity(activity: ActivityEntry): Result<Unit> = apiCall {
+        api.updateActivity(activity.id, ActivityUpdateDto(activity.name, activity.startedAt.toString(), activity.minutes, activity.intensity.api))
+        Unit
+    }
+
+    override suspend fun deleteActivity(id: String): Result<Unit> = apiCall { api.deleteActivity(id).orThrow(); Unit }
+
+    override suspend fun markEaten(date: LocalDate, itemId: String, at: Instant?): Result<Unit> = apiCall {
+        api.mealEaten(itemId, MealEatenDto((at ?: clock.instant()).toString()))
+        Unit
+    }
+
+    override suspend fun addInsulin(at: Instant, units: Double, kind: InsulinKind, idempotencyKey: String): Result<String> = apiCall {
         api.createInsulinLog(
             InsulinLogCreateDto(
                 idempotencyKey = idempotencyKey,
@@ -304,13 +428,11 @@ class RemoteDiaryRepository(private val api: VoltikApi, private val clock: Clock
                 administeredAt = at.toString(),
                 reason = if (kind == InsulinKind.Rapid) "meal" else "scheduled_basal",
             ),
-        )
-        Unit
+        ).id
     }
 
-    override suspend fun addActivity(name: String, startedAt: Instant, minutes: Int, intensity: Intensity, idempotencyKey: String): Result<Unit> = apiCall {
-        api.createActivity(ActivityCreateDto(idempotencyKey, name, startedAt.toString(), minutes, intensity.api))
-        Unit
+    override suspend fun addActivity(name: String, startedAt: Instant, minutes: Int, intensity: Intensity, idempotencyKey: String): Result<String> = apiCall {
+        api.createActivity(ActivityCreateDto(idempotencyKey, name, startedAt.toString(), minutes, intensity.api)).id
     }
 
     /** The usual time of each meal, or now if that is still to come today (the API refuses the future). */
@@ -330,7 +452,7 @@ class RemoteReportRepository(private val api: VoltikApi) : ReportRepository {
     override suspend fun reports(): Result<List<Report>> = apiCall { api.reports().items.map { it.toReport() } }
     override suspend fun report(id: String): Result<Report> = apiCall { api.report(id).toReport() }
     /** Sharing goes with the clinical team's messages, which the API does not have yet. */
-    override suspend fun shareWithDoctor(id: String): Result<String> = notYet()
+    override suspend fun share(report: Report, to: Professional): Result<String> = notYet()
     override suspend fun pdfLink(id: String): Result<String?> = apiCall { api.reportPdf(id).url }
 }
 
@@ -362,6 +484,7 @@ class RemoteCircleRepository(private val account: AccountRepository, private val
     override suspend fun moveEmergencyContactUp(index: Int): Result<Unit> = notYet()
     override suspend fun caregivers(): Result<List<Caregiver>> = notYet()
     override suspend fun revokeCaregiver(index: Int): Result<Unit> = notYet()
+    override suspend fun setPermission(index: Int, permission: CarePermission): Result<Unit> = notYet()
     override suspend fun inviteCaregiver(permission: CarePermission): Result<InviteCode> = notYet()
     override suspend fun subscription(): Result<Subscription> = notYet()
 }
@@ -371,10 +494,14 @@ object RemoteCareRepository : CareRepository {
     override suspend fun professionals(): Result<List<Professional>> = notYet()
     override suspend fun upcoming(): Result<List<Appointment>> = notYet()
     override suspend fun past(): Result<List<Appointment>> = notYet()
-    override suspend fun book(professional: Professional, at: Instant): Result<Appointment> = notYet()
+    override suspend fun book(professional: Professional, at: Instant, reason: String?): Result<Appointment> = notYet()
     override suspend fun threads(): Result<List<Thread>> = notYet()
     override suspend fun thread(id: String): Result<Thread> = notYet()
     override suspend fun send(threadId: String, text: String, attachment: String?): Result<Thread> = notYet()
+    override suspend fun slots(professional: Professional, date: LocalDate): Result<List<LocalTime>> = notYet()
+    override suspend fun reschedule(id: String, at: Instant): Result<Appointment> = notYet()
+    override suspend fun cancel(id: String): Result<Unit> = notYet()
+    override suspend fun threadWith(professional: Professional): Result<String> = notYet()
 }
 
 /** The Iris chat needs the assistant service; until then the app does not pretend. */
@@ -388,11 +515,21 @@ object RemoteCaregiverRepository : CaregiverRepository {
     override suspend fun followed(): Result<List<FollowedPerson>> = notYet()
     override suspend fun alertsFor(person: FollowedPerson): Result<List<AlertItem>> = notYet()
     override suspend fun threads(): Result<List<Thread>> = notYet()
+    override suspend fun join(code: String): Result<Unit> = notYet()
 }
 
 object RemoteProfessionalRepository : ProfessionalRepository {
     override suspend fun patients(): Result<List<PatientSummary>> = notYet()
-    override suspend fun agenda(): Result<Pair<LocalDate, List<AgendaEntry>>> = notYet()
+    override suspend fun file(patient: PatientSummary, from: LocalDate, to: LocalDate): Result<PatientFile> = notYet()
+    override suspend fun readings(patient: PatientSummary, from: Instant, to: Instant): Result<List<GlucoseReading>> = notYet()
+    override suspend fun diary(patient: PatientSummary, date: LocalDate): Result<DiaryDay> = notYet()
+    override suspend fun alerts(patient: PatientSummary): Result<List<AlertItem>> = notYet()
+    override suspend fun agenda(date: LocalDate): Result<List<AgendaEntry>> = notYet()
+    override suspend fun reschedule(id: String, date: LocalDate, time: LocalTime): Result<Unit> = notYet()
+    override suspend fun cancel(id: String, message: String): Result<Unit> = notYet()
+    override suspend fun slots(date: LocalDate): Result<List<LocalTime>> = notYet()
+    override suspend fun availability(): Result<Availability> = notYet()
+    override suspend fun setAvailability(availability: Availability): Result<Unit> = notYet()
     override suspend fun threads(): Result<List<Thread>> = notYet()
     override suspend fun threadFor(patient: PatientSummary): Result<String> = notYet()
 }

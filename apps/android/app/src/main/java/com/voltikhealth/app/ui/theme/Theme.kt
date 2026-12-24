@@ -37,6 +37,10 @@ fun VoltikTheme(mode: ThemeMode = ThemeMode.System, content: @Composable () -> U
             surfaceVariant = colors.surfaceMuted, onSurfaceVariant = colors.textSecondary,
             surfaceContainer = colors.surfaceElevated, surfaceContainerHigh = colors.surfaceElevated,
             outline = colors.borderStrong, outlineVariant = colors.border,
+            primaryContainer = colors.infoBg, onPrimaryContainer = colors.infoFg,
+            secondaryContainer = colors.infoBg, onSecondaryContainer = colors.infoFg,
+            tertiary = colors.interactive, onTertiary = colors.actionPrimaryFg, tertiaryContainer = colors.infoBg, onTertiaryContainer = colors.infoFg,
+            surfaceContainerHighest = colors.surfaceMuted, surfaceContainerLow = colors.surface, surfaceContainerLowest = colors.surface,
             error = colors.low.fg, onError = colors.background,
         )
     } else {
@@ -48,6 +52,10 @@ fun VoltikTheme(mode: ThemeMode = ThemeMode.System, content: @Composable () -> U
             surfaceVariant = colors.surfaceMuted, onSurfaceVariant = colors.textSecondary,
             surfaceContainer = colors.surface, surfaceContainerHigh = colors.surface,
             outline = colors.borderStrong, outlineVariant = colors.border,
+            primaryContainer = colors.infoBg, onPrimaryContainer = colors.infoFg,
+            secondaryContainer = colors.infoBg, onSecondaryContainer = colors.infoFg,
+            tertiary = colors.interactive, onTertiary = colors.actionPrimaryFg, tertiaryContainer = colors.infoBg, onTertiaryContainer = colors.infoFg,
+            surfaceContainerHighest = colors.surfaceMuted, surfaceContainerLow = colors.surface, surfaceContainerLowest = colors.surface,
             error = colors.low.fg, onError = colors.surface,
         )
     }

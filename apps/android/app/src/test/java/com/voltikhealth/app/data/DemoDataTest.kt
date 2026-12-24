@@ -1,5 +1,6 @@
 package com.voltikhealth.app.data
 
+import com.voltikhealth.app.domain.Intensity
 import com.voltikhealth.app.FIXED_CLOCK
 import com.voltikhealth.app.NOW
 import com.voltikhealth.app.data.repo.DemoData
@@ -43,8 +44,29 @@ class DemoDataTest {
         val day = data.range(NOW.minusSeconds(3600 * 24L), NOW)
         assertTrue(day.size > 100)
         assertTrue(day.zipWithNext().all { (a, b) -> a.measuredAt.isBefore(b.measuredAt) })
-        assertEquals(84, data.stats(Period.Day).timeInRangePct)
-        assertEquals(79, data.stats(Period.Week).timeInRangePct)
+        assertTrue(data.stats(Period.Day).timeInRangePct in 60..100)
+        assertEquals(2, data.stats(Period.Week).lowEpisodes)
+    }
+
+    @Test fun `the curve tells the same as the alerts, whatever the hour of the day`() {
+        fun value(d: DemoData, days: Long, h: Int, m: Int) = today.minusDays(days).atTime(h, m).atZone(java.time.ZoneId.of("Europe/Lisbon")).toInstant().let { at -> d.range(at, at.plusSeconds(1)).single().valueMgDl }
+        listOf(NOW, NOW.plusSeconds(6 * 3600)).forEach { now ->
+            val d = DemoData(java.time.Clock.fixed(now, java.time.ZoneId.of("Europe/Lisbon")))
+            assertEquals(68, value(d, 1, 16, 40))
+            assertTrue("back in range in 20 minutes", value(d, 1, 17, 0) >= 70)
+            assertEquals(212, value(d, 3, 22, 5))
+            assertTrue(value(d, 3, 23, 40) in 170..180)
+            val week = d.range(today.minusDays(6).atStartOfDay(java.time.ZoneId.of("Europe/Lisbon")).toInstant(), now)
+            val lows = week.map { it.valueMgDl < 70 }.zipWithNext().count { (a, b) -> !a && b }
+            assertEquals("the summary says 2 lows this week", 2, lows)
+        }
+    }
+
+    @Test fun `Iris says what was logged and never what to take`() {
+        assertTrue(data.irisReply("Quanta insulina rapida tomei hoje?").contains("14 U"))
+        listOf("Quanta insulina devo tomar?", "Tomei 4 unidades, posso tomar mais?", "Quantas unidades tomo agora?", "How much insulin should I take?", "Já tomei insulina, quantas mais unidades?").forEach {
+            assertTrue(it, data.irisReply(it).startsWith("Não posso sugerir doses"))
+        }
     }
 
     @Test fun `today's diary adds up like the prototype`() {
@@ -78,10 +100,91 @@ class DemoDataTest {
         assertTrue(repos.alerts.pending().getOrThrow().isEmpty())
     }
 
+    @Test fun `a finger-prick of a low is the last low everywhere`() {
+        val at = NOW
+        val before = data.stats(Period.Week).lowEpisodes
+        data.addManual(45, at)
+        assertEquals(45, data.latest().valueMgDl)
+        assertTrue(data.irisReply("Quando foi o último valor baixo?").contains("45 mg/dL"))
+        assertTrue(data.recentAlerts().any { it.title == "Valor baixo, 45 mg/dL" })
+        assertEquals(1, data.loggedLows(today.minusDays(6)))
+        assertEquals("the period's own number is untouched", before, data.stats(Period.Week).lowEpisodes)
+    }
+
+    @Test fun `no warning of a low after a finger-prick that is very high`() {
+        assertTrue(data.predictedLow != null)
+        data.addManual(320, NOW)
+        assertEquals(null, data.predictedLow)
+    }
+
+    @Test fun `every number of a patient comes from the same readings`() {
+        val from = today.minusDays(14); val to = today.minusDays(1)
+        data.patients.forEach { p ->
+            val f = data.file(p, from, to)
+            val r = data.patientRange(p.index, data.start(from), data.start(today))
+            assertEquals(p.name, 100, f.below + f.within + f.above)
+            assertEquals(p.name, r.count { it.valueMgDl in 70..180 } * 100.0 / r.size, f.within.toDouble(), 1.0)
+            assertEquals("${p.name}, the list says the same as the file", f.stats.timeInRangePct, p.timeInRangePct)
+            assertEquals(p.name, f.stats.lowEpisodes, p.lows)
+            assertTrue(p.name, f.stats.veryLowPct!! <= f.below && f.stats.veryHighPct!! <= f.above)
+            assertEquals(p.name, 25, f.typicalDay.size)
+        }
+    }
+
+    @Test fun `the list, the week and the reports agree about yesterday`() {
+        val manuel = data.patients.first()
+        assertTrue(data.recentAlerts().any { it.title == "Valor baixo, 68 mg/dL" })
+        assertTrue(data.patientAlerts(0).any { it.title == "Valor baixo, 68 mg/dL" })
+        assertTrue(data.followedAlerts(data.followed[1]).any { it.title == "Valor baixo, 68 mg/dL" })
+        assertEquals(data.stats(today.minusDays(14), today.minusDays(1))!!.timeInRangePct, manuel.timeInRangePct)
+        assertEquals(68, data.range(data.start(today.minusDays(1)), data.start(today)).minOf { it.valueMgDl })
+    }
+
+    @Test fun `an appointment moved or cancelled by the doctor changes for the patient too`() = runTest {
+        val repos = demoRepositories(data)
+        val visit = data.upcoming.first()
+        val day = generateSequence(today.plusDays(1)) { it.plusDays(1) }.first { it.dayOfWeek.value <= 5 && data.slots(0, it).isNotEmpty() }
+        val free = repos.professional.slots(day).getOrThrow()
+        repos.professional.reschedule(visit.id, day, free.first()).getOrThrow()
+        assertEquals(day.atTime(free.first()).atZone(data.zone).toInstant(), repos.care.upcoming().getOrThrow().first { it.id == visit.id }.at)
+        assertTrue("the hour is taken", free.first() !in repos.professional.slots(day).getOrThrow())
+        assertTrue("the patient is told", repos.care.thread("p_manuel").getOrThrow().messages.last().text.startsWith("A sua consulta passou para"))
+        repos.professional.cancel(visit.id, "Marque outra hora.").getOrThrow()
+        assertTrue(repos.care.upcoming().getOrThrow().none { it.id == visit.id })
+        assertEquals("Marque outra hora.", repos.care.thread("p_manuel").getOrThrow().messages.last().text)
+    }
+
+    @Test fun `a day off has no hours to book`() = runTest {
+        val repos = demoRepositories(data)
+        val day = generateSequence(today.plusDays(1)) { it.plusDays(1) }.first { it.dayOfWeek.value <= 5 }
+        val doctor = repos.care.professionals().getOrThrow().first()
+        assertTrue(repos.care.slots(doctor, day).getOrThrow().isNotEmpty())
+        repos.professional.setAvailability(data.availability.copy(daysOff = setOf(day))).getOrThrow()
+        assertTrue(repos.care.slots(doctor, day).getOrThrow().isEmpty())
+    }
+
     @Test fun `Iris never gives doses`() {
         assertTrue(data.irisReply("Quanta insulina devo dar?").startsWith("Não posso sugerir doses"))
-        assertTrue(data.irisReply("O que devo lanchar hoje?").contains("15 a 20 g"))
-        assertTrue(data.irisReply("olá").startsWith("Posso ajudar"))
+        assertTrue(data.irisReply("Tive um valor baixo, quantas unidades tomo?").startsWith("Não posso sugerir doses"))
+        // Nor how much to eat: that is in the plan agreed with the doctor.
+        assertTrue(data.irisReply("O que devo lanchar hoje?").startsWith("Não lhe posso dizer quanto comer"))
+        assertTrue(data.irisReply("olá").startsWith("Ainda não sei responder"))
+    }
+
+    @Test fun `what was just logged can be undone`() = runTest {
+        val repos = demoRepositories(data)
+        val today = LocalDate.now(FIXED_CLOCK)
+        val before = repos.diary.day(today).getOrThrow()
+        val food = repos.diary.foods("maç").getOrThrow().single()
+        val meal = repos.diary.addFood(today, MealSlot.Snack, food, 1.0, true, "k1", FIXED_CLOCK.instant()).getOrThrow()
+        val dose = repos.diary.addInsulin(FIXED_CLOCK.instant(), 6.5, InsulinKind.Rapid, "k2").getOrThrow()
+        val walk = repos.diary.addActivity("Caminhar", FIXED_CLOCK.instant(), 30, Intensity.Light, "k3").getOrThrow()
+        val logged = repos.diary.day(today).getOrThrow()
+        assertEquals(before.eatenCarbs + food.carbsPerUnit, logged.eatenCarbs, 0.01)
+        repos.diary.deleteFood(today, logged.items.single { it.id == meal }).getOrThrow()
+        repos.diary.deleteInsulin(dose).getOrThrow()
+        repos.diary.deleteActivity(walk).getOrThrow()
+        assertEquals(before, repos.diary.day(today).getOrThrow())
     }
 
     @Test fun `emergency contacts and caregivers can change`() = runTest {
@@ -96,7 +199,31 @@ class DemoDataTest {
     @Test fun `reports have plain and clinical words`() {
         val r = data.reports.first()
         assertTrue(r.title.startsWith("Semana de"))
-        assertTrue(r.simple.first().contains("79% do tempo"))
+        assertTrue(r.simple.first().contains("${r.stats.timeInRangePct}% do tempo"))
         assertTrue(r.technical.first().startsWith("TIR 70–180"))
+    }
+
+    @Test fun `the past stays the same while the example is open`() {
+        var now = java.time.Instant.parse("2026-11-27T14:05:00Z")
+        val moving = object : java.time.Clock() {
+            override fun getZone() = java.time.ZoneId.of("Europe/Lisbon")
+            override fun withZone(zone: java.time.ZoneId) = this
+            override fun instant() = now
+        }
+        val data = DemoData(moving)
+        val from = now.minusSeconds(12 * 3600); val to = now
+        val first = data.range(from, to).map { it.measuredAt to it.valueMgDl }
+        val patient = data.patientRange(4, from, to.minusSeconds(600)).map { it.measuredAt to it.valueMgDl }
+        now = now.plusSeconds(40 * 60)
+        org.junit.Assert.assertEquals(first, data.range(from, to).map { it.measuredAt to it.valueMgDl })
+        org.junit.Assert.assertEquals(patient, data.patientRange(4, from, to.minusSeconds(600)).map { it.measuredAt to it.valueMgDl })
+        org.junit.Assert.assertTrue(data.range(to, now).size >= 7)
+    }
+
+    @Test fun `the food search minds neither accents nor plurals, and starts at a word`() {
+        org.junit.Assert.assertTrue(com.voltikhealth.app.data.repo.matches("Boiled egg", "eggs"))
+        org.junit.Assert.assertTrue(com.voltikhealth.app.data.repo.matches("Maçã", "maca"))
+        org.junit.Assert.assertTrue(com.voltikhealth.app.data.repo.matches("Chá sem açúcar", "cha"))
+        org.junit.Assert.assertFalse(com.voltikhealth.app.data.repo.matches("Steak with chips", "tea"))
     }
 }

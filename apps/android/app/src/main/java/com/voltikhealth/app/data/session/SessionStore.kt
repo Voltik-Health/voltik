@@ -1,5 +1,7 @@
 package com.voltikhealth.app.data.session
 
+import com.voltikhealth.app.domain.UserPrefs
+import kotlinx.serialization.json.Json
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
@@ -46,6 +48,15 @@ class SessionStore(private val store: DataStore<Preferences>, private val cipher
         p[THEME]?.let { runCatching { ThemeMode.valueOf(it) }.getOrNull() } ?: ThemeMode.System
     }
 
+    /** The choices kept only on this phone (plan, alerts, own dishes). They go away on sign-out. */
+    val prefs: Flow<UserPrefs> = store.data.map { p -> p[PREFS]?.let(::readPrefs) ?: UserPrefs() }
+
+    suspend fun updatePrefs(change: (UserPrefs) -> UserPrefs) {
+        store.edit { p -> p[PREFS] = prefsJson.encodeToString(UserPrefs.serializer(), change(p[PREFS]?.let(::readPrefs) ?: UserPrefs())) }
+    }
+
+    private fun readPrefs(text: String): UserPrefs? = runCatching { prefsJson.decodeFromString(UserPrefs.serializer(), text) }.getOrNull()
+
     /** Throws [AppError.Server] if the Keystore cannot encrypt (rare, broken devices): sign-in then fails visibly. */
     suspend fun saveApiSession(token: String, expiresAt: Instant?) {
         val sealed = try {
@@ -67,6 +78,7 @@ class SessionStore(private val store: DataStore<Preferences>, private val cipher
         store.edit {
             it[MODE] = SessionMode.Demo.name
             it[DEMO_ROLE] = role.name
+            it.remove(PREFS)
             it.remove(TOKEN)
             it.remove(EXPIRES)
         }
@@ -90,6 +102,7 @@ class SessionStore(private val store: DataStore<Preferences>, private val cipher
             } else {
                 it.remove(ALERTS_KEPT)
                 it.remove(PUSH_TOKEN_ID)
+                it.remove(PREFS)
             }
         }
     }
@@ -115,6 +128,8 @@ class SessionStore(private val store: DataStore<Preferences>, private val cipher
     }
 
     private companion object {
+        val prefsJson = Json { ignoreUnknownKeys = true }
+        val PREFS = stringPreferencesKey("user_prefs")
         val MODE = stringPreferencesKey("session_mode")
         val TOKEN = stringPreferencesKey("session_token")
         val EXPIRES = stringPreferencesKey("session_expires_at")

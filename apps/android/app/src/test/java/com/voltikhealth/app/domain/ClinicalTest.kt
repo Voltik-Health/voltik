@@ -89,4 +89,15 @@ class ClinicalTest {
         assertEquals("p", nextAlertSheet(null, pending, emptySet(), NOW)?.id)
         assertEquals(null, nextAlertSheet(null, pending, setOf("p"), NOW)) // shown once already
     }
+
+    @Test fun `a dangerous finger-prick is held for an hour or until the next`() {
+        val now = java.time.Instant.parse("2026-11-27T14:05:00Z"); val t = Thresholds()
+        fun prick(v: Int, min: Long) = GlucoseReading(min, now.minusSeconds(min * 60), v, Trend.Unknown, ReadingSource.Fingerstick)
+        val sensor = GlucoseReading(99, now, 112, Trend.Stable, ReadingSource.Sensor)
+        org.junit.Assert.assertEquals(45, heldPrick(listOf(prick(45, 20), sensor), t, now)?.valueMgDl)
+        org.junit.Assert.assertEquals(320, heldPrick(listOf(prick(320, 59)), t, now)?.valueMgDl)
+        org.junit.Assert.assertNull(heldPrick(listOf(prick(45, 60)), t, now))
+        org.junit.Assert.assertNull(heldPrick(listOf(prick(45, 20), prick(90, 2)), t, now))
+        org.junit.Assert.assertNull(heldPrick(listOf(prick(200, 2)), t, now))
+    }
 }

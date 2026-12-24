@@ -18,6 +18,8 @@ object Clinical {
     const val VERY_HIGH = 250
     /** A reading older than this is "out of date": never shown as fine (components.md). */
     const val STALE_MINUTES = 10L
+    /** How long a dangerous finger-prick stays on the home screen, unless another one is made. */
+    const val HOLD_MINUTES = 60L
     const val MIN_VALUE = 20
     const val MAX_VALUE = 550
 }
@@ -43,6 +45,15 @@ fun classify(valueMgDl: Int, thresholds: Thresholds): GlucoseStatus = when {
     valueMgDl > thresholds.targetMax -> GlucoseStatus.High
     else -> GlucoseStatus.InRange
 }
+
+/**
+ * The last finger-prick, while it asks for care: low or very high, up to an hour ago, with no other after it.
+ * A sensor runs minutes behind the blood, so its next reading, however good it looks, does not take this one away.
+ */
+fun heldPrick(readings: List<GlucoseReading>, thresholds: Thresholds, now: Instant): GlucoseReading? =
+    readings.filter { it.source == ReadingSource.Fingerstick && !it.measuredAt.isAfter(now) }.maxByOrNull { it.measuredAt }
+        ?.takeIf { it.valueMgDl < thresholds.targetMin || it.valueMgDl >= thresholds.criticalHigh }
+        ?.takeIf { Duration.between(it.measuredAt, now).toMinutes() < Clinical.HOLD_MINUTES }
 
 fun minutesAgo(reading: GlucoseReading, now: Instant): Long =
     Duration.between(reading.measuredAt, now).toMinutes().coerceAtLeast(0)

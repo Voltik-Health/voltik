@@ -3,11 +3,17 @@ package com.voltikhealth.app.ui.auth
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -21,9 +27,11 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -32,22 +40,28 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringArrayResource
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -60,7 +74,11 @@ import com.voltikhealth.app.auth.MicrosoftSignInException
 import com.voltikhealth.app.auth.MicrosoftSignInFailure
 import com.voltikhealth.app.auth.requestGoogleIdToken
 import com.voltikhealth.app.data.api.AppError
+import com.voltikhealth.app.domain.Caregiver
+import com.voltikhealth.app.domain.Patient
+import com.voltikhealth.app.domain.Professional
 import com.voltikhealth.app.domain.Role as UserRole
+import com.voltikhealth.app.ui.common.LanguageChoice
 import com.voltikhealth.app.ui.icons.VoltikIcons
 import com.voltikhealth.app.ui.icons.VoltikLogo
 import com.voltikhealth.app.ui.kit.Body
@@ -72,27 +90,48 @@ import com.voltikhealth.app.ui.kit.Gap
 import com.voltikhealth.app.ui.kit.IconBadge
 import com.voltikhealth.app.ui.kit.LocalToaster
 import com.voltikhealth.app.ui.kit.Muted
+import com.voltikhealth.app.ui.kit.Note
+import com.voltikhealth.app.ui.kit.Sheet
+import com.voltikhealth.app.ui.kit.VButton
 import com.voltikhealth.app.ui.kit.VCard
 import com.voltikhealth.app.ui.kit.richText
-import com.voltikhealth.app.ui.kit.Note
-import com.voltikhealth.app.ui.kit.VButton
+import com.voltikhealth.app.ui.kit.s
 import com.voltikhealth.app.ui.root.Notice
 import com.voltikhealth.app.ui.theme.Brand
 import com.voltikhealth.app.ui.theme.Manrope
 import com.voltikhealth.app.ui.theme.VoltikTheme
+import kotlin.math.max
+import kotlin.math.min
 import kotlinx.coroutines.launch
 
-/** The gradient splash of the prototype: logo, "Voltik" and the tagline. */
+/**
+ * The gradient splash of the prototype: logo, "Voltik" and the tagline, in white. The
+ * logo grows into place and the words follow; with "remove animations" on, they are
+ * simply there. A soft navy shadow keeps the white readable over the light end.
+ */
 @Composable
 fun SplashScreen() {
+    val logo = remember { Animatable(0f) }
+    val words = remember { Animatable(0f) }
+    LaunchedEffect(Unit) {
+        launch { logo.animateTo(1f, tween(520, easing = FastOutSlowInEasing)) }
+        words.animateTo(1f, tween(420, delayMillis = 220))
+    }
+    val shadow = Shadow(Brand.Navy.copy(alpha = 0.45f), Offset(0f, 2f), 14f)
     Column(
         Modifier.fillMaxSize().background(Brand.Gradient).semantics(mergeDescendants = true) { },
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(18.dp, Alignment.CenterVertically),
     ) {
-        VoltikLogo(size = 112.dp)
-        Text("Voltik", style = TextStyle(fontFamily = Manrope, fontWeight = FontWeight.ExtraBold, fontSize = 40.sp, letterSpacing = (-0.8).sp, color = Brand.OnGradient))
-        Text(stringResource(R.string.splash_tagline), style = VoltikTheme.type.bodyLg.copy(fontSize = 17.sp, color = Brand.OnGradient))
+        Box(Modifier.graphicsLayer { val s = 0.86f + 0.14f * logo.value; scaleX = s; scaleY = s; alpha = logo.value }) { VoltikLogo(size = 112.dp) }
+        Column(
+            Modifier.graphicsLayer { alpha = words.value; translationY = (1f - words.value) * 12.dp.toPx() },
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text("Voltik", style = TextStyle(fontFamily = Manrope, fontWeight = FontWeight.ExtraBold, fontSize = 44.sp, letterSpacing = (-0.8).sp, color = Color.White, shadow = shadow))
+            Text(stringResource(R.string.splash_tagline), style = VoltikTheme.type.bodyLg.copy(fontSize = 19.sp, fontWeight = FontWeight.Bold, color = Color.White, shadow = shadow))
+        }
     }
 }
 
@@ -124,6 +163,7 @@ fun SignInScreen(
     var licence by rememberSaveable { mutableStateOf("") }
     var specialty by rememberSaveable { mutableStateOf("") }
     var workplace by rememberSaveable { mutableStateOf("") }
+    var language by rememberSaveable { mutableStateOf(false) }
     var busy by remember { mutableStateOf<Provider?>(null) }
     var status by remember { mutableStateOf<String?>(null) }
     var problem by remember { mutableStateOf<Pair<String, String>?>(null) }
@@ -175,7 +215,8 @@ fun SignInScreen(
     ) {
         Column(Modifier.widthIn(max = 480.dp).fillMaxWidth()) {
             if (!register) {
-                Column(Modifier.fillMaxWidth().padding(top = 18.dp, bottom = 22.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                VButton(s(R.string.language_name), { language = true }, variant = BtnVariant.Soft, small = true, icon = VoltikIcons.Globe)
+                Column(Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 22.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     VoltikLogo(size = 72.dp)
                     Display(stringResource(R.string.signin_title), 28, Modifier.padding(top = 12.dp, bottom = 4.dp).semantics { heading() }, align = TextAlign.Center)
                     Muted(stringResource(R.string.signin_subtitle), size = 17)
@@ -221,7 +262,7 @@ fun SignInScreen(
                     SignupRole.Caregiver -> Field(stringResource(R.string.register_invite), code, { code = it.uppercase().take(12) }, placeholder = stringResource(R.string.register_invite_hint), hint = stringResource(R.string.register_invite_why))
                     SignupRole.Professional -> {
                         Field(stringResource(R.string.pro_name), proName, { proName = it.take(80) }, placeholder = stringResource(R.string.pro_name_hint))
-                        Field(stringResource(R.string.pro_licence), licence, { licence = it.filter(Char::isDigit).take(10) }, placeholder = "Ex.: 12345", keyboard = KeyboardType.Number, hint = stringResource(R.string.pro_licence_why))
+                        Field(stringResource(R.string.pro_licence), licence, { licence = it.filter(Char::isDigit).take(10) }, placeholder = "12345", keyboard = KeyboardType.Number, hint = stringResource(R.string.pro_licence_why))
                         Field(stringResource(R.string.pro_specialty), specialty, { specialty = it.take(60) }, placeholder = stringResource(R.string.pro_specialty_hint))
                         Field(stringResource(R.string.pro_workplace), workplace, { workplace = it.take(80) }, placeholder = stringResource(R.string.pro_workplace_hint))
                         Note(VoltikIcons.Shield, stringResource(R.string.pro_verify), Modifier.padding(bottom = 14.dp))
@@ -243,6 +284,10 @@ fun SignInScreen(
             }
             Gap(24.dp)
         }
+    }
+    if (language) Sheet({ language = false }, s(R.string.profile_language)) {
+        Gap(6.dp)
+        LanguageChoice { language = false }
     }
 }
 
@@ -450,6 +495,7 @@ private fun DemoBox(role: UserRole, onRole: (UserRole) -> Unit, onEnter: () -> U
                 ) { Text(roleName(r), style = VoltikTheme.type.label.copy(fontSize = 14.sp, color = if (on) c.actionPrimaryFg else c.textSecondary)) }
             }
         }
+        Text(s(R.string.demo_lost), style = VoltikTheme.type.caption.copy(fontSize = 14.sp, color = c.textMuted), modifier = Modifier.padding(top = 8.dp))
         VButton(stringResource(R.string.demo_enter), onEnter, Modifier.padding(top = 10.dp), variant = BtnVariant.Soft, small = true, full = true, icon = VoltikIcons.Users)
     }
 }

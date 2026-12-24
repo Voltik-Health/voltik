@@ -8,6 +8,8 @@ import androidx.compose.ui.res.stringResource
 import com.voltikhealth.app.R
 import com.voltikhealth.app.domain.AlertItem
 import com.voltikhealth.app.domain.Period
+import com.voltikhealth.app.domain.inText
+import com.voltikhealth.app.domain.number
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -16,27 +18,48 @@ import java.time.format.TextStyle
 import java.util.Locale
 import kotlin.math.roundToInt
 
+/** The units the person chose; the app shell provides them. */
+val LocalUnits = androidx.compose.runtime.staticCompositionLocalOf { com.voltikhealth.app.domain.Units() }
+
+/** "112" or "6,2", without the unit. */
+@Composable
+@ReadOnlyComposable
+fun glucoseNumber(mgDl: Int): String = LocalUnits.current.glucose.number(mgDl)
+
+/** "mg/dL" or "mmol/L". */
+@Composable
+@ReadOnlyComposable
+fun glucoseUnit(): String = LocalUnits.current.glucose.label
+
+/** A text written in mg/dL, in the person's unit. */
+@Composable
+@ReadOnlyComposable
+fun inUnits(text: String): String = LocalUnits.current.glucose.inText(text)
+
 // Dates, numbers and labels in the app's language (Portuguese by default, or English).
 
 @Composable
 @ReadOnlyComposable
 fun currentLocale(): Locale = LocalLocale.current.platformLocale
 
-/** "Domingo, 29 de novembro" / "Sunday, November 29". */
+/** The English of the app is British: "29 November", also on a phone set to American English. */
+fun dateLocale(locale: Locale): Locale = if (locale.language == "en") Locale.UK else locale
+
+/** "Domingo, 29 de novembro" / "Sunday 29 November". */
 @Composable
 @ReadOnlyComposable
 fun longDate(date: LocalDate): String {
     val locale = currentLocale()
-    val pattern = DateFormat.getBestDateTimePattern(locale, "EEEEdMMMM")
+    val pattern = DateFormat.getBestDateTimePattern(dateLocale(locale), "EEEEdMMMM")
     return DateTimeFormatter.ofPattern(pattern, locale).format(date).replaceFirstChar { it.titlecase(locale) }
 }
 
-/** "12 dez" / "Dec 12". */
+/** "12 dez" / "12 Dec". */
 @Composable
 @ReadOnlyComposable
 fun shortDate(date: LocalDate): String {
     val locale = currentLocale()
-    val pattern = if (locale.language == "pt") "d MMM" else DateFormat.getBestDateTimePattern(locale, "dMMM")
+    val pattern = if (locale.language == "pt") "d MMM" else DateFormat.getBestDateTimePattern(dateLocale(locale), "dMMM")
     return DateTimeFormatter.ofPattern(pattern, locale).format(date).replace(".", "")
 }
 
@@ -86,7 +109,7 @@ fun num(value: Double): String {
 fun periodLabels(period: Period, today: LocalDate): List<String> = when (period) {
     Period.Day -> listOf("00h", "06h", "12h", "18h", stringResource(R.string.now))
     Period.Week -> (-6..0).map { weekdayShort(today.plusDays(it.toLong())) }
-    Period.Month -> listOf(shortDate(today.minusDays(30)), shortDate(today.minusDays(22)), shortDate(today.minusDays(15)), shortDate(today.minusDays(7)), stringResource(R.string.today_lower))
+    Period.Month -> listOf(shortDate(today.minusDays(29)), shortDate(today.minusDays(22)), shortDate(today.minusDays(15)), shortDate(today.minusDays(7)), stringResource(R.string.today_lower))
     Period.Custom -> listOf(stringResource(R.string.chart_start), "", "", "", stringResource(R.string.chart_end))
 }
 

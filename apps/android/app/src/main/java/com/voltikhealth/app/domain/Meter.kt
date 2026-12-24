@@ -7,6 +7,9 @@ import java.time.Instant
 /** A meter found nearby. [address] is its Bluetooth address. */
 data class FoundMeter(val address: String, val name: String?)
 
+/** How "Sincronizar agora" ended when nothing failed: everything went, there was nothing to send, or another sync was already running. */
+enum class SyncResult { Done, Nothing, Running }
+
 /** A meter this phone already read. [lastValueMgDl] and [lastMeasuredAt]: its newest reading. */
 data class LinkedMeter(
     val address: String,
@@ -15,7 +18,17 @@ data class LinkedMeter(
     val lastMeasuredAt: Instant?,
     /** The API has the meter and its last reading time. The screen loads the devices again when this changes. */
     val reported: Boolean = false,
+    /** Its id in the API and its serial number, to find the same meter in the list of devices. */
+    val deviceId: String? = null,
+    val serial: String? = null,
 )
+
+/** The same meter: two of the same model are not. */
+fun LinkedMeter.isSame(d: Device): Boolean = when {
+    deviceId != null && d.id == deviceId -> true
+    serial != null && d.serial != null -> serial == d.serial
+    else -> deviceId == null && d.model == model
+}
 
 /** [waiting]: readings already on the phone that the API does not have yet. [refused]: those it did not accept the last time. */
 data class MeterStatus(val meters: List<LinkedMeter> = emptyList(), val waiting: Int = 0, val refused: Int = 0, val activity: MeterActivity = MeterActivity.None)

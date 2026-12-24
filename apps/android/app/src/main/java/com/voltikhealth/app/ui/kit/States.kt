@@ -3,6 +3,17 @@ package com.voltikhealth.app.ui.kit
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
+import com.voltikhealth.app.domain.AppLanguage
+import com.voltikhealth.app.ui.theme.Brand
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -18,6 +29,14 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import java.time.Instant
+import java.time.Clock
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
+import androidx.lifecycle.Lifecycle
+import androidx.compose.ui.unit.Dp
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
@@ -120,11 +139,49 @@ fun <T> rememberLoad(vararg keys: Any?, block: suspend () -> Result<T>): Loadabl
     // (the class of its lambda) is part of the key too.
     val vm: LoadViewModel = viewModel(key = "load-$currentCompositeKeyHash-${block.javaClass.name}")
     val latest by rememberUpdatedState(block)
-    val keyList = keys.toList()
+    // The language is part of the key: changing it loads the texts again in the new one.
+    val keyList = keys.toList() + AppLanguage.english
     LaunchedEffect(vm, keyList) { vm.start(keyList) { latest() } }
     @Suppress("UNCHECKED_CAST")
     val state = vm.state.collectAsStateWithLifecycle() as State<Load<T>>
     return remember(vm, state) { Loadable(state) { vm.reload() } }
+}
+
+/** The last answer that worked, for when the next one does not. */
+class Kept<T>(var value: T? = null)
+
+/**
+ * The time now, for "há 2 min" and for what becomes old. It moves only while the screen is
+ * in front, and is right again the moment the person comes back: a phone that slept for an
+ * hour must not show the value of an hour ago as if it were new.
+ */
+@Composable
+fun rememberClock(clock: Clock, tickMs: Long): Instant {
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val now by produceState(clock.instant(), clock, lifecycle) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (true) {
+                value = clock.instant()
+                delay(tickMs)
+            }
+        }
+    }
+    return now
+}
+
+/** Calls [block] every [everyMs] while the screen is in front, and at once when the person comes back to it or [key] changes. */
+@Composable
+fun RefreshEvery(everyMs: Long, key: Any?, block: () -> Unit) {
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val latest by rememberUpdatedState(block)
+    LaunchedEffect(lifecycle, key) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (true) {
+                latest()
+                delay(everyMs)
+            }
+        }
+    }
 }
 
 /** Shows [content] when loaded; a spinner, an error with "Tentar novamente" or "Em breve" otherwise. */
@@ -189,12 +246,21 @@ fun ErrorState(error: Throwable, onRetry: () -> Unit, modifier: Modifier = Modif
     }
 }
 
-/** A short message at the bottom of the screen (the prototype's .toast). */
+/**
+ * A short message at the bottom of the screen (the prototype's .toast). With an [Toaster.show]
+ * action ("Anular") it stays 6 seconds, so there is time to read it and undo.
+ */
 class Toaster {
     internal var message by mutableStateOf<String?>(null)
+    internal var action by mutableStateOf<Pair<String, () -> Unit>?>(null)
     internal var serial by mutableIntStateOf(0)
-    fun show(text: String) {
+    /** The height of the buttons at the bottom of the screen: a message goes above them, never over them. */
+    internal val feet = mutableStateMapOf<Any, Dp>()
+    internal val footHeight: Dp get() = feet.values.maxOrNull() ?: 0.dp
+    fun show(text: String) = show(text, null, null)
+    fun show(text: String, actionLabel: String?, onAction: (() -> Unit)?) {
         message = text
+        action = if (actionLabel != null && onAction != null) actionLabel to onAction else null
         serial++
     }
 }
@@ -206,28 +272,40 @@ fun ToastHost(toaster: Toaster, bottom: androidx.compose.ui.unit.Dp, content: @C
     CompositionLocalProvider(LocalToaster provides toaster) {
         Box(Modifier.fillMaxWidth()) {
             content()
+            var visible by remember { mutableStateOf(false) }
             LaunchedEffect(toaster.serial) {
                 if (toaster.message != null) {
-                    delay(2200)
-                    toaster.message = null
+                    visible = true
+                    delay(if (toaster.action != null) 10_000 else 2600)
+                    visible = false
                 }
             }
             val c = VoltikTheme.colors
+            val fg = if (c.isDark) c.textPrimary else c.actionPrimaryFg
             AnimatedVisibility(
-                visible = toaster.message != null,
-                enter = fadeIn(), exit = fadeOut(),
-                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = bottom, start = 24.dp, end = 24.dp),
+                visible = visible,
+                enter = slideInVertically(tween(260)) { it } + fadeIn(tween(200)),
+                exit = slideOutVertically(tween(200)) { it / 2 } + fadeOut(tween(160)),
+                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = maxOf(bottom, toaster.footHeight + 8.dp), start = 16.dp, end = 16.dp),
             ) {
-                Text(
-                    toaster.message.orEmpty(),
-                    Modifier
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(if (c.isDark) c.surfaceElevated else c.actionPrimaryBg)
-                        .padding(horizontal = 18.dp, vertical = 14.dp)
-                        .semantics { liveRegion = LiveRegionMode.Polite },
-                    style = VoltikTheme.type.label.copy(color = if (c.isDark) c.textPrimary else c.actionPrimaryFg, fontSize = androidx.compose.ui.unit.TextUnit(15.5f, androidx.compose.ui.unit.TextUnitType.Sp)),
-                    textAlign = TextAlign.Center,
-                )
+                Row(
+                    Modifier.clip(RoundedCornerShape(16.dp)).background(if (c.isDark) c.surfaceElevated else c.actionPrimaryBg).padding(start = 18.dp, end = if (toaster.action == null) 18.dp else 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(
+                        toaster.message.orEmpty(),
+                        Modifier.weight(1f, fill = false).padding(vertical = 14.dp).semantics { liveRegion = LiveRegionMode.Polite },
+                        style = VoltikTheme.type.label.copy(color = fg, fontSize = 15.5.sp),
+                    )
+                    toaster.action?.let { (label, run) ->
+                        Box(
+                            Modifier.clip(RoundedCornerShape(12.dp)).clickable(role = Role.Button) { visible = false; run() }
+                                .heightIn(min = 48.dp).padding(horizontal = 14.dp),
+                            contentAlignment = Alignment.Center,
+                        ) { Text(label, style = VoltikTheme.type.label.copy(color = Brand.Aqua, fontSize = 16.sp, fontWeight = FontWeight.Bold)) }
+                    }
+                }
             }
         }
     }

@@ -41,7 +41,7 @@ class RemoteMeterRepository(
         // After a session ended, never what someone else measured.
         if (!s.active) MeterStatus() else MeterStatus(
             meters = s.meters.map {
-                LinkedMeter(it.address, it.model, it.lastValueMgDl, it.lastMeasuredAt?.let(Instant::ofEpochMilli), !it.toReport)
+                LinkedMeter(it.address, it.model, it.lastValueMgDl, it.lastMeasuredAt?.let(Instant::ofEpochMilli), !it.toReport, it.deviceId, it.serial)
             },
             waiting = s.pending.size,
             refused = s.refused,

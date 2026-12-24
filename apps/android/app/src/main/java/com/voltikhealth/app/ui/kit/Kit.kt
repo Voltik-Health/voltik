@@ -49,8 +49,12 @@ import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.error
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.text
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
@@ -79,11 +83,17 @@ val ScreenPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom
 
 // ---------- text ----------
 
+/** Lines may break after a slash: "mg/" at the end of one and "dL" on the next is hard to read. */
+private fun unbroken(text: String) = text.replace("mg/dL", "mg\u2060/\u2060dL").replace("mmol/L", "mmol\u2060/\u2060L")
+
+/** Screen readers get the text as it was written. */
+private fun Modifier.saying(text: String) = if ("mg/dL" in text || "mmol/L" in text) semantics { this.text = AnnotatedString(text) } else this
+
 /** Display text (Manrope ExtraBold), e.g. card titles and big numbers. */
 @Composable
 fun Display(text: String, size: Int, modifier: Modifier = Modifier, color: Color = VoltikTheme.colors.textPrimary, weight: FontWeight = FontWeight.ExtraBold, align: TextAlign? = null) {
     Text(
-        text, modifier,
+        unbroken(text), modifier.saying(text),
         style = TextStyle(fontFamily = Manrope, fontWeight = weight, fontSize = size.sp, lineHeight = (size * 1.2).sp, letterSpacing = (-0.01).sp * size, color = color, fontFeatureSettings = "tnum"),
         textAlign = align,
     )
@@ -92,7 +102,7 @@ fun Display(text: String, size: Int, modifier: Modifier = Modifier, color: Color
 @Composable
 fun Body(text: String, modifier: Modifier = Modifier, size: Int = 17, color: Color = VoltikTheme.colors.textPrimary, bold: Boolean = false, align: TextAlign? = null, lineHeight: Double = 1.42) {
     Text(
-        text, modifier,
+        unbroken(text), modifier.saying(text),
         style = VoltikTheme.type.bodyMd.copy(fontSize = size.sp, lineHeight = (size * lineHeight).sp, fontWeight = if (bold) FontWeight.Bold else FontWeight.Normal, color = color),
         textAlign = align,
     )
@@ -260,7 +270,7 @@ fun Chip(text: String?, kind: ChipKind, modifier: Modifier = Modifier, icon: Ima
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         if (icon != null) Icon(icon, null, Modifier.size(18.dp), tint = fg)
-        if (text != null) Text(text, style = VoltikTheme.type.label.copy(color = fg), maxLines = 1)
+        if (text != null) Text(text, style = VoltikTheme.type.label.copy(color = fg), maxLines = if (compact) 1 else 3)
     }
 }
 
@@ -344,7 +354,7 @@ fun Seg(options: List<String>, selected: Int, onSelect: (Int) -> Unit, modifier:
 
 // ---------- buttons ----------
 
-enum class BtnVariant { Primary, Soft, Ghost, Danger, Oauth }
+enum class BtnVariant { Primary, Soft, Ghost, Danger, Oauth, Emergency }
 
 /** .btn: 56 dp (large) or 44–48 dp (small); never below 48 dp of touch area. */
 @Composable
@@ -366,6 +376,7 @@ fun VButton(
         BtnVariant.Soft -> Triple(c.actionSecondaryBg, c.actionSecondaryFg, BorderStroke(1.dp, c.actionSecondaryBorder))
         BtnVariant.Ghost -> Triple(Color.Transparent, c.interactive, null)
         BtnVariant.Danger -> Triple(c.low.bg, c.low.fg, BorderStroke(1.dp, c.low.border))
+        BtnVariant.Emergency -> Triple(Color(0xFFB3261E), Color.White, null)
         BtnVariant.Oauth -> Triple(c.surface, c.textPrimary, BorderStroke(1.5.dp, if (c.isDark) c.borderStrong else c.border))
     }
     val shape = RoundedCornerShape(if (small) 12.dp else if (variant == BtnVariant.Oauth) 14.dp else 16.dp)
@@ -374,7 +385,7 @@ fun VButton(
         enabled = enabled && !loading,
         modifier = modifier.then(if (full) Modifier.fillMaxWidth() else Modifier).defaultMinSize(minHeight = if (small) 48.dp else 56.dp),
         shape = shape,
-        color = if (enabled) bg else bg.copy(alpha = 0.48f),
+        color = if (enabled) bg else bg.copy(alpha = bg.alpha * 0.48f),
         contentColor = fg,
         border = border,
     ) {
@@ -455,7 +466,7 @@ fun NoteText(text: AnnotatedString, risk: Boolean = false) {
 
 /** One number with its label (.kpi). */
 @Composable
-fun Kpi(value: String, label: String, modifier: Modifier = Modifier) {
+fun Kpi(value: String, label: String, modifier: Modifier = Modifier, before: String? = null) {
     val c = VoltikTheme.colors
     Column(
         modifier.clip(RoundedCornerShape(16.dp)).background(c.surface).border(1.dp, c.border, RoundedCornerShape(16.dp)).padding(14.dp)
@@ -463,20 +474,21 @@ fun Kpi(value: String, label: String, modifier: Modifier = Modifier) {
     ) {
         Display(value, 26)
         Muted(label, size = 14)
+        if (before != null) Muted(stringResource(R.string.was, before), size = 14)
     }
 }
 
-/** .kpis: the four glucose numbers of a period, two per row. */
+/** .kpis: the four glucose numbers of a period, two per row, each with the one of the period [before]. */
 @Composable
-fun Kpis(stats: PeriodStats, modifier: Modifier = Modifier) {
+fun Kpis(stats: PeriodStats, modifier: Modifier = Modifier, before: PeriodStats? = null) {
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Kpi("${stats.timeInRangePct}%", stringResource(R.string.kpi_tir), Modifier.weight(1f))
-            Kpi("${stats.meanMgDl}", stringResource(R.string.kpi_mean), Modifier.weight(1f))
+            Kpi("${stats.timeInRangePct}%", stringResource(R.string.kpi_tir), Modifier.weight(1f), before?.let { "${it.timeInRangePct}%" })
+            Kpi(glucoseNumber(stats.meanMgDl), stringResource(R.string.kpi_mean, glucoseUnit()), Modifier.weight(1f), before?.let { glucoseNumber(it.meanMgDl) })
         }
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Kpi("${stats.lowEpisodes}", stringResource(R.string.kpi_lows), Modifier.weight(1f))
-            Kpi("${stats.highEpisodes}", stringResource(R.string.kpi_highs), Modifier.weight(1f))
+            Kpi("${stats.lowEpisodes}", stringResource(R.string.kpi_lows), Modifier.weight(1f), before?.let { "${it.lowEpisodes}" })
+            Kpi("${stats.highEpisodes}", stringResource(R.string.kpi_highs), Modifier.weight(1f), before?.let { "${it.highEpisodes}" })
         }
     }
 }
@@ -609,13 +621,15 @@ fun PlainInput(
     imeAction: ImeAction = ImeAction.Done,
     onDone: (() -> Unit)? = null,
     size: Int = 18,
+    lines: Int = 1,
 ) {
     val c = VoltikTheme.colors
     BasicTextField(
         value = value,
         onValueChange = onChange,
         modifier = modifier.semantics { contentDescription = placeholder },
-        singleLine = true,
+        singleLine = lines == 1,
+        maxLines = lines,
         textStyle = VoltikTheme.type.bodyLg.copy(fontSize = size.sp, color = c.textPrimary),
         cursorBrush = SolidColor(c.interactive),
         keyboardOptions = KeyboardOptions(keyboardType = keyboard, imeAction = imeAction),
@@ -629,18 +643,37 @@ fun PlainInput(
     )
 }
 
-/** .field: a label above a 56 dp rounded input. */
+/**
+ * .field: a label above a 56 dp rounded input. [error] turns the border red and says what is
+ * wrong right under it; an empty one only paints the border (several inputs, one message).
+ */
 @Composable
-fun Field(label: String, value: String, onChange: (String) -> Unit, modifier: Modifier = Modifier, placeholder: String = "", keyboard: KeyboardType = KeyboardType.Text, hint: String? = null) {
+fun Field(label: String, value: String, onChange: (String) -> Unit, modifier: Modifier = Modifier, placeholder: String = "", keyboard: KeyboardType = KeyboardType.Text, hint: String? = null, error: String? = null, lines: Int = 1, onDone: (() -> Unit)? = null) {
     val c = VoltikTheme.colors
+    val shape = RoundedCornerShape(14.dp)
     Column(modifier.fillMaxWidth().padding(bottom = 14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Body(label, size = 16, bold = true)
         Box(
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(c.surface).border(1.5.dp, c.border, RoundedCornerShape(14.dp))
-                .heightIn(min = 56.dp).padding(horizontal = 16.dp),
+            Modifier.fillMaxWidth().clip(shape).background(c.surface).border(if (error != null) 2.dp else 1.5.dp, if (error != null) c.low.dot else c.border, shape)
+                .heightIn(min = 56.dp).padding(horizontal = 16.dp, vertical = if (lines > 1) 14.dp else 0.dp),
             contentAlignment = Alignment.CenterStart,
-        ) { PlainInput(value, onChange, placeholder.ifEmpty { label }, Modifier.fillMaxWidth(), keyboard = keyboard) }
-        if (hint != null) Muted(hint, size = 14)
+        ) {
+            // TalkBack reads the label, not the example inside the box.
+            val spoken = Modifier.semantics { contentDescription = label; if (!error.isNullOrEmpty()) error(error) }
+            PlainInput(value, onChange, placeholder.ifEmpty { label }, spoken.fillMaxWidth(), keyboard = keyboard, onDone = onDone, lines = lines)
+        }
+        if (!error.isNullOrEmpty()) FieldError(error)
+        if (hint != null) Muted(hint)
+    }
+}
+
+/** What is wrong with a field, with an icon and in words; read aloud when it appears. */
+@Composable
+fun FieldError(text: String, modifier: Modifier = Modifier) {
+    val c = VoltikTheme.colors
+    Row(modifier.fillMaxWidth().semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Icon(VoltikIcons.Warn, null, Modifier.padding(top = 1.dp).size(20.dp), tint = c.low.fg)
+        Body(text, Modifier.weight(1f), size = 16, color = c.low.fg)
     }
 }
 

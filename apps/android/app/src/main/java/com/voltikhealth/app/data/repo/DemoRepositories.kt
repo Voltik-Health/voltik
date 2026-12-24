@@ -1,5 +1,25 @@
 package com.voltikhealth.app.data.repo
 
+import com.voltikhealth.app.domain.heldPrick
+import com.voltikhealth.app.domain.initialsOf
+import com.voltikhealth.app.domain.classify
+import com.voltikhealth.app.domain.dayPartsOf
+import com.voltikhealth.app.domain.gmi
+import com.voltikhealth.app.domain.variationPct
+import com.voltikhealth.app.domain.typicalDay
+import com.voltikhealth.app.domain.writeReport
+import com.voltikhealth.app.domain.periodStats
+import com.voltikhealth.app.domain.Clinical
+import com.voltikhealth.app.domain.Availability
+import com.voltikhealth.app.domain.SyncResult
+import com.voltikhealth.app.domain.MeterActivity
+import com.voltikhealth.app.domain.LinkedMeter
+import com.voltikhealth.app.domain.AppLanguage
+import com.voltikhealth.app.domain.DayParts
+import com.voltikhealth.app.domain.PatientFile
+import com.voltikhealth.app.domain.tr
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 import com.voltikhealth.app.domain.ActivityEntry
 import com.voltikhealth.app.domain.AgendaEntry
 import com.voltikhealth.app.domain.Alert
@@ -75,32 +95,42 @@ import kotlin.math.sin
  * Iris, plus the people of the caregiver and health professional profiles. Everything lives in memory and starts
  * fresh on each demo session; nothing is sent anywhere. Not in the production app.
  */
+/** The example meter's id and address. */
+private const val METER = "example-meter"
+
 class DemoData(val clock: Clock = Clock.systemDefaultZone()) {
-    private val zone: ZoneId = clock.zone
+    val zone: ZoneId = clock.zone
     val today: LocalDate get() = LocalDate.now(clock)
     private fun day(offset: Long): LocalDate = today.plusDays(offset)
     private fun at(offset: Long, h: Int, m: Int): Instant = day(offset).atTime(h, m).atZone(zone).toInstant()
 
     // ---------- people ----------
 
-    val user = User("demo", "Manuel Sousa", "manuel.s@exemplo.pt", null, setOf(ProfileType.Patient))
+    var user = User("demo", "Manuel Sousa", "manuel.s@exemplo.pt", null, setOf(ProfileType.Patient), "+351912000111")
+        private set
+    /** What "Dados pessoais" changed in this session of the example. */
+    private var edited: com.voltikhealth.app.domain.PatientEdit? = null
+    fun edit(e: com.voltikhealth.app.domain.ProfileEdit) {
+        user = user.copy(fullName = e.fullName, phone = e.phone)
+        edited = e.patient ?: edited
+    }
     var thresholds = Thresholds()
     val patient: Patient get() = Patient(
-        birthDate = today.minusYears(58).minusDays(40),
-        diabetesType = DiabetesType.Type1,
-        therapy = Therapy.MultipleDailyInjections,
-        occupation = "Serralheiro",
+        birthDate = edited?.birthDate ?: today.minusYears(58).minusDays(40),
+        diabetesType = edited?.diabetesType ?: DiabetesType.Type1,
+        therapy = if (edited != null) edited?.therapy else Therapy.MultipleDailyInjections,
+        occupation = if (edited != null) edited?.occupation else tr("Serralheiro", "Metalworker"),
         thresholds = thresholds,
+        gender = if (edited != null) edited?.gender else com.voltikhealth.app.domain.Gender.Male,
+        weightKg = if (edited != null) edited?.weightKg else 78.0,
+        heightCm = if (edited != null) edited?.heightCm else 172,
     )
 
-    val pros = listOf(
-        Professional("Dra. Ana Ribeiro", "Endocrinologia"),
-        Professional("Dr. Tiago Moura", "Medicina Geral e Familiar"),
-        Professional("Enf.ª Carla Lopes", "Enfermagem — Diabetes"),
+    val pros: List<Professional> get() = listOf(
+        Professional(tr("Dra. Ana Ribeiro", "Dr Ana Ribeiro"), tr("Endocrinologia", "Endocrinology")),
+        Professional(tr("Dr. Tiago Moura", "Dr Tiago Moura"), tr("Medicina Geral e Familiar", "Family medicine")),
+        Professional(tr("Enf.ª Carla Lopes", "Nurse Carla Lopes"), tr("Enfermagem, diabetes", "Diabetes nursing")),
     )
-    /** The next teleconsultation: in 13 days, 10:30. */
-    val nextVisit: Instant get() = at(13, 10, 30)
-    private val nextDay: Int get() = day(13).dayOfMonth
 
     // ---------- glucose ----------
 
@@ -111,20 +141,82 @@ class DemoData(val clock: Clock = Clock.systemDefaultZone()) {
         }
     }
 
-    fun latest(): GlucoseReading = GlucoseReading(36, clock.instant().minusSeconds(60), 112, Trend.FallingSlow, ReadingSource.Sensor)
+    /** Fingerstick values the person logged in this session. */
+    private val manual = mutableListOf<GlucoseReading>()
 
-    /** The last 24 hours: every 15 min until 3 hours ago (the day curve), then every 5 min. */
+    fun latest(): GlucoseReading {
+        val sensor = GlucoseReading(36, clock.instant().minusSeconds(60), 112, Trend.FallingSlow, ReadingSource.Sensor)
+        return manual.filter { it.measuredAt.isAfter(sensor.measuredAt) }.maxByOrNull { it.measuredAt } ?: sensor
+    }
+
+    /**
+     * Every reading between two moments. The last 24 hours are the prototype's (every 15 min
+     * until 3 hours ago, then every 5 min); older days have a curve of their own.
+     */
     fun range(from: Instant, to: Instant): List<GlucoseReading> {
-        val end = clock.instant().minusSeconds(60)
+        // The curve ends when the example was opened, so the past does not move while it is used.
+        val end = opened.minusSeconds(60)
+        val since = steady(end, clock.instant().minusSeconds(60), 112)
         val recent = last3h.mapIndexed { i, v ->
             GlucoseReading(1000L + i, end.minus(Duration.ofMinutes(5L * (last3h.size - 1 - i))), v, Trend.Stable, ReadingSource.Sensor)
         }
-        val day = series(Period.Day).take(84)
-        val earlier = day.mapIndexed { i, v ->
-            GlucoseReading(i.toLong() + 1, end.minus(Duration.ofMinutes(180L + 15L * (day.size - i))), v, Trend.Stable, ReadingSource.Sensor)
+        // Before that, each day has its own curve, which joins the last 3 hours without a jump.
+        val firstRecent = recent.first()
+        val older = mutableListOf<GlucoseReading>()
+        var date = from.atZone(zone).toLocalDate()
+        while (date.atStartOfDay(zone).toInstant().isBefore(minOf(firstRecent.measuredAt, to))) {
+            older += dayCurve(date).filter { it.measuredAt.isBefore(firstRecent.measuredAt) }.map {
+                val near = 1.0 - Duration.between(it.measuredAt, firstRecent.measuredAt).toMinutes() / 60.0
+                if (near <= 0) it else it.copy(valueMgDl = (it.valueMgDl * (1 - near) + firstRecent.valueMgDl * near).toInt())
+            }
+            date = date.plusDays(1)
         }
-        return (earlier + recent).filter { !it.measuredAt.isBefore(from) && it.measuredAt.isBefore(to) }
+        return (older + recent + since + manual).filter { !it.measuredAt.isBefore(from) && it.measuredAt.isBefore(to) }.sortedBy { it.measuredAt }
     }
+
+    /** Readings around [value] every 5 minutes after [from]: what came in while the example was open. */
+    private fun steady(from: Instant, to: Instant, value: Int): List<GlucoseReading> =
+        generateSequence(1L) { it + 1 }.map { from.plusSeconds(it * 300) }.takeWhile { !it.isAfter(to) }
+            .mapIndexed { i, at -> GlucoseReading(5000L + i, at, value + (i * 7) % 5 - 2, Trend.Stable, ReadingSource.Sensor) }.toList()
+
+    /**
+     * One day of one person, every 5 minutes: calm nights, a rise after each meal and, on the days in
+     * [Curve.lows], a low in the afternoon. What the alerts tell happened, happens here.
+     */
+    private fun dayCurve(date: LocalDate, who: Int = 0): List<GlucoseReading> = curves.getOrPut(who to date) {
+        val shape = CURVES[who]
+        val r = rng(date.toEpochDay().toInt() + who * 7_919)
+        val ago = java.time.temporal.ChronoUnit.DAYS.between(date, today).toInt()
+        val told = if (who == 0) TOLD[ago].orEmpty() else emptyList()
+        val rise = shape.rise(ago) * (.85 + .3 * r())
+        val dip = if (shape.lows(ago)) shape.dip else 8.0
+        fun bump(h: Double, at: Double, width: Double, height: Double) = height * kotlin.math.exp(-((h - at) / width) * ((h - at) / width))
+        (0 until 288).map { i ->
+            val minute = i * 5
+            val h = minute / 60.0
+            val wave = shape.base + rise * (bump(h, 9.7, 1.2, 38.0) + bump(h, 14.3, 1.3, 42.0) + bump(h, 21.6, 1.4, 48.0)) - bump(h, 16.9, 0.6, dip) + (r() - .5) * 6
+            val next = told.indexOfFirst { it.first >= minute }
+            val v = when {
+                next < 0 || told.first().first > minute -> wave
+                told[next].first == minute -> told[next].second.toDouble()
+                else -> told[next - 1].let { (m, was) -> was + (told[next].second - was) * (minute - m).toDouble() / (told[next].first - m) }
+            }
+            GlucoseReading(date.toEpochDay() * 1000 + i, date.atStartOfDay(zone).plusMinutes(minute.toLong()).toInstant(), v.toInt().coerceIn(45, 330), Trend.Stable, ReadingSource.Sensor)
+        }
+    }
+
+    private val curves = mutableMapOf<Pair<Int, LocalDate>, List<GlucoseReading>>()
+
+    fun start(d: LocalDate): Instant = d.atStartOfDay(zone).toInstant()
+
+    /** The figures of some days, always from the readings on the charts. */
+    fun stats(from: LocalDate, to: LocalDate): PeriodStats? {
+        val end = minOf(start(to.plusDays(1)), clock.instant())
+        return periodStats(range(start(from), end).filter { it.source == ReadingSource.Sensor }, start(from), end)
+    }
+
+    fun addManual(value: Int, at: Instant) { manual += GlucoseReading(9_000_000L + nextId++, at, value, Trend.Unknown, ReadingSource.Fingerstick) }
+    fun deleteManual(id: Long) { manual.removeAll { it.id == id } }
 
     /** The example forecast: a slow fall, coherent with the predicted-low alert that follows. */
     val prediction = Prediction(
@@ -132,289 +224,687 @@ class DemoData(val clock: Clock = Clock.systemDefaultZone()) {
         ciLowMgDl = 58, ciHighMgDl = 96, predictedRisk = "imminent_hypoglycemia",
     )
 
-    fun series(period: Period): List<Int> = when (period) {
-        Period.Day -> series(96, 11, 128, 34, 112)
-        Period.Week -> series(168, 23, 132, 38, 118)
-        Period.Month -> series(180, 41, 134, 40, 120)
-        Period.Custom -> series(150, 57, 130, 36, 118)
-    }
+    /** The lows the person logged in this session, by the days on screen. */
+    fun loggedLows(from: LocalDate, to: LocalDate = today): Int =
+        manual.count { it.valueMgDl < thresholds.targetMin && it.measuredAt.atZone(zone).toLocalDate() in from..to }
 
-    fun stats(period: Period): PeriodStats = when (period) {
-        Period.Day -> PeriodStats(84, 126, 0, 1)
-        Period.Week -> PeriodStats(79, 131, 2, 4)
-        Period.Month -> PeriodStats(76, 134, 5, 11)
-        Period.Custom -> PeriodStats(78, 132, 3, 8)
-    }
+    fun stats(period: Period): PeriodStats = stats(if (period == Period.Day) today else today.minusDays(if (period == Period.Week) 6 else 29), today)!!
+
+    fun series(from: LocalDate, to: LocalDate): List<Int> =
+        RemoteGlucoseRepository.downsample(range(start(from), start(to.plusDays(1))).filter { it.source == ReadingSource.Sensor }.map { it.valueMgDl }, RemoteGlucoseRepository.CHART_POINTS)
 
     // ---------- diary ----------
 
-    val foods = listOf(
-        Food("f1", "Arroz de pato", "prato", 65.0), Food("f2", "Bacalhau à Brás", "prato", 38.0),
-        Food("f3", "Bacalhau com natas", "prato", 42.0), Food("f4", "Francesinha", "prato", 70.0),
-        Food("f5", "Cozido à portuguesa", "prato", 48.0), Food("f6", "Bitoque com batata frita", "prato", 62.0),
-        Food("f7", "Sopa de legumes", "taça", 14.0), Food("f8", "Caldo verde", "taça", 16.0),
-        Food("f9", "Pão", "unidade", 28.0), Food("f10", "Pão com fiambre", "unidade", 30.0),
-        Food("f11", "Café com leite", "copo", 12.0), Food("f12", "Maçã", "unidade", 15.0),
-        Food("f13", "Banana", "unidade", 25.0), Food("f14", "Iogurte natural", "unidade", 7.0),
-        Food("f15", "Pastel de nata", "unidade", 24.0), Food("f16", "Sumo de laranja", "copo", 22.0),
-        Food("f17", "Massa à bolonhesa", "prato", 72.0), Food("f18", "Salada mista", "prato", 8.0),
+    /** The example dishes, in both languages. The diary keeps their ids, so it changes language with the app. */
+    val foods: List<Food> get() = listOf(
+        food("f1", 65.0, "Arroz de pato", "Duck rice", PLATE), food("f2", 38.0, "Bacalhau à Brás", "Cod with egg and potato", PLATE),
+        food("f3", 42.0, "Bacalhau com natas", "Cod with cream", PLATE), food("f4", 70.0, "Francesinha", "Francesinha sandwich", PLATE),
+        food("f5", 48.0, "Cozido à portuguesa", "Portuguese stew", PLATE), food("f6", 62.0, "Bitoque com batata frita", "Steak with chips", PLATE),
+        food("f7", 14.0, "Sopa de legumes", "Vegetable soup", BOWL), food("f8", 16.0, "Caldo verde", "Kale soup", BOWL),
+        food("f9", 28.0, "Pão", "Bread roll", UNIT), food("f10", 30.0, "Pão com fiambre", "Ham sandwich", UNIT),
+        food("f11", 12.0, "Café com leite", "Milky coffee", CUP), food("f12", 15.0, "Maçã", "Apple", UNIT),
+        food("f13", 25.0, "Banana", "Banana", UNIT), food("f14", 7.0, "Iogurte natural", "Plain yoghurt", UNIT),
+        food("f15", 24.0, "Pastel de nata", "Custard tart", UNIT), food("f16", 22.0, "Sumo de laranja", "Orange juice", CUP),
+        food("f17", 72.0, "Massa à bolonhesa", "Pasta bolognese", PLATE), food("f18", 8.0, "Salada mista", "Mixed salad", PLATE),
+        food("f19", 40.0, "Arroz branco", "White rice", PLATE), food("f20", 0.0, "Frango grelhado", "Grilled chicken", PLATE),
+        food("f21", 0.0, "Pescada cozida", "Boiled hake", PLATE), food("f22", 0.0, "Peixe grelhado", "Grilled fish", PLATE),
+        food("f23", 34.0, "Batata cozida", "Boiled potatoes", PLATE), food("f24", 8.0, "Legumes cozidos", "Boiled vegetables", PLATE),
+        food("f25", 30.0, "Feijão", "Beans", PLATE), food("f26", 0.0, "Ovo cozido", "Boiled egg", UNIT),
+        food("f27", 18.0, "Canja de galinha", "Chicken soup with rice", BOWL), food("f28", 12.0, "Laranja", "Orange", UNIT),
+        food("f29", 17.0, "Pera", "Pear", UNIT), food("f30", 5.0, "Bolacha Maria", "Marie biscuit", UNIT),
+        food("f31", 10.0, "Leite meio-gordo", "Semi-skimmed milk", CUP), food("f32", 0.0, "Queijo", "Cheese", SLICE),
+        food("f33", 14.0, "Torrada", "Toast", UNIT),
+        food("f34", 27.0, "Papas de aveia", "Porridge", BOWL), food("f35", 0.0, "Chá sem açúcar", "Tea, no sugar", CUP),
     )
 
+    private fun food(id: String, carbs: Double, pt: String, en: String, unit: Pair<String, String>) = Food(id, tr(pt, en), tr(unit.first, unit.second), carbs)
+
     private var nextId = 1
-    private fun item(name: String, eaten: Boolean, q: Double = 1.0): DiaryItem {
-        val f = foods.first { it.name == name }
-        return DiaryItem("d${nextId++}", f.name, q, f.unit, f.carbsPerUnit * q, eaten)
+    /** The example dish behind a diary item, to say its name in the language on screen. */
+    private val foodOf = mutableMapOf<String, String>()
+    private fun item(id: String, at: Instant, q: Double = 1.0): DiaryItem {
+        val f = foods.first { it.id == id }
+        val key = "d${nextId++}"
+        foodOf[key] = id
+        // Nothing of the example is "eaten" in the future, whatever the time it is opened.
+        return DiaryItem(key, f.name, q, f.unit, f.carbsPerUnit * q, eaten = !at.isAfter(clock.instant()), at = at)
     }
 
     private val diary = mutableMapOf<LocalDate, DiaryDay>()
 
     init {
-        val d0 = day(0)
-        diary[d0] = DiaryDay(
-            d0,
+        val now = clock.instant()
+        fun day(offset: Long, meals: Map<MealSlot, List<DiaryItem>>, insulin: List<InsulinDose>, activities: List<ActivityEntry>) {
+            diary[day(offset)] = DiaryDay(day(offset), meals, insulin.filter { !it.at.isAfter(now) }, activities.filter { !it.startedAt.isAfter(now) })
+        }
+        day(
+            0,
             mapOf(
-                MealSlot.Breakfast to listOf(item("Pão com fiambre", true), item("Café com leite", true)),
-                MealSlot.Lunch to listOf(item("Sopa de legumes", true), item("Arroz de pato", true)),
-                MealSlot.Snack to listOf(item("Maçã", false)),
-                MealSlot.Dinner to listOf(item("Caldo verde", false), item("Bacalhau à Brás", false)),
+                MealSlot.Breakfast to listOf(item("f10", at(0, 8, 10)), item("f11", at(0, 8, 10))),
+                MealSlot.Lunch to listOf(item("f7", at(0, 12, 45)), item("f1", at(0, 12, 45))),
+                MealSlot.Snack to listOf(item("f12", at(0, 16, 0))),
+                MealSlot.Dinner to listOf(item("f8", at(0, 20, 0)), item("f2", at(0, 20, 0))),
             ),
-            listOf(InsulinDose("i1", at(0, 7, 40), 6.0, InsulinKind.Rapid), InsulinDose("i2", at(0, 12, 50), 8.0, InsulinKind.Rapid)),
-            listOf(ActivityEntry("a1", "Trabalho em oficina", at(0, 8, 0), 270, Intensity.Moderate, "08:00–12:30")),
+            listOf(InsulinDose("i1", at(0, 7, 40), 6.0, InsulinKind.Rapid), InsulinDose("i2", at(0, 12, 40), 8.0, InsulinKind.Rapid)),
+            listOf(ActivityEntry("a1", WORKSHOP, at(0, 8, 0), 270, Intensity.Moderate)),
         )
-        val d1 = day(1)
-        diary[d1] = DiaryDay(
-            d1,
+        day(
+            1,
             mapOf(
-                MealSlot.Breakfast to listOf(item("Pão", false), item("Café com leite", false)),
-                MealSlot.Lunch to listOf(item("Cozido à portuguesa", false)),
-                MealSlot.Dinner to listOf(item("Sopa de legumes", false)),
+                MealSlot.Breakfast to listOf(item("f9", at(1, 8, 0)), item("f11", at(1, 8, 0))),
+                MealSlot.Lunch to listOf(item("f5", at(1, 13, 0))),
+                MealSlot.Dinner to listOf(item("f7", at(1, 20, 0))),
             ),
             emptyList(), emptyList(),
         )
-        val dm1 = day(-1)
-        diary[dm1] = DiaryDay(
-            dm1,
+        day(
+            -1,
             mapOf(
-                MealSlot.Breakfast to listOf(item("Pão com fiambre", true)),
-                MealSlot.Lunch to listOf(item("Bitoque com batata frita", true)),
-                MealSlot.Snack to listOf(item("Iogurte natural", true)),
-                MealSlot.Dinner to listOf(item("Bacalhau com natas", true)),
-                MealSlot.Other to listOf(item("Pastel de nata", true)),
+                MealSlot.Breakfast to listOf(item("f10", at(-1, 7, 45))),
+                MealSlot.Lunch to listOf(item("f6", at(-1, 13, 10))),
+                MealSlot.Snack to listOf(item("f14", at(-1, 17, 0))),
+                MealSlot.Dinner to listOf(item("f3", at(-1, 20, 20)), item("f15", at(-1, 20, 20))),
             ),
             listOf(
                 InsulinDose("i3", at(-1, 7, 30), 6.0, InsulinKind.Rapid),
                 InsulinDose("i4", at(-1, 13, 0), 9.0, InsulinKind.Rapid),
                 InsulinDose("i5", at(-1, 20, 10), 7.0, InsulinKind.Rapid),
+                InsulinDose("i6", at(-1, 22, 30), 18.0, InsulinKind.Long),
             ),
-            listOf(ActivityEntry("a2", "Trabalho em obra", at(-1, 8, 0), 420, Intensity.Vigorous, "08:00–17:00")),
+            listOf(ActivityEntry("a2", SITE, at(-1, 14, 30), 150, Intensity.Vigorous)),
         )
     }
 
-    fun diaryDay(date: LocalDate): DiaryDay = diary[date] ?: DiaryDay.empty(date)
+    private fun stored(date: LocalDate): DiaryDay = diary[date] ?: DiaryDay.empty(date)
 
-    fun addFood(date: LocalDate, slot: MealSlot, food: Food, quantity: Double, eaten: Boolean) {
-        val d = diaryDay(date)
-        val it = DiaryItem("d${nextId++}", food.name, quantity, food.unit, food.carbsPerUnit * quantity, eaten)
+    fun diaryDay(date: LocalDate): DiaryDay {
+        val d = stored(date)
+        val byId = foods.associateBy { it.id }
+        return d.copy(
+            meals = d.meals.mapValues { (_, items) -> items.map { i -> foodOf[i.id]?.let(byId::get)?.let { i.copy(foodName = it.name, unit = it.unit) } ?: i } },
+            activities = d.activities.map { a -> ACTIVITY_NAMES.firstOrNull { it.first == a.name || it.second == a.name }?.let { a.copy(name = tr(it.first, it.second)) } ?: a },
+        )
+    }
+
+    /** What was eaten or planned on the days around today, most recent first. */
+    fun recentFoods(): List<Food> {
+        val byId = foods.associateBy { it.id }
+        return (0L downTo -3L).flatMap { diaryDay(day(it)).items.asReversed() }
+            .map { i -> foodOf[i.id]?.let(byId::get) ?: Food(i.id, i.foodName, i.unit, if (i.quantity > 0) i.carbs / i.quantity else i.carbs) }
+            .distinctBy { it.name }
+    }
+
+    fun addFood(date: LocalDate, slot: MealSlot, food: Food, quantity: Double, eaten: Boolean, at: Instant? = null): String {
+        val d = stored(date)
+        val key = "d${nextId++}"
+        if (foods.any { it.id == food.id }) foodOf[key] = food.id
+        val hour = when (slot) { MealSlot.Breakfast -> 8; MealSlot.Lunch -> 13; MealSlot.Snack -> 16; MealSlot.Dinner -> 20; MealSlot.Other -> 11 }
+        val it = DiaryItem(key, food.name, quantity, food.unit, food.carbsPerUnit * quantity, eaten, at ?: date.atTime(hour, 0).atZone(zone).toInstant())
         diary[date] = d.copy(meals = d.meals + (slot to (d.meals[slot].orEmpty() + it)))
+        return key
     }
 
-    fun markEaten(date: LocalDate, itemId: String) {
-        val d = diaryDay(date)
-        diary[date] = d.copy(meals = d.meals.mapValues { (_, items) -> items.map { if (it.id == itemId) it.copy(eaten = true) else it } })
+    private fun changeItems(date: LocalDate, change: (DiaryItem) -> DiaryItem?) {
+        val d = stored(date)
+        diary[date] = d.copy(meals = d.meals.mapValues { (_, items) -> items.mapNotNull(change) })
     }
 
-    fun addInsulin(at: Instant, units: Double, kind: InsulinKind) {
+    /** "Já comi": now, or the planned time on another day. */
+    fun markEaten(date: LocalDate, itemId: String) = changeItems(date) { i ->
+        if (i.id == itemId) i.copy(eaten = true, at = if (date == today) clock.instant() else i.at) else i
+    }
+
+    fun updateFood(date: LocalDate, id: String, quantity: Double, at: Instant?) = changeItems(date) { i ->
+        if (i.id == id) i.copy(quantity = quantity, carbs = if (i.quantity > 0) i.carbs / i.quantity * quantity else i.carbs, at = at ?: i.at) else i
+    }
+
+    fun deleteFood(date: LocalDate, id: String) = changeItems(date) { i -> i.takeIf { it.id != id } }
+
+    fun addInsulin(at: Instant, units: Double, kind: InsulinKind): String {
         val date = at.atZone(zone).toLocalDate()
-        val d = diaryDay(date)
-        diary[date] = d.copy(insulin = d.insulin + InsulinDose("i${nextId++}", at, units, kind))
+        val d = stored(date)
+        val id = "i${nextId++}"
+        diary[date] = d.copy(insulin = d.insulin + InsulinDose(id, at, units, kind))
+        return id
     }
 
-    fun addActivity(name: String, startedAt: Instant, minutes: Int, intensity: Intensity) {
+    fun deleteInsulin(id: String) = diary.keys.toList().forEach { k -> diary[k] = stored(k).let { d -> d.copy(insulin = d.insulin.filter { it.id != id }) } }
+
+    fun updateInsulin(dose: InsulinDose) {
+        deleteInsulin(dose.id)
+        val date = dose.at.atZone(zone).toLocalDate()
+        diary[date] = stored(date).let { it.copy(insulin = it.insulin + dose) }
+    }
+
+    fun addActivity(name: String, startedAt: Instant, minutes: Int, intensity: Intensity): String {
         val date = startedAt.atZone(zone).toLocalDate()
-        val d = diaryDay(date)
-        diary[date] = d.copy(activities = d.activities + ActivityEntry("a${nextId++}", name, startedAt, minutes, intensity))
+        val d = stored(date)
+        val id = "a${nextId++}"
+        diary[date] = d.copy(activities = d.activities + ActivityEntry(id, name, startedAt, minutes, intensity))
+        return id
+    }
+
+    fun deleteActivity(id: String) = diary.keys.toList().forEach { k -> diary[k] = stored(k).let { d -> d.copy(activities = d.activities.filter { it.id != id }) } }
+
+    fun updateActivity(activity: ActivityEntry) {
+        deleteActivity(activity.id)
+        val date = activity.startedAt.atZone(zone).toLocalDate()
+        diary[date] = stored(date).let { it.copy(activities = it.activities + activity) }
     }
 
     // ---------- alerts ----------
 
-    private fun shortDate(d: LocalDate) = "${d.dayOfMonth} ${MON[d.monthValue - 1]}"
+    private fun shortDate(d: LocalDate) = DateTimeFormatter.ofPattern("d MMM", if (AppLanguage.english) Locale.UK else Locale.forLanguageTag("pt-PT")).format(d).replace(".", "")
 
-    fun recentAlerts(): List<AlertItem> = listOf(
-        AlertItem("Hoje, 10:12", "Risco de descida previsto", "Alerta confirmado. Valor estabilizou em 96 mg/dL.", AlertLevel.Warn),
-        AlertItem("Ontem, 16:40", "Valor baixo", "68 mg/dL durante trabalho intenso. Recuperado em 20 min.", AlertLevel.Risk),
-        AlertItem("${shortDate(day(-3))}, 22:05", "Valor alto", "212 mg/dL depois do jantar.", AlertLevel.Warn),
-        AlertItem("${shortDate(day(-4))}, 11:30", "Sem ligação ao sensor", "8 min sem leituras. Ligação retomada.", AlertLevel.Plain),
-    )
+    /** Finger-pricks to act on, logged in this session. */
+    private fun outOfRange() = manual.filter { it.valueMgDl < thresholds.targetMin || it.valueMgDl > thresholds.criticalHigh }
+
+    fun recentAlerts(): List<AlertItem> = (outOfRange().map {
+        val low = it.valueMgDl < thresholds.targetMin
+        AlertItem(null, if (low) tr("Valor baixo, ${it.valueMgDl} mg/dL", "Low, ${it.valueMgDl} mg/dL") else tr("Valor muito alto, ${it.valueMgDl} mg/dL", "Very high, ${it.valueMgDl} mg/dL"), tr("Picada no dedo.", "Finger-prick."), AlertLevel.Risk, it.measuredAt)
+    } + listOfNotNull(
+        predictedLowSeen?.let { AlertItem(null, tr("Risco de valor baixo", "Risk of a low"), tr("Já viu este alerta.", "You have seen this alert."), AlertLevel.Warn, it) },
+        AlertItem(null, tr("Risco de valor baixo", "Risk of a low"), tr("Viu o alerta a tempo. O valor ficou em 96 mg/dL.", "You saw the alert in time. It settled at 96 mg/dL."), AlertLevel.Warn, at(0, 10, 12)),
+        AlertItem(null, tr("Valor baixo, 68 mg/dL", "Low, 68 mg/dL"), tr("Durante trabalho físico. Tratado em 20 minutos.", "During physical work. Treated in 20 minutes."), AlertLevel.Risk, at(-1, 16, 40)),
+        AlertItem(null, tr("Risco de valor alto", "Risk of a high"), tr("Depois do jantar. Chegou a 212 mg/dL e voltou ao intervalo às 23:40.", "After dinner. It reached 212 mg/dL and was back in range at 23:40."), AlertLevel.Warn, at(-3, 22, 5)),
+        AlertItem(null, tr("Sensor sem ligação", "Sensor disconnected"), tr("Voltou ao fim de 8 minutos.", "Back after 8 minutes."), AlertLevel.Plain, at(-4, 11, 30)),
+    ) + lowsOf(0).filter { it.at!!.isBefore(start(today.minusDays(1))) }).filter { !it.at!!.isAfter(clock.instant()) }.sortedByDescending { it.at }
+
+    /** The lows of the last seven days, each at its lowest reading. */
+    private fun lowsOf(who: Int): List<AlertItem> = (0L..6L).mapNotNull { ago ->
+        val low = dayCurve(today.minusDays(ago), who).filter { it.valueMgDl < Clinical.DEFAULT_TARGET_MIN && !it.measuredAt.isAfter(clock.instant()) }
+        val least = low.minByOrNull { it.valueMgDl } ?: return@mapNotNull null
+        val minutes = low.size * 5
+        AlertItem(null, if (least.valueMgDl <= Clinical.CRITICAL_LOW) tr("Valor muito baixo, ${least.valueMgDl} mg/dL", "Very low, ${least.valueMgDl} mg/dL") else tr("Valor baixo, ${least.valueMgDl} mg/dL", "Low, ${least.valueMgDl} mg/dL"), tr("Voltou ao intervalo ao fim de $minutes minutos.", "Back in range after $minutes minutes."), AlertLevel.Risk, least.measuredAt)
+    }
+
+    /** When the example was opened: the alert of now keeps its hour. */
+    private val opened: Instant = clock.instant()
+
+    private val predictedLowDone get() = predictedLowSeen != null
+    private var predictedLowSeen: Instant? = null
 
     /** The predicted-low alert that arrives shortly after entering as the patient. */
-    var predictedLow: Alert? = Alert(
+    val predictedLow: Alert? get() = if (predictedLowDone || prediction.contradictedBy(latest(), thresholds)) null else Alert(
         id = "demo-alert",
         type = "predicted_low",
         severity = AlertSeverity.Warning,
-        // The API's wording for a predicted low (domain.PredictedLowAlert, DVT-81).
-        title = "Risco de hipoglicemia",
-        message = "A previsão para daqui a 30 minutos é de cerca de 78 mg/dL (entre 58 e 96 mg/dL). " +
-            "A glicemia pode descer abaixo do intervalo alvo.",
-        suggestedAction = "Confirme a glicemia com uma picada no dedo e siga o plano para hipoglicemia combinado com o seu médico.",
+        title = tr("Risco de glicemia baixa", "Risk of low glucose"),
+        message = tr("Previsão experimental: cerca de 78 mg/dL daqui a 30 minutos, entre 58 e 96 mg/dL.", "Experimental forecast: about 78 mg/dL in 30 minutes, between 58 and 96 mg/dL."),
+        suggestedAction = tr("Meça com uma picada e siga o plano que combinou com o seu médico.", "Check with a finger-prick and follow the plan agreed with your doctor."),
         triggeredAt = clock.instant(),
         pending = true,
     )
 
+    fun acknowledgePredictedLow(): Alert? = predictedLow?.copy(pending = false).also { predictedLowSeen = predictedLowSeen ?: clock.instant() }
+
     /** Raised "now" each time, so the example alert never ages out of the sheet. */
-    fun pendingAlerts(): List<Alert> = listOfNotNull(predictedLow?.copy(triggeredAt = clock.instant()))
+    fun pendingAlerts(): List<Alert> = listOfNotNull(predictedLow)
 
     // ---------- reports ----------
 
     private fun weekRange(k: Long): String {
         val end = today.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY)).minusDays(1 + 7 * k)
         val start = end.minusDays(6)
-        return if (start.month == end.month) "Semana de ${start.dayOfMonth} a ${shortDate(end)}" else "Semana de ${shortDate(start)} a ${shortDate(end)}"
+        val first = if (start.month == end.month) "${start.dayOfMonth}" else shortDate(start)
+        return tr("Semana de $first a ${shortDate(end)}", "Week of $first to ${shortDate(end)}")
     }
 
     val reports: List<Report> get() {
         val prev = today.withDayOfMonth(1).minusMonths(1)
+        val monday = today.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY)).minusDays(7)
         return listOf(
-            report("r1", weekRange(0), PeriodStats(79, 131, 2, 4), "Nos dias de obra, a glicemia desceu em média 38 mg/dL durante a tarde."),
-            report("r2", weekRange(1), PeriodStats(74, 138, 3, 6), "O esforço físico da manhã explica 2 dos 3 episódios baixos."),
-            report("r3", "Mês de ${MONL[prev.monthValue - 1]}", PeriodStats(72, 140, 9, 19), "Menos episódios baixos a partir da 3.ª semana, depois de ajustar o lanche da manhã."),
+            report("r1", weekRange(0), monday, monday.plusDays(6)),
+            report("r2", weekRange(1), monday.minusDays(7), monday.minusDays(1)),
+            report("r3", reportTitle("month", prev, prev.plusMonths(1).minusDays(1)), prev, prev.plusMonths(1).minusDays(1)),
         )
     }
 
-    private fun report(id: String, title: String, s: PeriodStats, finding: String) = Report(
-        id, title, s,
-        simple = listOf(
-            "Esta semana esteve **${s.timeInRangePct}% do tempo** dentro do seu intervalo. É um bom resultado.",
-            finding,
-            "Teve ${s.lowEpisodes} momentos com valores baixos, todos durante esforço físico. A minha sugestão: um lanche pequeno às 16h nos dias de obra.",
-            "Se tiver dúvidas, fale com a Dra. Ana Ribeiro na consulta de dia $nextDay.",
-        ),
-        technical = listOf(
-            "TIR 70–180 mg/dL: ${s.timeInRangePct}% (TBR <70: 3%; TAR >180: ${100 - s.timeInRangePct - 3}%). Glicemia média ${s.meanMgDl} mg/dL; GMI estimado 6,4%.",
-            "${s.lowEpisodes} episódios de hipoglicemia de nível 1, concentrados entre as 15h e as 18h, com correlação forte com atividade física moderada a intensa (dados do wearable).",
-            finding,
-            "Sugestão para revisão clínica: ajuste do aporte de hidratos pré-esforço ou da dose prandial de almoço nos dias de trabalho físico.",
-        ),
-    )
+    private fun report(id: String, title: String, from: LocalDate, to: LocalDate): Report {
+        val days = java.time.temporal.ChronoUnit.DAYS.between(from, to) + 1
+        val r = writeReport(id, from, to, stats(from, to)!!, stats(from.minusDays(days), from.minusDays(1)), range(start(from), start(to.plusDays(1))), zone)
+        val work = if (r.stats.lowEpisodes == 0) emptyList() else listOf(tr("Os valores baixos foram em dias de trabalho físico.", "The lows were on days of physical work."))
+        return r.copy(title = title, simple = r.simple.dropLast(work.size) + work + r.simple.takeLast(work.size), technical = r.technical + work)
+    }
 
     // ---------- doctor and messages ----------
 
-    val upcoming = mutableListOf(
-        Appointment("a1", pros[0], at(13, 10, 30)),
-        Appointment("a2", pros[2], at(27, 15, 0)),
-    )
-    val past = listOf(
-        Appointment("p1", pros[0], at(-77, 11, 0)),
-        Appointment("p2", pros[1], at(-146, 9, 30)),
+    /** One appointment by video, seen from both sides: who with ([pro], [patient]) and when. */
+    private data class Visit(val id: String, val pro: Int, val patient: Int, val at: Instant, val reason: Pair<String, String>?)
+
+    private fun workDay(n: Int): Long = generateSequence(1L) { it + 1 }.filter { today.plusDays(it).dayOfWeek.value <= 5 }.elementAt(n - 1)
+
+    private val visits: MutableList<Visit> = run {
+        fun v(id: String, pro: Int, patient: Int, day: Long, h: Int, m: Int, pt: String? = null, en: String = "") = Visit(id, pro, patient, at(day, h, m), pt?.let { it to en })
+        mutableListOf(
+            v("a1", 0, 0, workDay(2), 10, 30, "Valores baixos nas tardes de trabalho", "Lows on work afternoons"),
+            v("a2", 2, 0, workDay(18), 15, 0),
+            v("v1", 0, 2, 0, 9, 0, "Rotina", "Routine"), v("v2", 0, 5, 0, 10, 30, "Rotina", "Routine"),
+            v("v3", 0, 3, 0, 11, 30, "Valores baixos frequentes", "Frequent lows"), v("v4", 0, 1, 0, 15, 0, "Rotina", "Routine"),
+            v("v5", 0, 4, workDay(1), 9, 30, "Valores altos depois do jantar", "Highs after dinner"), v("v6", 0, 2, workDay(1), 14, 0, "Rotina", "Routine"),
+            v("v7", 0, 3, workDay(4), 11, 0, "Rever o plano", "Review the plan"),
+        )
+    }
+    private fun Visit.toAppointment() = Appointment(id, pros[pro], at, reason?.let { tr(it.first, it.second) })
+    val upcoming: List<Appointment> get() = visits.filter { it.patient == 0 && it.at.isAfter(clock.instant().minusSeconds(3600)) }.sortedBy { it.at }.map { it.toAppointment() }
+    fun book(professional: Professional, at: Instant, reason: String?): Appointment =
+        Visit("a${100 + nextId++}", proIndex(professional), 0, at, reason?.let { it to it }).also { visits += it }.toAppointment()
+
+    private fun proIndex(p: Professional) = pros.indexOfFirst { it.name == p.name }.coerceAtLeast(0)
+
+    fun move(id: String, at: Instant): Appointment? {
+        val i = visits.indexOfFirst { it.id == id }
+        if (i < 0) return null
+        visits[i] = visits[i].copy(at = at)
+        return visits[i].toAppointment()
+    }
+
+    fun cancel(id: String): Boolean = visits.removeAll { it.id == id }
+
+    /** When Dra. Ana sees patients; the others keep the usual hours. */
+    var availability = Availability()
+
+    fun slots(pro: Int, date: LocalDate): List<LocalTime> {
+        val taken = visits.filter { it.pro == pro && it.at.atZone(zone).toLocalDate() == date }.map { it.at.atZone(zone).toLocalTime() }
+        val a = if (pro == 0) availability else Availability()
+        return a.slots(date).filter { s ->
+            !date.atTime(s).atZone(zone).toInstant().isBefore(clock.instant()) &&
+                taken.none { s < it.plusMinutes(a.minutes.toLong()) && it < s.plusMinutes(a.minutes.toLong()) }
+        }
+    }
+    fun slots(pro: Professional, date: LocalDate) = slots(proIndex(pro), date)
+
+    fun threadOf(p: Professional): String = THREADS[proIndex(p)]
+
+    val past: List<Appointment> get() = listOf(Appointment("p1", pros[0], at(-34, 11, 0)), Appointment("p2", pros[1], at(-146, 9, 30)))
+
+    private fun drChat() = listOf(
+        ChatMessage(false, tr("Bom dia, Manuel. Vi os valores das tardes de trabalho. Vamos ver o lanche das 16h na consulta.", "Good morning, Manuel. I saw your readings on work afternoons. Let’s look at your 4 pm snack at the appointment."), at = at(-1, 9, 14), read = true),
+        ChatMessage(true, tr("Bom dia, doutora. Obrigado. Nesses dias fico mais cansado.", "Good morning, doctor. Thank you. I feel more tired on those days."), at = at(-1, 9, 32), read = true),
     )
 
-    private val drChat = listOf(
-        ChatMessage(false, "Bom dia, Manuel. Vi o relatório da última semana. Os valores da tarde nos dias de obra estão a descer bastante."),
-        ChatMessage(true, "Bom dia, doutora. Sim, nos dias de obra sinto mais cansaço ao fim da tarde."),
-        ChatMessage(false, "Vamos ajustar o lanche das 16h nesses dias. Falamos na consulta de dia $nextDay."),
-    )
+    /** What the person wrote in this session, by conversation. */
+    private val sent = mutableMapOf<String, List<ChatMessage>>()
 
-    val threads = linkedMapOf(
-        "dr" to Thread("dr", "Dra. Ana Ribeiro", "AR", "Endocrinologia", drChat),
-        "carla" to Thread("carla", "Enf.ª Carla Lopes", "CL", "Enfermagem — Diabetes", listOf(
-            ChatMessage(false, "Olá Manuel, recebi o registo do sensor novo. Está tudo a funcionar?"),
-            ChatMessage(true, "Sim, está tudo a ligar bem."),
-        )),
-        "avo" to Thread("avo", "Avó Maria", "MF", "Familiar acompanhada", listOf(
-            ChatMessage(true, "Avó, vi que ao almoço ficou tudo bem. Já lanchou?"),
-            ChatMessage(false, "Já sim, filha. Comi a torrada e o chá."),
-        )),
-        "eqavo" to Thread("eqavo", "Enf.ª Carla Lopes", "CL", "Equipa da Avó Maria", listOf(
-            ChatMessage(false, "Olá Inês. Vou ligar à sua avó na sexta para rever os valores da noite."),
-        )),
-        "p_manuel" to Thread("p_manuel", "Manuel Sousa", "MS", "Paciente", drChat.map { it.copy(fromMe = !it.fromMe) }),
-        "p_rui" to Thread("p_rui", "Rui Carvalho", "RC", "Paciente", listOf(
-            ChatMessage(false, "Doutora, o sensor desligou-se duas vezes esta semana."),
-        )),
-    )
+    fun thread(id: String): Thread {
+        val ana = pros[0]; val carla = pros[2]
+        val patient = tr("Doente", "Patient")
+        val t = when (id) {
+            "dr" -> Thread(id, ana.name, "AR", ana.specialty, drChat())
+            "carla" -> Thread(id, carla.name, "CL", carla.specialty, listOf(
+                ChatMessage(false, tr("Olá, Manuel. Já recebi os dados do sensor novo. Está tudo a funcionar?", "Hello, Manuel. I got the data from the new sensor. Is everything working?"), at = at(-3, 15, 20), read = true),
+                ChatMessage(true, tr("Sim, está tudo a ligar bem.", "Yes, it is all connecting well."), at = at(-3, 15, 41), read = true),
+            ))
+            "tiago" -> pros[1].let { m ->
+                Thread(id, m.name, "TM", m.specialty, listOf(
+                    ChatMessage(false, tr("Bom dia, Manuel. As análises estão bem. Falamos melhor na próxima consulta.", "Good morning, Manuel. Your blood tests are fine. We will talk more at the next appointment."), at = at(-12, 10, 5), read = true),
+                    ChatMessage(true, tr("Obrigado, doutor.", "Thank you, doctor."), at = at(-12, 12, 30), read = true),
+                ))
+            }
+            "avo" -> Thread(id, tr("Avó Maria", "Grandma Maria"), "MF", tr("Familiar", "Relative"), listOf(
+                ChatMessage(true, tr("Avó, já comeu alguma coisa?", "Grandma, have you eaten?"), at = at(-1, 16, 42), read = true),
+                ChatMessage(false, tr("Já lanchei, filha. Comi a torrada e o chá.", "I had my snack, dear. Toast and tea."), at = at(-1, 16, 50), read = true),
+            ), phone = "+351 220 123 456")
+            "pai" -> Thread(id, tr("Pai", "Dad"), "MS", tr("Familiar", "Relative"), listOf(
+                ChatMessage(false, tr("Estou bem, já comi.", "I am fine, I have eaten."), at = at(-1, 17, 5), read = true),
+            ), phone = "+351 910 456 789")
+            "eqavo" -> Thread(id, carla.name, "CL", tr("Equipa da Maria", "Maria’s team"), listOf(
+                ChatMessage(false, tr("Sobre a Maria: ligo-lhe na sexta.", "About Maria: I will call her on Friday."), at = at(-3, 11, 0), read = true),
+            ))
+            "p_rui" -> Thread(id, "Rui Carvalho", "RC", patient, listOf(
+                ChatMessage(false, tr("Doutora, o sensor desligou-se outra vez.", "Doctor, the sensor disconnected again."), at = at(-1, 18, 12)),
+            ))
+            "p_manuel" -> Thread(id, "Manuel Sousa", "MS", patient, drChat().map { it.copy(fromMe = !it.fromMe) })
+            else -> patients.firstOrNull { "p${it.index}" == id }.let { p -> Thread(id, p?.name.orEmpty(), p?.initials.orEmpty(), patient, emptyList()) }
+        }
+        return t.copy(messages = t.messages + sent[id].orEmpty())
+    }
 
     fun send(id: String, text: String, attachment: String?): Thread {
-        val t = threads.getValue(id)
-        return t.copy(messages = t.messages + ChatMessage(true, text, attachment)).also { threads[id] = it }
+        sent[id] = sent[id].orEmpty() + ChatMessage(true, text, attachment, at = clock.instant())
+        return thread(id)
     }
 
     // ---------- Iris ----------
 
-    val irisGreeting = "Olá Manuel, sou a Iris. Esta semana esteve **79% do tempo** dentro do seu intervalo. Os valores descem ao fim da tarde nos dias de obra. Em que posso ajudar?"
-    val irisInsight = "Nos dias de obra, a sua glicemia desce ao fim da tarde. Leve um lanche para as 16h e eu aviso-o antes de ser preciso."
+    private fun insulinToday(): String {
+        val doses = stored(today).insulin
+        fun sum(k: InsulinKind) = doses.filter { it.kind == k }.sumOf { it.units }.let { if (it % 1.0 == 0.0) "${it.toInt()}" else "$it".replace(".", tr(",", ".")) }
+        return if (doses.isEmpty()) tr("Hoje ainda não registou insulina.", "You have not logged any insulin today.")
+        else tr("No Diário de hoje estão ${sum(InsulinKind.Rapid)} U de insulina rápida e ${sum(InsulinKind.Long)} U de lenta. É só o que registou: pode faltar alguma.", "Today's Diary has ${sum(InsulinKind.Rapid)} U of rapid insulin and ${sum(InsulinKind.Long)} U of long-acting. That is only what you logged: something may be missing.")
+    }
 
+    /** The last seven days, with the numbers of the history. */
+    private fun weekInWords(): String {
+        val now = stats(Period.Week); val was = stats(today.minusDays(13), today.minusDays(7))!!
+        val better = now.timeInRangePct > was.timeInRangePct
+        val lows = now.lowEpisodes + loggedLows(today.minusDays(6))
+        return (if (better) tr("Correu melhor. ", "It went better. ") else "") +
+            tr("Esteve ${now.timeInRangePct}% do tempo no intervalo; na semana anterior foram ${was.timeInRangePct}%.", "You were in range ${now.timeInRangePct}% of the time; the week before it was ${was.timeInRangePct}%.") + "\n\n" +
+            tr("Teve $lows valores baixos, quase sempre à tarde, em dias de trabalho físico.", "You had $lows lows, mostly in the afternoon, on days of physical work.")
+    }
+
+    val irisGreeting: String get() = tr("Olá, Manuel. Posso resumir os seus registos e dizer-lhe quando é a consulta. O que quer saber?", "Hello, Manuel. I can sum up your records and tell you when your appointment is. What would you like to know?")
+
+    /** Paragraphs apart become messages apart, one after the other. */
     fun irisReply(q: String): String {
-        val next = day(13)
-        val replies = listOf(
-            Regex("lanch|comer|hidrat", RegexOption.IGNORE_CASE) to "Para a tarde de obra, um lanche com cerca de 15 a 20 g de hidratos às 16h costuma chegar. Por exemplo, uma maçã ou uma banana pequena. Quer que o registe como planeado?",
-            Regex("semana|resumo|correu", RegexOption.IGNORE_CASE) to "Esta semana esteve 79% do tempo dentro do intervalo. Os valores baixos aconteceram todos ao fim da tarde, em dias de obra. Fora isso, correu bem.",
-            Regex("baix|hipo", RegexOption.IGNORE_CASE) to "O último valor baixo foi ontem às 16:40, com 68 mg/dL, durante trabalho intenso. Recuperou em 20 minutos. Hoje estou atenta a esse horário.",
-            Regex("médic|medic|consulta|doutora", RegexOption.IGNORE_CASE) to "A próxima consulta é a ${next.dayOfMonth} de ${MONL[next.monthValue - 1]} às 10:30, por teleconsulta com a Dra. Ana Ribeiro. Posso enviar-lhe o relatório da semana antes disso.",
-            Regex("insulin|dose", RegexOption.IGNORE_CASE) to "Não posso sugerir doses de insulina. Essa decisão é sempre da sua médica. Posso preparar um resumo para lhe mostrar na consulta.",
-        )
-        return replies.firstOrNull { it.first.containsMatchIn(q) }?.second
-            ?: "Posso ajudar com a sua glicemia, refeições, relatórios e consultas. Experimente perguntar como correu a semana."
+        val visit = upcoming.firstOrNull()
+        val day = visit?.at?.atZone(zone)?.let { "${shortDate(it.toLocalDate())}, ${"%02d:%02d".format(it.hour, it.minute)}" }
+        fun has(words: String) = Regex(words, RegexOption.IGNORE_CASE).containsMatchIn(q)
+        return when {
+            // What was logged is a fact, not advice; anything about what to take goes to the next line.
+            has("quant|how much|how many") && has("\\btomei\\b|registei|did i take|have i taken|i logged") && has("insulin|unidade|units") && !has("posso|devo|mais|should|can i|more|another") -> insulinToday()
+            // Doses first: no other word in the question may get past this.
+            has("insulin|dose|unidade|units|bolus") -> tr("Não posso sugerir doses de insulina. Quem decide é a sua médica.\n\nPosso mostrar-lhe os registos para levar à consulta.", "I cannot suggest insulin doses. Your doctor decides.\n\nI can show you your records to take to the appointment.")
+            has("lanch|comer|hidrat|snack|eat|carb") -> tr("Não lhe posso dizer quanto comer. Siga o que combinou com a sua médica.\n\nNas tardes de trabalho os seus valores costumam baixar. Vale a pena falar disso na consulta.", "I cannot tell you how much to eat. Follow what you agreed with your doctor.\n\nYour readings tend to drop on work afternoons. It is worth raising at the appointment.")
+            has("tempo no intervalo|time in range") -> tr("É a parte do dia em que a sua glicemia esteve entre 70 e 180 mg/dL. Quanto mais alta a percentagem, mais tempo esteve bem.\n\nO objetivo certo para si é o que combinou com a sua médica.", "It is the part of the day your glucose was between 70 and 180 mg/dL. The higher the percentage, the longer it was where it should be.\n\nThe right goal for you is the one agreed with your doctor.")
+            has("cetona|keton") -> tr("São substâncias que o corpo produz quando usa gordura em vez de açúcar, por exemplo se faltar insulina. Medem-se com tiras próprias.\n\nCom a glicemia muito alta, siga o seu plano. Se tiver cetonas altas ou vómitos, ligue para o 112.", "They are substances the body makes when it uses fat instead of sugar, for example when insulin is missing. You measure them with special strips.\n\nWith very high glucose, follow your plan. With high ketones or vomiting, call 112.")
+            has("semana|resumo|correu|week|summary") -> weekInWords()
+            has("porqu|por que|\\bwhy") -> latest().let { r ->
+                val t = "%02d:%02d".format(r.measuredAt.atZone(zone).hour, r.measuredAt.atZone(zone).minute)
+                tr("Não consigo dizer a causa. O último valor é ${r.valueMgDl} mg/dL, às $t.\n\nVeja no Diário o que comeu, a insulina e a atividade das últimas horas. Se tiver dúvidas, meça com uma picada.", "I cannot tell you the cause. Your last reading is ${r.valueMgDl} mg/dL, at $t.\n\nCheck the food, insulin and activity of the last few hours in your Diary. If in doubt, use a finger-prick.")
+            }
+            has("baix|hipo|\\blow|hypo") -> manual.filter { it.valueMgDl < thresholds.targetMin && it.measuredAt.isAfter(at(-1, 16, 40)) }.maxByOrNull { it.measuredAt }?.let { r ->
+                val z = r.measuredAt.atZone(zone); val t = "%02d:%02d".format(z.hour, z.minute); val now = z.toLocalDate() == today
+                tr("Foi ${if (now) "hoje" else "ontem"} às $t, com ${r.valueMgDl} mg/dL, numa picada no dedo.", "It was ${if (now) "today" else "yesterday"} at $t, at ${r.valueMgDl} mg/dL, from a finger-prick.") +
+                    if (heldPrick(manual, thresholds, clock.instant())?.id == r.id) tr("\n\nAinda não registou outra medição. Siga o seu plano para o valor baixo e volte a fazer uma picada.", "\n\nYou have not logged another measurement since. Follow your plan for a low and do another finger-prick.") else ""
+            } ?: tr("Foi ontem às 16:40, com 68 mg/dL, durante trabalho físico. Voltou ao intervalo em 20 minutos.", "It was yesterday at 16:40, at 68 mg/dL, during physical work. You were back in range in 20 minutes.")
+            has("médic|medic|consulta|doutora|visit|doctor|appointment") -> if (visit == null) tr("Não tem consultas marcadas.", "You have no appointments booked.") else tr("A próxima é a $day, por vídeo, com a ${visit.professional.name}.", "The next one is on $day, by video, with ${visit.professional.name}.")
+            else -> tr("Ainda não sei responder a isso. Pode perguntar como correu a semana, quando foi o último valor baixo ou quando é a consulta.", "I cannot answer that yet. You can ask how the week went, when the last low was or when your appointment is.")
+        }
     }
 
     // ---------- profile ----------
 
-    val emergency = mutableListOf(
+    /** Relations are kept in Portuguese and shown in the language of the app. */
+    private fun relation(r: String) = RELATIONS.firstOrNull { it.first == r || it.second == r }?.let { tr(it.first, it.second) } ?: r
+    private val emergencyList = mutableListOf(
         EmergencyContact("Inês Sousa", "Filha", "+351 912 345 678"),
         EmergencyContact("Pedro Sousa", "Filho", "+351 913 222 111"),
     )
+    val emergency: MutableList<EmergencyContact> get() = emergencyList
+    fun contacts(): List<EmergencyContact> = emergencyList.map { it.copy(relation = relation(it.relation)) }
     val caregivers = mutableListOf(
         Caregiver("Inês Sousa", "Filha", CarePermission.Full),
         Caregiver("Pedro Sousa", "Filho", CarePermission.AlertsOnly),
     )
+    fun circle(): List<Caregiver> = caregivers.map { it.copy(relation = relation(it.relation)) }
     val shared = mutableListOf(
         ShareToggle(ShareKind.HeartRate, true),
         ShareToggle(ShareKind.Steps, true),
         ShareToggle(ShareKind.Effort, true),
+        ShareToggle(ShareKind.Glucose, false),
         ShareToggle(ShareKind.Sleep, false),
     )
 
-    val removedDevices = mutableSetOf<String>()
-    val devices: List<Device> get() = listOf(
-        Device("s1", DeviceKind.CgmSensor, "Sensor de glicemia", DeviceStatus.Active, 82, clock.instant().minusSeconds(60), clock.instant().plus(Duration.ofDays(9))),
-        Device("w1", DeviceKind.Smartwatch, "Health Connect", DeviceStatus.Active, 64, clock.instant().minusSeconds(240), null),
-    ).filter { it.id !in removedDevices }
+    /** When the person last touched "Sincronizar agora"; before that, the watch synced 4 minutes ago. */
+    private var syncedAt: Instant? = null
+    val lastSync: Instant get() = syncedAt ?: clock.instant().minusSeconds(60)
+    fun sync(): SyncResult { syncedAt = clock.instant(); return SyncResult.Done }
 
-    val personal: PersonalData get() = PersonalData("Manuel Sousa", 58, "Serralheiro", DiabetesType.Type1, "Metalúrgica do Vale", "Google · manuel.s@exemplo.pt")
+    val removedDevices = mutableSetOf<String>()
+    val devices: List<Device> get() = listOf<Device?>(
+        Device("s1", DeviceKind.CgmSensor, tr("Sensor de glicemia", "Glucose sensor"), DeviceStatus.Active, 82, clock.instant().minusSeconds(60), clock.instant().plus(Duration.ofDays(9)), clock.instant().minus(Duration.ofDays(5))),
+        Device("w1", DeviceKind.Smartwatch, tr("Relógio de exemplo", "Example watch"), DeviceStatus.Active, 64, lastSync, null),
+        Device(METER, DeviceKind.Glucometer, meterModel, DeviceStatus.Active, null, meterReadAt, null).takeIf { meterReadAt != null },
+    ).filterNotNull().filter { it.id !in removedDevices }
+
+    // ---------- the example meter: found and read like a real one, without Bluetooth ----------
+
+    private val meterModel: String get() = tr("Medidor de exemplo", "Example meter")
+    private var meterReadAt: Instant? = null
+    private var meterValue: GlucoseReading? = null
+    val meterStatus = kotlinx.coroutines.flow.MutableStateFlow(MeterStatus())
+    fun foundMeter() = FoundMeter(METER, meterModel)
+
+    fun readMeter(address: String, fromNow: Boolean): MeterReadResult {
+        val now = clock.instant()
+        val first = meterReadAt == null
+        // Two finger-pricks of the last days the first time, nothing new after that.
+        if (first && !fromNow) {
+            addManual(131, now.minus(Duration.ofHours(46)))
+            val last = now.minus(Duration.ofHours(27))
+            addManual(118, last)
+            meterValue = manual.last()
+        }
+        meterReadAt = now
+        val result = MeterReadResult(if (first && !fromNow) 2 else 0, emptyMap())
+        meterStatus.value = MeterStatus(
+            listOf(LinkedMeter(address, meterModel, meterValue?.valueMgDl, meterValue?.measuredAt, reported = true, deviceId = METER)), activity = MeterActivity.Read(result, now),
+        )
+        return result
+    }
+
+    fun remove(device: Device) {
+        if (device.id == METER) {
+            meterReadAt = null
+            meterValue = null
+            meterStatus.value = MeterStatus()
+        } else removedDevices += device.id
+    }
+
+    /** Of the watch, only while the person lets it share the heart rate. */
+    val heartRate: HeartRate? get() =
+        if ("w1" !in removedDevices && shared.any { it.kind == ShareKind.HeartRate && it.on }) HeartRate(72, lastSync) else null
+
+    val irisInsight: String get() = tr(
+        "Nas tardes de trabalho a sua glicemia costuma baixar entre as 15:00 e as 18:00. Vale a pena falar disto na próxima consulta.",
+        "On work afternoons your glucose usually goes down between 15:00 and 18:00. It is worth mentioning at your next appointment.",
+    )
+
+    val personal: PersonalData get() = PersonalData(user.fullName, java.time.Period.between(patient.birthDate, today).years, patient.occupation, patient.diabetesType, "Metalúrgica do Vale", "Google · manuel.s@exemplo.pt")
 
     // ---------- caregiver (Inês Sousa) ----------
 
-    val followed: List<FollowedPerson> by lazy {
-        listOf(
-            FollowedPerson("Avó Maria", "Maria Fernandes", "MF", 124, GlucoseStatus.InRange, "há 3 min", CarePermission.AlertsAndValues, series(36, 5, 126, 12, 124)),
-            FollowedPerson("Pai", "Manuel Sousa", "MS", 112, GlucoseStatus.InRange, "há 2 min", CarePermission.Full, series(36, 6, 126, 12, 112)),
-        )
+    private val joined = mutableListOf<String>()
+
+    /** 23:00 to 07:00 of the last night that is over: the same readings the father sees. */
+    private fun lastNight(): List<Int> {
+        val end = at(0, 7, 0).let { if (it.isAfter(clock.instant())) at(-1, 7, 0) else it }
+        return range(end.minus(Duration.ofHours(8)), end.plusSeconds(1)).filter { it.source == ReadingSource.Sensor }.map { it.valueMgDl }
     }
 
-    fun followedAlerts(p: FollowedPerson): List<AlertItem> = if (p.shortName == "Avó Maria") listOf(
-        AlertItem("Hoje, 11:02", "Risco de descida previsto", "A avó comeu e o valor estabilizou em 102 mg/dL.", AlertLevel.Warn),
-        AlertItem("Ontem, 07:15", "Sem rede", "Telemóvel sem internet durante 40 min. Leituras enviadas depois.", AlertLevel.Plain),
-    ) else recentAlerts().take(2)
+    val followed: List<FollowedPerson> get() = listOf(
+        FollowedPerson(
+            tr("Avó Maria", "Grandma Maria"), "Maria Fernandes", "MF", 124, GlucoseStatus.InRange, tr("há 3 min", "3 min ago"), CarePermission.AlertsAndValues, series(36, 5, 126, 12, 124),
+            phone = "+351 220 123 456", summary = tr("Noite calma, sem alertas", "Quiet night, no alerts"),
+            night = listOf(142, 136, 128, 120, 112, 105, 100, 92, 98, 104, 110, 116, 124),
+            lastMeal = tr("Pequeno-almoço às 08:30", "Breakfast at 08:30") to tr("Torrada e chá, 32 g", "Toast and tea, 32 g"), threadId = "avo",
+        ),
+        FollowedPerson(
+            tr("Pai", "Dad"), "Manuel Sousa", "MS", 112, GlucoseStatus.InRange, tr("há 1 min", "1 min ago"), CarePermission.Full, last3h, trend = Trend.FallingSlow,
+            phone = "+351 910 456 789", summary = tr("Um valor baixo ontem, tratado", "One low yesterday, treated"),
+            night = lastNight(),
+            lastMeal = tr("Almoço às 12:45", "Lunch at 12:45") to tr("Sopa e arroz de pato, 79 g", "Soup and duck rice, 79 g"), threadId = "pai", atRisk = true,
+        ),
+    ) + joined.map {
+        FollowedPerson(tr("Tio Jorge", "Uncle Jorge"), "Jorge Sousa", "JS", 138, GlucoseStatus.InRange, tr("agora", "now"), CarePermission.AlertsAndValues, series(36, 9, 132, 12, 138), summary = tr("Acabou de se juntar", "Just joined"), night = List(13) { i -> 128 + i % 4 * 3 })
+    }
+
+    fun join(code: String): Boolean {
+        if (code.count { it.isLetterOrDigit() } < 6 || joined.isNotEmpty()) return false
+        joined += code
+        return true
+    }
+
+    fun followedAlerts(p: FollowedPerson): List<AlertItem> = if (p.initials == "MF") listOf(
+        AlertItem(null, tr("Risco de valor baixo", "Risk of a low"), tr("Comeu e ficou em 102 mg/dL.", "She ate and settled at 102 mg/dL."), AlertLevel.Warn, at(-1, 11, 2)),
+        AlertItem(null, tr("Sem internet", "No internet"), tr("Durante 40 minutos. Já temos as leituras.", "For 40 minutes. We now have the readings."), AlertLevel.Plain, at(-2, 7, 15)),
+    ) else if (p.initials == "MS") listOf(
+        AlertItem(null, tr("Risco de valor baixo", "Risk of a low"), tr("Previsão experimental: cerca de 78 mg/dL daqui a 30 minutos.", "Experimental forecast: about 78 mg/dL in 30 minutes."), AlertLevel.Warn, opened),
+        AlertItem(null, tr("Risco de valor baixo", "Risk of a low"), tr("Tratou a tempo. O valor ficou em 96 mg/dL.", "He treated it in time. It settled at 96 mg/dL."), AlertLevel.Warn, at(0, 10, 12)),
+        AlertItem(null, tr("Valor baixo, 68 mg/dL", "Low, 68 mg/dL"), tr("Tratou e subiu em 20 minutos.", "He treated it and it rose in 20 minutes."), AlertLevel.Risk, at(-1, 16, 40)),
+    ).plus(lowsOf(0).filter { it.at!!.isBefore(start(today.minusDays(1))) }).filter { !it.at!!.isAfter(clock.instant()) } else emptyList()
 
     // ---------- health professional (Dra. Ana Ribeiro) ----------
 
-    val patients = listOf(
-        PatientSummary(0, "Manuel Sousa", "MS", 58, "Tipo 1", 79, 2, "há 2 min", 112, GlucoseStatus.InRange),
-        PatientSummary(1, "Maria Fernandes", "MF", 81, "Tipo 2 (insulina)", 71, 4, "há 3 min", 124, GlucoseStatus.InRange),
-        PatientSummary(2, "Joana Pires", "JP", 24, "Tipo 1", 86, 0, "há 1 min", 131, GlucoseStatus.InRange),
-        PatientSummary(3, "Rui Carvalho", "RC", 45, "Tipo 1", 62, 7, "há 40 min", 74, GlucoseStatus.High),
-        PatientSummary(4, "Fernando Alves", "FA", 67, "Tipo 2 (insulina)", 68, 3, "há 5 min", 186, GlucoseStatus.High),
-        PatientSummary(5, "Sofia Martins", "SM", 33, "Tipo 1", 91, 0, "há 1 min", 104, GlucoseStatus.InRange),
-    )
+    /** What each example patient has now: the reading and how long ago it came. */
+    private data class Now(val value: Int, val minutes: Long)
 
-    val agenda: List<AgendaEntry> get() = listOf(
-        AgendaEntry(LocalTime.of(9, 0), patients[2]),
-        AgendaEntry(LocalTime.of(10, 30), patients[0]),
-        AgendaEntry(LocalTime.of(11, 30), patients[3]),
-        AgendaEntry(LocalTime.of(15, 0), patients[1]),
-    )
+    /** Every reading of a patient between two moments, joined to the one they have now. */
+    fun patientRange(who: Int, from: Instant, to: Instant): List<GlucoseReading> {
+        if (who == 0) return range(from, to).filter { it.source == ReadingSource.Sensor }
+        val now = NOWS[who]
+        val last = opened.minus(Duration.ofMinutes(now.minutes))
+        val out = mutableListOf<GlucoseReading>()
+        var date = from.atZone(zone).toLocalDate()
+        while (start(date).isBefore(minOf(to, last))) {
+            // Rui's sensor lost the nights of some days.
+            val gap = CURVES[who].gap(java.time.temporal.ChronoUnit.DAYS.between(date, today).toInt())
+            out += dayCurve(date, who).filter { !it.measuredAt.isAfter(last) && !(gap && it.measuredAt.atZone(zone).hour < 14) }.map {
+                val near = 1.0 - Duration.between(it.measuredAt, last).toMinutes() / 120.0
+                if (near <= 0) it else it.copy(valueMgDl = (it.valueMgDl * (1 - near) + now.value * near).toInt())
+            }
+            date = date.plusDays(1)
+        }
+        out += steady(last, clock.instant().minus(Duration.ofMinutes(now.minutes)), now.value)
+        return out.filter { !it.measuredAt.isBefore(from) && it.measuredAt.isBefore(to) }
+    }
+
+    private fun patientStats(who: Int, from: LocalDate, to: LocalDate): PeriodStats? {
+        val end = minOf(start(to.plusDays(1)), clock.instant())
+        return periodStats(patientRange(who, start(from), end), start(from), end)
+    }
+
+    fun patientAlerts(who: Int): List<AlertItem> = if (who == 0) recentAlerts() else {
+        val now = NOWS[who]
+        listOfNotNull(
+            if (now.minutes > 30) AlertItem(null, tr("Sem leituras há ${now.minutes} min", "No readings for ${now.minutes} min"), tr("O sensor deixou de enviar valores.", "The sensor stopped sending values."), AlertLevel.Warn, clock.instant().minus(Duration.ofMinutes(now.minutes))) else null,
+            if (now.value > Clinical.DEFAULT_TARGET_MAX) AlertItem(null, tr("Valor alto, ${now.value} mg/dL", "High, ${now.value} mg/dL"), highSince(who).let { t -> lasted(t).let { (pt, en) -> tr("Acima do intervalo há $pt.", "Above range for $en.") } }, AlertLevel.Warn, highSince(who)) else null,
+        ) + lowsOf(who)
+    }
+
+    /** Since when a patient has been above range without a break, up to a day. */
+    private fun highSince(who: Int): Instant = clock.instant().let { now ->
+        patientRange(who, now.minus(Duration.ofHours(24)), now.plusSeconds(1)).takeLastWhile { it.valueMgDl > Clinical.DEFAULT_TARGET_MAX }.firstOrNull()?.measuredAt ?: now
+    }
+
+    private fun lasted(since: Instant): Pair<String, String> = Duration.between(since, clock.instant()).toMinutes().let { m ->
+        if (m < 60) "$m min" to "$m min" else (m / 60).let { h -> (if (h == 1L) "1 hora" else "$h horas") to (if (h == 1L) "1 hour" else "$h hours") }
+    }
+
+    /** Two weeks of figures for the list, worked out once. */
+    private val fortnight by lazy { NOWS.indices.map { patientStats(it, today.minusDays(14), today.minusDays(1))!! } }
+
+    val patients: List<PatientSummary> get() {
+        val one = tr("Tipo 1", "Type 1"); val two = tr("Tipo 2 com insulina", "Type 2 on insulin")
+        val same = tr("Sem alterações", "No changes")
+        fun patient(i: Int, name: String, age: Int, type: String, note: String? = null, reason: String? = null, trend: Trend = Trend.Stable): PatientSummary {
+            val n = NOWS[i]; val s = fortnight[i]
+            val status = if (n.minutes > Clinical.STALE_MINUTES) GlucoseStatus.Stale else classify(n.value, Thresholds())
+            val warned = patientAlerts(i).count { it.at!!.isAfter(clock.instant().minus(Duration.ofDays(7))) }
+            return PatientSummary(i, name, initialsOf(name), age, type, s.timeInRangePct, warned, tr("há ${n.minutes} min", "${n.minutes} min ago"), n.value, status, reason, note ?: when (s.lowEpisodes) { 0 -> same; 1 -> tr("1 valor baixo em 14 dias", "1 low in 14 days"); else -> tr("${s.lowEpisodes} valores baixos em 14 dias", "${s.lowEpisodes} lows in 14 days") }, trend, s.lowEpisodes, s.veryLowPct ?: 0)
+        }
+        val rui = fortnight[3].lowEpisodes
+        return listOf(
+            patient(0, "Manuel Sousa", 58, one, tr("Valores baixos à tarde", "Lows in the afternoon"), trend = Trend.FallingSlow),
+            patient(1, "Maria Fernandes", 81, two),
+            patient(2, "Joana Pires", 24, one),
+            patient(3, "Rui Carvalho", 45, one, reason = tr("$rui valores baixos em 14 dias, sem dados há 40 min", "$rui lows in 14 days, no data for 40 min"), trend = Trend.Unknown),
+            patient(4, "Fernando Alves", 67, two, reason = lasted(highSince(4)).let { (pt, en) -> tr("186 mg/dL agora, alto há $pt", "186 mg/dL now, high for $en") }),
+            patient(5, "Sofia Martins", 33, one),
+        )
+    }
+
+    /** The chosen days in the shape of a clinical report, all of it from the readings. */
+    fun file(p: PatientSummary, from: LocalDate = today.minusDays(14), to: LocalDate = today.minusDays(1)): PatientFile {
+        val end = minOf(start(to.plusDays(1)), clock.instant())
+        val list = patientRange(p.index, start(from), end)
+        val s = periodStats(list, start(from), end) ?: PeriodStats(0, 0, 0, 0)
+        val afternoon = list.count { it.valueMgDl < Clinical.DEFAULT_TARGET_MIN && it.measuredAt.atZone(zone).hour in 12..17 } * 2 > list.count { it.valueMgDl < Clinical.DEFAULT_TARGET_MIN }
+        return PatientFile(
+            from, to, s.coveragePct ?: 0, s.belowPct ?: 0, s.timeInRangePct, s.abovePct ?: 0,
+            s.meanMgDl, gmi(s.meanMgDl), variationPct(list) ?: 0, typicalDay(list, zone),
+            if (s.lowEpisodes > 2 && afternoon) tr("Valores baixos entre as 12:00 e as 18:00", "Lows between 12:00 and 18:00") to tr("Foi nestas horas a maioria do tempo com valores baixos. Veja no diário o que comeu e a atividade desses dias.", "Most of the time in lows was at these hours. See in the diary what they ate and did on those days.") else null,
+            if (p.diabetesLabel.contains("1")) tr("Insulina rápida e lenta, várias injeções por dia", "Rapid and long-acting insulin, multiple daily injections") else tr("Insulina lenta e comprimidos", "Long-acting insulin and tablets"),
+            s,
+        )
+    }
+
+    /** What a patient logged: Manuel's own diary; for the others, a plain day of the example dishes. */
+    fun patientDiary(who: Int, date: LocalDate): DiaryDay {
+        if (who == 0) return diaryDay(date)
+        if (date.isAfter(today)) return DiaryDay.empty(date)
+        val byId = foods.associateBy { it.id }
+        fun meal(h: Int, m: Int, vararg ids: String): List<DiaryItem> {
+            val at = date.atTime(h, m).atZone(zone).toInstant()
+            return if (at.isAfter(clock.instant())) emptyList() else ids.map { id -> byId.getValue(id).let { DiaryItem("x$who$h$id", it.name, 1.0, it.unit, it.carbsPerUnit, true, at) } }
+        }
+        val lunch = listOf("f2", "f17", "f5", "f6", "f3")[(who + date.dayOfYear) % 5]
+        return DiaryDay(
+            date, mapOf(MealSlot.Breakfast to meal(8, 30, "f9", "f11"), MealSlot.Lunch to meal(13, 0, "f7", lunch), MealSlot.Snack to meal(16, 30, "f14"), MealSlot.Dinner to meal(20, 0, "f8", "f20", "f19")),
+            emptyList(), emptyList(),
+        )
+    }
+
+    fun agenda(date: LocalDate): List<AgendaEntry> {
+        val p = patients
+        return visits.filter { it.pro == 0 && it.at.atZone(zone).toLocalDate() == date }.sortedBy { it.at }.map {
+            AgendaEntry(it.id, date, it.at.atZone(zone).toLocalTime(), p[it.patient], it.reason?.let { r -> tr(r.first, r.second) }.orEmpty(), done = clock.instant().isAfter(it.at.plusSeconds(2400)))
+        }
+    }
+
+    fun patientThread(who: Int) = when (who) { 0 -> "p_manuel"; 3 -> "p_rui"; else -> "p$who" }
+
+    /** The conversations with patients: the two of the example, and whoever was written to since. */
+    fun patientThreads(): List<Thread> = (listOf(3, 0) + patients.map { it.index }.filter { it != 3 && it != 0 && patientThread(it) in sent }).map { thread(patientThread(it)) }
+
+    /** The doctor moves or cancels an appointment: the patient reads it in the conversation. */
+    fun moveFor(id: String, date: LocalDate, time: LocalTime): Boolean {
+        val v = visits.firstOrNull { it.id == id } ?: return false
+        move(id, date.atTime(time).atZone(zone).toInstant())
+        send(patientThread(v.patient), tr("A sua consulta passou para ${shortDate(date)}, às ${"%02d:%02d".format(time.hour, time.minute)}.", "Your appointment is now on ${shortDate(date)}, at ${"%02d:%02d".format(time.hour, time.minute)}."), null)
+        return true
+    }
+
+    fun cancelFor(id: String, message: String): Boolean {
+        val v = visits.firstOrNull { it.id == id } ?: return false
+        cancel(id)
+        if (message.isNotBlank()) send(patientThread(v.patient), message, null)
+        return true
+    }
 
     companion object {
-        val MON = listOf("jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez")
-        val MONL = listOf("janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro")
+        /**
+         * How the days of an example person look: [base] at rest, how much meals raise it ([rise]), the days
+         * ([lows]) with a low in the afternoon and how deep it is ([dip]), and days without half of the data ([gap]).
+         */
+        private class Curve(val base: Double, val rise: (Int) -> Double, val dip: Double = 8.0, val gap: (Int) -> Boolean = { false }, val lows: (Int) -> Boolean = { false })
+        private val CURVES = listOf(
+            // Manuel, after physical work: 2 lows this week, 3 the week before; yesterday's is told in [TOLD].
+            Curve(106.0, { if (it < 7) 2.6 else if (it < 14) 3.2 else 2.9 }, 50.0) { it in setOf(5, 8, 10, 12) || (it > 14 && it % 7 in setOf(1, 4, 5)) },
+            Curve(122.0, { 2.5 }, 66.0) { it == 6 || it > 14 && it % 11 == 0 },
+            Curve(108.0, { 2.2 }),
+            Curve(104.0, { 3.9 }, 60.0, gap = { it > 0 && it % 2 == 1 }) { it > 0 && it !in setOf(3, 9) },
+            Curve(134.0, { 2.2 }, 78.0) { it in setOf(2, 7, 11) || it > 14 && it % 6 == 0 },
+            Curve(104.0, { 2.1 }),
+        )
+        private val NOWS = listOf(Now(112, 1), Now(124, 3), Now(131, 1), Now(74, 40), Now(186, 5), Now(104, 1))
+        /** The conversations with each of [pros]. */
+        private val THREADS = listOf("dr", "tiago", "carla")
+        /** What the alerts tell, by days ago: minute of the day and value. */
+        private val TOLD = mapOf(
+            0 to listOf(490 to 124, 545 to 162, 570 to 148, 610 to 104, 625 to 90, 635 to 91, 645 to 96, 690 to 114),
+            1 to listOf(960 to 116, 980 to 88, 990 to 76, 1000 to 68, 1010 to 69, 1020 to 73, 1040 to 90, 1065 to 108),
+            2 to listOf(0 to 162, 60 to 126, 120 to 113),
+            3 to listOf(1230 to 160, 1265 to 180, 1325 to 212, 1370 to 198, 1415 to 181, 1420 to 178, 1435 to 166),
+        )
+        private val PLATE = "prato" to "plate"
+        private val BOWL = "taça" to "bowl"
+        private val UNIT = "unidade" to "portion"
+        private val SLICE = "fatia" to "slice"
+        private val CUP = "copo" to "cup"
+        private const val WORKSHOP = "Trabalho na oficina"
+        private const val SITE = "Trabalho físico"
+        /** The names of the activity screen and of the example, in both languages. */
+        private val ACTIVITY_NAMES = listOf(
+            WORKSHOP to "Workshop job", SITE to "Physical work", "Caminhar" to "Walking", "Correr" to "Running", "Bicicleta" to "Cycling",
+            "Ginásio" to "Gym", "Jardim" to "Gardening", "Outra" to "Other",
+        )
+        private val RELATIONS = listOf(
+            "Filha" to "Daughter", "Filho" to "Son", "Filho/a" to "Child", "Marido/mulher" to "Partner", "Irmão/ã" to "Sibling",
+            "Vizinho/a" to "Neighbour", "Colega de trabalho" to "Colleague", "Outra pessoa" to "Someone else",
+        )
 
         /** The prototype's seeded random numbers (mulberry32), so the charts look the same. */
         internal fun rng(seed0: Int): () -> Double {
@@ -463,60 +953,84 @@ fun demoRepositories(data: DemoData = DemoData()): Repositories {
                 data.thresholds = thresholds
                 return Result.success(data.patient)
             }
+            override suspend fun updateProfile(user: com.voltikhealth.app.domain.User, patient: Patient?, edit: com.voltikhealth.app.domain.ProfileEdit): Result<Pair<com.voltikhealth.app.domain.User, Patient?>> {
+                // The caregiver and the professional of the example are not in DemoData.
+                if (edit.patient == null) return Result.success(user.copy(fullName = edit.fullName, phone = edit.phone) to patient)
+                data.edit(edit)
+                return Result.success(data.user to data.patient)
+            }
             override suspend fun deleteAccount() = Result.success(ok())
         },
         glucose = object : GlucoseRepository {
             override suspend fun latest() = Result.success<GlucoseReading?>(data.latest())
             override suspend fun range(from: Instant, to: Instant) = Result.success(data.range(from, to))
             override suspend fun prediction() = Result.success<Prediction?>(data.prediction)
-            override suspend fun series(period: Period, from: LocalDate, to: LocalDate) = Result.success(data.series(period))
-            override suspend fun stats(period: Period, from: LocalDate, to: LocalDate) = Result.success<PeriodStats?>(data.stats(period))
-            override suspend fun addManual(valueMgDl: Int, measuredAt: Instant, idempotencyKey: String) = Result.success(ok())
+            override suspend fun series(period: Period, from: LocalDate, to: LocalDate) = Result.success(data.series(from, to))
+            override suspend fun stats(period: Period, from: LocalDate, to: LocalDate) =
+                Result.success(data.stats(from, to)?.let { s -> s.copy(lowEpisodes = s.lowEpisodes + data.loggedLows(from, to)) })
+            override suspend fun addManual(valueMgDl: Int, measuredAt: Instant, idempotencyKey: String) = Result.success(data.addManual(valueMgDl, measuredAt))
+            override suspend fun deleteManual(id: Long) = Result.success(data.deleteManual(id))
+            override suspend fun dayParts(from: LocalDate, to: LocalDate, thresholds: Thresholds) = Result.success(
+                dayPartsOf(data.range(data.start(from), data.start(to.plusDays(1))).filter { it.source == ReadingSource.Sensor }, thresholds, data.zone),
+            )
         },
         alerts = object : AlertRepository {
             override suspend fun pending() = Result.success(data.pendingAlerts())
             override suspend fun since(from: Instant) = Result.success(emptyList<Alert>())
             override suspend fun acknowledge(id: String): Result<Alert> {
-                val a = data.predictedLow ?: return Result.failure(com.voltikhealth.app.data.api.AppError.NotFound)
-                data.predictedLow = null
-                return Result.success(a.copy(pending = false))
+                return data.acknowledgePredictedLow()?.let { Result.success(it) } ?: Result.failure(com.voltikhealth.app.data.api.AppError.NotFound)
             }
             override suspend fun recent() = Result.success(data.recentAlerts())
         },
-        // Nothing to read: the example data does not look for real meters.
         meters = object : MeterRepository {
-            override val status = flowOf(MeterStatus())
-            override fun readiness(toSearch: Boolean) = MeterReadiness.Unsupported
-            override fun search() = emptyFlow<List<FoundMeter>>()
-            override suspend fun read(address: String, fromNow: Boolean) = Result.failure<MeterReadResult>(MeterError.NotSupported())
+            override val status = data.meterStatus
+            override fun readiness(toSearch: Boolean) = MeterReadiness.Ready
+            override fun search() = kotlinx.coroutines.flow.flow {
+                kotlinx.coroutines.delay(1_500)
+                emit(listOf(data.foundMeter()))
+            }
+            override suspend fun read(address: String, fromNow: Boolean): Result<MeterReadResult> {
+                data.meterStatus.value = data.meterStatus.value.copy(activity = MeterActivity.Reading(address))
+                // Like the real one, it goes on when the person leaves the screen.
+                return kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
+                    kotlinx.coroutines.delay(1_200)
+                    Result.success(data.readMeter(address, fromNow))
+                }
+            }
         },
         devices = object : DeviceRepository {
             override suspend fun devices() = Result.success(data.devices)
-            override suspend fun remove(device: Device): Result<Unit> {
-                data.removedDevices += device.id
-                return Result.success(ok())
-            }
-            override suspend fun latestHeartRate() = Result.success<HeartRate?>(HeartRate(78, data.clock.instant().minusSeconds(240)))
+            override suspend fun remove(device: Device) = Result.success(data.remove(device))
+            override suspend fun latestHeartRate() = Result.success(data.heartRate)
             override suspend fun sharing() = Result.success(
-                WatchSharing(HealthSupport.Available, data.shared.toList(), lastSyncAt = data.clock.instant().minusSeconds(240)),
+                WatchSharing(HealthSupport.Available, data.shared.toList(), lastSyncAt = data.lastSync, removedWatch = "w1" in data.removedDevices),
             )
             override suspend fun setShared(kinds: Set<ShareKind>, on: Boolean): Result<Unit> {
                 data.shared.replaceAll { if (it.kind in kinds) it.copy(on = on) else it }
-                if (on) data.removedDevices -= "w1"
                 return Result.success(ok())
             }
-            override suspend fun reconnectWatches() = Result.success(ok())
-            override suspend fun syncNow() = Result.success(ok())
+            override suspend fun reconnectWatches(): Result<Unit> {
+                data.removedDevices -= "w1"
+                return Result.success(ok())
+            }
+            override suspend fun syncNow() = Result.success(data.sync())
             override val sharingChanges = emptyFlow<Unit>()
         },
         diary = object : DiaryRepository {
             override suspend fun day(date: LocalDate) = Result.success(data.diaryDay(date))
             override suspend fun foods(query: String) = Result.success(
-                data.foods.filter { query.isBlank() || it.name.contains(query.trim(), ignoreCase = true) },
+                data.foods.filter { matches(it.name, query) },
             )
-            override suspend fun addFood(date: LocalDate, slot: MealSlot, food: Food, quantity: Double, eaten: Boolean, idempotencyKey: String) =
-                Result.success(data.addFood(date, slot, food, quantity, eaten))
-            override suspend fun markEaten(date: LocalDate, itemId: String) = Result.success(data.markEaten(date, itemId))
+            override suspend fun addFood(date: LocalDate, slot: MealSlot, food: Food, quantity: Double, eaten: Boolean, idempotencyKey: String, at: Instant?) =
+                Result.success(data.addFood(date, slot, food, quantity, eaten, at))
+            override suspend fun recentFoods() = Result.success(data.recentFoods())
+            override suspend fun updateFood(date: LocalDate, item: DiaryItem, quantity: Double, at: Instant?) = Result.success(data.updateFood(date, item.id, quantity, at))
+            override suspend fun deleteFood(date: LocalDate, item: DiaryItem) = Result.success(data.deleteFood(date, item.id))
+            override suspend fun updateInsulin(dose: InsulinDose) = Result.success(data.updateInsulin(dose))
+            override suspend fun deleteInsulin(id: String) = Result.success(data.deleteInsulin(id))
+            override suspend fun updateActivity(activity: ActivityEntry) = Result.success(data.updateActivity(activity))
+            override suspend fun deleteActivity(id: String) = Result.success(data.deleteActivity(id))
+            override suspend fun markEaten(date: LocalDate, itemId: String, at: Instant?) = Result.success(data.markEaten(date, itemId))
             override suspend fun addInsulin(at: Instant, units: Double, kind: InsulinKind, idempotencyKey: String) =
                 Result.success(data.addInsulin(at, units, kind))
             override suspend fun addActivity(name: String, startedAt: Instant, minutes: Int, intensity: Intensity, idempotencyKey: String) =
@@ -526,58 +1040,73 @@ fun demoRepositories(data: DemoData = DemoData()): Repositories {
             override suspend fun reports() = Result.success(data.reports)
             override suspend fun report(id: String) = data.reports.firstOrNull { it.id == id }?.let { Result.success(it) }
                 ?: Result.failure(com.voltikhealth.app.data.api.AppError.NotFound)
-            override suspend fun shareWithDoctor(id: String): Result<String> {
-                val r = data.reports.first { it.id == id }
-                data.send("dr", "Envio o relatório da Iris.", r.title)
-                return Result.success("Dra. Ana Ribeiro")
+            override suspend fun share(report: Report, to: Professional): Result<String> {
+                val id = data.threadOf(to)
+                data.send(id, tr("Envio o relatório.", "Here is the report."), report.title)
+                return Result.success(id)
             }
             override suspend fun pdfLink(id: String) = Result.success<String?>(null)
         },
         care = object : CareRepository {
             override suspend fun professionals() = Result.success(data.pros)
-            override suspend fun upcoming() = Result.success(data.upcoming.sortedBy { it.at })
+            override suspend fun upcoming() = Result.success(data.upcoming)
             override suspend fun past() = Result.success(data.past)
-            override suspend fun book(professional: Professional, at: Instant): Result<Appointment> {
-                val a = Appointment("b${data.upcoming.size + 1}", professional, at)
-                data.upcoming.add(a)
-                return Result.success(a)
-            }
-            override suspend fun threads() = Result.success(listOf(data.threads.getValue("dr"), data.threads.getValue("carla")))
-            override suspend fun thread(id: String) = Result.success(data.threads.getValue(id))
+            override suspend fun book(professional: Professional, at: Instant, reason: String?) = Result.success(data.book(professional, at, reason))
+            override suspend fun threads() = Result.success(data.pros.map { data.thread(data.threadOf(it)) })
+            override suspend fun thread(id: String) = Result.success(data.thread(id))
             override suspend fun send(threadId: String, text: String, attachment: String?) = Result.success(data.send(threadId, text, attachment))
+            override suspend fun slots(professional: Professional, date: LocalDate) = Result.success(data.slots(professional, date))
+            override suspend fun reschedule(id: String, at: Instant): Result<Appointment> = data.move(id, at)?.let { Result.success(it) } ?: gone()
+            override suspend fun cancel(id: String): Result<Unit> = if (data.cancel(id)) Result.success(ok()) else gone()
+            override suspend fun threadWith(professional: Professional) = Result.success(data.threadOf(professional))
         },
         iris = object : IrisRepository {
             override suspend fun greeting() = Result.success(data.irisGreeting)
             override suspend fun insight() = Result.success<String?>(data.irisInsight)
             override suspend fun ask(question: String): Result<String> {
-                kotlinx.coroutines.delay(1300)
+                kotlinx.coroutines.delay(900)
                 return Result.success(data.irisReply(question))
             }
         },
         circle = object : CircleRepository {
             override suspend fun personalData() = Result.success(data.personal)
-            override suspend fun emergencyContacts() = Result.success(data.emergency.toList())
+            override suspend fun emergencyContacts() = Result.success(data.contacts())
             override suspend fun addEmergencyContact(contact: EmergencyContact) = Result.success(data.emergency.add(contact).let { })
             override suspend fun removeEmergencyContact(index: Int) = Result.success(data.emergency.removeAt(index).let { })
             override suspend fun moveEmergencyContactUp(index: Int): Result<Unit> {
                 if (index > 0) data.emergency.add(index - 1, data.emergency.removeAt(index))
                 return Result.success(ok())
             }
-            override suspend fun caregivers() = Result.success(data.caregivers.toList())
+            override suspend fun caregivers() = Result.success(data.circle())
             override suspend fun revokeCaregiver(index: Int) = Result.success(data.caregivers.removeAt(index).let { })
-            override suspend fun inviteCaregiver(permission: CarePermission) = Result.success(InviteCode("VK-4829", 48))
-            override suspend fun subscription() = Result.success(Subscription("Plano empresarial", "Metalúrgica do Vale", true))
+            override suspend fun setPermission(index: Int, permission: CarePermission): Result<Unit> {
+                data.caregivers[index] = data.caregivers[index].copy(permission = permission)
+                return Result.success(ok())
+            }
+            override suspend fun inviteCaregiver(permission: CarePermission) = Result.success(InviteCode("4K7-29P", 24))
+            override suspend fun subscription() = Result.success(Subscription(tr("Plano da empresa", "Company plan"), "Metalúrgica do Vale", true))
         },
         caregiver = object : CaregiverRepository {
             override suspend fun followed() = Result.success(data.followed)
             override suspend fun alertsFor(person: FollowedPerson) = Result.success(data.followedAlerts(person))
-            override suspend fun threads() = Result.success(listOf(data.threads.getValue("avo"), data.threads.getValue("eqavo")))
+            override suspend fun threads() = Result.success(listOf(data.thread("avo"), data.thread("pai"), data.thread("eqavo")))
+            override suspend fun join(code: String): Result<Unit> =
+                if (data.join(code)) Result.success(ok()) else Result.failure(com.voltikhealth.app.data.api.AppError.Rejected(400, "invalid_code"))
         },
         professional = object : ProfessionalRepository {
             override suspend fun patients() = Result.success(data.patients)
-            override suspend fun agenda() = Result.success(data.today.plusDays(13) to data.agenda)
-            override suspend fun threads() = Result.success(listOf(data.threads.getValue("p_manuel"), data.threads.getValue("p_rui")))
-            override suspend fun threadFor(patient: PatientSummary) = Result.success(if (patient.index == 3) "p_rui" else "p_manuel")
+            override suspend fun file(patient: PatientSummary, from: LocalDate, to: LocalDate) = Result.success(data.file(patient, from, to))
+            override suspend fun readings(patient: PatientSummary, from: Instant, to: Instant) = Result.success(data.patientRange(patient.index, from, minOf(to, data.clock.instant())))
+            override suspend fun diary(patient: PatientSummary, date: LocalDate) = Result.success(data.patientDiary(patient.index, date))
+            override suspend fun alerts(patient: PatientSummary) = Result.success(data.patientAlerts(patient.index))
+            override suspend fun agenda(date: LocalDate) = Result.success(data.agenda(date))
+            override suspend fun reschedule(id: String, date: LocalDate, time: LocalTime): Result<Unit> = if (data.moveFor(id, date, time)) Result.success(ok()) else gone()
+            override suspend fun cancel(id: String, message: String): Result<Unit> = if (data.cancelFor(id, message)) Result.success(ok()) else gone()
+            override suspend fun slots(date: LocalDate) = Result.success(data.slots(0, date))
+            override suspend fun availability() = Result.success(data.availability)
+            override suspend fun setAvailability(availability: Availability): Result<Unit> { data.availability = availability; return Result.success(ok()) }
+            override suspend fun threads() = Result.success(data.patientThreads())
+            override suspend fun threadFor(patient: PatientSummary) = Result.success(data.patientThread(patient.index))
         },
         push = object : PushRepository {
             override suspend fun register(fcmToken: String) = Result.success("demo")
@@ -585,3 +1114,13 @@ fun demoRepositories(data: DemoData = DemoData()): Repositories {
         },
     )
 }
+
+/** Every word of [query] starts a word of [name], without minding accents or the plural. */
+internal fun matches(name: String, query: String): Boolean {
+    fun words(s: String) = java.text.Normalizer.normalize(s.lowercase(), java.text.Normalizer.Form.NFD).replace(Regex("\\p{M}"), "").split(Regex("[^a-z0-9]+")).filter { it.isNotEmpty() }
+    val own = words(name)
+    return words(query).all { q -> own.any { it.startsWith(if (q.length > 3) q.removeSuffix("s") else q) } }
+}
+
+/** Something that is not in the example any more. */
+private fun <T> gone(): Result<T> = Result.failure(com.voltikhealth.app.data.api.AppError.NotFound)

@@ -35,6 +35,8 @@ import com.voltikhealth.app.ui.theme.VoltikTheme
  * then hands over to Compose (VoltikApp). AppCompatActivity (not
  * ComponentActivity) so the in-app language choice also works on Android 8–12.
  */
+private const val ASKED = "asked_notifications"
+
 class MainActivity : AppCompatActivity() {
     private val root: RootViewModel by viewModels {
         viewModelFactory { initializer { RootViewModel((application as VoltikApplication).container) } }
@@ -43,9 +45,15 @@ class MainActivity : AppCompatActivity() {
     private var askedNotifications = false
     private val notificationPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) {}
 
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putBoolean(ASKED, askedNotifications)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         installSplashScreen().setKeepOnScreenCondition { root.state.value == RootState.Loading && !root.hasShownContent }
         super.onCreate(savedInstanceState)
+        askedNotifications = savedInstanceState?.getBoolean(ASKED) == true
         consumeIntent(intent)
         setContent {
             val state by root.state.collectAsStateWithLifecycle()

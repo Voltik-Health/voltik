@@ -23,7 +23,7 @@ import org.junit.runner.RunWith
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
-/** The critical alert path on the phone: channels, the notification and "Confirmar". */
+/** The critical alert path on the phone: channels, the notification and "Já vi". */
 @RunWith(AndroidJUnit4::class)
 @Config(sdk = [36], qualifiers = "pt-rPT", application = Application::class)
 class AlertNotificationsTest {
@@ -62,7 +62,7 @@ class AlertNotificationsTest {
         assertEquals(android.app.Notification.VISIBILITY_PRIVATE, posted.visibility)
 
         val confirm = posted.actions.single()
-        assertEquals("Confirmar", confirm.title.toString())
+        assertEquals("Já vi", confirm.title.toString())
         val sent = shadowOf(confirm.actionIntent)
         assertTrue(sent.isBroadcast)
         assertTrue(sent.isImmutable)

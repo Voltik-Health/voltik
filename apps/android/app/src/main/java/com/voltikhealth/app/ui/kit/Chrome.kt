@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
@@ -28,6 +29,10 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -59,23 +64,47 @@ fun TopBar(title: String, subtitle: String? = null, actions: (@Composable RowSco
     }
 }
 
-/** The header of an inner screen: "‹ Voltar" in teal, then the title. */
+/** The header of an inner screen: a round "Voltar" (or "Fechar") button and the title beside it. */
 @Composable
-fun BackHeader(title: String, subtitle: String? = null, onBack: () -> Unit) {
-    val c = VoltikTheme.colors
-    Column(Modifier.fillMaxWidth()) {
-        Row(
-            Modifier.padding(start = 12.dp, top = 6.dp).heightIn(min = 48.dp).clip(RoundedCornerShape(10.dp))
-                .clickable(role = Role.Button, onClick = onBack).padding(horizontal = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            Icon(VoltikIcons.Back, null, Modifier.size(22.dp), tint = c.interactive)
-            Text(stringResource(R.string.action_back), style = VoltikTheme.type.bodyStrong.copy(color = c.interactive))
-        }
-        Column(Modifier.padding(start = 20.dp, end = 20.dp, bottom = 8.dp)) {
-            Display(title, 24, Modifier.semantics { heading() })
+fun BackHeader(title: String, subtitle: String? = null, close: Boolean = false, trailing: (@Composable RowScope.() -> Unit)? = null, onBack: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().padding(start = 12.dp, end = 16.dp, top = 6.dp, bottom = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        IconCircle(if (close) VoltikIcons.Close else VoltikIcons.Back, stringResource(if (close) R.string.action_close else R.string.action_back), onBack)
+        Column(Modifier.weight(1f)) {
+            Display(title, 21, Modifier.semantics { heading() })
             if (subtitle != null) Muted(subtitle)
+        }
+        trailing?.invoke(this)
+    }
+}
+
+/** An inner screen: header, a body that scrolls and, with [foot], its buttons always in reach at the bottom. */
+@Composable
+fun Page(
+    title: String,
+    onBack: () -> Unit,
+    subtitle: String? = null,
+    close: Boolean = false,
+    trailing: (@Composable RowScope.() -> Unit)? = null,
+    foot: (@Composable ColumnScope.() -> Unit)? = null,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    Column(Modifier.fillMaxSize().imePadding()) {
+        BackHeader(title, subtitle, close, trailing, onBack)
+        ScrollBody(if (foot != null) Modifier.weight(1f) else Modifier.weight(1f).navigationBarsPadding(), content = content)
+        if (foot != null) {
+            val toaster = LocalToaster.current
+            val density = LocalDensity.current
+            val page = remember { Any() }
+            DisposableEffect(toaster) { onDispose { toaster.feet.remove(page) } }
+            Column(
+                Modifier.fillMaxWidth().onSizeChanged { toaster.feet[page] = with(density) { it.height.toDp() } }.background(VoltikTheme.colors.background).navigationBarsPadding().padding(start = 20.dp, end = 20.dp, top = 10.dp, bottom = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+                content = foot,
+            )
         }
     }
 }
@@ -87,7 +116,7 @@ data class TabItem(val key: String, val label: String, val icon: ImageVector)
 fun TabBar(items: List<TabItem>, current: String?, onSelect: (String) -> Unit) {
     val c = VoltikTheme.colors
     // Labels grow with the text size up to 130 %, then stay: five tabs must fit on a phone.
-    val fontScale = androidx.compose.ui.platform.LocalDensity.current.fontScale
+    val fontScale = LocalDensity.current.fontScale
     val labelSp = 12.5f * fontScale.coerceAtMost(1.3f) / fontScale
     Column(Modifier.fillMaxWidth().background(c.surface)) {
         HorizontalDivider(thickness = 1.dp, color = c.border)
@@ -150,8 +179,8 @@ fun OffStrip() {
 
 /** A screen body that scrolls, with the prototype's padding (.pad). */
 @Composable
-fun ScrollBody(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
-    Column(modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(ScreenPadding), content = content)
+fun ScrollBody(modifier: Modifier = Modifier, state: androidx.compose.foundation.ScrollState = rememberScrollState(), content: @Composable ColumnScope.() -> Unit) {
+    Column(modifier.fillMaxWidth().verticalScroll(state).padding(ScreenPadding), content = content)
 }
 
 /** The prototype's bottom sheet (.sheet): 28 dp top corners, title, content. */

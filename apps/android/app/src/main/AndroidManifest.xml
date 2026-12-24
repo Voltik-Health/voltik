@@ -133,6 +133,11 @@
             android:name=".push.AlertActionReceiver"
             android:exported="false" />
 
+        <!-- "Avisar daqui a 15 min" after treating a low. Only our own PendingIntent reaches it. -->
+        <receiver
+            android:name=".push.RecheckReceiver"
+            android:exported="false" />
+
         <meta-data
             android:name="com.google.firebase.messaging.default_notification_channel_id"
             android:value="other_alerts" />
