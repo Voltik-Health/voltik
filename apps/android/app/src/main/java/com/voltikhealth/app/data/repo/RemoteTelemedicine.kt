@@ -20,8 +20,10 @@ import java.time.Clock
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
+import java.time.ZoneId
 
 private const val PATIENT = "patient"
+private val LISBON: ZoneId = ZoneId.of("Europe/Lisbon")
 
 /** Someone took the hour first, or the person has another appointment then. */
 val Throwable.slotTaken: Boolean get() = this is AppError.Rejected && code == "slot_taken"
@@ -60,7 +62,11 @@ class RemoteCareRepository(private val api: VoltikApi, private val clock: Clock)
     }
 
     override suspend fun slots(professional: Professional, date: LocalDate): Result<List<LocalTime>> = apiCall {
-        api.teleconsultationSlots(professional.id, date.toString()).items.map { Instant.parse(it).atZone(clock.zone).toLocalTime() }
+        // The API's days are Portuguese; far from Portugal, the day of the phone has hours of two of them.
+        listOf(date.atStartOfDay(clock.zone), date.plusDays(1).atStartOfDay(clock.zone).minusNanos(1))
+            .map { it.withZoneSameInstant(LISBON).toLocalDate() }.distinct()
+            .flatMap { api.teleconsultationSlots(professional.id, it.toString()).items }
+            .map { Instant.parse(it).atZone(clock.zone) }.filter { it.toLocalDate() == date }.map { it.toLocalTime() }
     }
 
     /** The API has no field for the reason, and the screen does not ask for it. */

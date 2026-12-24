@@ -13,6 +13,7 @@ import com.voltikhealth.app.domain.Report
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
+import java.time.ZoneId
 import kotlinx.coroutines.test.runTest
 import mockwebserver3.Dispatcher
 import mockwebserver3.MockResponse
@@ -152,6 +153,13 @@ class RemoteTelemedicineTest {
 
         answers["POST /v1/me/teleconsultations"] = 409 to """{"code":"slot_taken","message":"x"}"""
         assertTrue(care.book(rita, Instant.parse("2026-11-30T09:00:00Z")).exceptionOrNull()!!.slotTaken)
+    }
+
+    @Test fun `far from Portugal, an hour is on the day of the phone it falls on`() = runTest {
+        val macau = RemoteCareRepository(ApiClient.create(server.url("/").toString(), { "t" }, {}, "test"), FIXED_CLOCK.withZone(ZoneId.of("Asia/Macau")))
+        answers["GET /v1/me/teleconsultations/slots?professional_id=h1&date=2026-11-30"] = 200 to """{"items":["2026-11-30T09:00:00Z","2026-11-30T16:30:00Z"],"duration_minutes":30}"""
+        answers["GET /v1/me/teleconsultations/slots?professional_id=h1&date=2026-12-01"] = 200 to """{"items":["2026-12-01T09:00:00Z"],"duration_minutes":30}"""
+        assertEquals(listOf(LocalTime.of(0, 30), LocalTime.of(17, 0)), macau.slots(rita, LocalDate.of(2026, 12, 1)).getOrThrow())
     }
 
     @Test fun `moving an appointment books the new hour before it cancels the old one`() = runTest {

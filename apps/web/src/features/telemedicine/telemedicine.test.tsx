@@ -120,6 +120,7 @@ describe('Messages', () => {
 
     const log = await screen.findByRole('log', { name: 'Rita Carvalho' });
     expect(within(log).getAllByRole('article')).toHaveLength(3);
+    expect(screen.getByRole('heading', { name: 'Rita Carvalho' })).toHaveFocus();
     expect(api.calls).toContain('GET /v1/conversations/a1/messages?after=m2');
     expect(api.calls).toContain('POST /v1/conversations/a1/read');
     expect(screen.getByText(/ligue 112/)).toBeInTheDocument();
@@ -135,7 +136,7 @@ describe('Messages', () => {
     expect(api.calls).toEqual(['GET /v1/conversations/a1/messages?after=m3', 'POST /v1/conversations/a1/read']);
 
     await user.click(button('Voltar às mensagens'));
-    await screen.findByRole('heading', { name: 'Mensagens' });
+    expect(await screen.findByRole('heading', { name: 'Mensagens' })).toHaveFocus();
   });
 
   it('sends a message with a report of the patient, and keeps the text when it fails', async () => {
@@ -296,6 +297,12 @@ describe('ClinicianAgenda', () => {
     expect(api.calls).toContain('PATCH /v1/teleconsultations/v1 {"status":"in_progress"}');
 
     const notes = within(card).getByLabelText('Notas clínicas');
+    // Written in another tab: it shows up here, and is not overwritten.
+    api.visits[0]!.clinical_notes = 'De outro separador.';
+    await tick(30_000);
+    expect(notes).toHaveValue('De outro separador.');
+    expect(within(card).getByRole('button', { name: 'Guardar notas' })).toBeDisabled();
+    await user.clear(notes);
     expect(notes).toHaveAccessibleDescription('O doente vê estas notas.');
     await user.type(notes, 'Rever em 3 meses.');
     await tick(30_000); // the agenda loads again and what is being written stays
