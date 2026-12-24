@@ -2511,7 +2511,10 @@ type PatientDashboard struct {
 	InsulinLogs     nullable.Nullable[[]InsulinLog]    `json:"insulin_logs"`
 	LatestGlucose   nullable.Nullable[GlucoseSnapshot] `json:"latest_glucose"`
 	LatestHeartRate nullable.Nullable[HeartRateSample] `json:"latest_heart_rate"`
-	Limits          nullable.Nullable[GlucoseLimits]   `json:"limits"`
+
+	// LatestPrediction The current forecast. `null` when there is none from the last 15 minutes.
+	LatestPrediction nullable.Nullable[GlucosePrediction] `json:"latest_prediction"`
+	Limits           nullable.Nullable[GlucoseLimits]     `json:"limits"`
 
 	// Meals The meals of the days in the range.
 	Meals     nullable.Nullable[[]Meal] `json:"meals"`

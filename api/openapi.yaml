@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Voltik API
-  version: 0.5.0
+  version: 0.6.0
   summary: REST contract between the Voltik apps and the Go API.
   description: |
     Contract between the Voltik clients (Android app and web portal) and the Go API.
@@ -92,7 +92,7 @@ info:
 
     | `type` | Other keys | When |
     | --- | --- | --- |
-    | `alert` | `alert_id`, `recipient_id`, `alert_type`, `severity`, `title`, `body` | An alert was raised for the patient, or for a patient the caregiver follows. Report it with `POST /v1/me/notifications/{recipient_id}/delivered`, and with `.../read` when it is opened. For a caregiver with `alerts_only` permission, `body` has no glucose value. |
+    | `alert` | `alert_id`, `recipient_id`, `patient_id`, `alert_type`, `severity`, `title`, `body` | An alert was raised for the patient, or for a patient the caregiver follows. `patient_id` is the patient the alert is about: a caregiver's app opens that person. Report it with `POST /v1/me/notifications/{recipient_id}/delivered`, and with `.../read` when it is opened. For a caregiver with `alerts_only` permission, `body` has no glucose value. |
     | `alert_closed` | `alert_id`, `ack_status` | Someone acknowledged or closed the alert: hide it. |
     | `meal_photo_analyzed` | `meal_id`, `photo_id`, `analysis_status` | The analysis of a meal photo finished. |
     | `report_ready` | `report_id` | The weekly report is ready. |
@@ -5034,8 +5034,12 @@ paths:
         | Field | `alerts_only` | `alerts_and_values` | `full_access` |
         | --- | --- | --- | --- |
         | `alerts` | yes, without values | yes | yes |
-        | `limits`, `latest_glucose`, `glucose_series`, `latest_heart_rate` | `null` | yes | yes |
+        | `limits`, `latest_glucose`, `glucose_series`, `latest_heart_rate`, `latest_prediction` | `null` | yes | yes |
         | `meals`, `insulin_logs`, `activities` | `null` | `null` | yes |
+
+        `latest_prediction` is the patient's current forecast, whatever the
+        range: the one `GET /v1/me/predictions/latest` gives the patient. It is
+        `null` when there is none from the last 15 minutes.
 
         The audit log records `realtime_glucose_view`, and also
         `food_diary_view` with `full_access`. A user without an active link to
@@ -5083,6 +5087,16 @@ paths:
                       max_mg_dl: 143
                       readings_count: 3
                 latest_heart_rate: null
+                latest_prediction:
+                  id: 48211
+                  horizon_minutes: 30
+                  predicted_mg_dl: 136
+                  ci_low_mg_dl: 118
+                  ci_high_mg_dl: 155
+                  predicted_risk: none
+                  model_version: voltik-hgb-v1.1.0
+                  based_on_measured_at: '2026-10-16T11:55:00Z'
+                  created_at: '2026-10-16T11:55:02Z'
                 meals: null
                 insulin_logs: null
                 activities: null
@@ -9107,6 +9121,7 @@ components:
         - latest_glucose
         - glucose_series
         - latest_heart_rate
+        - latest_prediction
         - meals
         - insulin_logs
         - activities
@@ -9144,6 +9159,11 @@ components:
         latest_heart_rate:
           anyOf:
             - $ref: '#/components/schemas/HeartRateSample'
+            - type: 'null'
+        latest_prediction:
+          description: The current forecast. `null` when there is none from the last 15 minutes.
+          anyOf:
+            - $ref: '#/components/schemas/GlucosePrediction'
             - type: 'null'
         meals:
           type: [array, 'null']

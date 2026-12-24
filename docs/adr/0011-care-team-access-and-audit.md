@@ -84,5 +84,5 @@ Changes to the care team are recorded too:
 - **Left for other tickets:**
   - the conversation created when an invite is accepted (DVT-89);
   - approving or rejecting a clinician's request (UC062);
-  - demo clinicians and companies (DVT-86);
-  - predictions on the dashboard (DVT-81).
+  - demo clinicians and companies (DVT-86).
+- **Added with the app (DVT-88):** the caregiver's dashboard has the current forecast (UC067), for `alerts_and_values` and `full_access`, under the same rule as the patient's own: nothing older than 15 minutes.
