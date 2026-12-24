@@ -454,6 +454,7 @@ class RemoteReportRepository(private val api: VoltikApi) : ReportRepository {
     /** Sharing goes with the clinical team's messages, which the API does not have yet. */
     override suspend fun share(report: Report, to: Professional): Result<String> = notYet()
     override suspend fun pdfLink(id: String): Result<String?> = apiCall { api.reportPdf(id).url }
+    override suspend fun explain(id: String): Result<Report> = apiCall { api.explainReport(id).toReport() }
 }
 
 class RemotePushRepository(private val api: VoltikApi) : PushRepository {
@@ -504,13 +505,6 @@ object RemoteCareRepository : CareRepository {
     override suspend fun threadWith(professional: Professional): Result<String> = notYet()
 }
 
-/** The Iris chat needs the assistant service; until then the app does not pretend. */
-object RemoteIrisRepository : IrisRepository {
-    override suspend fun greeting(): Result<String> = notYet()
-    override suspend fun insight(): Result<String?> = Result.success(null)
-    override suspend fun ask(question: String): Result<String> = notYet()
-}
-
 object RemoteCaregiverRepository : CaregiverRepository {
     override suspend fun followed(): Result<List<FollowedPerson>> = notYet()
     override suspend fun alertsFor(person: FollowedPerson): Result<List<AlertItem>> = notYet()
@@ -538,7 +532,7 @@ object RemoteProfessionalRepository : ProfessionalRepository {
 private fun <T> notYet(): Result<T> = Result.failure(AppError.NotFound)
 
 /** The body of a successful response, or the matching [AppError]. */
-private fun <T> Response<T>.orThrow(): T? {
+internal fun <T> Response<T>.orThrow(): T? {
     if (isSuccessful) return body()
     throw httpError(code(), errorBody()?.string())
 }

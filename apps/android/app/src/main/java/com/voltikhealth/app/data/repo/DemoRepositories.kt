@@ -56,6 +56,7 @@ import com.voltikhealth.app.domain.Prediction
 import com.voltikhealth.app.domain.Professional
 import com.voltikhealth.app.domain.ProfileType
 import com.voltikhealth.app.domain.ReadingSource
+import com.voltikhealth.app.domain.IrisRating
 import com.voltikhealth.app.domain.Report
 import com.voltikhealth.app.domain.HealthSupport
 import com.voltikhealth.app.domain.HeartRate
@@ -1046,6 +1047,7 @@ fun demoRepositories(data: DemoData = DemoData()): Repositories {
                 return Result.success(id)
             }
             override suspend fun pdfLink(id: String) = Result.success<String?>(null)
+            override suspend fun explain(id: String) = report(id)
         },
         care = object : CareRepository {
             override suspend fun professionals() = Result.success(data.pros)
@@ -1063,10 +1065,12 @@ fun demoRepositories(data: DemoData = DemoData()): Repositories {
         iris = object : IrisRepository {
             override suspend fun greeting() = Result.success(data.irisGreeting)
             override suspend fun insight() = Result.success<String?>(data.irisInsight)
-            override suspend fun ask(question: String): Result<String> {
+            override suspend fun ask(question: String): Result<IrisAnswer> {
                 kotlinx.coroutines.delay(900)
-                return Result.success(data.irisReply(question))
+                return Result.success(IrisAnswer(null, data.irisReply(question)))
             }
+            override suspend fun rate(id: String, rating: IrisRating) = Result.success(ok())
+            override suspend fun setConsent(on: Boolean) = Result.success(ok())
         },
         circle = object : CircleRepository {
             override suspend fun personalData() = Result.success(data.personal)

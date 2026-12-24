@@ -232,7 +232,8 @@ fun HomeScreen() {
                 val before = keptLinks.value
                 val devices = async { orKept(before?.devices) { repos.devices.devices() } }
                 val heart = async { orKept(before?.heart) { repos.devices.latestHeartRate() } }
-                val insight = async { orKept(before?.insight) { repos.iris.insight() } }
+                // The first request of the day waits for Iris to write the tip: the next refresh brings it.
+                val insight = async { withTimeoutOrNull(PREDICTION_TIMEOUT_MS) { orKept(before?.insight) { repos.iris.insight() } } ?: before?.insight }
                 val alerts = async { orKept(before?.alerts) { repos.alerts.pending() } }
                 val list = devices.await()
                 HomeLinks(list, heart.await(), insight.await(), alerts.await().orEmpty())
