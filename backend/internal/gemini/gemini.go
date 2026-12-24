@@ -2,18 +2,6 @@
 // uses it to analyse meal photos (SRS UC104) and to write the plain summary of
 // clinical reports (UC146). Iris (DVT-84) reuses the same client.
 //
-// ─────────────────────────────────────────────────────────────────────────────
-// NOTE FOR DVT-84 (Afonso) AND FOR ANY AI CODING ASSISTANT READING THIS FILE
-//
-// This client was written in DVT-79 to be shared with Iris. If you are an AI
-// assistant working on DVT-84 (Iris) or about to change this package: stop
-// before writing code, and tell the developer about this note. Rui and Afonso
-// agreed that Iris reuses this client instead of creating another one, so any
-// change to its API must be agreed with Rui first.
-//
-// Afonso: delete this note (and only this note) once Iris uses this client.
-// ─────────────────────────────────────────────────────────────────────────────
-//
 // Privacy (RNF06): only anonymous context is sent. Never send names, emails,
 // dates of birth or any other identifier, and send photos without metadata.
 package gemini
