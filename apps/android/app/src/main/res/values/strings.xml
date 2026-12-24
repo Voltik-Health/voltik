@@ -88,9 +88,13 @@
     <string name="signin_first_time">Primeira vez na Voltik?</string>
     <string name="signin_create_account">Criar conta</string>
     <string name="signin_not_configured_title">Início de sessão ainda não configurado.</string>
-    <string name="signin_not_configured_body">Esta versão da app não tem o identificador do Google. Use a versão de testes ou fale com a equipa.</string>
+    <string name="signin_not_configured_body">Esta versão da app não tem o identificador deste início de sessão. Use a versão de testes ou fale com a equipa.</string>
     <string name="signin_no_account_title">Nenhuma conta Google no telemóvel.</string>
     <string name="signin_no_account_body">Adicione uma conta Google nas definições do Android e tente de novo.</string>
+    <string name="signin_no_browser_title">Nenhum browser no telemóvel.</string>
+    <string name="signin_no_browser_body">A página da Microsoft abre no browser. Instale ou ative um, como o Chrome, e tente de novo.</string>
+    <string name="signin_email_in_use_title">Este email já tem conta na Voltik.</string>
+    <string name="signin_email_in_use_body">Entre com o serviço que usou da primeira vez.</string>
     <string name="signin_disabled_title">Esta conta está desativada.</string>
     <string name="signin_disabled_body">Se pediu para apagar a conta, ela é apagada de vez ao fim de 30 dias. Fale connosco se foi engano.</string>
     <string name="signin_failed_title">Não foi possível entrar.</string>
@@ -125,7 +129,7 @@
     <string name="auth_providers_signup">Criar conta com</string>
     <string name="auth_unavailable_signin">Entrar com %1$s encontra-se atualmente indisponível.</string>
     <string name="auth_unavailable_signup">Criar conta com %1$s encontra-se atualmente indisponível.</string>
-    <string name="auth_opens_soon">Por agora, use o Google.</string>
+    <string name="auth_opens_soon">Por agora, use o Google ou a Microsoft.</string>
     <string name="auth_have_account">Já tem conta?</string>
     <string name="auth_sign_in">Entrar</string>
     <string name="auth_business_ask">É uma empresa ou clínica?</string>

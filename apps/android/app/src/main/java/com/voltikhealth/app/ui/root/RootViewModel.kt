@@ -181,6 +181,10 @@ class RootViewModel(private val container: AppContainer) : ViewModel(), RootActi
     suspend fun signInWithGoogle(idToken: String): Result<Unit> =
         container.repositories(SessionMode.Api).account.signInWithGoogle(idToken).map { }
 
+    /** After Microsoft's page gave us an ID token. */
+    suspend fun signInWithMicrosoft(idToken: String): Result<Unit> =
+        container.repositories(SessionMode.Api).account.signInWithMicrosoft(idToken).map { }
+
     /** "Explorar com dados de exemplo" (staging only), as the chosen profile. */
     fun startDemo(role: Role) {
         if (!BuildConfig.DEMO_ALLOWED) return

@@ -11,8 +11,17 @@ plugins {
 val hasFirebaseConfig = file("google-services.json").exists()
 if (hasFirebaseConfig) apply(plugin = libs.plugins.google.services.get().pluginId)
 
-/** The OAuth "Web application" client id from Google Cloud, passed as -PvoltikGoogleWebClientId=… or in ~/.gradle/gradle.properties. */
-val googleWebClientId: String = providers.gradleProperty("voltikGoogleWebClientId").getOrElse("")
+// The ids that say to Google and Microsoft that it is Voltik asking. They are public (every
+// installed app carries them) and only work in builds signed with a key registered there; there
+// is no secret to keep. Another project: -PvoltikGoogleWebClientId=… or ~/.gradle/gradle.properties.
+fun clientId(property: String, default: String): String =
+    providers.gradleProperty(property).orNull?.takeIf { it.isNotBlank() } ?: default
+
+/** Google Cloud, the "Web application" OAuth client: what the API lists in GOOGLE_CLIENT_IDS. */
+val googleWebClientId = clientId("voltikGoogleWebClientId", "844128850436-n155rsump0714i9qc5or1gi4i61jg5f5.apps.googleusercontent.com")
+
+/** Microsoft Entra, the "Voltik" app registration: what the API has in MICROSOFT_CLIENT_ID. */
+val microsoftClientId = clientId("voltikMicrosoftClientId", "98a9cef3-d596-4b2f-9363-d1c9d83226f4")
 
 android {
     namespace = "com.voltikhealth.app"
@@ -28,6 +37,7 @@ android {
         versionName = "0.1.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField("String", "GOOGLE_WEB_CLIENT_ID", "\"$googleWebClientId\"")
+        buildConfigField("String", "MICROSOFT_CLIENT_ID", "\"$microsoftClientId\"")
         buildConfigField("boolean", "FIREBASE_CONFIGURED", hasFirebaseConfig.toString())
     }
 
@@ -43,6 +53,9 @@ android {
             buildConfigField("String", "WEB_BASE_URL", "\"https://voltik-cgm-staging.duckdns.org/\"")
             buildConfigField("boolean", "DEMO_ALLOWED", "true")
             buildConfigField("boolean", "MOCK", "true")
+            // The mock accepts any token and has its own button; its app id is not registered anywhere.
+            buildConfigField("String", "GOOGLE_WEB_CLIENT_ID", "\"\"")
+            buildConfigField("String", "MICROSOFT_CLIENT_ID", "\"\"")
             // Release builds of the test variants are signed with the debug key, so
             // `mockRelease` and `stagingRelease` install from Android Studio and show the real
             // speed of the app (debug builds of Compose are several times slower).
@@ -130,6 +143,8 @@ dependencies {
     implementation(libs.androidx.credentials)
     implementation(libs.androidx.credentials.play.services)
     implementation(libs.google.id)
+    // Microsoft sign-in: OAuth with PKCE in the browser.
+    implementation(libs.appauth)
 
     implementation(platform(libs.firebase.bom))
     implementation(libs.firebase.messaging)

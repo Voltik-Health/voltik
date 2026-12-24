@@ -108,6 +108,24 @@ class RemoteRepositoriesTest {
         assertTrue(server.takeRequest().body!!.utf8().contains("\"id_token\":\"google-id-token\""))
     }
 
+    @Test fun `sign-in with Microsoft has its own endpoint, and an email of another provider is refused`() = runTest {
+        val store = sessionStore()
+        server.enqueue(
+            json(200, """{"access_token":"new-token","token_type":"Bearer","expires_at":"2026-12-04T14:05:00Z",
+                "user":{"id":"u1","full_name":"Ana","account_status":"active"}}"""),
+        )
+        token = null
+        RemoteAccountRepository(api, store).signInWithMicrosoft("microsoft-id-token").getOrThrow()
+        assertEquals("new-token", store.currentToken)
+        val request = server.takeRequest()
+        assertEquals("/v1/auth/microsoft", request.url.encodedPath)
+        assertTrue(request.body!!.utf8().contains("\"id_token\":\"microsoft-id-token\""))
+
+        server.enqueue(json(409, """{"code":"email_in_use","message":"x"}"""))
+        val refused = RemoteAccountRepository(api, sessionStore()).signInWithMicrosoft("t").exceptionOrNull()
+        assertEquals("email_in_use", (refused as AppError.Rejected).code)
+    }
+
     @Test fun `no patient profile yet is null, not an error`() = runTest {
         server.enqueue(json(404, """{"code":"patient_profile_not_found","message":"x"}"""))
         assertNull(RemoteAccountRepository(api, sessionStore()).patient().getOrThrow())
