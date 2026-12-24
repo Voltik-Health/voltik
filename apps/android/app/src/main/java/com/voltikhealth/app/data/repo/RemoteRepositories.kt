@@ -17,6 +17,11 @@ import com.voltikhealth.app.data.api.VoltikApi
 import com.voltikhealth.app.data.api.apiCall
 import com.voltikhealth.app.data.api.httpError
 import com.voltikhealth.app.data.session.SessionStore
+import com.voltikhealth.app.devices.DeviceSyncState
+import com.voltikhealth.app.devices.HealthSync
+import com.voltikhealth.app.devices.MeterSync
+import com.voltikhealth.app.devices.SyncOutcome
+import com.voltikhealth.app.devices.share
 import com.voltikhealth.app.domain.AgendaEntry
 import com.voltikhealth.app.domain.Alert
 import com.voltikhealth.app.domain.AlertItem
@@ -29,6 +34,7 @@ import com.voltikhealth.app.domain.EmergencyContact
 import com.voltikhealth.app.domain.Food
 import com.voltikhealth.app.domain.FollowedPerson
 import com.voltikhealth.app.domain.GlucoseReading
+import com.voltikhealth.app.domain.HeartRate
 import com.voltikhealth.app.domain.InsulinKind
 import com.voltikhealth.app.domain.Intensity
 import com.voltikhealth.app.domain.InviteCode
@@ -42,12 +48,23 @@ import com.voltikhealth.app.domain.PersonalData
 import com.voltikhealth.app.domain.Prediction
 import com.voltikhealth.app.domain.Professional
 import com.voltikhealth.app.domain.Report
-import com.voltikhealth.app.domain.ShareToggle
+import com.voltikhealth.app.domain.ShareKind
 import com.voltikhealth.app.domain.Subscription
 import com.voltikhealth.app.domain.Thread
 import com.voltikhealth.app.domain.Thresholds
 import com.voltikhealth.app.domain.User
+import com.voltikhealth.app.domain.WatchSharing
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.withContext
 import retrofit2.Response
+import java.io.IOException
 import java.time.Clock
 import java.time.Instant
 import java.time.LocalDate
@@ -174,11 +191,55 @@ class RemoteAlertRepository(private val api: VoltikApi, private val clock: Clock
         since(clock.instant().minusSeconds(30L * 24 * 3600)).map { list -> list.map { it.toAlertItem() } }
 }
 
-class RemoteDeviceRepository(private val api: VoltikApi) : DeviceRepository {
+/**
+ * [watch] and [onSharingChanged] (the 15-minute schedule): sharing is chosen on the phone,
+ * not in the API. A sync runs in [scope], so it goes on when the person leaves the screen.
+ */
+class RemoteDeviceRepository(
+    private val api: VoltikApi,
+    private val watch: HealthSync,
+    private val meters: MeterSync,
+    private val scope: CoroutineScope,
+    private val onSharingChanged: (DeviceSyncState) -> Unit,
+) : DeviceRepository {
     override suspend fun devices(): Result<List<Device>> = apiCall { api.devices().items.map { it.toDevice() } }
-    /** Health Connect sharing is chosen on the phone (DVT-82); not in the API yet. */
-    override suspend fun shared(): Result<List<ShareToggle>> = notYet()
-    override suspend fun setShared(key: String, on: Boolean): Result<Unit> = notYet()
+
+    override suspend fun remove(device: Device): Result<Unit> = apiCall {
+        withContext(NonCancellable) {
+            meters.remove(device.id, device.serial) {
+                try {
+                    api.removeDevice(device.id).orThrow()
+                } catch (e: AppError.NotFound) {
+                    // Already removed on another phone.
+                }
+            }
+            onSharingChanged(watch.deviceRemoved(device.id, device.serial))
+        }
+    }
+
+    override suspend fun latestHeartRate(): Result<HeartRate?> = apiCall {
+        val r = api.latestHeartRate()
+        if (r.code() == 204) null else r.orThrow()?.let { HeartRate(it.bpm, Instant.parse(it.measuredAt)) }
+    }
+
+    override suspend fun sharing(): Result<WatchSharing> = apiCall { watch.sharing() }
+
+    override suspend fun setShared(kinds: Set<ShareKind>, on: Boolean): Result<Unit> = apiCall {
+        // Both or neither: leaving the screen in between would share without the schedule.
+        withContext(NonCancellable) { onSharingChanged(watch.setShared(kinds.mapNotNull { it.share }.toSet(), on)) }
+    }
+
+    override suspend fun reconnectWatches(): Result<Unit> = apiCall { watch.reconnectWatches().let { } }
+
+    override suspend fun syncNow(): Result<Unit> = when (scope.async { watch.sync() }.await()) {
+        SyncOutcome.Done, SyncOutcome.Busy, SyncOutcome.Skipped -> Result.success(Unit)
+        SyncOutcome.Retry, SyncOutcome.Failed -> Result.failure(AppError.Server)
+    }
+
+    override val sharingChanges: Flow<Unit> = watch.state
+        .map { listOf(it.shares, it.devices, it.removed, it.lastSyncAt, it.lastOutcome, it.lastRejected) }
+        .distinctUntilChanged().drop(1).map { }
+        .catch { if (it !is IOException) throw it } // the phone's disk: sharing() reports it to the screen
 }
 
 class RemoteDiaryRepository(private val api: VoltikApi, private val clock: Clock) : DiaryRepository {

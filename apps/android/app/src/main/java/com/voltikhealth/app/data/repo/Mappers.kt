@@ -132,6 +132,7 @@ internal fun DeviceDto.toDevice() = Device(
     batteryPercent = batteryPercent,
     lastSyncedAt = lastSyncedAt?.let(Instant::parse),
     sensorExpiresAt = sensorExpiresAt?.let(Instant::parse),
+    serial = serialOrMac,
 )
 
 internal fun Alert.toAlertItem() = AlertItem(

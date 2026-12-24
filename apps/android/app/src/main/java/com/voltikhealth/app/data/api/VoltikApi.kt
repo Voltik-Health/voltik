@@ -59,6 +59,25 @@ interface VoltikApi {
     @GET("v1/me/devices")
     suspend fun devices(): DeviceListDto
 
+    @POST("v1/me/devices")
+    suspend fun registerDevice(@Body body: DeviceCreateDto): DeviceDto
+
+    @DELETE("v1/me/devices/{id}")
+    suspend fun removeDevice(@Path("id") id: String): Response<Unit>
+
+    @PATCH("v1/me/devices/{id}/status")
+    suspend fun updateDeviceStatus(@Path("id") id: String, @Body body: DeviceStatusUpdateDto): DeviceDto
+
+    /** 204 while there is no watch data. */
+    @GET("v1/me/heart-rate/latest")
+    suspend fun latestHeartRate(): Response<HeartRateDto>
+
+    @POST("v1/me/heart-rate/batch")
+    suspend fun uploadHeartRate(@Body body: HeartRateBatchDto): BatchResultDto
+
+    @POST("v1/me/activities/batch")
+    suspend fun uploadActivities(@Body body: ActivityBatchDto): BatchResultDto
+
     @POST("v1/me/push-tokens")
     suspend fun registerPushToken(@Body body: PushTokenRegistrationDto): PushTokenDto
 

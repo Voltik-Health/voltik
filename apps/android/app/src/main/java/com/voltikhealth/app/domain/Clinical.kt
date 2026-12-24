@@ -3,6 +3,10 @@ package com.voltikhealth.app.domain
 import java.time.Duration
 import java.time.Instant
 
+/** What the API takes. "When the meter shows LO or HI, send 20 or 550" (createGlucoseReading in the contract). */
+const val LOWEST_MGDL = 20
+const val HIGHEST_MGDL = 550
+
 /** Clinical constants from docs/design/tokens.json (clinicalThresholds) and the API defaults. */
 object Clinical {
     const val CRITICAL_LOW = 55

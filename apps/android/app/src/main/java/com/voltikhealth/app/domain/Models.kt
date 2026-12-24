@@ -97,4 +97,5 @@ data class Device(
     val batteryPercent: Int?,
     val lastSyncedAt: Instant?,
     val sensorExpiresAt: Instant?,
+    val serial: String? = null,
 )

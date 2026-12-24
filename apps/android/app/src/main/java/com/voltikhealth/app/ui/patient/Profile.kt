@@ -21,8 +21,6 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.voltikhealth.app.R
 import com.voltikhealth.app.domain.CarePermission
-import com.voltikhealth.app.domain.DeviceKind
-import com.voltikhealth.app.domain.DeviceStatus
 import com.voltikhealth.app.domain.EmergencyContact
 import com.voltikhealth.app.domain.Thresholds
 import com.voltikhealth.app.domain.initialsOf
@@ -34,8 +32,6 @@ import com.voltikhealth.app.ui.kit.Avatar
 import com.voltikhealth.app.ui.kit.BackHeader
 import com.voltikhealth.app.ui.kit.Body
 import com.voltikhealth.app.ui.kit.BtnVariant
-import com.voltikhealth.app.ui.kit.Chip
-import com.voltikhealth.app.ui.kit.ChipKind
 import com.voltikhealth.app.ui.kit.ChoiceCard
 import com.voltikhealth.app.ui.kit.Display
 import com.voltikhealth.app.ui.kit.Estimate
@@ -48,16 +44,12 @@ import com.voltikhealth.app.ui.kit.Loaded
 import com.voltikhealth.app.ui.kit.Muted
 import com.voltikhealth.app.ui.kit.Note
 import com.voltikhealth.app.ui.kit.ScrollBody
-import com.voltikhealth.app.ui.kit.Sect
 import com.voltikhealth.app.ui.kit.Sheet
-import com.voltikhealth.app.ui.kit.StatusDot
 import com.voltikhealth.app.ui.kit.Stepper
 import com.voltikhealth.app.ui.kit.Tag
 import com.voltikhealth.app.ui.kit.VButton
 import com.voltikhealth.app.ui.kit.VCard
 import com.voltikhealth.app.ui.kit.VList
-import com.voltikhealth.app.ui.kit.VSwitch
-import com.voltikhealth.app.ui.kit.ago
 import com.voltikhealth.app.ui.kit.rememberLoad
 import com.voltikhealth.app.ui.root.CaregiversRoute
 import com.voltikhealth.app.ui.root.DevicesRoute
@@ -314,61 +306,6 @@ private fun InviteSheet(onDismiss: () -> Unit) {
             runCatching { context.startActivity(android.content.Intent.createChooser(send, null)) }
             toaster.show(shared)
         }, full = true, icon = VoltikIcons.Share)
-    }
-}
-
-/** "Dispositivos": the sensor and the watch, and what the watch shares. */
-@Composable
-fun DevicesScreen() {
-    val env = LocalEnv.current
-    val c = VoltikTheme.colors
-    val toaster = LocalToaster.current
-    val scope = rememberCoroutineScope()
-    val devices = rememberLoad { env.repos.devices.devices() }
-    val shared = rememberLoad { env.repos.devices.shared() }
-    val searching = stringResource(R.string.devices_searching)
-    val now = env.clock.instant()
-    Column(Modifier.fillMaxSize()) {
-        BackHeader(stringResource(R.string.profile_devices)) { env.back() }
-        ScrollBody {
-            Loaded(devices) { list ->
-                VList(Modifier.padding(bottom = 4.dp), empty = { ListEmpty(stringResource(R.string.devices_empty)) }) {
-                    list.forEach { d ->
-                        row {
-                            val ok = d.status == DeviceStatus.Active
-                            val title = when (d.kind) {
-                                DeviceKind.CgmSensor -> stringResource(R.string.device_sensor)
-                                DeviceKind.Smartwatch, DeviceKind.Smartband -> stringResource(R.string.device_watch)
-                                DeviceKind.Glucometer -> stringResource(R.string.device_meter)
-                                DeviceKind.Unknown -> d.model
-                            }
-                            val sub = when (d.kind) {
-                                DeviceKind.CgmSensor -> d.lastSyncedAt?.let { stringResource(R.string.device_sensor_sub, ago(it, now)) } ?: d.model
-                                DeviceKind.Smartwatch, DeviceKind.Smartband -> stringResource(R.string.device_watch_sub)
-                                else -> d.model
-                            }
-                            Li(title, sub, lead = { StatusDot(if (ok) c.inRange.dot else c.low.dot) }) {
-                                Chip(stringResource(if (ok) R.string.device_connected else R.string.device_disconnected), if (ok) ChipKind.Ok else ChipKind.Risk, compact = true)
-                            }
-                        }
-                    }
-                }
-            }
-            val toggles = shared.value
-            if (toggles != null) {
-                Sect(stringResource(R.string.devices_shared))
-                VList(Modifier.padding(bottom = 14.dp)) {
-                    toggles.forEach { t ->
-                        row {
-                            Li(t.label) {
-                                VSwitch(t.on, { on -> scope.launch { env.repos.devices.setShared(t.key, on).onSuccess { shared.reload() } } }, t.label)
-                            }
-                        }
-                    }
-                }
-            } else androidx.compose.foundation.layout.Spacer(Modifier.padding(bottom = 10.dp))
-            VButton(stringResource(R.string.devices_add), { toaster.show(searching) }, variant = BtnVariant.Soft, full = true, icon = VoltikIcons.Bt)
-        }
     }
 }
 

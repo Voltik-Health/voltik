@@ -82,6 +82,11 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    override fun onStart() {
+        super.onStart()
+        root.syncDevices()
+    }
+
     override fun onResume() {
         super.onResume()
         // Re-submits the channels: once the person grants "Não incomodar" access in the

@@ -9,11 +9,25 @@ import com.voltikhealth.app.data.session.SessionStore
 import com.voltikhealth.app.data.session.TokenCipher
 import com.voltikhealth.app.FIXED_CLOCK
 import com.voltikhealth.app.NOW
+import com.voltikhealth.app.data.ble.AndroidMeterSource
+import com.voltikhealth.app.data.healthconnect.AndroidHealthConnectSource
+import com.voltikhealth.app.data.repo.HealthUploads
+import com.voltikhealth.app.data.repo.RemoteDeviceRepository
 import com.voltikhealth.app.data.repo.RemoteDiaryRepository
 import com.voltikhealth.app.data.repo.RemoteIrisRepository
 import com.voltikhealth.app.domain.Food
+import com.voltikhealth.app.devices.DeviceSyncStore
+import com.voltikhealth.app.devices.HealthShare
+import com.voltikhealth.app.devices.HealthSync
+import com.voltikhealth.app.devices.MeterStore
+import com.voltikhealth.app.devices.MeterSync
+import com.voltikhealth.app.domain.Device
+import com.voltikhealth.app.domain.DeviceKind
+import com.voltikhealth.app.domain.DeviceStatus
+import com.voltikhealth.app.domain.HeartRate
 import com.voltikhealth.app.domain.MealSlot
 import com.voltikhealth.app.domain.Period
+import com.voltikhealth.app.domain.ShareKind
 import com.voltikhealth.app.domain.Thresholds
 import java.time.LocalDate
 import kotlinx.coroutines.test.runTest
@@ -205,5 +219,38 @@ class RemoteRepositoriesTest {
 
     @Test fun `what the API does not have yet says so`() = runTest {
         assertEquals(AppError.NotFound, RemoteIrisRepository.greeting().exceptionOrNull())
+    }
+
+    @Test fun `heart rate, removing a watch and the schedule`() = runTest {
+        val store = DeviceSyncStore(PreferenceDataStoreFactory.create(scope = CoroutineScope(Dispatchers.IO + SupervisorJob())) { tmp.newFile("d.preferences_pb").also { it.delete() } }) {}
+        val noHealthConnect = AndroidHealthConnectSource(android.content.ContextWrapper(null)) // never asked here
+        val sync = HealthSync(noHealthConnect, HealthUploads(api), store, FIXED_CLOCK, { true }, { true }, { Result.success(null) }, { "" }, {})
+        val plain = object : TokenCipher {
+            override fun encrypt(plain: String) = plain
+            override fun decrypt(stored: String) = stored
+        }
+        val meterStore = MeterStore(PreferenceDataStoreFactory.create(scope = CoroutineScope(Dispatchers.IO + SupervisorJob())) { tmp.newFile("e.preferences_pb").also { it.delete() } }, plain) {}
+        val meters = MeterSync(AndroidMeterSource(android.content.ContextWrapper(null)), HealthUploads(api), meterStore, FIXED_CLOCK, { true }, {}, {})
+        val scheduled = mutableListOf<Set<HealthShare>>()
+        val devices = RemoteDeviceRepository(api, sync, meters, this) { scheduled += it.shares }
+
+        server.enqueue(json(204))
+        assertNull(devices.latestHeartRate().getOrThrow())
+        server.enqueue(json(200, """{"measured_at":"2026-10-16T09:30:00Z","bpm":71,"device_id":"d1"}"""))
+        assertEquals(HeartRate(71, Instant.parse("2026-10-16T09:30:00Z")), devices.latestHeartRate().getOrThrow())
+
+        sync.attach("ana")
+        val watch = Device("d1", DeviceKind.Smartwatch, "Watch", DeviceStatus.Active, null, null, null, "hc:watch")
+        devices.setShared(setOf(ShareKind.HeartRate, ShareKind.Sleep), true).getOrThrow()
+        assertEquals(setOf(HealthShare.HeartRate), scheduled.last())
+        store.update { it.copy(devices = mapOf("hc:watch" to "d1")) }
+
+        server.enqueue(json(500))
+        assertEquals(AppError.Server, devices.remove(watch).exceptionOrNull())
+        assertEquals(1, store.read().devices.size) // still connected: nothing changed
+        server.enqueue(json(404, """{"code":"not_found","message":"x"}""")) // removed meanwhile on another phone
+        devices.remove(watch).getOrThrow()
+        assertEquals(setOf("hc:watch"), store.read().removed)
+        assertEquals(emptySet<HealthShare>(), scheduled.last())
     }
 }

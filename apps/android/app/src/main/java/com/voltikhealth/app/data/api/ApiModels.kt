@@ -112,10 +112,40 @@ data class DeviceDto(
     @SerialName("device_type") val deviceType: String,
     @SerialName("brand_model") val brandModel: String,
     @SerialName("connection_status") val connectionStatus: String,
+    @SerialName("serial_or_mac") val serialOrMac: String? = null,
     @SerialName("battery_percent") val batteryPercent: Int? = null,
     @SerialName("sensor_expires_at") val sensorExpiresAt: String? = null,
     @SerialName("last_synced_at") val lastSyncedAt: String? = null,
 )
+
+@Serializable
+data class DeviceCreateDto(
+    @SerialName("device_type") val deviceType: String,
+    @SerialName("brand_model") val brandModel: String,
+    @SerialName("serial_or_mac") val serialOrMac: String,
+)
+
+@Serializable
+data class HeartRateInputDto(
+    @SerialName("idempotency_key") val idempotencyKey: String,
+    @SerialName("measured_at") val measuredAt: String,
+    val bpm: Int,
+    @SerialName("device_id") val deviceId: String,
+)
+
+/** What is null is not sent, and the API leaves it as it was. */
+@Serializable
+data class DeviceStatusUpdateDto(
+    @SerialName("connection_status") val connectionStatus: String? = null,
+    @SerialName("battery_percent") val batteryPercent: Int? = null,
+    @SerialName("last_reading_at") val lastReadingAt: String? = null,
+)
+
+@Serializable
+data class HeartRateDto(@SerialName("measured_at") val measuredAt: String, val bpm: Int)
+
+@Serializable
+data class HeartRateBatchDto(val samples: List<HeartRateInputDto>)
 
 @Serializable
 data class DeviceListDto(val items: List<DeviceDto>)
@@ -252,7 +282,15 @@ data class ActivityCreateDto(
     @SerialName("started_at") val startedAt: String,
     @SerialName("duration_minutes") val durationMinutes: Int,
     val intensity: String,
+    // Only for sessions read from a watch (POST /v1/me/activities/batch).
+    @SerialName("total_steps") val totalSteps: Int? = null,
+    @SerialName("avg_heart_rate_bpm") val avgHeartRateBpm: Int? = null,
+    @SerialName("calories_burned_kcal") val caloriesKcal: Int? = null,
+    @SerialName("device_id") val deviceId: String? = null,
 )
+
+@Serializable
+data class ActivityBatchDto(val activities: List<ActivityCreateDto>)
 
 @Serializable
 data class ClinicalReportDto(

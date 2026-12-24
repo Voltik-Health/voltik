@@ -103,6 +103,22 @@ data class InsulinDose(val id: String, val at: Instant, val units: Double, val k
 
 enum class Intensity { Light, Moderate, Vigorous }
 
+/**
+ * An estimate of the effort of a session a watch recorded, because Health Connect
+ * does not say it: the average heart rate against the usual maximum for the age
+ * (220 - age), below 64 % light, below 77 % moderate, vigorous from there.
+ * [usual] is the answer without a heart rate or an age.
+ */
+fun estimateIntensity(avgBpm: Int?, age: Int?, usual: Intensity): Intensity {
+    if (avgBpm == null || age == null || age !in 1..120) return usual
+    val percent = avgBpm * 100.0 / (220 - age)
+    return when {
+        percent < 64 -> Intensity.Light
+        percent < 77 -> Intensity.Moderate
+        else -> Intensity.Vigorous
+    }
+}
+
 data class ActivityEntry(
     val id: String,
     val name: String,
@@ -185,7 +201,32 @@ data class Caregiver(val name: String, val relation: String, val permission: Car
 
 data class InviteCode(val code: String, val validHours: Int)
 
-data class ShareToggle(val key: String, val label: String, val on: Boolean)
+/** What a watch can share. Sleep exists only in the prototype's example data. */
+enum class ShareKind { HeartRate, Steps, Effort, Glucose, Sleep }
+
+/** [allowed]: Health Connect lets the app read it. */
+data class ShareToggle(val kind: ShareKind, val on: Boolean, val allowed: Boolean = true)
+
+/** [UpdateRequired]: up to Android 13 Health Connect is an app, missing or too old here. */
+enum class HealthSupport { Available, UpdateRequired, Unavailable }
+
+/** Reading with the app closed: allowed, not asked or refused, or not offered by this phone. */
+enum class BackgroundRead { Allowed, Missing, Unsupported }
+
+data class WatchSharing(
+    val support: HealthSupport,
+    val toggles: List<ShareToggle>,
+    val background: BackgroundRead = BackgroundRead.Allowed,
+    val lastSyncAt: Instant? = null,
+    /** The last sync ended in an error that will not go away by itself. */
+    val failed: Boolean = false,
+    /** Readings the API did not accept in the last sync. */
+    val refused: Int = 0,
+    /** Some watch was removed from the account: what it measures is not sent. */
+    val removedWatch: Boolean = false,
+)
+
+data class HeartRate(val bpm: Int, val measuredAt: Instant)
 
 data class Subscription(val planName: String, val sponsor: String?, val active: Boolean)
 
