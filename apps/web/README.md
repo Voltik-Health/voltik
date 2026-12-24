@@ -42,6 +42,39 @@ a compile error, and `i18n.test.tsx` renders every route in English and fails if
 Portuguese is left or if the two versions differ in structure. To change a text, change
 it in both objects.
 
+## Messages and teleconsultations (DVT-89), waiting for the portal
+
+`src/features/telemedicine/` has the pages of the patient and of the clinician, tested but
+on no route: they need someone signed in, and the session comes with DVT-83. There, the
+portal has to:
+
+1. Make `request`, a `fetch` that adds the session token to `/v1/...`, once per session. Keep
+   the same function between renders (outside the component, or in `useCallback`): the pages
+   load everything again when it changes.
+
+   ```ts
+   const request: TelemedicineRequest = (path, init) =>
+     fetch(path, { ...init, headers: { ...init?.headers, Authorization: `Bearer ${token}` } });
+   ```
+
+2. Add the routes to `src/router.tsx`, inside the layout of each profile:
+
+   | Profile | Page | Component |
+   |---|---|---|
+   | Patient | Médico (consultations and messages) | `<PatientDoctor request={request} />` |
+   | Clinician | Consultas | `<ClinicianAgenda request={request} />` |
+   | Clinician | Mensagens | `<Messages request={request} side="professional" />` |
+
+3. Handle the 401 in `request` (sign in again), as for the rest of the portal: here it is
+   only shown as "it could not be updated".
+
+What each page already does: new messages every 10 seconds while a conversation is open
+(nothing while the browser tab is hidden), the video link as soon as the room opens, and
+the hours of mainland Portugal wherever the browser is. The patient attaches reports that
+already exist on the server; making them belongs to the reports page of DVT-83. A clinician
+opening a page is a recorded read of the patient's data (ADR 0013), so mount it only
+when the person goes there, never to count unread messages in the background.
+
 ## Team photos
 
 `public/team/*.jpg`, portraits cropped to 4:5 (800x1000 px), referenced from `team` in
