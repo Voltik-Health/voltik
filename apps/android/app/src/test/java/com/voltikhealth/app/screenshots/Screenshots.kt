@@ -311,8 +311,14 @@ class Screenshots : ShotsBase() {
         app(Role.Caregiver, FollowedPersonRoute(1))
         compose.onNodeWithText("Última sincronização há 1 min").assertExists()
         compose.onNodeWithText("Últimas 3 horas").assertExists()
+        // Everything the family could do here before is still here.
+        listOf("Agora está no intervalo, mas pode baixar. Ligue-lhe e peça que faça uma picada.", "Atualiza sozinho quando há internet.", "Alertas recentes", "Esta noite", "Relatórios da Iris")
+            .forEach { compose.onNodeWithText(it).assertExists() }
+        listOf("Ligar", "Mensagem", "Escolher\nalertas").forEach { compose.onNodeWithText(it).assertExists() }
         shot("71_caregiver_person")
     }
+    @Test fun followedPersonDark() { app(Role.Caregiver, FollowedPersonRoute(1), theme = ThemeMode.Dark); shot("71_caregiver_person_dark") }
+    @Test fun followedPersonFont200() { app(Role.Caregiver, FollowedPersonRoute(1), fontScale = 2f); shot("71_caregiver_person_font_200") }
     @Test fun caregiverAlerts() { app(Role.Caregiver, CaregiverAlertsRoute); shot("72_caregiver_alerts") }
     @Test fun caregiverMessages() { app(Role.Caregiver, MessagesRoute); shot("73_caregiver_messages") }
 

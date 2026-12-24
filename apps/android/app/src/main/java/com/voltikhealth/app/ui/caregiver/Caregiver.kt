@@ -26,6 +26,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
@@ -46,12 +47,14 @@ import com.voltikhealth.app.ui.icons.VoltikIcons
 import com.voltikhealth.app.ui.kit.Avatar
 import com.voltikhealth.app.ui.kit.Body
 import com.voltikhealth.app.ui.kit.BtnVariant
+import com.voltikhealth.app.ui.kit.CardHeader
 import com.voltikhealth.app.ui.kit.ChartPoint
 import com.voltikhealth.app.ui.kit.Chip
 import com.voltikhealth.app.ui.kit.ChipKind
 import com.voltikhealth.app.ui.kit.Display
 import com.voltikhealth.app.ui.kit.Field
 import com.voltikhealth.app.ui.kit.GlucoseGauge
+import com.voltikhealth.app.ui.kit.IconBadge
 import com.voltikhealth.app.ui.kit.LeadIcon
 import com.voltikhealth.app.ui.kit.Li
 import com.voltikhealth.app.ui.kit.Loaded
@@ -59,6 +62,7 @@ import com.voltikhealth.app.ui.kit.LocalToaster
 import com.voltikhealth.app.ui.kit.Muted
 import com.voltikhealth.app.ui.kit.Note
 import com.voltikhealth.app.ui.kit.Page
+import com.voltikhealth.app.ui.kit.QuickActions
 import com.voltikhealth.app.ui.kit.ScrollBody
 import com.voltikhealth.app.ui.kit.Sect
 import com.voltikhealth.app.ui.kit.StatusChip
@@ -167,49 +171,43 @@ private fun permissionText(p: CarePermission): String = when (p) {
     CarePermission.AlertsOnly -> s(R.string.can_alerts)
 }
 
-/** One followed person: the same gauge they see, how fresh it is, the last hours, their alerts and their reports. */
+/** One followed person, laid out as their own home screen: the value first, what to do, the last hours, their alerts and their reports. */
 @Composable
 fun FollowedPersonScreen(index: Int) {
     val env = LocalEnv.current
-    val c = VoltikTheme.colors
     val context = LocalContext.current
     val load = rememberLoad(env.requests.version) { env.repos.caregiver.followed() }
     val person = load.value?.getOrNull(index)
-    LaunchedEffect(Unit) { while (true) { delay(com.voltikhealth.app.ui.patient.REFRESH_MS); load.reload() } }
-    Page(person?.shortName ?: "", { env.back() }, subtitle = person?.let { permissionText(it.permission) }) {
+    LaunchedEffect(Unit) { while (true) { delay(REFRESH_MS); load.reload() } }
+    Page(person?.shortName ?: "", { env.back() }, subtitle = person?.let { permissionText(it.permission) }, trailing = person?.let { p -> { Avatar(p.initials) } }) {
         Loaded(load) { people ->
             val p = people.getOrNull(index) ?: return@Loaded
             val values = p.permission != CarePermission.AlertsOnly
-            val threeHours = s(R.string.home_last_3h)
-            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                if (values) Column(
-                    Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(c.surface).border(1.dp, c.border, RoundedCornerShape(28.dp)).padding(start = 18.dp, end = 18.dp, top = 22.dp, bottom = 18.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    GlucoseGauge(p.glucose, p.status, p.trend, Modifier.padding(bottom = 10.dp))
-                    HowIs(p)
-                    if (p.status == GlucoseStatus.InRange && p.atRisk) Body(
-                        s(R.string.followed_risk),
-                        Modifier.padding(top = 12.dp), size = 16, align = TextAlign.Center,
-                    )
-                    Row(
-                        Modifier.fillMaxWidth().padding(top = 14.dp).clip(RoundedCornerShape(16.dp)).background(c.background).padding(horizontal = 14.dp, vertical = 12.dp),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Icon(VoltikIcons.Wifi, null, Modifier.size(24.dp), tint = c.textPrimary)
-                        Column {
-                            Body(s(R.string.followed_last_sync, p.syncedAgo), bold = true)
-                            Muted(s(R.string.followed_sync_note))
-                        }
-                    }
-                    if (p.series.size > 1) {
-                        Display(threeHours, 17, Modifier.fillMaxWidth().padding(top = 18.dp, bottom = 8.dp))
-                        TimeChart(p.series.mapIndexed { i, v -> ChartPoint(i / (p.series.size - 1f), v) }, threeHours, height = 120.dp, xLabels = listOf(s(R.string.hours_ago_3), s(R.string.now)))
+            if (values) ValueNow(p)
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                if (values && p.status == GlucoseStatus.InRange && p.atRisk) RiskCard()
+                val call = p.phone?.let { number -> Triple(VoltikIcons.Phone, s(R.string.call)) { dial(context, number); Unit } }
+                QuickActions(
+                    listOfNotNull(
+                        call,
+                        p.threadId?.let { Triple(VoltikIcons.Msg, s(R.string.pro_message)) { env.go(ThreadRoute(it)) } },
+                        Triple(VoltikIcons.Bell, s(R.string.my_warnings)) { env.go(PersonWarningsRoute(index)) },
+                    ),
+                    Modifier.padding(vertical = 6.dp), firstIsMain = call != null,
+                )
+                if (values && p.series.size > 1) {
+                    val threeHours = s(R.string.home_last_3h)
+                    VCard(padding = 16.dp) {
+                        CardHeader(threeHours)
+                        TimeChart(
+                            p.series.mapIndexed { i, v -> ChartPoint(i / (p.series.size - 1f), v) }, threeHours, Modifier.padding(top = 10.dp),
+                            height = 148.dp, xLabels = listOf(s(R.string.hours_ago_3), s(R.string.now)),
+                        )
                     }
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { CallAndWrite(p, context) }
+                if (p.permission == CarePermission.Full) p.lastMeal?.let { (meal, what) -> VList { row { Li(meal, what, lead = { IconBadge(VoltikIcons.Cup) }) } } }
                 Column {
-                    Sect(s(R.string.recent_alerts), top = 6.dp)
+                    Sect(s(R.string.recent_alerts), top = 10.dp)
                     val alerts = rememberLoad(p.fullName, env.requests.version) { env.repos.caregiver.alertsFor(p) }
                     Loaded(alerts) { list ->
                         AlertRows(list.take(3))
@@ -217,15 +215,11 @@ fun FollowedPersonScreen(index: Int) {
                     }
                 }
                 if (values && p.night.size > 1) Night(p.night)
-                VList {
-                    if (p.permission == CarePermission.Full) p.lastMeal?.let { (a, b) -> row { Li(a, b, lead = { LeadIcon(VoltikIcons.Cup) }) } }
-                    row { Li(s(R.string.my_warnings), lead = { LeadIcon(VoltikIcons.Bell) }, onClick = { env.go(PersonWarningsRoute(index)) }) }
-                }
                 if (p.permission == CarePermission.Full) {
                     val reports = rememberLoad(Unit) { env.repos.reports.reports() }.value.orEmpty()
                     if (reports.isNotEmpty()) Column {
-                        Sect(s(R.string.iris_reports), top = 6.dp)
-                        VList { reports.take(3).forEach { r -> row { Li(r.title, s(R.string.report_row, r.stats.timeInRangePct), lead = { com.voltikhealth.app.ui.icons.IrisMark(size = 40.dp) }, onClick = { env.go(ReportRoute(r.id)) }) } } }
+                        Sect(s(R.string.iris_reports), top = 10.dp)
+                        VList { reports.take(3).forEach { r -> row { Li(r.title, s(R.string.report_row, r.stats.timeInRangePct), lead = { IrisMark(size = 40.dp) }, onClick = { env.go(ReportRoute(r.id)) }) } } }
                     }
                 }
                 Note(
@@ -241,6 +235,36 @@ fun FollowedPersonScreen(index: Int) {
     }
 }
 
+/** The gauge straight on the page, as they see it, with its state and how fresh it is. */
+@Composable
+private fun ValueNow(p: FollowedPerson) {
+    val c = VoltikTheme.colors
+    Column(Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        GlucoseGauge(p.glucose, p.status, p.trend, Modifier.padding(bottom = 10.dp), baseSize = 236.dp)
+        HowIs(p)
+        Row(Modifier.padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Icon(VoltikIcons.Wifi, null, Modifier.size(18.dp), tint = c.textSecondary)
+            // With large text the age goes to the next line whole.
+            Body(s(R.string.followed_last_sync, if (LocalDensity.current.fontScale > 1.2f) p.syncedAgo.replace(' ', '\u00A0') else p.syncedAgo), size = 16, color = c.textSecondary)
+        }
+        Body(s(R.string.followed_sync_note), size = 15, color = c.textMuted, align = TextAlign.Center)
+    }
+}
+
+/** In range now, with a forecast that points to a low: what the family can do. */
+@Composable
+private fun RiskCard() {
+    val c = VoltikTheme.colors
+    val shape = RoundedCornerShape(22.dp)
+    Column(
+        Modifier.fillMaxWidth().clip(shape).background(c.high.bg).border(1.dp, c.high.border, shape).padding(16.dp).semantics { liveRegion = LiveRegionMode.Polite },
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Tag(s(R.string.home_forecast_experimental))
+        Body(s(R.string.followed_risk))
+    }
+}
+
 @Composable
 private fun Night(night: List<Int>) {
     val title = s(R.string.night_title)
@@ -249,9 +273,9 @@ private fun Night(night: List<Int>) {
         // The night goes from 23:00 to 07:00, evenly spaced.
         val minute = 23 * 60 + night.indexOf(lowest) * 480 / (night.size - 1)
         val hour = "%02d:%02d".format(minute / 60 % 24, minute % 60)
-        Display(title, 19, Modifier.padding(bottom = 4.dp))
+        CardHeader(title)
         val calm = night.all { it in 70..180 }
-        Body((if (calm) s(R.string.night_ok) else s(R.string.night_out)) + " " + s(R.string.night_lowest, glucoseNumber(lowest), hour), Modifier.padding(bottom = 10.dp))
+        Body((if (calm) s(R.string.night_ok) else s(R.string.night_out)) + " " + s(R.string.night_lowest, glucoseNumber(lowest), hour), Modifier.padding(top = 4.dp, bottom = 10.dp))
         TimeChart(night.mapIndexed { i, v -> ChartPoint(i / (night.size - 1f), v) }, title, height = 130.dp, xLabels = listOf("23:00", "03:00", "07:00"))
     }
 }

@@ -105,31 +105,32 @@ fun Confirm112(onDismiss: () -> Unit) {
 
 /** The four things people log, one tap away on the home screen; two per row when their names do not fit in four. */
 @Composable
-fun QuickActions(items: List<Triple<ImageVector, String, () -> Unit>>, modifier: Modifier = Modifier) {
+fun QuickActions(items: List<Triple<ImageVector, String, () -> Unit>>, modifier: Modifier = Modifier, /** The first one stands out, in the colour of the main button. */ firstIsMain: Boolean = false) {
     val c = VoltikTheme.colors
     val style = VoltikTheme.type.label.copy(color = c.textPrimary, textAlign = TextAlign.Center)
     val measurer = rememberTextMeasurer()
     BoxWithConstraints(modifier.fillMaxWidth()) {
-        val cell = with(LocalDensity.current) { ((maxWidth - 24.dp) / 4).roundToPx() }
+        val cell = with(LocalDensity.current) { ((maxWidth - 8.dp * (items.size - 1)) / items.size).roundToPx() }
         fun fits(text: String) = measurer.measure(text, style).size.width <= cell
-        // A long name breaks after its hyphen ("Finger-prick"), never in the middle of a word.
-        val names = items.map { (_, label, _) -> if (fits(label)) label else label.replace("-", "-\n") }
-        val four = names.all(::fits)
+        // A long name breaks after its hyphen ("Finger-prick") or its space, never in the middle of a word.
+        val names = items.map { (_, label, _) -> if (fits(label)) label else label.replace("-", "-\n").replace(" ", "\n") }
+        val oneRow = names.all(::fits)
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            items.zip(names).chunked(if (four) 4 else 2).forEach { line ->
+            items.zip(names).chunked(if (oneRow) items.size else 2).forEach { line ->
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     line.forEach { (item, name) ->
                         val (icon, label, onClick) = item
+                        val main = firstIsMain && item === items.first()
                         Column(
                             Modifier.weight(1f).clip(RoundedCornerShape(18.dp)).clickable(role = Role.Button, onClick = onClick).padding(vertical = 6.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
                             Box(
-                                Modifier.size(58.dp).clip(RoundedCornerShape(20.dp)).background(c.surface).border(1.dp, c.border, RoundedCornerShape(20.dp)),
+                                Modifier.size(58.dp).clip(RoundedCornerShape(20.dp)).background(if (main) c.actionPrimaryBg else c.surface).border(1.dp, if (main) c.actionPrimaryBg else c.border, RoundedCornerShape(20.dp)),
                                 contentAlignment = Alignment.Center,
-                            ) { Icon(icon, null, Modifier.size(26.dp), tint = c.interactive) }
-                            Text(if (four) name else label, style = style, maxLines = 2)
+                            ) { Icon(icon, null, Modifier.size(26.dp), tint = if (main) c.actionPrimaryFg else c.interactive) }
+                            Text(if (oneRow) name else label, style = style, maxLines = 2)
                         }
                     }
                 }

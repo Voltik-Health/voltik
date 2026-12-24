@@ -439,7 +439,7 @@ fun AppShell(
     if (start != null) LaunchedEffect(start) { if (tabs.any { it.route == start }) env.tab(start) else env.go(start) }
 }
 
-private val WASHED = listOf(HomeRoute::class, HistoryRoute::class, FingerstickRoute::class, FollowedRoute::class)
+private val WASHED = listOf(HomeRoute::class, HistoryRoute::class, FingerstickRoute::class, FollowedRoute::class, FollowedPersonRoute::class)
 private val RISING = listOf(FingerstickRoute::class, PastFingerstickRoute::class, MealRoute::class, InsulinRoute::class, ActivityRoute::class, RecheckRoute::class, PlanRoute::class)
 
 /** The light brand gradient at the top of the main screens, behind the status bar. */
