@@ -76,4 +76,4 @@ The linter also checks every example against its schema. The CI pipeline (DVT-77
 - Field names follow the database (`database/migrations/`).
 - Keep the examples up to date, because the mock returns them.
 - Once merged, regenerate the backend code: `cd backend && go generate ./...` (see `backend/README.md`).
-- Group 2 of DVT-76 is in: the diary and history came with DVT-79, and the care team with DVT-87. Group 3 (Iris, telemedicine, Dexcom) comes in later pull requests, before the tickets that use it start.
+- Group 2 of DVT-76 is in: the diary and history came with DVT-79, and the care team with DVT-87. Of group 3, telemedicine came with DVT-89; the rest (Iris, Dexcom) comes in later pull requests, before the tickets that use it start.

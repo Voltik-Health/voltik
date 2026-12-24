@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Voltik API
-  version: 0.5.0
+  version: 0.7.0
   summary: REST contract between the Voltik apps and the Go API.
   description: |
     Contract between the Voltik clients (Android app and web portal) and the Go API.
@@ -11,10 +11,10 @@ info:
 
     This version covers group 1 of DVT-76 (base), the health data of DVT-79
     (devices, readings, the food diary, insulin, activity, history, reports and
-    alerts), the 30-minute glucose forecast of DVT-81 and the care team of DVT-87
-    (caregivers, clinicians, emergency contacts and the company licence). Group 3
-    (Iris, telemedicine, Dexcom) is added in later pull requests, before the
-    tickets that use it start.
+    alerts), the 30-minute glucose forecast of DVT-81, the care team of DVT-87
+    (caregivers, clinicians, emergency contacts and the company licence) and the
+    messages and teleconsultations of DVT-89. The rest of group 3 (Iris, Dexcom)
+    is added in its own pull requests. Version 0.6.0 is the one of Iris (DVT-84).
 
     ## Conventions
 
@@ -97,6 +97,8 @@ info:
     | `meal_photo_analyzed` | `meal_id`, `photo_id`, `analysis_status` | The analysis of a meal photo finished. |
     | `report_ready` | `report_id` | The weekly report is ready. |
     | `care_team_changed` | `event`, `patient_id` | The care team changed: reload it, or the list of followed patients. `event` is `caregiver_joined` or `clinician_joined` (to the patient), `caregiver_left` or `follow_up_ended` (to the other side), `permission_changed` or `caregiver_revoked` (to the caregiver). |
+    | `chat_message` | `conversation_id` | The other side of a conversation sent a message. The push never has the text or the sender's name: the app shows a generic notice and reads the message from the API. |
+    | `teleconsultation_changed` | `event`, `teleconsultation_id` | `event` is `booked` (to the clinician) or `cancelled` (to the other side). |
 
     ## Files
 
@@ -141,6 +143,7 @@ info:
     | 409 | `list_outdated` | The list sent is not the list the server has: reload it |
     | 409 | `code_unavailable` | The company code was used or expired, or the company's contract is not in force |
     | 409 | `already_licensed` | The patient already redeemed a company code |
+    | 409 | `slot_taken` | The clinician or the patient already has a consultation at that time: ask for the free slots again |
     | 413 | `payload_too_large` | The uploaded file is too large |
     | 415 | `unsupported_media_type` | The uploaded file type is not accepted |
     | 422 | `self_link` | A patient cannot follow themselves |
@@ -224,6 +227,26 @@ tags:
     description: People who get a text when a critical alert is not acknowledged. They need no Voltik account.
   - name: License
     description: The company licence and the subscription that give the patient access to Voltik.
+  - name: Messages
+    description: |
+      Messages between a patient and the clinicians who follow them.
+
+      There is one conversation per follow-up, and its id is the id of the
+      follow-up (`ClinicianAssignment.id`, `ClinicianPatient.assignment_id`), so
+      the first message needs nothing created before it. After the follow-up
+      ends, the patient still reads the conversation and the clinician gets 404.
+      While a conversation is open, ask for new messages every 10 seconds or so.
+
+      Every time a clinician reads a patient's messages, in a conversation or
+      as the last message of the list, the audit log records `conversation_view`.
+  - name: Teleconsultations
+    description: |
+      Video consultations between a patient and the clinicians who follow them.
+
+      Clinicians are available from Monday to Friday, 09:00 to 17:00 in Portugal,
+      in slots of 30 minutes. The video room is a Jitsi Meet link that the API
+      only gives from 10 minutes before the consultation to one hour after its
+      start.
   - name: Food catalogue
     description: Managing the food catalogue, for platform admins and nutrition professionals.
   - name: Files
@@ -5801,6 +5824,418 @@ paths:
         '429':
           $ref: '#/components/responses/RateLimited'
 
+  /v1/me/conversations:
+    get:
+      tags: [Messages]
+      operationId: listConversations
+      summary: The caller's conversations
+      description: |
+        One item per active follow-up of the caller, as the patient or as the
+        clinician (`my_role`), even before the first message. Patients also see
+        the conversations of follow-ups that ended (`active: false`). The most
+        recent message comes first.
+      responses:
+        '200':
+          description: The conversations. Empty when the caller has no follow-up.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ConversationList'
+              example:
+                items:
+                  - id: a2000000-0000-4000-8000-000000000001
+                    my_role: patient
+                    patient_id: 30000000-0000-4000-8000-000000000001
+                    patient_full_name: Manuel Sousa
+                    professional_id: 50000000-0000-4000-8000-000000000001
+                    professional_full_name: Rita Carvalho
+                    professional_specialty_label: Endocrinologia
+                    active: true
+                    unread_count: 0
+                    last_message:
+                      id: 6b000000-0000-4000-8000-000000000001
+                      sender_role: patient
+                      body: Bom dia, doutora. Segue o relatório das últimas duas semanas.
+                      attachment_type: clinical_report_pdf
+                      attached_report:
+                        id: 68000000-0000-4000-8000-000000000001
+                        start_date: '2026-10-02'
+                        end_date: '2026-10-15'
+                      sent_at: '2026-10-16T09:30:00Z'
+                      read_at: null
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+
+  /v1/conversations/{conversation_id}/messages:
+    get:
+      tags: [Messages]
+      operationId: listMessages
+      summary: Read a conversation
+      description: |
+        The messages from the oldest to the newest, at most 200 at a time. Send
+        the id of the last message you have as `after` to get the ones that
+        follow, while `has_more` is true and again to look for new messages.
+        Reading does not mark the messages as read.
+      parameters:
+        - $ref: '#/components/parameters/ConversationId'
+        - name: after
+          in: query
+          description: Only messages after this one, which must be of the same conversation.
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: The messages. Empty when there are none, or none after `after`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MessagePage'
+              example:
+                items:
+                  - id: 6b000000-0000-4000-8000-000000000001
+                    sender_role: patient
+                    body: Bom dia, doutora. Segue o relatório das últimas duas semanas.
+                    attachment_type: clinical_report_pdf
+                    attached_report:
+                      id: 68000000-0000-4000-8000-000000000001
+                      start_date: '2026-10-02'
+                      end_date: '2026-10-15'
+                    sent_at: '2026-10-16T09:30:00Z'
+                    read_at: null
+                has_more: false
+                read_up_to: null
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    post:
+      tags: [Messages]
+      operationId: sendMessage
+      summary: Send a message
+      description: |
+        The patient or the clinician of an active follow-up sends a message, with
+        one of the patient's reports attached if they want. The other side gets a
+        `chat_message` push. A report that is not of the patient of the
+        conversation answers 400 `validation_failed`.
+      parameters:
+        - $ref: '#/components/parameters/ConversationId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MessageCreate'
+            example:
+              body: Bom dia, doutora. Segue o relatório das últimas duas semanas.
+              attached_report_id: 68000000-0000-4000-8000-000000000001
+      responses:
+        '201':
+          description: The message.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Message'
+              example:
+                id: 6b000000-0000-4000-8000-000000000001
+                sender_role: patient
+                body: Bom dia, doutora. Segue o relatório das últimas duas semanas.
+                attachment_type: clinical_report_pdf
+                attached_report:
+                  id: 68000000-0000-4000-8000-000000000001
+                  start_date: '2026-10-02'
+                  end_date: '2026-10-15'
+                sent_at: '2026-10-16T09:30:00Z'
+                read_at: null
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: The follow-up has ended (only the patient gets this answer).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: invalid_state
+                message: This follow-up has ended.
+                details: []
+
+  /v1/conversations/{conversation_id}/read:
+    post:
+      tags: [Messages]
+      operationId: markConversationRead
+      summary: Mark a conversation as read
+      description: Sets `read_at` on every message of the other side that had none.
+      parameters:
+        - $ref: '#/components/parameters/ConversationId'
+      responses:
+        '204':
+          description: Marked as read.
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /v1/me/teleconsultations/slots:
+    get:
+      tags: [Teleconsultations]
+      operationId: listTeleconsultationSlots
+      summary: The free slots of a clinician on a day
+      description: |
+        For the patient of an active follow-up with the clinician. Leaves out the
+        slots that have started and those where the clinician or the patient
+        already has a consultation. Empty at weekends.
+      parameters:
+        - name: professional_id
+          in: query
+          required: true
+          description: A clinician who follows the patient (`ClinicianAssignment.professional_id`).
+          schema:
+            type: string
+            format: uuid
+          example: 50000000-0000-4000-8000-000000000001
+        - name: date
+          in: query
+          required: true
+          description: A day in Portugal.
+          schema:
+            type: string
+            format: date
+          example: '2026-10-19'
+      responses:
+        '200':
+          description: The starts of the free slots, in order.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TeleconsultationSlotList'
+              example:
+                items: ['2026-10-19T09:30:00Z', '2026-10-19T10:00:00Z']
+                duration_minutes: 30
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '404':
+          $ref: '#/components/responses/NotFoundOrNoProfile'
+
+  /v1/me/teleconsultations:
+    get:
+      tags: [Teleconsultations]
+      operationId: listTeleconsultations
+      summary: The caller's teleconsultations
+      description: |
+        The consultations of the caller, as the patient or as the clinician
+        (`my_role`), by time. Send `from` for the next ones, `to` for the past
+        ones, or both for a day or a week. Clinicians only see the consultations
+        of their active follow-ups, and the audit log records
+        `teleconsultation_view` for each patient returned.
+      parameters:
+        - name: from
+          in: query
+          description: Only consultations that start at or after this instant.
+          schema:
+            type: string
+            format: date-time
+        - name: to
+          in: query
+          description: Only consultations that start before this instant.
+          schema:
+            type: string
+            format: date-time
+      responses:
+        '200':
+          description: The consultations, the earliest first.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TeleconsultationList'
+              example:
+                items:
+                  - id: 6c000000-0000-4000-8000-000000000001
+                    assignment_id: a2000000-0000-4000-8000-000000000001
+                    my_role: patient
+                    patient_id: 30000000-0000-4000-8000-000000000001
+                    patient_full_name: Manuel Sousa
+                    professional_id: 50000000-0000-4000-8000-000000000001
+                    professional_full_name: Rita Carvalho
+                    professional_specialty_label: Endocrinologia
+                    scheduled_at: '2026-10-19T09:30:00Z'
+                    duration_minutes: 30
+                    consultation_type: video
+                    status: scheduled
+                    join_opens_at: '2026-10-19T09:20:00Z'
+                    join_closes_at: '2026-10-19T10:30:00Z'
+                    join_url: null
+                    clinical_notes: null
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+    post:
+      tags: [Teleconsultations]
+      operationId: bookTeleconsultation
+      summary: Book a teleconsultation
+      description: |
+        The patient of an active follow-up takes one of the free slots. The
+        clinician gets a `teleconsultation_changed` push. A clinician who does not
+        follow the patient answers 404 `not_found`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TeleconsultationCreate'
+            example:
+              professional_id: 50000000-0000-4000-8000-000000000001
+              scheduled_at: '2026-10-19T09:30:00Z'
+      responses:
+        '201':
+          description: The consultation.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Teleconsultation'
+              example:
+                id: 6c000000-0000-4000-8000-000000000001
+                assignment_id: a2000000-0000-4000-8000-000000000001
+                my_role: patient
+                patient_id: 30000000-0000-4000-8000-000000000001
+                patient_full_name: Manuel Sousa
+                professional_id: 50000000-0000-4000-8000-000000000001
+                professional_full_name: Rita Carvalho
+                professional_specialty_label: Endocrinologia
+                scheduled_at: '2026-10-19T09:30:00Z'
+                duration_minutes: 30
+                consultation_type: video
+                status: scheduled
+                join_opens_at: '2026-10-19T09:20:00Z'
+                join_closes_at: '2026-10-19T10:30:00Z'
+                join_url: null
+                clinical_notes: null
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '404':
+          $ref: '#/components/responses/NotFoundOrNoProfile'
+        '409':
+          description: Someone took the slot first, or the patient has another consultation then.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: slot_taken
+                message: This slot is no longer free.
+                details: []
+
+  /v1/teleconsultations/{teleconsultation_id}:
+    patch:
+      tags: [Teleconsultations]
+      operationId: updateTeleconsultation
+      summary: Change the state or the notes of a consultation
+      description: |
+        Only for the clinician of the consultation, while the follow-up is active.
+
+        - `status`: from `scheduled` to `in_progress`, `completed` or `no_show`,
+          and from `in_progress` to `completed` or `no_show`. Not before the room
+          opens, and `no_show` not before the consultation starts.
+        - `clinical_notes`: replaces the notes, or clears them with `null`. The
+          patient sees them. The audit log records `clinical_notes_change`.
+
+        A cancelled consultation does not change.
+      parameters:
+        - $ref: '#/components/parameters/TeleconsultationId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TeleconsultationUpdate'
+            example:
+              status: completed
+              clinical_notes: Menos subidas ao fim da tarde. Rever dentro de 3 meses.
+      responses:
+        '200':
+          description: The consultation after the change.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Teleconsultation'
+              example:
+                id: 6c000000-0000-4000-8000-000000000001
+                assignment_id: a2000000-0000-4000-8000-000000000001
+                my_role: professional
+                patient_id: 30000000-0000-4000-8000-000000000001
+                patient_full_name: Manuel Sousa
+                professional_id: 50000000-0000-4000-8000-000000000001
+                professional_full_name: Rita Carvalho
+                professional_specialty_label: Endocrinologia
+                scheduled_at: '2026-10-19T09:30:00Z'
+                duration_minutes: 30
+                consultation_type: video
+                status: completed
+                join_opens_at: '2026-10-19T09:20:00Z'
+                join_closes_at: '2026-10-19T10:30:00Z'
+                join_url: null
+                clinical_notes: Menos subidas ao fim da tarde. Rever dentro de 3 meses.
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: The state of the consultation does not allow the change.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: invalid_state
+                message: A cancelled consultation cannot be changed.
+                details: []
+
+  /v1/teleconsultations/{teleconsultation_id}/cancel:
+    post:
+      tags: [Teleconsultations]
+      operationId: cancelTeleconsultation
+      summary: Cancel a consultation
+      description: |
+        The patient or the clinician cancels a consultation that has not started.
+        The slot becomes free, and the other side gets a
+        `teleconsultation_changed` push.
+      parameters:
+        - $ref: '#/components/parameters/TeleconsultationId'
+      responses:
+        '204':
+          description: Cancelled.
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: The consultation has started, ended or was already cancelled.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: invalid_state
+                message: Only a scheduled consultation that has not started can be cancelled.
+                details: []
+
   /v1/files/{file_id}:
     get:
       tags: [Files]
@@ -6096,6 +6531,21 @@ components:
       in: path
       required: true
       description: A patient the caller follows (`patient_id` in the lists of followed patients).
+      schema:
+        type: string
+        format: uuid
+    ConversationId:
+      name: conversation_id
+      in: path
+      required: true
+      description: A conversation (`Conversation.id`), which is the id of its follow-up.
+      schema:
+        type: string
+        format: uuid
+    TeleconsultationId:
+      name: teleconsultation_id
+      in: path
+      required: true
       schema:
         type: string
         format: uuid
@@ -8660,6 +9110,211 @@ components:
         expires_at:
           type: string
           format: date-time
+
+    # --- Telemedicine (DVT-89) ----------------------------------------------
+    ParticipantRole:
+      type: string
+      description: The side of a follow-up.
+      enum: [patient, professional]
+    AttachedReport:
+      type: object
+      description: A report sent with a message. Its PDF is in `GET /v1/reports/{report_id}/pdf`.
+      required: [id, start_date, end_date]
+      properties:
+        id:
+          type: string
+          format: uuid
+        start_date:
+          type: string
+          format: date
+        end_date:
+          type: string
+          format: date
+    Message:
+      type: object
+      required: [id, sender_role, body, attachment_type, attached_report, sent_at, read_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        sender_role:
+          $ref: '#/components/schemas/ParticipantRole'
+        body:
+          type: string
+        attachment_type:
+          type: string
+          enum: [none, clinical_report_pdf]
+        attached_report:
+          description: '`null` without an attachment, or when the patient deleted the report.'
+          anyOf:
+            - $ref: '#/components/schemas/AttachedReport'
+            - type: 'null'
+        sent_at:
+          type: string
+          format: date-time
+        read_at:
+          type: [string, 'null']
+          format: date-time
+          description: When the other side read it.
+    MessagePage:
+      type: object
+      required: [items, has_more, read_up_to]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Message'
+        has_more:
+          type: boolean
+        read_up_to:
+          type: [string, 'null']
+          format: date-time
+          description: The other side has read every message the caller sent up to this instant, the ones of earlier pages included.
+    MessageCreate:
+      type: object
+      required: [body]
+      properties:
+        body:
+          type: string
+          minLength: 1
+          maxLength: 2000
+        attached_report_id:
+          type: [string, 'null']
+          format: uuid
+          description: A report of the patient of the conversation.
+    Conversation:
+      type: object
+      required: [id, my_role, patient_id, patient_full_name, professional_id, professional_full_name, professional_specialty_label, active, unread_count, last_message]
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: The id of the follow-up.
+        my_role:
+          $ref: '#/components/schemas/ParticipantRole'
+        patient_id:
+          type: string
+          format: uuid
+        patient_full_name:
+          type: string
+        professional_id:
+          type: string
+          format: uuid
+        professional_full_name:
+          type: string
+        professional_specialty_label:
+          type: string
+        active:
+          type: boolean
+          description: '`false` when the follow-up ended: no new messages.'
+        unread_count:
+          type: integer
+          description: Messages of the other side that the caller has not read.
+        last_message:
+          anyOf:
+            - $ref: '#/components/schemas/Message'
+            - type: 'null'
+    ConversationList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Conversation'
+    TeleconsultationStatus:
+      type: string
+      enum: [scheduled, in_progress, completed, cancelled, no_show]
+    Teleconsultation:
+      type: object
+      required: [id, assignment_id, my_role, patient_id, patient_full_name, professional_id, professional_full_name, professional_specialty_label, scheduled_at, duration_minutes, consultation_type, status, join_opens_at, join_closes_at, join_url, clinical_notes]
+      properties:
+        id:
+          type: string
+          format: uuid
+        assignment_id:
+          type: string
+          format: uuid
+          description: The follow-up, which is also the id of the conversation.
+        my_role:
+          $ref: '#/components/schemas/ParticipantRole'
+        patient_id:
+          type: string
+          format: uuid
+        patient_full_name:
+          type: string
+        professional_id:
+          type: string
+          format: uuid
+        professional_full_name:
+          type: string
+        professional_specialty_label:
+          type: string
+        scheduled_at:
+          type: string
+          format: date-time
+        duration_minutes:
+          type: integer
+        consultation_type:
+          type: string
+          enum: [video, async_review]
+        status:
+          $ref: '#/components/schemas/TeleconsultationStatus'
+        join_opens_at:
+          type: string
+          format: date-time
+          description: 10 minutes before the start.
+        join_closes_at:
+          type: string
+          format: date-time
+          description: One hour after the start.
+        join_url:
+          type: [string, 'null']
+          format: uri
+          description: The video room. `null` before `join_opens_at`, after `join_closes_at` and when the consultation is not `scheduled` or `in_progress`. Ask for the consultation again when the room opens.
+        clinical_notes:
+          type: [string, 'null']
+          description: Written by the clinician. The patient sees them.
+    TeleconsultationList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Teleconsultation'
+    TeleconsultationSlotList:
+      type: object
+      required: [items, duration_minutes]
+      properties:
+        items:
+          type: array
+          items:
+            type: string
+            format: date-time
+        duration_minutes:
+          type: integer
+    TeleconsultationCreate:
+      type: object
+      required: [professional_id, scheduled_at]
+      properties:
+        professional_id:
+          type: string
+          format: uuid
+        scheduled_at:
+          type: string
+          format: date-time
+          description: The start of a free slot.
+    TeleconsultationUpdate:
+      type: object
+      minProperties: 1
+      properties:
+        status:
+          type: string
+          enum: [in_progress, completed, no_show]
+        clinical_notes:
+          type: [string, 'null']
+          maxLength: 5000
 
     # --- Webhooks -----------------------------------------------------------
     SmsStatusCallback:
