@@ -44,6 +44,29 @@ jobs:
       - name: Lint
         run: ./gradlew --no-daemon lintStagingDebug
 
+      # The two files that cannot be in Git, so that the APK built here works as it is:
+      # Firebase (push) and the debug key, whose SHA-1 is registered for Google sign-in.
+      # AGP signs with the debug.keystore of the Android folder and creates one when it is
+      # missing: without the secrets (a pull request from a fork) the build still passes,
+      # but that APK has no push and no Google sign-in.
+      - name: Firebase configuration and signing key
+        env:
+          GOOGLE_SERVICES_JSON_BASE64: ${{ secrets.VOLTIK_GOOGLE_SERVICES_JSON_BASE64 }}
+          DEBUG_KEYSTORE_BASE64: ${{ secrets.VOLTIK_DEBUG_KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$GOOGLE_SERVICES_JSON_BASE64" ]; then
+            printf %s "$GOOGLE_SERVICES_JSON_BASE64" | base64 -d > app/google-services.json
+          else
+            echo "::warning::VOLTIK_GOOGLE_SERVICES_JSON_BASE64 is not set: this APK receives no push notifications"
+          fi
+          if [ -n "$DEBUG_KEYSTORE_BASE64" ]; then
+            android_dir="${ANDROID_USER_HOME:-$HOME/.android}"
+            mkdir -p "$android_dir"
+            printf %s "$DEBUG_KEYSTORE_BASE64" | base64 -d > "$android_dir/debug.keystore"
+          else
+            echo "::warning::VOLTIK_DEBUG_KEYSTORE_BASE64 is not set: Google sign-in does not work in this APK"
+          fi
+
       - name: Debug APKs (staging and mock)
         env:
           GOOGLE_WEB_CLIENT_ID: ${{ secrets.VOLTIK_GOOGLE_WEB_CLIENT_ID }}

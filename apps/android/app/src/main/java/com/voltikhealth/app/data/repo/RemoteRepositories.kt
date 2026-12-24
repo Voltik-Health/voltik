@@ -1,8 +1,5 @@
 package com.voltikhealth.app.data.repo
 
-import com.voltikhealth.app.domain.Clinical
-import com.voltikhealth.app.domain.dayPartsOf
-import com.voltikhealth.app.domain.Availability
 import com.voltikhealth.app.data.api.ActivityCreateDto
 import com.voltikhealth.app.data.api.ActivityUpdateDto
 import com.voltikhealth.app.data.api.AppError
@@ -18,9 +15,11 @@ import com.voltikhealth.app.data.api.MealItemDto
 import com.voltikhealth.app.data.api.MealItemInputDto
 import com.voltikhealth.app.data.api.MealItemsReplaceDto
 import com.voltikhealth.app.data.api.MealUpdateDto
+import com.voltikhealth.app.data.api.MicrosoftSignInRequest
 import com.voltikhealth.app.data.api.PatientCreateDto
 import com.voltikhealth.app.data.api.PatientUpdateDto
 import com.voltikhealth.app.data.api.PushTokenRegistrationDto
+import com.voltikhealth.app.data.api.SessionDto
 import com.voltikhealth.app.data.api.VoltikApi
 import com.voltikhealth.app.data.api.apiCall
 import com.voltikhealth.app.data.api.httpError
@@ -30,14 +29,15 @@ import com.voltikhealth.app.devices.HealthSync
 import com.voltikhealth.app.devices.MeterSync
 import com.voltikhealth.app.devices.SyncOutcome
 import com.voltikhealth.app.devices.share
-import com.voltikhealth.app.domain.SyncResult
 import com.voltikhealth.app.domain.ActivityEntry
 import com.voltikhealth.app.domain.AgendaEntry
 import com.voltikhealth.app.domain.Alert
 import com.voltikhealth.app.domain.AlertItem
 import com.voltikhealth.app.domain.Appointment
+import com.voltikhealth.app.domain.Availability
 import com.voltikhealth.app.domain.CarePermission
 import com.voltikhealth.app.domain.Caregiver
+import com.voltikhealth.app.domain.Clinical
 import com.voltikhealth.app.domain.DayParts
 import com.voltikhealth.app.domain.Device
 import com.voltikhealth.app.domain.DiaryDay
@@ -65,10 +65,12 @@ import com.voltikhealth.app.domain.ProfileEdit
 import com.voltikhealth.app.domain.Report
 import com.voltikhealth.app.domain.ShareKind
 import com.voltikhealth.app.domain.Subscription
+import com.voltikhealth.app.domain.SyncResult
 import com.voltikhealth.app.domain.Thread
 import com.voltikhealth.app.domain.Thresholds
 import com.voltikhealth.app.domain.User
 import com.voltikhealth.app.domain.WatchSharing
+import com.voltikhealth.app.domain.dayPartsOf
 import java.io.IOException
 import java.time.Clock
 import java.time.Instant
@@ -91,10 +93,15 @@ import kotlinx.serialization.json.put
 import retrofit2.Response
 
 class RemoteAccountRepository(private val api: VoltikApi, private val session: SessionStore) : AccountRepository {
-    override suspend fun signInWithGoogle(idToken: String): Result<User> = apiCall {
-        val s = api.signInWithGoogle(GoogleSignInRequest(idToken))
+    override suspend fun signInWithGoogle(idToken: String): Result<User> =
+        apiCall { start(api.signInWithGoogle(GoogleSignInRequest(idToken))) }
+
+    override suspend fun signInWithMicrosoft(idToken: String): Result<User> =
+        apiCall { start(api.signInWithMicrosoft(MicrosoftSignInRequest(idToken))) }
+
+    private suspend fun start(s: SessionDto): User {
         session.saveApiSession(s.accessToken, runCatching { Instant.parse(s.expiresAt) }.getOrNull())
-        s.user.toUser()
+        return s.user.toUser()
     }
 
     override suspend fun me(): Result<User> = apiCall { api.getMe().toUser() }

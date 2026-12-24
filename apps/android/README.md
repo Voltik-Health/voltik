@@ -106,15 +106,36 @@ Google Cloud project:
    `com.voltikhealth.app`) with the SHA-1 of the key that signs the build
    (`./gradlew signingReport` shows the debug key's SHA-1).
 
-Give the build the Web client id (it is not a secret, but it is per environment,
-so it is not in Git):
+The Web client id is in `app/build.gradle.kts`: it is public, every installed app
+carries it. To use another Google project, set `voltikGoogleWebClientId` in
+`~/.gradle/gradle.properties` or with `-P`. The **mock** flavour has none and shows
+"Início de sessão ainda não configurado": use its own button.
 
-```properties
-# ~/.gradle/gradle.properties (your machine) or a Jenkins credential
-voltikGoogleWebClientId=1234567890-abc.apps.googleusercontent.com
+A computer whose debug key is not registered gets an error from Google: add an
+Android client with its SHA-1. While the Google project is in testing, only the
+listed test users can sign in.
+
+## Microsoft sign-in
+
+The app opens Microsoft's page in the browser with AppAuth (authorization code with
+PKCE) and sends the ID token to `POST /v1/auth/microsoft`. It needs one app
+registration in Microsoft Entra ("Voltik"), for accounts of **any organisation and
+personal accounts**, with no client secret:
+
+1. Its **Application (client) id** is in `app/build.gradle.kts` (public, like
+   Google's; `voltikMicrosoftClientId` replaces it) and in the API's
+   `MICROSOFT_CLIENT_ID` (Portainer, staging and production stacks).
+2. **Authentication → Android** has each app id with the signature hash of the key
+   that signs the build, the SHA-1 of the certificate in Base64:
+
+```bash
+keytool -exportcert -alias androiddebugkey -keystore ~/.android/debug.keystore -storepass android | openssl sha1 -binary | openssl base64
 ```
 
-Without it, the button shows "Início de sessão ainda não configurado".
+The app works out its own hash, so a computer whose key is not registered gets
+Microsoft's "redirect URI" error (AADSTS50011): add its hash. Moving to another
+registration changes how Microsoft identifies people, and existing Microsoft
+accounts would no longer open: do it before there are real users.
 
 ## Push notifications (Firebase)
 
@@ -224,7 +245,7 @@ app/src/main/java/com/voltikhealth/app/
 ├── data/healthconnect/   reads Health Connect; outside it only the permission screens use its SDK
 ├── data/ble/      finds and reads the Bluetooth glucose meter; the BLE library is not used anywhere else
 ├── devices/       what is shared, how far it was sent, the 15-minute sync, and the meter's readings to send
-├── auth/          Google sign-in with Credential Manager
+├── auth/          Google sign-in (Credential Manager) and Microsoft sign-in (AppAuth)
 ├── push/          Firebase messaging service, channels, token registration
 └── ui/
     ├── theme/       colours, type, spacing from docs/design/tokens.json

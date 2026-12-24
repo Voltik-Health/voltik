@@ -1,6 +1,8 @@
 package com.voltikhealth.app.ui.auth
 
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
@@ -28,6 +30,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -66,6 +69,9 @@ import com.voltikhealth.app.BuildConfig
 import com.voltikhealth.app.R
 import com.voltikhealth.app.auth.GoogleSignInException
 import com.voltikhealth.app.auth.GoogleSignInFailure
+import com.voltikhealth.app.auth.MicrosoftSignIn
+import com.voltikhealth.app.auth.MicrosoftSignInException
+import com.voltikhealth.app.auth.MicrosoftSignInFailure
 import com.voltikhealth.app.auth.requestGoogleIdToken
 import com.voltikhealth.app.data.api.AppError
 import com.voltikhealth.app.domain.Caregiver
@@ -138,14 +144,15 @@ private enum class SignupRole(val demo: UserRole) { Patient(UserRole.Patient), C
 /**
  * "Entrar na Voltik" and "Criar conta", with the same choices and words as the website's
  * /entrar and /registar: three profiles, the code each one may have, the professional's
- * licence details, and only external accounts (no passwords). Google works; the other
- * providers say they are not available yet, as on the website. The staging app also
+ * licence details, and only external accounts (no passwords). Google and Microsoft work;
+ * the other providers say they are not available yet, as on the website. The staging app also
  * offers the prototype's example data, as any of the five profiles.
  */
 @Composable
 fun SignInScreen(
     notice: Notice?,
     onGoogleToken: suspend (String) -> Result<Unit>,
+    onMicrosoftToken: suspend (String) -> Result<Unit>,
     onDemo: (UserRole) -> Unit,
 ) {
     var register by rememberSaveable { mutableStateOf(false) }
@@ -157,7 +164,7 @@ fun SignInScreen(
     var specialty by rememberSaveable { mutableStateOf("") }
     var workplace by rememberSaveable { mutableStateOf("") }
     var language by rememberSaveable { mutableStateOf(false) }
-    var busy by remember { mutableStateOf(false) }
+    var busy by remember { mutableStateOf<Provider?>(null) }
     var status by remember { mutableStateOf<String?>(null) }
     var problem by remember { mutableStateOf<Pair<String, String>?>(null) }
     val context = LocalContext.current
@@ -172,20 +179,33 @@ fun SignInScreen(
 
     BackHandler(register) { register = false; status = null; problem = null }
 
+    fun finish(result: Result<Unit>) {
+        result.onFailure { e -> problem = texts.forError(e) }
+        result.onSuccess { if (register && code.isNotBlank()) toaster.show(codeLater) }
+        busy = null
+    }
+
+    val microsoft = remember { MicrosoftSignIn(context.applicationContext) }
+    DisposableEffect(microsoft) { onDispose(microsoft::close) }
+    val microsoftPage = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        busy = Provider.Microsoft
+        scope.launch { finish(microsoft.idToken(result.data).fold({ onMicrosoftToken(it) }, { Result.failure(it) })) }
+    }
+
     fun signIn(provider: Provider) {
+        if (busy != null) return
         problem = null
-        if (provider != Provider.Google) {
+        if (provider != Provider.Google && provider != Provider.Microsoft) {
             status = (if (register) unavailableSignup else unavailableSignin).format(provider.name)
             return
         }
         if (register && role != SignupRole.Patient) { status = roleSoon; return }
         status = null
-        busy = true
-        scope.launch {
-            val result = requestGoogleIdToken(context).fold({ onGoogleToken(it) }, { Result.failure(it) })
-            result.onFailure { e -> problem = texts.forError(e) }
-            result.onSuccess { if (register && code.isNotBlank()) toaster.show(codeLater) }
-            busy = false
+        busy = provider
+        if (provider == Provider.Microsoft) {
+            microsoft.request().fold(microsoftPage::launch) { finish(Result.failure(it)) }
+        } else {
+            scope.launch { finish(requestGoogleIdToken(context).fold({ onGoogleToken(it) }, { Result.failure(it) })) }
         }
     }
 
@@ -212,8 +232,8 @@ fun SignInScreen(
                 if (BuildConfig.MOCK) {
                     // The Prism mock accepts any token: sign in without a Google account.
                     VButton(stringResource(R.string.mock_sign_in), {
-                        busy = true
-                        scope.launch { onGoogleToken("mock-google-id-token").onFailure { problem = texts.forError(it) }; busy = false }
+                        busy = Provider.Google
+                        scope.launch { finish(onGoogleToken("mock-google-id-token")) }
                     }, Modifier.padding(top = 10.dp), variant = BtnVariant.Soft, full = true, icon = VoltikIcons.Key)
                 }
                 AuthStatus(status, problem)
@@ -359,7 +379,7 @@ private fun CareCircle() {
 }
 
 @Composable
-private fun SocialButtons(busy: Boolean, onClick: (Provider) -> Unit) {
+private fun SocialButtons(busy: Provider?, onClick: (Provider) -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Provider.entries.forEach { p ->
             VButton(
@@ -367,7 +387,7 @@ private fun SocialButtons(busy: Boolean, onClick: (Provider) -> Unit) {
                 { onClick(p) },
                 variant = BtnVariant.Oauth,
                 full = true,
-                loading = busy && p == Provider.Google,
+                loading = busy == p,
                 leading = { ProviderLogo(p) },
             )
         }
@@ -489,10 +509,12 @@ fun roleName(r: UserRole): String = stringResource(
     },
 )
 
-/** Texts for the Google sign-in failures. */
+/** Texts for the sign-in failures. */
 private class SignInTexts(
     val notConfigured: Pair<String, String>,
     val noAccount: Pair<String, String>,
+    val noBrowser: Pair<String, String>,
+    val emailInUse: Pair<String, String>,
     val disabled: Pair<String, String>,
     val offline: Pair<String, String>,
     val failed: Pair<String, String>,
@@ -501,6 +523,14 @@ private class SignInTexts(
         e is GoogleSignInException && e.failure == GoogleSignInFailure.Cancelled -> null
         e is GoogleSignInException && e.failure == GoogleSignInFailure.NotConfigured -> notConfigured
         e is GoogleSignInException && e.failure == GoogleSignInFailure.NoAccount -> noAccount
+        e is MicrosoftSignInException -> when (e.failure) {
+            MicrosoftSignInFailure.Cancelled -> null
+            MicrosoftSignInFailure.NotConfigured -> notConfigured
+            MicrosoftSignInFailure.NoBrowser -> noBrowser
+            MicrosoftSignInFailure.Offline -> offline
+            MicrosoftSignInFailure.Other -> failed
+        }
+        e is AppError.Rejected && e.code == "email_in_use" -> emailInUse
         e is AppError.Rejected && (e.code == "account_disabled" || e.code == "account_pending_deletion") -> disabled
         e is AppError.Offline -> offline
         else -> failed
@@ -511,6 +541,8 @@ private class SignInTexts(
         fun current() = SignInTexts(
             stringResource(R.string.signin_not_configured_title) to stringResource(R.string.signin_not_configured_body),
             stringResource(R.string.signin_no_account_title) to stringResource(R.string.signin_no_account_body),
+            stringResource(R.string.signin_no_browser_title) to stringResource(R.string.signin_no_browser_body),
+            stringResource(R.string.signin_email_in_use_title) to stringResource(R.string.signin_email_in_use_body),
             stringResource(R.string.signin_disabled_title) to stringResource(R.string.signin_disabled_body),
             stringResource(R.string.error_offline_title) to stringResource(R.string.error_offline_body),
             stringResource(R.string.signin_failed_title) to stringResource(R.string.signin_failed_body),

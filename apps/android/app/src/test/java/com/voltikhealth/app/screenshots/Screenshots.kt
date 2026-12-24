@@ -138,15 +138,23 @@ abstract class ShotsBase {
 class Screenshots : ShotsBase() {
     // sign-in
     @Test fun splash() { set { SplashScreen() }; shot("00_splash") }
-    @Test fun signIn() { set { ToastHost(Toaster(), 32.dp) { SignInScreen(null, { Result.success(Unit) }, {}) } }; shot("01_signin") }
+    @Test fun signIn() { set { ToastHost(Toaster(), 32.dp) { SignInScreen(null, { Result.success(Unit) }, { Result.success(Unit) }, {}) } }; shot("01_signin") }
+    /** Robolectric does not sign the app, and the mock flavour has no client id: either way the person is told. */
+    @Test fun signInWithMicrosoft() {
+        set { ToastHost(Toaster(), 32.dp) { SignInScreen(null, { Result.success(Unit) }, { Result.success(Unit) }, {}) } }
+        compose.onNodeWithText("Continuar com Microsoft").performScrollTo().performClick()
+        val why = if (com.voltikhealth.app.BuildConfig.MOCK) "Início de sessão ainda não configurado." else "Não foi possível entrar."
+        compose.onNodeWithText(why, substring = true).performScrollTo().assertExists()
+        shot("01_signin_microsoft")
+    }
     @Test fun register() {
-        set { ToastHost(Toaster(), 32.dp) { SignInScreen(null, { Result.success(Unit) }, {}) } }
+        set { ToastHost(Toaster(), 32.dp) { SignInScreen(null, { Result.success(Unit) }, { Result.success(Unit) }, {}) } }
         compose.onNodeWithText("Criar conta").performScrollTo().performClick()
         shot("01_register")
         compose.onNodeWithText("Sou profissional de saúde").performClick()
         shot("01_register_professional")
-        compose.onNodeWithText("Continuar com Microsoft").performScrollTo().performClick()
-        compose.onNodeWithText("Criar conta com Microsoft encontra-se atualmente indisponível.", substring = true).performScrollTo().assertExists()
+        compose.onNodeWithText("Continuar com Apple").performScrollTo().performClick()
+        compose.onNodeWithText("Criar conta com Apple encontra-se atualmente indisponível.", substring = true).performScrollTo().assertExists()
         shot("01_register_provider_unavailable")
     }
     @Test fun onboarding() { set { OnboardingScreen("Manuel", { Result.success(Unit) }, {}) }; shot("02_onboarding") }
@@ -337,7 +345,7 @@ class Screenshots : ShotsBase() {
 class ScreenshotsFullPage : ShotsBase() {
     @Test fun home() { app(); shot("full_home") }
     @Test fun register() {
-        set { ToastHost(Toaster(), androidx.compose.ui.unit.Dp(32f)) { SignInScreen(null, { Result.success(Unit) }, {}) } }
+        set { ToastHost(Toaster(), androidx.compose.ui.unit.Dp(32f)) { SignInScreen(null, { Result.success(Unit) }, { Result.success(Unit) }, {}) } }
         compose.onNodeWithText("Criar conta").performScrollTo().performClick()
         shot("full_register")
     }

@@ -104,6 +104,21 @@
             </intent-filter>
         </activity-alias>
 
+        <!-- Microsoft's sign-in page comes back here: msauth://<app id>/<signature hash>. -->
+        <activity
+            android:name="net.openid.appauth.RedirectUriReceiverActivity"
+            android:exported="true"
+            tools:node="replace">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data
+                    android:host="${applicationId}"
+                    android:scheme="msauth" />
+            </intent-filter>
+        </activity>
+
         <service
             android:name=".push.VoltikMessagingService"
             android:exported="false">

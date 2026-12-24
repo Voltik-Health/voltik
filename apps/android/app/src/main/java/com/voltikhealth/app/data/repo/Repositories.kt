@@ -58,6 +58,7 @@ import kotlinx.coroutines.flow.Flow
 
 interface AccountRepository {
     suspend fun signInWithGoogle(idToken: String): Result<User>
+    suspend fun signInWithMicrosoft(idToken: String): Result<User>
     suspend fun me(): Result<User>
     /** The patient profile, or null when onboarding was not completed. */
     suspend fun patient(): Result<Patient?>

@@ -58,7 +58,7 @@ fun VoltikApp(
             when (s) {
                 RootState.Loading -> SplashScreen()
                 is RootState.SignedOut -> ToastHost(toaster, bottom = 32.dp) {
-                    SignInScreen(notice = s.notice, onGoogleToken = root::signInWithGoogle, onDemo = root::startDemo)
+                    SignInScreen(notice = s.notice, onGoogleToken = root::signInWithGoogle, onMicrosoftToken = root::signInWithMicrosoft, onDemo = root::startDemo)
                 }
                 is RootState.LoadFailed -> Box(Modifier.fillMaxSize().safeDrawingPadding().padding(20.dp), contentAlignment = Alignment.Center) {
                     ErrorState(s.error, root::retry)

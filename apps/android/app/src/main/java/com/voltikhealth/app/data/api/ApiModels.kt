@@ -11,6 +11,9 @@ import kotlinx.serialization.Serializable
 data class GoogleSignInRequest(@SerialName("id_token") val idToken: String)
 
 @Serializable
+data class MicrosoftSignInRequest(@SerialName("id_token") val idToken: String)
+
+@Serializable
 data class SessionDto(
     @SerialName("access_token") val accessToken: String,
     @SerialName("token_type") val tokenType: String,

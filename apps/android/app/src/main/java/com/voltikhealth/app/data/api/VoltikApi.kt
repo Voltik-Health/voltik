@@ -18,6 +18,9 @@ interface VoltikApi {
     @POST("v1/auth/google")
     suspend fun signInWithGoogle(@Body body: GoogleSignInRequest): SessionDto
 
+    @POST("v1/auth/microsoft")
+    suspend fun signInWithMicrosoft(@Body body: MicrosoftSignInRequest): SessionDto
+
     @GET("v1/me")
     suspend fun getMe(): MeDto
 

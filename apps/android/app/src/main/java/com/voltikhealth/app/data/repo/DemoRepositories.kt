@@ -945,6 +945,7 @@ fun demoRepositories(data: DemoData = DemoData()): Repositories {
     return Repositories(
         account = object : AccountRepository {
             override suspend fun signInWithGoogle(idToken: String) = Result.success(data.user)
+            override suspend fun signInWithMicrosoft(idToken: String) = Result.success(data.user)
             override suspend fun me() = Result.success(data.user)
             override suspend fun patient() = Result.success<Patient?>(data.patient)
             override suspend fun completeOnboarding(patient: NewPatient) = Result.success(data.patient)
