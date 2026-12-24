@@ -340,7 +340,7 @@ private fun genderLabel(g: Gender): String = when (g) {
 }
 
 @Composable
-private fun problemText(p: FieldProblem): String = when (p) {
+internal fun problemText(p: FieldProblem): String = when (p) {
     FieldProblem.NameEmpty -> s(R.string.err_name)
     FieldProblem.PhoneShort -> s(R.string.err_phone_short)
     FieldProblem.PhoneLong -> s(R.string.err_phone_long)
@@ -370,7 +370,7 @@ private fun yearsOld(birth: LocalDate, today: LocalDate): Int = java.time.Period
 
 /** "2 de março de 1968" / "March 2, 1968". */
 @Composable
-private fun fullDate(date: LocalDate): String {
+internal fun fullDate(date: LocalDate): String {
     val locale = currentLocale()
     return java.time.format.DateTimeFormatter.ofPattern(android.text.format.DateFormat.getBestDateTimePattern(com.voltikhealth.app.ui.kit.dateLocale(locale), "dMMMMyyyy"), locale).format(date)
 }

@@ -25,9 +25,7 @@ import androidx.compose.ui.unit.dp
 import com.voltikhealth.app.R
 import com.voltikhealth.app.data.api.AppError
 import com.voltikhealth.app.devices.share
-import com.voltikhealth.app.domain.CarePermission
-import com.voltikhealth.app.domain.Caregiver
-import com.voltikhealth.app.domain.Patient
+import com.voltikhealth.app.domain.GlucoseStats
 import com.voltikhealth.app.domain.Period
 import com.voltikhealth.app.domain.PeriodStats
 import com.voltikhealth.app.domain.Professional
@@ -60,6 +58,7 @@ import com.voltikhealth.app.ui.kit.RangeBar
 import com.voltikhealth.app.ui.kit.Sect
 import com.voltikhealth.app.ui.kit.Seg
 import com.voltikhealth.app.ui.kit.Sheet
+import com.voltikhealth.app.ui.kit.TOO_MANY
 import com.voltikhealth.app.ui.kit.TypicalDayChart
 import com.voltikhealth.app.ui.kit.TypicalPoint
 import com.voltikhealth.app.ui.kit.VButton
@@ -93,14 +92,7 @@ import kotlinx.coroutines.withContext
 /** The id of a report the person made: only its dates, so the numbers are always worked out from the readings. */
 fun ownReportId(from: Long, to: Long) = "own:$from:$to"
 
-/** The same, made by a professional about one patient. */
-fun patientReportId(index: Int, from: Long, to: Long) = "patient:$index:$from:$to"
-
 private const val OWN = "own:"
-private const val PATIENT = "patient:"
-
-/** Whose report it is, when it was made here. */
-private fun patientOf(id: String): Int? = if (id.startsWith(PATIENT)) id.split(':')[1].toInt() else null
 
 /** The report sent with a message, found by its title; null when it is not one of this person's. */
 suspend fun sentReport(env: AppEnv, title: String): String? {
@@ -109,56 +101,71 @@ suspend fun sentReport(env: AppEnv, title: String): String? {
     return env.repos.reports.reports().getOrNull()?.firstOrNull { it.title == title }?.id
 }
 
-private suspend fun loadReport(env: AppEnv, id: String): Result<Report> {
-    val parts = id.split(':')
-    val own = id.startsWith(OWN)
-    if (!own && !id.startsWith(PATIENT)) return env.repos.reports.report(id)
-    val from = LocalDate.ofEpochDay(parts[parts.size - 2].toLong())
-    val to = LocalDate.ofEpochDay(parts.last().toLong())
+/** [patient]: whose report it is, when it is not the person's own. */
+private suspend fun loadReport(env: AppEnv, id: String, patient: String?): Result<Report> {
+    if (patient != null) return env.repos.reports.reportOf(patient, id)
+    if (!id.startsWith(OWN)) return env.repos.reports.report(id)
+    val (from, to) = id.removePrefix(OWN).split(':').map { LocalDate.ofEpochDay(it.toLong()) }
     val zone = env.clock.zone
     val days = ChronoUnit.DAYS.between(from, to) + 1
     val start = from.atStartOfDay(zone).toInstant()
     val end = minOf(to.plusDays(1).atStartOfDay(zone).toInstant(), env.clock.instant())
     return runCatching {
         coroutineScope {
-            if (own) {
-                val glucose = env.repos.glucose
-                val now = async { glucose.stats(Period.Custom, from, to).getOrThrow() }
-                val before = async { glucose.stats(Period.Custom, from.minusDays(days), from.minusDays(1)).getOrNull() }
-                val readings = async { glucose.range(start, end).getOrThrow() }
-                // The server's own numbers; from the readings only what it does not give.
-                val seen = periodStats(readings.await(), start, end)
-                val s = now.await() ?: seen ?: throw AppError.NotFound
-                writeReport(id, from, to, s.copy(veryLowPct = s.veryLowPct ?: seen?.veryLowPct, veryHighPct = s.veryHighPct ?: seen?.veryHighPct, coveragePct = s.coveragePct ?: seen?.coveragePct), before.await(), readings.await(), zone)
-            } else {
-                val pro = env.repos.professional
-                val patient = pro.patients().getOrThrow()[parts[1].toInt()]
-                val readings = async { pro.readings(patient, start, end).getOrThrow() }
-                val before = async { pro.readings(patient, from.minusDays(days).atStartOfDay(zone).toInstant(), start).getOrThrow() }
-                val s = periodStats(readings.await(), start, end) ?: throw AppError.NotFound
-                writeReport(id, from, to, s, periodStats(before.await(), from.minusDays(days).atStartOfDay(zone).toInstant(), start), readings.await(), zone)
-            }
+            val glucose = env.repos.glucose
+            val now = async { glucose.stats(Period.Custom, from, to).getOrThrow() }
+            val before = async { glucose.stats(Period.Custom, from.minusDays(days), from.minusDays(1)).getOrNull() }
+            val readings = async { glucose.range(start, end).getOrThrow() }
+            // The server's own numbers; from the readings only what it does not give.
+            val seen = periodStats(readings.await(), start, end)
+            val s = now.await() ?: seen ?: throw AppError.NotFound
+            writeReport(id, from, to, s.copy(veryLowPct = s.veryLowPct ?: seen?.veryLowPct, veryHighPct = s.veryHighPct ?: seen?.veryHighPct, coveragePct = s.coveragePct ?: seen?.coveragePct), before.await(), readings.await(), zone)
         }
     }
 }
 
-/** "Criar relatório": which days, what the report will say, and it is ready. [patient] is the professional's. */
+/**
+ * "Criar relatório": which days, what the report will say, and it is ready. The person's own is
+ * worked out on the phone; the one of a [patient] is made by the server and stays with theirs.
+ */
 @Composable
-fun NewReportScreen(fromDay: Long?, toDay: Long?, patient: Int?) {
+fun NewReportScreen(fromDay: Long?, toDay: Long?, patient: String?) {
     val env = LocalEnv.current
+    val toaster = LocalToaster.current
+    val res = LocalResources.current
     var from by rememberSaveable { mutableLongStateOf(fromDay ?: env.today.minusDays(13).toEpochDay()) }
     var to by rememberSaveable { mutableLongStateOf(toDay ?: env.today.toEpochDay()) }
+    var busy by remember { mutableStateOf(false) }
     val start = LocalDate.ofEpochDay(from); val end = LocalDate.ofEpochDay(to)
-    val id = if (patient == null) ownReportId(from, to) else patientReportId(patient, from, to)
-    val load = rememberLoad(id) { loadReport(env, id) }
+    val load = rememberLoad(patient, from, to) {
+        if (patient != null) env.repos.professional.file(patient, start, end).map { it.stats }
+        else loadReport(env, ownReportId(from, to), null).fold({ Result.success(it.stats) }, { if (it is AppError.NotFound) Result.success(null) else Result.failure(it) })
+    }
     val sizes = listOf(7, 14, 30, 90)
     val length = (to - from + 1).toInt()
-    val name = if (patient != null) rememberLoad(Unit) { env.repos.professional.patients() }.value?.getOrNull(patient)?.name else null
+    val name = if (patient != null) rememberLoad(Unit) { env.repos.professional.patients() }.value?.firstOrNull { it.id == patient }?.name else null
+    fun open(id: String) = env.nav.navigate(ReportRoute(id, technical = patient != null, patient = patient)) { popUpTo<NewReportRoute> { inclusive = true } }
+    fun create() {
+        if (patient == null) {
+            env.updatePrefs { p -> SavedReport(from, to).let { r -> p.copy(reports = (listOf(r) + p.reports.filter { it != r }).take(20)) } }
+            open(ownReportId(from, to))
+            return
+        }
+        busy = true
+        env.scope.launch {
+            env.repos.reports.createFor(patient, start, end).onSuccess { env.changed(); open(it.id) }.onFailure { e ->
+                toaster.show(res.getString(when {
+                    e is AppError.Rejected && e.status == TOO_MANY -> R.string.pro_report_quota
+                    e is AppError.Rejected -> R.string.pro_report_none
+                    e is AppError.Offline -> R.string.error_offline_title
+                    else -> R.string.action_failed
+                }))
+            }
+            busy = false
+        }
+    }
     Page(s(R.string.report_new), { env.back() }, subtitle = name, foot = {
-        VButton(s(R.string.report_create, length), {
-            if (patient == null) env.updatePrefs { p -> SavedReport(from, to).let { r -> p.copy(reports = (listOf(r) + p.reports.filter { it != r }).take(20)) } }
-            env.nav.navigate(ReportRoute(id, technical = patient != null)) { popUpTo<NewReportRoute> { inclusive = true } }
-        }, full = true, enabled = load.value != null, icon = VoltikIcons.Doc)
+        VButton(s(R.string.report_create, length), { create() }, full = true, enabled = load.value != null, loading = busy, icon = VoltikIcons.Doc)
     }) {
         Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Body(s(R.string.report_which_days), size = 18, bold = true)
@@ -166,17 +173,18 @@ fun NewReportScreen(fromDay: Long?, toDay: Long?, patient: Int?) {
                 to = env.today.toEpochDay(); from = to - sizes[it] + 1
             }
             Dates(start, end) { a, b -> from = a.toEpochDay(); to = b.toEpochDay() }
-            Loaded(load) { r ->
+            Loaded(load) { stats ->
                 VCard {
+                    if (stats == null) { Body(s(R.string.pro_no_data)); return@VCard }
                     Muted(s(R.string.report_will_say))
-                    Display(s(R.string.report_row, r.stats.timeInRangePct), 20, Modifier.padding(top = 4.dp))
+                    Display(s(R.string.report_row, stats.timeInRangePct), 20, Modifier.padding(top = 4.dp))
                     Body(
-                        s(R.string.report_preview, glucoseText(r.stats.meanMgDl), r.stats.lowEpisodes, r.stats.highEpisodes),
+                        s(R.string.report_preview, glucoseText(stats.meanMgDl), stats.lowEpisodes, stats.highEpisodes),
                         Modifier.padding(top = 6.dp),
                     )
-                    r.stats.coveragePct?.let { Muted(s(R.string.report_coverage, it), Modifier.padding(top = 6.dp)) }
+                    stats.coveragePct?.let { Muted(s(R.string.report_coverage, it), Modifier.padding(top = 6.dp)) }
                 }
-                if (r.lowCoverage) Note(VoltikIcons.Info, s(R.string.report_low_coverage))
+                if ((stats?.coveragePct ?: 100) < GlucoseStats.MIN_COVERAGE_PCT) Note(VoltikIcons.Info, s(R.string.report_low_coverage))
             }
             Muted(s(R.string.report_max))
             // Made before: to send one of them there is no need for another.
@@ -223,31 +231,37 @@ fun FiveRanges(s: PeriodStats, modifier: Modifier = Modifier) {
     }
 }
 
-/** One report, in plain or in clinical words; the person sends it, or keeps it as a PDF. */
+/**
+ * One report, in plain or in clinical words; the person sends it, or keeps it as a PDF.
+ * [patient]: whose it is, when it is not their own.
+ */
 @Composable
-fun ReportScreen(id: String, technical: Boolean) {
+fun ReportScreen(id: String, technical: Boolean, patient: String? = null) {
     val env = LocalEnv.current
     val toaster = LocalToaster.current
     val uri = LocalUriHandler.current
     val context = LocalContext.current
     val res = LocalResources.current
-    val load = rememberLoad(id) { loadReport(env, id) }
+    val load = rememberLoad(id) { loadReport(env, id, patient) }
     val pro = env.role == UserRole.Professional
     var doctor by rememberSaveable { mutableStateOf(technical || pro) }
     var asking by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf(false) }
-    val pros = if (env.role == UserRole.Patient) rememberLoad(Unit) { env.repos.care.professionals() }.value.orEmpty() else emptyList()
+    val pros = if (patient == null) rememberLoad(Unit) { env.repos.care.professionals() }.value.orEmpty() else emptyList()
     // Who has the next appointment comes first, and says when.
-    val visits = if (env.role == UserRole.Patient) rememberLoad(Unit) { env.repos.care.upcoming() }.value.orEmpty() else emptyList()
+    val visits = if (patient == null) rememberLoad(Unit) { env.repos.care.upcoming() }.value.orEmpty() else emptyList()
     fun nextWith(p: Professional) = visits.filter { it.professional.name == p.name }.minOfOrNull { it.at }
     val team = pros.sortedBy { nextWith(it) ?: java.time.Instant.MAX }
-    val patient = patientOf(id)?.let { i -> rememberLoad(Unit) { env.repos.professional.patients() }.value?.getOrNull(i) }
+    // The report does not say whose it is: the name comes from the list it was opened from.
+    val about = if (patient == null) null else rememberLoad(patient) {
+        if (pro) env.repos.professional.patients().map { l -> l.firstOrNull { it.id == patient }?.name } else env.repos.caregiver.followed().map { l -> l.firstOrNull { it.id == patient }?.fullName }
+    }.value
+    // Messages to a patient exist only in the example (DVT-89).
+    val sends = env.isDemo && pro && patient != null
     val soon = s(R.string.soon_short)
     val units = LocalUnits.current.glucose
     val r = load.value
-    // A caregiver reads the report of the one person who shares everything; with several, no name is better than a wrong one.
-    val followed = if (env.role == UserRole.Caregiver) rememberLoad(Unit) { env.repos.caregiver.followed() }.value?.singleOrNull { it.permission == com.voltikhealth.app.domain.CarePermission.Full } else null
-    val who = patient?.name ?: followed?.fullName ?: if (env.role == UserRole.Patient) env.ready.user.fullName else ""
+    val who = if (patient == null) env.ready.user.fullName else about.orEmpty()
     val savePdf = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/pdf")) { target ->
         if (target != null && r != null) env.scope.launch {
             val ok = withContext(Dispatchers.IO) { runCatching { context.contentResolver.openOutputStream(target)!!.use { ReportPdf(res, units).write(r, who, doctor, it) } } }
@@ -257,19 +271,19 @@ fun ReportScreen(id: String, technical: Boolean) {
     fun pdf(r: Report) {
         env.scope.launch {
             // The server has its own PDF of its reports; the others are written here.
-            val link = if (id.startsWith(OWN) || id.startsWith(PATIENT)) null else env.repos.reports.pdfLink(id).getOrNull()
+            val link = if (id.startsWith(OWN)) null else env.repos.reports.pdfLink(id).getOrNull()
             if (link != null) uri.openUri(link)
-            else runCatching { savePdf.launch(listOfNotNull("Voltik", who.takeIf { env.role != UserRole.Patient && it.isNotEmpty() }, r.title).joinToString(" ", postfix = ".pdf").replace('/', '-')) }.onFailure { toaster.show(soon) }
+            else runCatching { savePdf.launch(listOfNotNull("Voltik", about, r.title).joinToString(" ", postfix = ".pdf").replace('/', '-')) }.onFailure { toaster.show(soon) }
         }
     }
     val sentText = s(R.string.thread_attachment_text)
-    Page(s(R.string.report_title), { env.back() }, subtitle = r?.let { listOfNotNull(patient?.name ?: followed?.shortName, it.title).joinToString(", ") }, foot = if (r == null) null else ({
+    Page(s(R.string.report_title), { env.back() }, subtitle = r?.let { listOfNotNull(about, it.title).joinToString(", ") }, foot = if (r == null) null else ({
         when {
             pros.isNotEmpty() -> VButton(s(R.string.report_send_doctor), { asking = true }, full = true, icon = VoltikIcons.Send)
-            patient != null -> VButton(s(R.string.report_send_patient), { asking = true }, full = true, icon = VoltikIcons.Send)
+            sends -> VButton(s(R.string.report_send_patient), { asking = true }, full = true, icon = VoltikIcons.Send)
         }
-        if (patient != null && asking) com.voltikhealth.app.ui.patient.AskDialog(
-            s(R.string.report_send_sure), s(R.string.report_send_sure_body, patient.name), { asking = false },
+        if (sends && asking) AskDialog(
+            s(R.string.report_send_sure), s(R.string.report_send_sure_body, about.orEmpty()), { asking = false },
         ) {
             VButton(s(R.string.send), {
                 asking = false
@@ -280,11 +294,11 @@ fun ReportScreen(id: String, technical: Boolean) {
             }, full = true, icon = VoltikIcons.Send)
             VButton(s(R.string.not_now), { asking = false }, variant = BtnVariant.Ghost, full = true)
         }
-        VButton(s(R.string.report_pdf), { pdf(r) }, full = true, variant = if (pros.isEmpty() && patient == null) BtnVariant.Primary else BtnVariant.Soft, icon = VoltikIcons.Download)
+        VButton(s(R.string.report_pdf), { pdf(r) }, full = true, variant = if (pros.isEmpty() && !sends) BtnVariant.Primary else BtnVariant.Soft, icon = VoltikIcons.Download)
     })) {
         Loaded(load) { rep ->
             Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                if (!pro) Seg(listOf(if (env.role == UserRole.Patient) s(R.string.report_me) else s(R.string.report_plain), s(R.string.report_doctor)), if (doctor) 1 else 0, { doctor = it == 1 })
+                if (!pro) Seg(listOf(if (patient == null) s(R.string.report_me) else s(R.string.report_plain), s(R.string.report_doctor)), if (doctor) 1 else 0, { doctor = it == 1 })
                 if (rep.lowCoverage) Note(VoltikIcons.Info, s(R.string.report_low_coverage))
                 Kpis(rep.stats)
                 VCard {
@@ -311,7 +325,7 @@ fun ReportScreen(id: String, technical: Boolean) {
             }
         }
     }
-    if (deleting) com.voltikhealth.app.ui.patient.AskDialog(
+    if (deleting) AskDialog(
         s(R.string.report_delete_ask), s(R.string.report_delete_body), { deleting = false },
     ) {
         VButton(s(R.string.report_delete), {
@@ -322,7 +336,7 @@ fun ReportScreen(id: String, technical: Boolean) {
         }, variant = BtnVariant.Danger, full = true)
         VButton(s(R.string.not_now), { deleting = false }, variant = BtnVariant.Soft, full = true)
     }
-    if (asking && r != null && patient == null) Sheet({ asking = false }, s(R.string.report_ask)) {
+    if (asking && r != null && !sends) Sheet({ asking = false }, s(R.string.report_ask)) {
         var chosen by remember { mutableIntStateOf(0) }
         Column(Modifier.padding(top = 6.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             VList { team.forEachIndexed { i, p ->

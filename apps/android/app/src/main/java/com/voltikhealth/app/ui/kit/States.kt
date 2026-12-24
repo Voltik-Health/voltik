@@ -151,6 +151,20 @@ fun <T> rememberLoad(vararg keys: Any?, block: suspend () -> Result<T>): Loadabl
 class Kept<T>(var value: T? = null)
 
 /**
+ * The last answer again when the network or the server fail: its age is always on screen. Any
+ * other failure goes through: who lost the access to someone's data must not go on seeing it.
+ */
+fun <T> Result<T>.orLast(kept: Kept<T>): Result<T> {
+    onSuccess { kept.value = it }
+    val error = exceptionOrNull()
+    val last = kept.value
+    return if (last != null && (error is AppError.Offline || error is AppError.Server)) Result.success(last) else this
+}
+
+/** How often a list with the values of other people asks again, only while it is in front: a sensor sends one every 5 minutes (ADR 0011). */
+const val LIST_REFRESH_MS = 5 * 60_000L
+
+/**
  * The time now, for "há 2 min" and for what becomes old. It moves only while the screen is
  * in front, and is right again the moment the person comes back: a phone that slept for an
  * hour must not show the value of an hour ago as if it were new.
@@ -225,13 +239,22 @@ fun ComingSoon(text: String?, modifier: Modifier = Modifier) {
     }
 }
 
+/** HTTP 429: the API asks to wait. */
+const val TOO_MANY = 429
+
 /** The design system's ErrorState: never an HTTP code, always a way to try again. */
 @Composable
 fun ErrorState(error: Throwable, onRetry: () -> Unit, modifier: Modifier = Modifier) {
     val c = VoltikTheme.colors
-    val (title, body) = when (error) {
-        AppError.Offline -> stringResource(R.string.error_offline_title) to stringResource(R.string.error_offline_body)
-        is AppError.Rejected -> stringResource(R.string.error_rejected_title) to stringResource(R.string.error_rejected_body)
+    // Nothing went wrong and trying again does not help: the person does not share this, or no longer does.
+    if (error is AppError.NoAccess) {
+        VCard(modifier) { EmptyState(stringResource(R.string.no_access_title), stringResource(R.string.no_access_body), icon = VoltikIcons.Shield) }
+        return
+    }
+    val (title, body) = when {
+        error is AppError.Offline -> stringResource(R.string.error_offline_title) to stringResource(R.string.error_offline_body)
+        error is AppError.Rejected && error.status == TOO_MANY -> stringResource(R.string.error_busy_title) to stringResource(R.string.error_busy_body)
+        error is AppError.Rejected -> stringResource(R.string.error_rejected_title) to stringResource(R.string.error_rejected_body)
         else -> stringResource(R.string.error_server_title) to stringResource(R.string.error_server_body)
     }
     VCard(modifier) {

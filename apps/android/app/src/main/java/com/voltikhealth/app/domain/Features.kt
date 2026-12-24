@@ -18,8 +18,9 @@ enum class Role { Patient, Caregiver, Professional }
 /** The person shown in the header and on the profile card. */
 data class Person(val name: String, val initials: String, val subtitle: String)
 
+/** Titles do not count: "Dra. Ana Ribeiro" is AR. */
 fun initialsOf(name: String): String =
-    name.split(' ').filter { it.isNotBlank() && it.first().isUpperCase() }.let { parts ->
+    name.split(' ').filter { it.isNotBlank() && it.first().isUpperCase() && !it.endsWith('.') }.let { parts ->
         when {
             parts.isEmpty() -> name.take(2).uppercase()
             parts.size == 1 -> parts[0].take(2).uppercase()
@@ -231,14 +232,6 @@ data class Thread(val id: String, val with: String, val initials: String, val su
 
 // ---------- profile ----------
 
-data class EmergencyContact(val name: String, val relation: String, val phone: String)
-
-enum class CarePermission { AlertsOnly, AlertsAndValues, Full }
-
-data class Caregiver(val name: String, val relation: String, val permission: CarePermission)
-
-data class InviteCode(val code: String, val validHours: Int)
-
 /** What a watch can share. Sleep exists only in the prototype's example data. */
 enum class ShareKind { HeartRate, Steps, Effort, Glucose, Sleep }
 
@@ -266,8 +259,6 @@ data class WatchSharing(
 
 data class HeartRate(val bpm: Int, val measuredAt: Instant)
 
-data class Subscription(val planName: String, val sponsor: String?, val active: Boolean)
-
 data class PersonalData(
     val name: String,
     val age: Int?,
@@ -278,69 +269,65 @@ data class PersonalData(
     val account: String,
 )
 
-// ---------- caregiver ----------
-
-data class FollowedPerson(
-    val shortName: String,
-    val fullName: String,
-    val initials: String,
-    val glucose: Int,
-    val status: GlucoseStatus,
-    val syncedAgo: String,
-    val permission: CarePermission,
-    /** The last 3 hours, evenly spaced. */
-    val series: List<Int>,
-    val trend: Trend = Trend.Stable,
-    val phone: String? = null,
-    /** One line on how the night and the day went. */
-    val summary: String = "",
-    /** Last night, 23:00 to 07:00. */
-    val night: List<Int> = emptyList(),
-    val lastMeal: Pair<String, String>? = null,
-    val threadId: String? = null,
-    /** Their experimental forecast points to a low, even with the value of now in range. */
-    val atRisk: Boolean = false,
-)
-
 // ---------- health professional ----------
 
+/** One of the patients of a health professional; [id] is the patient's. The shares are of the last 14 days, null without readings. */
 data class PatientSummary(
-    val index: Int,
+    val id: String,
     val name: String,
-    val initials: String,
     val age: Int,
-    val diabetesLabel: String,
-    val timeInRangePct: Int,
-    val weekAlerts: Int,
-    val syncedAgo: String,
-    val glucose: Int,
-    val status: GlucoseStatus,
-    /** Why this patient should be seen first; null when nothing changed. */
+    val diabetesType: DiabetesType?,
+    val latest: LastValue?,
+    val timeInRangePct: Int?,
+    val belowPct: Int?,
+    /** Alerts nobody confirmed yet. */
+    val pending: Int = 0,
+    /** Alerts of a very low or very high value in the last 7 days. */
+    val criticalWeek: Int = 0,
+    // Only in the example data: written from the readings, which the list of the API does not bring.
     val reason: String? = null,
     val note: String = "",
-    val trend: Trend = Trend.Stable,
-    /** Low episodes and share of the time under 54 mg/dL, in the last 14 days. */
-    val lows: Int = 0,
-    val veryLowPct: Int = 0,
-)
+    val lows: Int? = null,
+) {
+    val initials: String get() = initialsOf(name)
+    fun statusAt(now: Instant): GlucoseStatus = latest?.statusAt(now) ?: GlucoseStatus.Stale
+}
+
+/** Why a patient comes first in the list, always a fact of their own numbers. */
+enum class LookFirst { LowNow, VeryHighNow, PendingAlerts, CriticalWeek, TimeBelow }
+
+/** Under 4 % of the time below 70 mg/dL is the goal of the international consensus (Battelino et al., 2019). */
+const val TIME_BELOW_GOAL_PCT = 4
+
+fun PatientSummary.lookFirst(now: Instant): LookFirst? {
+    val status = statusAt(now)
+    return when {
+        status == GlucoseStatus.Low || status == GlucoseStatus.CriticalLow -> LookFirst.LowNow
+        status == GlucoseStatus.CriticalHigh -> LookFirst.VeryHighNow
+        pending > 0 -> LookFirst.PendingAlerts
+        criticalWeek > 0 -> LookFirst.CriticalWeek
+        (belowPct ?: 0) >= TIME_BELOW_GOAL_PCT -> LookFirst.TimeBelow
+        else -> null
+    }
+}
 
 /** The chosen days of a patient, as in clinical reports. */
 data class PatientFile(
     val from: LocalDate,
     val to: LocalDate,
-    val coveragePct: Int,
-    val below: Int,
-    val within: Int,
-    val above: Int,
-    val meanMgDl: Int,
-    val gmi: Double,
-    val cvPct: Int,
+    /** Null when there are no readings on these days. */
+    val stats: PeriodStats?,
+    /** Glucose management indicator; null for fewer than 14 days or with too few readings. */
+    val gmi: Double?,
+    val cvPct: Int?,
     /** Twenty-four hours from midnight: 10th, 25th, 50th, 75th and 90th percentiles. */
     val typicalDay: List<List<Int>>,
-    val pattern: Pair<String, String>?,
-    val treatment: String,
-    val stats: PeriodStats = PeriodStats(within, meanMgDl, 0, 0, below, above),
-)
+    val therapy: Therapy?,
+    /** Only in the example data. */
+    val pattern: Pair<String, String>? = null,
+) {
+    val coveragePct: Int get() = stats?.coveragePct ?: 0
+}
 
 data class AgendaEntry(val id: String, val date: LocalDate, val time: LocalTime, val patient: PatientSummary, val reason: String = "", val done: Boolean = false)
 

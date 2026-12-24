@@ -125,9 +125,9 @@ class AppContainer(context: Context) {
         reports = RemoteReportRepository(api),
         care = RemoteCareRepository,
         iris = RemoteIrisRepository,
-        circle = RemoteCircleRepository(remoteAccount, clock),
-        caregiver = RemoteCaregiverRepository,
-        professional = RemoteProfessionalRepository,
+        circle = RemoteCircleRepository(api, remoteAccount, clock),
+        caregiver = RemoteCaregiverRepository(api, clock),
+        professional = RemoteProfessionalRepository(api, clock),
         push = RemotePushRepository(api),
     )
 

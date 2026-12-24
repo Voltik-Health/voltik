@@ -24,6 +24,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -161,7 +162,8 @@ import kotlinx.serialization.Serializable
 @Serializable object CaregiversRoute
 @Serializable object DevicesRoute
 @Serializable object SensorRoute
-@Serializable object SubscriptionRoute
+/** [code]: a company code typed at sign-up, used as soon as the account exists. */
+@Serializable data class SubscriptionRoute(val code: String? = null)
 /** Books with the doctor [pro], or moves the appointment [move] to another time. */
 @Serializable data class BookRoute(val pro: Int = 0, val move: String? = null)
 @Serializable data class MealRoute(val epochDay: Long, val slot: String? = null)
@@ -181,22 +183,23 @@ import kotlinx.serialization.Serializable
 @Serializable object LanguageRoute
 @Serializable object UnitsRoute
 @Serializable object JoinRoute
-/** The alerts of one followed person, for a caregiver. */
-@Serializable data class PersonWarningsRoute(val index: Int)
-@Serializable data class ReportRoute(val id: String, val technical: Boolean = false)
+/** The alerts of one followed person, for a caregiver. [id] is always the patient's, here and below: a place in a list changes. */
+@Serializable data class PersonWarningsRoute(val id: String)
+/** [patient]: whose report it is, when it is not the person's own. */
+@Serializable data class ReportRoute(val id: String, val technical: Boolean = false, val patient: String? = null)
 /** Makes a report of the days from [from] to [to]; [patient] when it is the professional's. */
-@Serializable data class NewReportRoute(val from: Long? = null, val to: Long? = null, val patient: Int? = null)
+@Serializable data class NewReportRoute(val from: Long? = null, val to: Long? = null, val patient: String? = null)
 /** The professional moves an appointment. */
 @Serializable data class MoveVisitRoute(val id: String, val epochDay: Long)
 @Serializable object AvailabilityRoute
 @Serializable data class ThreadRoute(val id: String)
 @Serializable object FollowedRoute
-@Serializable data class FollowedPersonRoute(val index: Int)
+@Serializable data class FollowedPersonRoute(val id: String)
 @Serializable object CaregiverAlertsRoute
 @Serializable object MessagesRoute
 @Serializable object SimpleProfileRoute
 @Serializable object PatientsRoute
-@Serializable data class PatientFileRoute(val index: Int)
+@Serializable data class PatientFileRoute(val id: String)
 @Serializable object AgendaRoute
 
 /** What every screen of the signed-in app can use (repositories, navigation, toasts…). */
@@ -303,7 +306,8 @@ fun personFor(ready: RootState.Ready): Person {
 
 private data class Tab(val route: Any, val label: Int, val icon: androidx.compose.ui.graphics.vector.ImageVector)
 
-private fun tabsFor(role: Role): List<Tab> = when (role) {
+/** [demo]: a caregiver writes messages only in the example, because the API has none for them. */
+private fun tabsFor(role: Role, demo: Boolean): List<Tab> = when (role) {
     Role.Patient -> listOf(
         Tab(HomeRoute, R.string.tab_home, VoltikIcons.Home),
         Tab(DiaryRoute, R.string.tab_diary, VoltikIcons.Diary),
@@ -311,10 +315,10 @@ private fun tabsFor(role: Role): List<Tab> = when (role) {
         Tab(DoctorRoute, R.string.tab_doctor, VoltikIcons.Doctor),
         Tab(IrisRoute, R.string.tab_iris, VoltikIcons.Iris),
     )
-    Role.Caregiver -> listOf(
+    Role.Caregiver -> listOfNotNull(
         Tab(FollowedRoute, R.string.tab_followed, VoltikIcons.Users),
         Tab(CaregiverAlertsRoute, R.string.tab_alerts, VoltikIcons.Bell),
-        Tab(MessagesRoute, R.string.tab_messages, VoltikIcons.Msg),
+        if (demo) Tab(MessagesRoute, R.string.tab_messages, VoltikIcons.Msg) else null,
         Tab(SimpleProfileRoute, R.string.tab_profile, VoltikIcons.User),
     )
     Role.Professional -> listOf(
@@ -347,7 +351,7 @@ fun AppShell(
     AppLanguage.english = currentLocale().language == "en"
     val nav = rememberNavController()
     val entry by nav.currentBackStackEntryAsState()
-    val tabs = remember(ready.role) { tabsFor(ready.role) }
+    val tabs = remember(ready.role, ready.mode) { tabsFor(ready.role, ready.mode == SessionMode.Demo) }
     val current = tabs.firstOrNull { t -> entry?.destination?.hasRoute(t.route::class) == true }
     val toaster = remember { Toaster() }
     var call by rememberSaveable { mutableStateOf<List<String>?>(null) }
@@ -456,6 +460,13 @@ private fun Wash(on: Boolean) {
     )
 }
 
+/**
+ * A page about one person. Opening it for someone else reuses the same page (launchSingleTop):
+ * it starts again from nothing, so the values of one are never under the name of the other.
+ */
+@Composable
+private fun AboutOne(id: String, content: @Composable (String) -> Unit) = key(id) { content(id) }
+
 private fun androidx.navigation.NavGraphBuilder.graph() {
     // patient
     composable<HomeRoute> { HomeScreen() }
@@ -471,7 +482,7 @@ private fun androidx.navigation.NavGraphBuilder.graph() {
     composable<CaregiversRoute> { CaregiversScreen() }
     composable<DevicesRoute> { DevicesScreen() }
     composable<SensorRoute> { SensorScreen() }
-    composable<SubscriptionRoute> { SubscriptionScreen() }
+    composable<SubscriptionRoute> { e -> SubscriptionScreen(e.toRoute<SubscriptionRoute>().code) }
     composable<BookRoute> { e -> e.toRoute<BookRoute>().let { BookScreen(it.pro, it.move) } }
     composable<MealRoute> { e -> val r = e.toRoute<MealRoute>(); MealScreen(LocalDate.ofEpochDay(r.epochDay), r.slot?.let { enumValueOf<MealSlot>(it) }) }
     composable<FingerstickRoute> { FingerstickScreen(LocalEnv.current.today) }
@@ -483,14 +494,14 @@ private fun androidx.navigation.NavGraphBuilder.graph() {
     composable<RecheckRoute> { RecheckScreen() }
     composable<PlanRoute> { e -> PlanScreen(e.toRoute<PlanRoute>().high) }
     composable<WarningsRoute> { WarningsScreen() }
-    composable<ReportRoute> { e -> val r = e.toRoute<ReportRoute>(); ReportScreen(r.id, r.technical) }
+    composable<ReportRoute> { e -> val r = e.toRoute<ReportRoute>(); key(r.patient, r.id) { ReportScreen(r.id, r.technical, r.patient) } }
     composable<ThreadRoute> { e -> ThreadScreen(e.toRoute<ThreadRoute>().id) }
     // caregiver
     composable<FollowedRoute> { FollowedScreen() }
-    composable<FollowedPersonRoute> { e -> FollowedPersonScreen(e.toRoute<FollowedPersonRoute>().index) }
+    composable<FollowedPersonRoute> { e -> AboutOne(e.toRoute<FollowedPersonRoute>().id) { FollowedPersonScreen(it) } }
     composable<CaregiverAlertsRoute> { CaregiverAlertsScreen() }
     composable<JoinRoute> { JoinScreen() }
-    composable<PersonWarningsRoute> { e -> PersonWarningsScreen(e.toRoute<PersonWarningsRoute>().index) }
+    composable<PersonWarningsRoute> { e -> AboutOne(e.toRoute<PersonWarningsRoute>().id) { PersonWarningsScreen(it) } }
     // shared by every profile
     composable<LookRoute> { LookScreen() }
     composable<LanguageRoute> { LanguageScreen() }
@@ -499,7 +510,7 @@ private fun androidx.navigation.NavGraphBuilder.graph() {
     composable<SimpleProfileRoute> { SimpleProfileScreen() }
     // professional
     composable<PatientsRoute> { PatientsScreen() }
-    composable<PatientFileRoute> { e -> PatientFileScreen(e.toRoute<PatientFileRoute>().index) }
+    composable<PatientFileRoute> { e -> AboutOne(e.toRoute<PatientFileRoute>().id) { PatientFileScreen(it) } }
     composable<AgendaRoute> { AgendaScreen() }
     composable<NewReportRoute> { e -> e.toRoute<NewReportRoute>().let { NewReportScreen(it.from, it.to, it.patient) } }
     composable<MoveVisitRoute> { e -> e.toRoute<MoveVisitRoute>().let { MoveVisitScreen(it.id, it.epochDay) } }

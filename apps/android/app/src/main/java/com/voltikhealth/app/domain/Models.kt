@@ -57,6 +57,8 @@ data class Patient(
     val gender: Gender? = null,
     val weightKg: Double? = null,
     val heightCm: Int? = null,
+    /** The patient profile's id, which is not the user's: it tells whose alert a push is about. Empty in the example data. */
+    val id: String = "",
 )
 
 /** Filled in during onboarding. */

@@ -79,7 +79,6 @@ import com.voltikhealth.app.domain.WeightUnit
 import com.voltikhealth.app.domain.number
 import com.voltikhealth.app.domain.text
 import com.voltikhealth.app.push.Notifications
-import com.voltikhealth.app.ui.auth.diabetesLabel
 import com.voltikhealth.app.ui.icons.IrisMark
 import com.voltikhealth.app.ui.icons.VoltikIcons
 import com.voltikhealth.app.ui.kit.Avatar
@@ -110,6 +109,7 @@ import com.voltikhealth.app.ui.kit.VCard
 import com.voltikhealth.app.ui.kit.VList
 import com.voltikhealth.app.ui.kit.VListScope
 import com.voltikhealth.app.ui.kit.alertWhen
+import com.voltikhealth.app.ui.kit.ago
 import com.voltikhealth.app.ui.kit.dial
 import com.voltikhealth.app.ui.kit.glucoseText
 import com.voltikhealth.app.ui.kit.inUnits
@@ -121,6 +121,7 @@ import com.voltikhealth.app.ui.kit.weekdayShort
 import com.voltikhealth.app.ui.patient.AskDialog
 import com.voltikhealth.app.ui.patient.ProfileCard
 import com.voltikhealth.app.ui.patient.personalRow
+import com.voltikhealth.app.ui.pro.diabetesInSentence
 import com.voltikhealth.app.ui.root.AppEnv
 import com.voltikhealth.app.ui.root.LanguageRoute
 import com.voltikhealth.app.ui.root.LocalEnv
@@ -231,7 +232,13 @@ fun ThreadScreen(id: String) {
     Column(Modifier.fillMaxSize().imePadding()) {
         BackHeader(shown?.with ?: "", shown?.subtitle, trailing = shown?.phone?.let { number -> { IconCircle(VoltikIcons.Phone, s(R.string.call), { dial(context, number) }) } }) { env.back() }
         if (patient != null) VList(Modifier.padding(horizontal = 16.dp)) {
-            row { Li("${glucoseText(patient.glucose)}, ${patient.syncedAgo}", s(R.string.thread_patient, patient.diabetesLabel, patient.timeInRangePct), lead = { Avatar(patient.initials, 44.dp) }, onClick = { env.go(PatientFileRoute(patient.index)) }) }
+            row {
+                Li(
+                    patient.latest?.let { "${glucoseText(it.valueMgDl)}, ${ago(it.measuredAt, env.clock.instant())}" } ?: s(R.string.state_none),
+                    listOfNotNull(patient.diabetesType?.let { diabetesInSentence(it) }, patient.timeInRangePct?.let { s(R.string.thread_tir, it) }).joinToString(", ").replaceFirstChar { it.uppercase() },
+                    lead = { Avatar(patient.initials, 44.dp) }, onClick = { env.go(PatientFileRoute(patient.id)) },
+                )
+            }
         }
         Box(Modifier.weight(1f).fillMaxWidth()) {
             Loaded(load) { t ->
@@ -543,7 +550,7 @@ fun SimpleProfileScreen() {
             VList(Modifier.padding(top = 14.dp)) { personalRow(env) }
             if (followed.isNotEmpty()) {
                 com.voltikhealth.app.ui.kit.Sect(s(R.string.warnings_per_person))
-                VList { followed.forEachIndexed { i, f -> row { Li(f.shortName, lead = { Avatar(f.initials, 40.dp) }, onClick = { env.go(PersonWarningsRoute(i)) }) } } }
+                VList { followed.forEach { f -> row { Li(f.shortName, lead = { Avatar(f.initials, 40.dp) }, onClick = { env.go(PersonWarningsRoute(f.id)) }) } } }
             }
             com.voltikhealth.app.ui.kit.Sect(s(R.string.profile_app))
             VList { lookRows(env) }

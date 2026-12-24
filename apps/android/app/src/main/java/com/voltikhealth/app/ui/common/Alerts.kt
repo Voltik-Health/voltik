@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -98,11 +99,14 @@ import java.time.Instant
 import java.time.LocalDate
 import kotlinx.coroutines.delay
 
-/** The people to call first: the API's list in the example data, the phone's own list otherwise. */
+/**
+ * The people to call first. With the API it is the copy kept on the phone, so that calling
+ * someone in a low never waits for the network; "Contactos de emergência" keeps it up to date.
+ */
 @Composable
 fun rememberContacts(): List<EmergencyContact> {
     val env = LocalEnv.current
-    if (!env.isDemo) return env.prefs.contacts.map { EmergencyContact(it.name, it.relation, it.phone) }
+    if (!env.isDemo) return env.prefs.contacts.map { it.toContact() }
     if (env.role != UserRole.Patient) return emptyList()
     return rememberLoad(env.requests.version) { env.repos.circle.emergencyContacts() }.value.orEmpty()
 }
@@ -321,6 +325,11 @@ private fun AlertIcon(level: AlertLevel, title: String) {
     }
 }
 
+/** One alert, with its day and hour under the title and [tag] below the text. */
+@Composable
+fun AlertRow(a: AlertItem, onClick: (() -> Unit)? = null, tag: (@Composable RowScope.() -> Unit)? = null) =
+    Li(inUnits(a.title), listOf(alertWhen(a, LocalEnv.current.today), inUnits(a.detail)).filter { it.isNotEmpty() }.joinToString("\n"), lead = { AlertIcon(a.level, a.title) }, onClick = onClick, below = true, trail = tag)
+
 /** Alerts grouped by day, with the hour first. */
 @Composable
 fun AlertDays(items: List<AlertItem>) {
@@ -341,11 +350,8 @@ fun AlertDays(items: List<AlertItem>) {
 
 /** The alerts of one person in one list, each with its day. */
 @Composable
-fun AlertRows(items: List<AlertItem>) {
-    val env = LocalEnv.current
-    VList(empty = { com.voltikhealth.app.ui.kit.ListEmpty(s(R.string.alerts_empty)) }) {
-        items.sortedByDescending { it.at }.forEach { a -> row { Li(inUnits(a.title), listOf(alertWhen(a, env.today), inUnits(a.detail)).filter { it.isNotEmpty() }.joinToString("\n"), lead = { AlertIcon(a.level, a.title) }) } }
-    }
+fun AlertRows(items: List<AlertItem>, empty: String = s(R.string.alerts_empty)) {
+    VList(empty = { ListEmpty(empty) }) { items.sortedByDescending { it.at }.forEach { a -> row { AlertRow(a) } } }
 }
 
 /** "Hoje", "Ontem", "Amanhã", "Segunda, 14 de dezembro". */

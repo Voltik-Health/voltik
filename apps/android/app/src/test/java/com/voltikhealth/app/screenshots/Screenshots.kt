@@ -305,7 +305,7 @@ class Screenshots : ShotsBase() {
         shot("64_caregivers_invite")
     }
     @Test fun devices() { app(start = DevicesRoute); shot("65_devices") }
-    @Test fun subscription() { app(start = SubscriptionRoute); shot("66_subscription") }
+    @Test fun subscription() { app(start = SubscriptionRoute()); shot("66_subscription") }
 
     // caregiver
     @Test fun followed() {
@@ -316,7 +316,7 @@ class Screenshots : ShotsBase() {
         shot("70_caregiver_followed")
     }
     @Test fun followedPerson() {
-        app(Role.Caregiver, FollowedPersonRoute(1))
+        app(Role.Caregiver, FollowedPersonRoute("manuel"))
         compose.onNodeWithText("Última sincronização há 1 min").assertExists()
         compose.onNodeWithText("Últimas 3 horas").assertExists()
         // Everything the family could do here before is still here.
@@ -325,14 +325,14 @@ class Screenshots : ShotsBase() {
         listOf("Ligar", "Mensagem", "Escolher\nalertas").forEach { compose.onNodeWithText(it).assertExists() }
         shot("71_caregiver_person")
     }
-    @Test fun followedPersonDark() { app(Role.Caregiver, FollowedPersonRoute(1), theme = ThemeMode.Dark); shot("71_caregiver_person_dark") }
-    @Test fun followedPersonFont200() { app(Role.Caregiver, FollowedPersonRoute(1), fontScale = 2f); shot("71_caregiver_person_font_200") }
+    @Test fun followedPersonDark() { app(Role.Caregiver, FollowedPersonRoute("manuel"), theme = ThemeMode.Dark); shot("71_caregiver_person_dark") }
+    @Test fun followedPersonFont200() { app(Role.Caregiver, FollowedPersonRoute("manuel"), fontScale = 2f); shot("71_caregiver_person_font_200") }
     @Test fun caregiverAlerts() { app(Role.Caregiver, CaregiverAlertsRoute); shot("72_caregiver_alerts") }
     @Test fun caregiverMessages() { app(Role.Caregiver, MessagesRoute); shot("73_caregiver_messages") }
 
     // health professional
     @Test fun patients() { app(Role.Professional); shot("80_pro_patients") }
-    @Test fun patientFile() { app(Role.Professional, PatientFileRoute(0)); shot("81_pro_patient_file") }
+    @Test fun patientFile() { app(Role.Professional, PatientFileRoute("manuel")); shot("81_pro_patient_file") }
     @Test fun agenda() { app(Role.Professional, AgendaRoute); shot("82_pro_agenda") }
 
     @Test fun simpleProfile() { app(Role.Professional, com.voltikhealth.app.ui.root.SimpleProfileRoute); shot("83_pro_profile") }
@@ -353,12 +353,12 @@ class ScreenshotsFullPage : ShotsBase() {
     @Test fun history() { app(start = HistoryRoute); shot("full_history") }
     @Test fun doctor() { app(start = DoctorRoute); shot("full_doctor") }
     @Test fun profile() { app(start = ProfileRoute); shot("full_profile") }
-    @Test fun patientFile() { app(Role.Professional, PatientFileRoute(0)); shot("full_pro_patient_file") }
+    @Test fun patientFile() { app(Role.Professional, PatientFileRoute("manuel")); shot("full_pro_patient_file") }
     @Test fun historyDay() { app(start = HistoryRoute); compose.onNodeWithText("Dia").performClick(); shot("full_history_day") }
     @Test fun report() { app(start = ReportRoute("own:${java.time.LocalDate.now(FIXED_CLOCK).toEpochDay() - 13}:${java.time.LocalDate.now(FIXED_CLOCK).toEpochDay()}")); shot("full_report") }
-    @Test fun reportTechnical() { app(Role.Professional, ReportRoute("patient:3:${java.time.LocalDate.now(FIXED_CLOCK).toEpochDay() - 14}:${java.time.LocalDate.now(FIXED_CLOCK).toEpochDay() - 1}", true)); shot("full_report_technical") }
+    @Test fun reportTechnical() { app(Role.Professional, ReportRoute("made:rui:${java.time.LocalDate.now(FIXED_CLOCK).toEpochDay() - 14}:${java.time.LocalDate.now(FIXED_CLOCK).toEpochDay() - 1}", true, "rui")); shot("full_report_technical") }
     @Test fun newReport() { app(start = NewReportRoute()); shot("full_new_report") }
-    @Test fun person() { app(Role.Caregiver, FollowedPersonRoute(1)); shot("full_person") }
+    @Test fun person() { app(Role.Caregiver, FollowedPersonRoute("manuel")); shot("full_person") }
     @Test fun familyAlerts() { app(Role.Caregiver, CaregiverAlertsRoute); shot("full_family_alerts") }
     @Test fun patients() { app(Role.Professional); shot("full_patients") }
     @Test fun agenda() { app(Role.Professional, AgendaRoute); shot("full_agenda") }
@@ -413,11 +413,11 @@ class EnglishOnly(private val name: String, private val role: Role, private val 
             Triple("doctor", Role.Patient, DoctorRoute), Triple("book", Role.Patient, BookRoute()), Triple("thread", Role.Patient, ThreadRoute("dr")), Triple("iris", Role.Patient, IrisRoute),
             Triple("profile", Role.Patient, ProfileRoute), Triple("personal", Role.Patient, PersonalDataRoute), Triple("limits", Role.Patient, TargetRoute), Triple("plan", Role.Patient, PlanRoute()),
             Triple("contacts", Role.Patient, EmergencyRoute), Triple("access", Role.Patient, CaregiversRoute), Triple("warnings", Role.Patient, WarningsRoute),
-            Triple("look", Role.Patient, LookRoute), Triple("language", Role.Patient, LanguageRoute), Triple("devices", Role.Patient, DevicesRoute), Triple("subscription", Role.Patient, SubscriptionRoute),
-            Triple("family", Role.Caregiver, null), Triple("person", Role.Caregiver, FollowedPersonRoute(0)), Triple("family_alerts", Role.Caregiver, CaregiverAlertsRoute),
-            Triple("family_messages", Role.Caregiver, MessagesRoute), Triple("join", Role.Caregiver, JoinRoute), Triple("person_warnings", Role.Caregiver, PersonWarningsRoute(0)),
-            Triple("patients", Role.Professional, null), Triple("file", Role.Professional, PatientFileRoute(0)), Triple("agenda", Role.Professional, AgendaRoute), Triple("availability", Role.Professional, AvailabilityRoute), Triple("move_visit", Role.Professional, MoveVisitRoute("v4", day)),
-            Triple("file_report", Role.Professional, ReportRoute("patient:3:${day - 14}:${day - 1}", true)), Triple("move_book", Role.Patient, BookRoute(move = "a1")),
+            Triple("look", Role.Patient, LookRoute), Triple("language", Role.Patient, LanguageRoute), Triple("devices", Role.Patient, DevicesRoute), Triple("subscription", Role.Patient, SubscriptionRoute()),
+            Triple("family", Role.Caregiver, null), Triple("person", Role.Caregiver, FollowedPersonRoute("maria")), Triple("family_alerts", Role.Caregiver, CaregiverAlertsRoute),
+            Triple("family_messages", Role.Caregiver, MessagesRoute), Triple("join", Role.Caregiver, JoinRoute), Triple("person_warnings", Role.Caregiver, PersonWarningsRoute("maria")),
+            Triple("patients", Role.Professional, null), Triple("file", Role.Professional, PatientFileRoute("manuel")), Triple("agenda", Role.Professional, AgendaRoute), Triple("availability", Role.Professional, AvailabilityRoute), Triple("move_visit", Role.Professional, MoveVisitRoute("v4", day)),
+            Triple("file_report", Role.Professional, ReportRoute("made:rui:${day - 14}:${day - 1}", true, "rui")), Triple("move_book", Role.Patient, BookRoute(move = "a1")),
             Triple("pro_messages", Role.Professional, MessagesRoute), Triple("pro_profile", Role.Professional, SimpleProfileRoute),
         ).map { arrayOf(it.first, it.second, it.third) }
     }

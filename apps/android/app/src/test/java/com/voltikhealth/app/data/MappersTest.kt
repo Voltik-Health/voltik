@@ -115,7 +115,9 @@ class MappersTest {
         ).toReport()
         assertEquals(79, r.stats.timeInRangePct)
         assertEquals(listOf("Correu bem."), r.simple)
-        assertTrue(r.technical.first().contains("GMI estimado 6,4%"))
+        assertEquals("the three shares add up to 100", 100, r.stats.belowPct!! + r.stats.timeInRangePct + r.stats.abovePct!!)
+        assertEquals("TIR 70–180 mg/dL: 79%; TBR <70: 3%; TAR >180: 18%.", r.technical[0])
+        assertEquals("Glicemia média 131 mg/dL; GMI estimado 6,4%.", r.technical[1])
     }
 
     @Test fun `critical alerts are red in the lists`() {

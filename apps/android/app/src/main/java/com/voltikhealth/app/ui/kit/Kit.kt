@@ -270,7 +270,7 @@ fun Chip(text: String?, kind: ChipKind, modifier: Modifier = Modifier, icon: Ima
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         if (icon != null) Icon(icon, null, Modifier.size(18.dp), tint = fg)
-        if (text != null) Text(text, style = VoltikTheme.type.label.copy(color = fg), maxLines = if (compact) 1 else 3)
+        if (text != null) Text(text, style = VoltikTheme.type.label.copy(color = fg), maxLines = if (compact) 2 else 3)
     }
 }
 

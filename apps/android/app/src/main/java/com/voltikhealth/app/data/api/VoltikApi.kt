@@ -161,4 +161,91 @@ interface VoltikApi {
 
     @GET("v1/reports/{id}/pdf")
     suspend fun reportPdf(@Path("id") id: String): FileLinkDto
+
+    // ---------- the people around the patient (DVT-88) ----------
+
+    @POST("v1/me/consents")
+    suspend fun acceptConsent(@Body body: ConsentAcceptanceDto): Response<Unit>
+
+    @GET("v1/me/license")
+    suspend fun license(): LicenseDto
+
+    @POST("v1/me/license")
+    suspend fun redeemLicense(@Body body: CodeDto): LicenseDto
+
+    @GET("v1/me/emergency-contacts")
+    suspend fun emergencyContacts(): EmergencyContactListDto
+
+    /** The new contact gets a text saying so. */
+    @POST("v1/me/emergency-contacts")
+    suspend fun createEmergencyContact(@Body body: EmergencyContactCreateDto): EmergencyContactDto
+
+    /** Only the fields sent change. A new number gets a text too. */
+    @PATCH("v1/me/emergency-contacts/{id}")
+    suspend fun updateEmergencyContact(@Path("id") id: String, @Body body: kotlinx.serialization.json.JsonObject): EmergencyContactDto
+
+    @DELETE("v1/me/emergency-contacts/{id}")
+    suspend fun deleteEmergencyContact(@Path("id") id: String): Response<Unit>
+
+    /** Every contact, in the new order. */
+    @PUT("v1/me/emergency-contacts/order")
+    suspend fun orderEmergencyContacts(@Body body: ContactOrderDto): EmergencyContactListDto
+
+    @GET("v1/me/care-invites")
+    suspend fun careInvites(): CareInviteListDto
+
+    @POST("v1/me/care-invites")
+    suspend fun createCareInvite(@Body body: CareInviteCreateDto): CareInviteDto
+
+    @DELETE("v1/me/care-invites/{id}")
+    suspend fun cancelCareInvite(@Path("id") id: String): Response<Unit>
+
+    @POST("v1/care-invites/accept")
+    suspend fun acceptCareInvite(@Body body: CodeDto): AcceptedInviteDto
+
+    @GET("v1/me/care-team")
+    suspend fun careTeam(): CareTeamDto
+
+    @PATCH("v1/me/caregivers/{id}")
+    suspend fun updateCaregiver(@Path("id") linkId: String, @Body body: CaregiverUpdateDto): CaregiverLinkDto
+
+    @POST("v1/me/caregivers/{id}/revoke")
+    suspend fun revokeCaregiver(@Path("id") linkId: String, @Body body: CaregiverRevocationDto): Response<Unit>
+
+    @POST("v1/assignments/{id}/end")
+    suspend fun endAssignment(@Path("id") id: String, @Body body: AssignmentEndDto): Response<Unit>
+
+    @GET("v1/caregiving/patients")
+    suspend fun followedPatients(): FollowedPatientListDto
+
+    @GET("v1/caregiving/alerts")
+    suspend fun followedAlerts(@Query("from") from: String, @Query("limit") limit: Int = 200): CaregivingAlertPageDto
+
+    /** The caregiver stops following. */
+    @DELETE("v1/caregiving/{id}")
+    suspend fun stopFollowing(@Path("id") linkId: String): Response<Unit>
+
+    /** The last 24 hours, by the server's own clock. */
+    @GET("v1/patients/{id}/dashboard")
+    suspend fun patientDashboard(@Path("id") patientId: String, @Query("resolution") resolution: String): PatientDashboardDto
+
+    @GET("v1/patients/{id}/alerts")
+    suspend fun patientAlerts(@Path("id") patientId: String, @Query("from") from: String, @Query("limit") limit: Int = 200): AlertPageDto
+
+    @GET("v1/patients/{id}/reports")
+    suspend fun patientReports(@Path("id") patientId: String, @Query("limit") limit: Int = 20, @Query("cursor") cursor: String? = null): ReportPageDto
+
+    @POST("v1/patients/{id}/reports")
+    suspend fun createPatientReport(@Path("id") patientId: String, @Body body: ReportCreateDto): ClinicalReportDto
+
+    @GET("v1/professional/patients")
+    suspend fun professionalPatients(): ClinicianPatientListDto
+
+    @GET("v1/patients/{id}/clinical-record")
+    suspend fun clinicalRecord(
+        @Path("id") patientId: String,
+        @Query("from") from: String,
+        @Query("to") to: String,
+        @Query("resolution") resolution: String,
+    ): ClinicalRecordDto
 }
