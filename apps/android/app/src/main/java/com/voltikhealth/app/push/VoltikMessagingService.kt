@@ -19,11 +19,34 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeoutOrNull
 
+/** What a push told the open app to ask for again. */
+enum class Pushed { Alerts, CareTeam }
+
+/** What an alert push shows on this phone. [personId]: whose it is, when it is someone the person follows. */
+internal data class PushedAlert(val title: String, val body: String, val loud: Boolean, val personId: String?)
+
+/** The alert in [data], in the app's language; null when the person turned that kind off. The critical ones cannot be turned off. */
+internal fun pushedAlert(data: Map<String, String>, prefs: UserPrefs, title: String, body: String): PushedAlert? {
+    val type = data["alert_type"].orEmpty()
+    // An older server does not say whose alert it is: then it is the person's own.
+    val about = data["patient_id"]?.takeIf { it.isNotBlank() && it != prefs.patientId }
+    val off = if (about != null) type == "predicted_low" && "$about:low" in prefs.followedOff
+    else type == "predicted_low" && !prefs.warnFalling || type == "sensor_disconnected" && !prefs.warnSensor
+    if (off) return null
+    // About someone else the API puts the name first ("Maria Santos: A glicemia está em 52 mg/dL."): it stays, in both languages.
+    val name = if (about == null) "" else body.substringBefore(": ", "").let { if (it.isEmpty()) it else "$it: " }
+    return PushedAlert(
+        alertTitle(type, title), name + alertMessage(type, body.removePrefix(name), own = about == null),
+        // A predicted low comes before the low, often at night: it rings like a critical alert.
+        loud = data["severity"] == "critical" || type == "predicted_low", personId = about,
+    )
+}
+
 /**
  * Receives Firebase Cloud Messaging pushes. The API sends data messages with: type
- * ("alert" or "alert_closed"), alert_id, alert_type, title, body, severity. Data
- * messages always reach this method, also with the app closed, so the app decides
- * how loud to be.
+ * ("alert", "alert_closed" or "care_team_changed"), alert_id, patient_id, alert_type,
+ * title, body, severity. Data messages always reach this method, also with the app
+ * closed, so the app decides how loud to be.
  */
 class VoltikMessagingService : FirebaseMessagingService() {
     override fun onMessageReceived(message: RemoteMessage) {
@@ -35,27 +58,27 @@ class VoltikMessagingService : FirebaseMessagingService() {
         val allowed = runBlocking { withTimeoutOrNull(2_000) { container.session.receivesAlerts() } ?: false }
         if (!allowed) return
         val data = message.data
-        // Someone acknowledged or closed the alert on another phone: take it away here too.
-        if (data["type"] == "alert_closed") {
-            data["alert_id"]?.let { Notifications.cancel(this, it) }
-            return
+        when (data["type"]) {
+            // Who follows whom changed. The app shows it where it matters, without a notification.
+            "care_team_changed" -> return container.onPushed(Pushed.CareTeam)
+            // Someone acknowledged or closed the alert on another phone: take it away here too.
+            "alert_closed" -> {
+                data["alert_id"]?.let { Notifications.cancel(this, it) }
+                return container.onPushed(Pushed.Alerts)
+            }
         }
+        container.onPushed(Pushed.Alerts)
         // The API writes in Portuguese; with the app in English the notification is in English too.
         val chosen = AppCompatDelegate.getApplicationLocales().takeIf { !it.isEmpty }?.get(0) ?: resources.configuration.locales[0]
         AppLanguage.english = chosen?.language == "en"
-        val type = data["alert_type"].orEmpty()
         val prefs = runBlocking { withTimeoutOrNull(1_000) { container.session.prefs.first() } } ?: UserPrefs()
-        // Turned off by the person ("Avisos"). The alert is still in the app; the critical ones cannot be turned off.
-        if (type == "predicted_low" && !prefs.warnFalling || type == "sensor_disconnected" && !prefs.warnSensor) return
         val title = data["title"] ?: message.notification?.title ?: return
-        val body = data["body"] ?: message.notification?.body ?: ""
-        val id = data["alert_id"] ?: message.messageId ?: title
-        // A predicted low comes before the low, often at night: it rings like a critical alert.
-        val loud = data["severity"] == "critical" || data["alert_type"] == "predicted_low"
+        // Turned off by the person ("Avisos"): the alert is still in the app.
+        val alert = pushedAlert(data, prefs, title, data["body"] ?: message.notification?.body ?: "") ?: return
         val hour = LocalTime.now(container.clock).hour
         Notifications.showAlert(
-            this, id, prefs.units.glucose.inText(alertTitle(type, title)), prefs.units.glucose.inText(alertMessage(type, body)), critical = loud,
-            hideOnLockScreen = prefs.hideOnLockScreen, quiet = prefs.quietNights && (hour >= 23 || hour < 7),
+            this, data["alert_id"] ?: message.messageId ?: title, prefs.units.glucose.inText(alert.title), prefs.units.glucose.inText(alert.body), critical = alert.loud,
+            hideOnLockScreen = prefs.hideOnLockScreen, quiet = prefs.quietNights && (hour >= 23 || hour < 7), personId = alert.personId,
         )
     }
 

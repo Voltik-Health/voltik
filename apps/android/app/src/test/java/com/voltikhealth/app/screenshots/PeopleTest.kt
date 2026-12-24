@@ -4,6 +4,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
@@ -40,6 +41,7 @@ import com.voltikhealth.app.domain.JoinedPatient
 import com.voltikhealth.app.domain.LastValue
 import com.voltikhealth.app.domain.PatientSummary
 import com.voltikhealth.app.domain.PlanSource
+import com.voltikhealth.app.domain.ProfileType
 import com.voltikhealth.app.domain.Role
 import com.voltikhealth.app.domain.SavedContact
 import com.voltikhealth.app.domain.Subscription
@@ -53,6 +55,7 @@ import com.voltikhealth.app.ui.root.FollowedPersonRoute
 import com.voltikhealth.app.ui.root.JoinRoute
 import com.voltikhealth.app.ui.root.NewReportRoute
 import com.voltikhealth.app.ui.root.PatientFileRoute
+import com.voltikhealth.app.ui.root.RootActions
 import com.voltikhealth.app.ui.root.RootState
 import com.voltikhealth.app.ui.root.SubscriptionRoute
 import com.voltikhealth.app.ui.theme.ThemeMode
@@ -76,10 +79,20 @@ abstract class PeopleShots : ShotsBase() {
     protected val sent = mutableListOf<String>()
     protected var prefs by mutableStateOf(UserPrefs())
 
-    protected fun open(role: Role, start: Any?, online: Boolean = true, fontScale: Float = 1f, theme: ThemeMode = ThemeMode.Light, change: (Repositories) -> Repositories = { it }) {
-        val ready = RootState.Ready(data.user, if (role == Role.Patient) data.patient else null, role, SessionMode.Api, change(demo))
-        set(theme, fontScale) { AppShell(ready, NoRoot, FIXED_CLOCK, online, theme, start, alerts = false, prefs = prefs, onPrefs = { prefs = it(prefs) }) }
+    /** The app as [role]. [also]: the other profiles of the account; with the patient's, their own values and alerts are there too. */
+    protected fun open(
+        role: Role, start: Any?, online: Boolean = true, fontScale: Float = 1f, theme: ThemeMode = ThemeMode.Light,
+        also: Set<Role> = emptySet(), root: RootActions = NoRoot, alerts: Boolean = false, change: (Repositories) -> Repositories = { it },
+    ) {
+        val ready = ready(role, also, change)
+        set(theme, fontScale) { AppShell(ready, root, FIXED_CLOCK, online, theme, start, alerts, prefs = prefs, onPrefs = { prefs = it(prefs) }) }
         compose.waitForIdle()
+    }
+
+    protected fun ready(role: Role, also: Set<Role> = emptySet(), change: (Repositories) -> Repositories = { it }): RootState.Ready {
+        val roles = also + role
+        val types = roles.map { when (it) { Role.Patient -> ProfileType.Patient; Role.Caregiver -> ProfileType.Caregiver; Role.Professional -> ProfileType.HealthProfessional } }
+        return RootState.Ready(data.user.copy(profileTypes = types.toSet()), data.patient.takeIf { Role.Patient in roles }, role, SessionMode.Api, change(demo))
     }
 
     protected fun tap(text: String) = compose.onAllNodesWithText(text).onFirst().performScrollTo().performClick().also { compose.waitForIdle() }
@@ -443,7 +456,7 @@ class FollowingTest : PeopleShots() {
 
     // ---------- the code ----------
 
-    private fun join(role: Role, answer: (String) -> Result<JoinedPatient>) = open(role, JoinRoute) { r ->
+    private fun join(role: Role, answer: (String) -> Result<JoinedPatient>) = open(role, JoinRoute()) { r ->
         r.copy(account = object : AccountRepository by r.account { override suspend fun acceptInvite(code: String) = answer(code).also { sent += code } })
     }
 
@@ -465,6 +478,36 @@ class FollowingTest : PeopleShots() {
         type("Escreva o código que a pessoa lhe enviou", "K7MQ2XRP")
         press("Continuar")
         waitFor("Já está a acompanhar Ana Sousa")
+    }
+
+    // ---------- large letters: nothing is cut in two to keep what is at its right ----------
+
+    private fun at(text: String) = compose.onAllNodesWithText(text, useUnmergedTree = true).onFirst().getUnclippedBoundsInRoot()
+
+    @Test fun `the value is beside the name, and the buttons beside each other`() {
+        open(Role.Caregiver, null)
+        assertTrue(at("112").top < at("Atualizado há 1 min").top)
+        assertEquals(at("Ligar").top, at("Mensagem").top)
+    }
+
+    @Test fun `with large letters the value goes under the name, and the buttons under each other`() {
+        open(Role.Caregiver, null, fontScale = 2f)
+        assertTrue(at("112").top >= at("Atualizado há 1 min").bottom)
+        assertTrue(at("Mensagem").top > at("Ligar").bottom)
+        shot("people_family_200")
+    }
+
+    @Test fun `with large letters the list of patients keeps its names whole`() {
+        open(Role.Professional, null, fontScale = 2f)
+        assertTrue(at("64%").top >= at("Rui Carvalho").bottom)
+        assertTrue(at("Quem precisa primeiro").top >= at("Últimos 14 dias").bottom)
+        shot("people_pro_patients_200")
+    }
+
+    @Test fun `with large letters the last value of a patient stays in one line`() {
+        open(Role.Professional, PatientFileRoute("rui"), fontScale = 2f)
+        assertTrue(at("Dados desatualizados").top >= at("74\u00A0mg/dL").bottom)
+        shot("people_pro_file_200")
     }
 
     // ---------- health professional ----------

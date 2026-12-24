@@ -49,8 +49,10 @@ import com.voltikhealth.app.ui.common.firstName
 import com.voltikhealth.app.ui.common.rememberCanNotify
 import com.voltikhealth.app.ui.icons.VoltikIcons
 import com.voltikhealth.app.ui.kit.Avatar
+import com.voltikhealth.app.ui.kit.Beside
 import com.voltikhealth.app.ui.kit.Body
 import com.voltikhealth.app.ui.kit.BtnVariant
+import com.voltikhealth.app.ui.kit.ButtonRow
 import com.voltikhealth.app.ui.kit.Chip
 import com.voltikhealth.app.ui.kit.ChipKind
 import com.voltikhealth.app.ui.kit.ChipRow
@@ -65,6 +67,7 @@ import com.voltikhealth.app.ui.kit.Load
 import com.voltikhealth.app.ui.kit.Loaded
 import com.voltikhealth.app.ui.kit.LocalToaster
 import com.voltikhealth.app.ui.kit.Muted
+import com.voltikhealth.app.ui.kit.OnOpen
 import com.voltikhealth.app.ui.kit.Page
 import com.voltikhealth.app.ui.kit.RefreshEvery
 import com.voltikhealth.app.ui.kit.ScrollBody
@@ -119,7 +122,7 @@ fun FollowedScreen() {
                 Display(headline(people, now), 24, Modifier.padding(bottom = 14.dp).semantics { heading(); liveRegion = LiveRegionMode.Polite })
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     people.firstWhoNeeds(now).forEach { p -> key(p.id) { PersonCard(p, now) } }
-                    VButton(if (people.isEmpty()) s(R.string.join_title) else s(R.string.follow_more), { env.go(JoinRoute) }, variant = BtnVariant.Soft, full = true, icon = VoltikIcons.Plus)
+                    VButton(if (people.isEmpty()) s(R.string.join_title) else s(R.string.follow_more), { env.go(JoinRoute()) }, variant = BtnVariant.Soft, full = true, icon = VoltikIcons.Plus)
                 }
             }
         }
@@ -154,22 +157,26 @@ private fun PersonCard(p: FollowedPerson, now: Instant) {
         Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).clickable(role = Role.Button) { env.go(FollowedPersonRoute(p.id)) }.semantics(mergeDescendants = true) { }) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Avatar(p.initials, 50.dp)
-                Column(Modifier.weight(1f)) {
+                Beside(
+                    side = {
+                        if (latest != null) Column(horizontalAlignment = Alignment.End) {
+                            Display(
+                                glucoseNumber(latest.valueMgDl), 28,
+                                color = when (status) { GlucoseStatus.InRange -> c.textPrimary; GlucoseStatus.Stale -> c.textMuted; GlucoseStatus.High, GlucoseStatus.CriticalHigh -> c.high.fg; else -> c.low.fg },
+                            )
+                            // The trend of an old value says nothing about now.
+                            if (status != GlucoseStatus.Stale) trendText(latest.trend)?.let { t ->
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) { Icon(trendIcon(latest.trend), null, Modifier.size(15.dp), tint = c.textMuted); Muted(t, size = 14) }
+                            }
+                        }
+                    },
+                    Modifier.weight(1f),
+                ) {
                     Display(p.shortName, 19)
                     if (p.summary.isNotEmpty()) Muted(p.summary)
                     // The chip of an old value says its age already.
                     if (latest != null && status != GlucoseStatus.Stale) Muted(s(R.string.followed_synced, ago(latest.measuredAt, now)), size = 14)
                     else if (!p.seesValues) Muted(s(R.string.can_alerts), size = 14)
-                }
-                if (latest != null) Column(horizontalAlignment = Alignment.End) {
-                    Display(
-                        glucoseNumber(latest.valueMgDl), 28,
-                        color = when (status) { GlucoseStatus.InRange -> c.textPrimary; GlucoseStatus.Stale -> c.textMuted; GlucoseStatus.High, GlucoseStatus.CriticalHigh -> c.high.fg; else -> c.low.fg },
-                    )
-                    // The trend of an old value says nothing about now.
-                    if (status != GlucoseStatus.Stale) trendText(latest.trend)?.let { t ->
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) { Icon(trendIcon(latest.trend), null, Modifier.size(15.dp), tint = c.textMuted); Muted(t, size = 14) }
-                    }
                 }
             }
             ChipRow(Modifier.padding(top = 10.dp)) {
@@ -178,9 +185,9 @@ private fun PersonCard(p: FollowedPerson, now: Instant) {
                 else if (!p.seesValues) Chip(s(R.string.alerts_to_see_none), ChipKind.Plain, icon = VoltikIcons.Check)
             }
         }
-        if (p.phone != null || p.threadId != null) Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            p.phone?.let { VButton(s(R.string.call), { dial(context, it) }, Modifier.weight(1f), small = true, icon = VoltikIcons.Phone) }
-            p.threadId?.let { VButton(s(R.string.pro_message), { env.go(ThreadRoute(it)) }, Modifier.weight(1f), variant = BtnVariant.Soft, small = true, icon = VoltikIcons.Msg) }
+        if (p.phone != null || p.threadId != null) ButtonRow(Modifier.padding(top = 12.dp)) {
+            p.phone?.let { VButton(s(R.string.call), { dial(context, it) }, small = true, icon = VoltikIcons.Phone) }
+            p.threadId?.let { VButton(s(R.string.pro_message), { env.go(ThreadRoute(it)) }, variant = BtnVariant.Soft, small = true, icon = VoltikIcons.Msg) }
         }
     }
 }
@@ -227,7 +234,7 @@ fun CaregiverAlertsScreen() {
             Loaded(load) { (people, alerts) ->
                 if (people.isEmpty()) {
                     Display(s(R.string.family_none), 24, Modifier.padding(bottom = 14.dp).semantics { heading() })
-                    VButton(s(R.string.join_title), { env.go(JoinRoute) }, variant = BtnVariant.Soft, full = true, icon = VoltikIcons.Plus)
+                    VButton(s(R.string.join_title), { env.go(JoinRoute()) }, variant = BtnVariant.Soft, full = true, icon = VoltikIcons.Plus)
                 }
                 val each = alerts.groupBy({ it.personId }, { it.alert })
                 people.sortedWith(compareByDescending<FollowedPerson> { each[it.id].orEmpty().any { a -> a.pending } }.thenByDescending { each[it.id]?.maxOf { a -> a.triggeredAt } ?: Instant.MIN }).forEachIndexed { place, p ->
@@ -262,6 +269,7 @@ fun CaregiverAlertsScreen() {
 @Composable
 fun codeProblem(e: Throwable): String = when {
     e is AppError.Rejected && e.code == "self_link" -> s(R.string.join_own)
+    e is AppError.Rejected && e.code == "document_outdated" -> s(R.string.onboarding_error_outdated)
     e is AppError.Rejected && e.status == TOO_MANY -> s(R.string.join_many)
     e is AppError.Rejected -> s(R.string.join_wrong)
     e is AppError.Offline -> s(R.string.join_offline)
@@ -275,14 +283,17 @@ fun typedCode(typed: String, max: Int): String = typed.uppercase().filter { it.i
 const val INVITE_LENGTH = 8
 const val INVITE_MAX = 20
 
-/** Starts to follow someone with the code they sent: a relative, or a patient for a health professional. */
+/**
+ * Starts to follow someone with the code they sent: a relative, or a patient for a health
+ * professional. [first] was typed at sign-up: it is used once, as soon as this opens.
+ */
 @Composable
-fun JoinScreen() {
+fun JoinScreen(first: String? = null) {
     val env = LocalEnv.current
     val toaster = LocalToaster.current
     val res = LocalResources.current
     val pro = env.role == UserRole.Professional
-    var code by rememberSaveable { mutableStateOf("") }
+    var code by rememberSaveable { mutableStateOf(first.orEmpty()) }
     var problem by remember { mutableStateOf<Throwable?>(null) }
     var busy by remember { mutableStateOf(false) }
     fun join() {
@@ -290,11 +301,12 @@ fun JoinScreen() {
         problem = null
         env.scope.launch {
             env.repos.account.acceptInvite(code)
-                .onSuccess { who -> toaster.show(res.getString(R.string.join_done_name, who.name)); env.changed(); env.back() }
+                .onSuccess { who -> toaster.show(res.getString(R.string.join_done_name, who.name)); env.changed(); env.back(); env.root.joined(who) }
                 .onFailure { problem = it }
             busy = false
         }
     }
+    OnOpen(!first.isNullOrBlank()) { join() }
     Page(if (pro) s(R.string.pro_join) else s(R.string.join_title), { env.back() }, foot = {
         VButton(s(R.string.action_continue), { join() }, enabled = code.count { it.isLetterOrDigit() } >= INVITE_LENGTH, loading = busy, full = true)
     }) {

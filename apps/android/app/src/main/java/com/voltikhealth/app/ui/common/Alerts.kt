@@ -132,9 +132,10 @@ fun AlertSheet(
     onTreated: () -> Unit = onConfirm,
     onFingerstick: () -> Unit = onLogCarbs,
     onPlan: () -> Unit = onDetails,
+    aboutYou: Boolean = false,
 ) {
     if (alert.type == "critical_low") {
-        LowAlert(alert, plan, contact, onTreated, onFingerstick, onDismiss)
+        LowAlert(alert, plan, contact, onTreated, onFingerstick, onDismiss, aboutYou)
         return
     }
     val c = VoltikTheme.colors
@@ -149,6 +150,7 @@ fun AlertSheet(
             ) { Icon(VoltikIcons.Warn, null, Modifier.size(30.dp), tint = if (critical) c.low.fg else c.high.fg) }
             Column(Modifier.weight(1f)) {
                 Display(inUnits(alert.title), 23, Modifier.semantics { heading() })
+                if (aboutYou) Body(s(R.string.alert_about_you), bold = true)
                 Muted(s(R.string.alert_raised_at, timeOf(alert.triggeredAt)))
             }
         }
@@ -174,7 +176,7 @@ fun AlertSheet(
  * on screen. "Já tratei" acknowledges the alert and counts 15 minutes; it logs nothing.
  */
 @Composable
-private fun LowAlert(alert: Alert, plan: List<String>, contact: EmergencyContact?, onTreated: () -> Unit, onFingerstick: () -> Unit, onDismiss: () -> Unit) {
+private fun LowAlert(alert: Alert, plan: List<String>, contact: EmergencyContact?, onTreated: () -> Unit, onFingerstick: () -> Unit, onDismiss: () -> Unit, aboutYou: Boolean) {
     val c = VoltikTheme.colors
     val context = LocalContext.current
     val value = remember(alert.message) { Regex("""\d{2,3}""").find(alert.message)?.value }
@@ -196,6 +198,7 @@ private fun LowAlert(alert: Alert, plan: List<String>, contact: EmergencyContact
                     IconCircle(VoltikIcons.Close, s(R.string.action_close), onDismiss)
                 }
                 if (alert.id == DEMO_LOW) com.voltikhealth.app.ui.kit.Tag(s(R.string.alert_example))
+                if (aboutYou) Body(s(R.string.alert_about_you), size = 19, color = c.low.fg, bold = true)
                 if (value != null) {
                     Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         Display(glucoseNumber(value.toInt()), 76, color = c.low.fg)

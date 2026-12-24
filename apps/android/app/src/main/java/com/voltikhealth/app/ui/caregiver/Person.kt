@@ -21,6 +21,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
@@ -93,6 +94,7 @@ import com.voltikhealth.app.ui.kit.s
 import com.voltikhealth.app.ui.kit.timeOf
 import com.voltikhealth.app.ui.patient.AskDialog
 import com.voltikhealth.app.ui.patient.HEART_RATE_HOURS
+import com.voltikhealth.app.ui.patient.LARGE_TEXT
 import com.voltikhealth.app.ui.patient.REFRESH_MS
 import com.voltikhealth.app.ui.patient.mealIcon
 import com.voltikhealth.app.ui.patient.mealName
@@ -322,15 +324,18 @@ private const val OPEN_FIRST = 3
 @Composable
 private fun Records(records: List<DayRecord>) {
     var all by rememberSaveable { mutableStateOf(false) }
+    val large = LocalDensity.current.fontScale > LARGE_TEXT
+    // Large letters need the room of the icon: "Pequeno-almoço" must not be cut in two.
+    fun lead(icon: ImageVector): (@Composable () -> Unit)? = if (large) null else ({ LeadIcon(icon) })
     Column {
         Sect(s(R.string.person_records), top = 10.dp)
         VList(empty = { ListEmpty(s(R.string.person_records_none)) }) {
             (if (all) records else records.take(RECORDS_FIRST)).forEach { r ->
                 row {
                     when (r) {
-                        is DayRecord.Meal -> Li(mealName(r.slot), listOf(timeOf(r.at), r.items.joinToString(", ") { it.foodName }).filter { it.isNotBlank() }.joinToString("\n"), lead = { LeadIcon(mealIcon(r.slot)) }, value = "${num(r.items.sumOf { it.carbs })} g")
-                        is DayRecord.Insulin -> Li(if (r.dose.kind == InsulinKind.Rapid) s(R.string.insulin_rapid_name) else s(R.string.insulin_long_name), timeOf(r.at), lead = { LeadIcon(VoltikIcons.Syringe) }, value = "${num(r.dose.units)} U")
-                        is DayRecord.Activity -> Li(r.activity.name, timeOf(r.at), lead = { LeadIcon(VoltikIcons.Run) }, value = "${r.activity.minutes} min")
+                        is DayRecord.Meal -> Li(mealName(r.slot), listOf(timeOf(r.at), r.items.joinToString(", ") { it.foodName }).filter { it.isNotBlank() }.joinToString("\n"), lead = lead(mealIcon(r.slot)), value = "${num(r.items.sumOf { it.carbs })} g")
+                        is DayRecord.Insulin -> Li(if (r.dose.kind == InsulinKind.Rapid) s(R.string.insulin_rapid_name) else s(R.string.insulin_long_name), timeOf(r.at), lead = lead(VoltikIcons.Syringe), value = "${num(r.dose.units)} U")
+                        is DayRecord.Activity -> Li(r.activity.name, timeOf(r.at), lead = lead(VoltikIcons.Run), value = "${r.activity.minutes} min")
                     }
                 }
             }
@@ -363,7 +368,7 @@ private fun Leave(person: FollowedPerson) {
             asking = false
             env.scope.launch {
                 env.repos.caregiver.leave(person)
-                    .onSuccess { toaster.show(res.getString(R.string.follow_stopped, person.shortName)); env.changed(); env.back() }
+                    .onSuccess { toaster.show(res.getString(R.string.follow_stopped, person.shortName)); env.changed(); env.back(); env.root.refreshAccount() }
                     .onFailure { toaster.show(res.getString(R.string.action_failed)) }
             }
         }, variant = BtnVariant.Danger, full = true)

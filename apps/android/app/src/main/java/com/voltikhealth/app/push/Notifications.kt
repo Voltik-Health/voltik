@@ -18,6 +18,9 @@ import androidx.core.content.ContextCompat
 import com.voltikhealth.app.MainActivity
 import com.voltikhealth.app.R
 
+/** A notification that was tapped. [personId]: who it is about, when it is someone the person follows. */
+data class OpenAlert(val alertId: String, val personId: String? = null)
+
 /**
  * The two notification channels. People can mute "Outros avisos" and keep
  * "Alertas críticos" (very low glucose, predicted lows) loud.
@@ -41,6 +44,7 @@ object Notifications {
     /** "Ouvir o som do alerta": shown only by the person, to hear it. */
     const val TEST_ID = "test"
     const val EXTRA_ALERT_ID = "voltik_alert_id"
+    private const val EXTRA_PERSON_ID = "voltik_person_id"
 
     /**
      * Creates the channels, or refreshes them. Called at start-up and whenever the
@@ -93,17 +97,22 @@ object Notifications {
         Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
 
     /**
-     * Shows an alert from a push message. Tapping it opens the app on the alerts
-     * screen; "Confirmar" acknowledges it without opening the app ([AlertActionReceiver]),
-     * so the SMS escalation to caregivers (from minute 3) stops.
+     * Shows an alert from a push message. Tapping it opens the app on the alerts, or on
+     * [personId] when it is about someone the person follows; "Confirmar" acknowledges it
+     * without opening the app ([AlertActionReceiver]), so the SMS escalation to caregivers
+     * (from minute 3) stops.
      */
-    fun showAlert(context: Context, id: String, title: String, body: String, critical: Boolean, hideOnLockScreen: Boolean = true, quiet: Boolean = false) {
+    fun showAlert(
+        context: Context, id: String, title: String, body: String, critical: Boolean, hideOnLockScreen: Boolean = true, quiet: Boolean = false,
+        personId: String? = null,
+    ) {
         if (!canPost(context)) return
         val channel = if (critical) CHANNEL_CRITICAL else CHANNEL_OTHER
         val open = PendingIntent.getActivity(
             context, id.hashCode(),
             Intent(context, MainActivity::class.java)
                 .putExtra(EXTRA_ALERT_ID, id)
+                .putExtra(EXTRA_PERSON_ID, personId)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
@@ -162,6 +171,15 @@ object Notifications {
     fun clearAll(context: Context) {
         cancelRecheck(context)
         NotificationManagerCompat.from(context).cancelAll()
+    }
+
+    /** The alert whose notification opened the app, once: [intent] stays with the activity when Android rebuilds it. */
+    fun tapped(intent: Intent?): OpenAlert? {
+        val id = intent?.getStringExtra(EXTRA_ALERT_ID)?.ifBlank { null } ?: return null
+        return OpenAlert(id, intent.getStringExtra(EXTRA_PERSON_ID)?.ifBlank { null }).also {
+            intent.removeExtra(EXTRA_ALERT_ID)
+            intent.removeExtra(EXTRA_PERSON_ID)
+        }
     }
 
     private fun recheckIntent(context: Context): PendingIntent = PendingIntent.getBroadcast(

@@ -18,9 +18,11 @@ enum class Role { Patient, Caregiver, Professional }
 /** The person shown in the header and on the profile card. */
 data class Person(val name: String, val initials: String, val subtitle: String)
 
-/** Titles do not count: "Dra. Ana Ribeiro" is AR. */
+private val TITLES = setOf("Dr", "Dra", "Enf.ª", "Nurse")
+
+/** Titles do not count: "Dra. Ana Ribeiro" and "Dr Ana Ribeiro" are AR. */
 fun initialsOf(name: String): String =
-    name.split(' ').filter { it.isNotBlank() && it.first().isUpperCase() && !it.endsWith('.') }.let { parts ->
+    name.split(' ').filter { it.isNotBlank() && it.first().isUpperCase() && !it.endsWith('.') && it !in TITLES }.let { parts ->
         when {
             parts.isEmpty() -> name.take(2).uppercase()
             parts.size == 1 -> parts[0].take(2).uppercase()
@@ -212,7 +214,7 @@ data class AlertItem(val whenLabel: String?, val title: String, val detail: Stri
 // ---------- doctor ----------
 
 data class Professional(val name: String, val specialty: String) {
-    val initials: String get() = initialsOf(name.removePrefix("Dra. ").removePrefix("Dr. ").removePrefix("Dr ").removePrefix("Enf.ª ").removePrefix("Nurse "))
+    val initials: String get() = initialsOf(name)
 }
 
 data class Appointment(val id: String, val professional: Professional, val at: Instant, val reason: String? = null) {

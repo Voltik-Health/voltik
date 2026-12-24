@@ -188,4 +188,6 @@ fun FollowedDay.forecastAt(now: Instant): Prediction? {
 data class FollowedAlert(val personId: String, val personName: String, val alert: Alert)
 
 /** What a code opened: whose data, and as what. */
-data class JoinedPatient(val patientId: String, val name: String, val kind: InviteKind, val permission: CarePermission?)
+data class JoinedPatient(val patientId: String, val name: String, val kind: InviteKind, val permission: CarePermission?) {
+    val role: Role get() = if (kind == InviteKind.Professional) Role.Professional else Role.Caregiver
+}

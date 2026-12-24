@@ -61,7 +61,6 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -78,6 +77,8 @@ import com.voltikhealth.app.domain.Caregiver
 import com.voltikhealth.app.domain.Patient
 import com.voltikhealth.app.domain.Professional
 import com.voltikhealth.app.domain.Role as UserRole
+import com.voltikhealth.app.ui.caregiver.INVITE_MAX
+import com.voltikhealth.app.ui.caregiver.typedCode
 import com.voltikhealth.app.ui.common.LanguageChoice
 import com.voltikhealth.app.ui.icons.VoltikIcons
 import com.voltikhealth.app.ui.icons.VoltikLogo
@@ -88,7 +89,6 @@ import com.voltikhealth.app.ui.kit.Display
 import com.voltikhealth.app.ui.kit.Field
 import com.voltikhealth.app.ui.kit.Gap
 import com.voltikhealth.app.ui.kit.IconBadge
-import com.voltikhealth.app.ui.kit.LocalToaster
 import com.voltikhealth.app.ui.kit.Muted
 import com.voltikhealth.app.ui.kit.Note
 import com.voltikhealth.app.ui.kit.Sheet
@@ -96,7 +96,9 @@ import com.voltikhealth.app.ui.kit.VButton
 import com.voltikhealth.app.ui.kit.VCard
 import com.voltikhealth.app.ui.kit.richText
 import com.voltikhealth.app.ui.kit.s
+import com.voltikhealth.app.ui.patient.COMPANY_CODE_MAX
 import com.voltikhealth.app.ui.root.Notice
+import com.voltikhealth.app.ui.root.SignupChoice
 import com.voltikhealth.app.ui.theme.Brand
 import com.voltikhealth.app.ui.theme.Manrope
 import com.voltikhealth.app.ui.theme.VoltikTheme
@@ -138,15 +140,13 @@ fun SplashScreen() {
 /** The same four providers as the website (ADR 0005: external sign-in only). */
 private enum class Provider { Google, Microsoft, Apple, Facebook }
 
-/** Sign-up profiles, as on the website's /registar (apps/web/src/features/auth/roles.ts). */
-private enum class SignupRole(val demo: UserRole) { Patient(UserRole.Patient), Caregiver(UserRole.Caregiver), Professional(UserRole.Professional) }
-
 /**
  * "Entrar na Voltik" and "Criar conta", with the same choices and words as the website's
- * /entrar and /registar: three profiles, the code each one may have, the professional's
- * licence details, and only external accounts (no passwords). Google and Microsoft work;
- * the other providers say they are not available yet, as on the website. The staging app also
- * offers the prototype's example data, as any of the five profiles.
+ * /entrar and /registar: three profiles, the code a patient or a caregiver may have, how a
+ * professional is activated, and only external accounts (no passwords). Google and Microsoft
+ * work; the other providers say they are not available yet, as on the website. The staging app
+ * also offers the prototype's example data, as any of the three profiles. [onChoice] says what
+ * the account is for, before the provider answers; null in "Entrar".
  */
 @Composable
 fun SignInScreen(
@@ -154,15 +154,12 @@ fun SignInScreen(
     onGoogleToken: suspend (String) -> Result<Unit>,
     onMicrosoftToken: suspend (String) -> Result<Unit>,
     onDemo: (UserRole) -> Unit,
+    onChoice: (SignupChoice?) -> Unit = {},
 ) {
     var register by rememberSaveable { mutableStateOf(false) }
     var demoRole by rememberSaveable { mutableStateOf(UserRole.Patient) }
-    var role by rememberSaveable { mutableStateOf(SignupRole.Patient) }
+    var role by rememberSaveable { mutableStateOf(UserRole.Patient) }
     var code by rememberSaveable { mutableStateOf("") }
-    var proName by rememberSaveable { mutableStateOf("") }
-    var licence by rememberSaveable { mutableStateOf("") }
-    var specialty by rememberSaveable { mutableStateOf("") }
-    var workplace by rememberSaveable { mutableStateOf("") }
     var language by rememberSaveable { mutableStateOf(false) }
     var busy by remember { mutableStateOf<Provider?>(null) }
     var status by remember { mutableStateOf<String?>(null) }
@@ -170,18 +167,14 @@ fun SignInScreen(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val uri = LocalUriHandler.current
-    val toaster = LocalToaster.current
     val unavailableSignup = stringResource(R.string.auth_unavailable_signup)
     val unavailableSignin = stringResource(R.string.auth_unavailable_signin)
-    val roleSoon = stringResource(R.string.register_role_soon)
-    val codeLater = stringResource(R.string.register_code_later)
     val texts = SignInTexts.current()
 
     BackHandler(register) { register = false; status = null; problem = null }
 
     fun finish(result: Result<Unit>) {
         result.onFailure { e -> problem = texts.forError(e) }
-        result.onSuccess { if (register && code.isNotBlank()) toaster.show(codeLater) }
         busy = null
     }
 
@@ -199,9 +192,9 @@ fun SignInScreen(
             status = (if (register) unavailableSignup else unavailableSignin).format(provider.name)
             return
         }
-        if (register && role != SignupRole.Patient) { status = roleSoon; return }
         status = null
         busy = provider
+        onChoice(if (register) SignupChoice(role, code.trim()) else null)
         if (provider == Provider.Microsoft) {
             microsoft.request().fold(microsoftPage::launch) { finish(Result.failure(it)) }
         } else {
@@ -246,40 +239,26 @@ fun SignInScreen(
 
                 Body(stringResource(R.string.register_subtitle), Modifier.padding(bottom = 10.dp), size = 18, bold = true)
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(bottom = 14.dp)) {
-                    SignupRole.entries.forEach { r ->
-                        ChoiceCard(role == r, { role = r; status = null; code = "" }) {
-                            IconBadge(roleIcon(r), size = 48.dp, iconSize = 26.dp)
-                            Column {
-                                Body(stringResource(roleTitle(r)), size = 18, bold = true)
-                                Muted(stringResource(roleSummary(r)))
-                            }
-                        }
-                    }
+                    UserRole.entries.forEach { r -> RoleCard(r, role == r) { role = r; status = null; code = "" } }
                 }
                 RoleDetails(role)
                 when (role) {
-                    SignupRole.Patient -> Field(stringResource(R.string.register_code), code, { code = it.uppercase().take(12) }, placeholder = stringResource(R.string.register_code_hint), hint = stringResource(R.string.register_code_why))
-                    SignupRole.Caregiver -> Field(stringResource(R.string.register_invite), code, { code = it.uppercase().take(12) }, placeholder = stringResource(R.string.register_invite_hint), hint = stringResource(R.string.register_invite_why))
-                    SignupRole.Professional -> {
-                        Field(stringResource(R.string.pro_name), proName, { proName = it.take(80) }, placeholder = stringResource(R.string.pro_name_hint))
-                        Field(stringResource(R.string.pro_licence), licence, { licence = it.filter(Char::isDigit).take(10) }, placeholder = "12345", keyboard = KeyboardType.Number, hint = stringResource(R.string.pro_licence_why))
-                        Field(stringResource(R.string.pro_specialty), specialty, { specialty = it.take(60) }, placeholder = stringResource(R.string.pro_specialty_hint))
-                        Field(stringResource(R.string.pro_workplace), workplace, { workplace = it.take(80) }, placeholder = stringResource(R.string.pro_workplace_hint))
-                        Note(VoltikIcons.Shield, stringResource(R.string.pro_verify), Modifier.padding(bottom = 14.dp))
-                    }
+                    UserRole.Patient -> Field(stringResource(R.string.register_code), code, { code = typedCode(it, COMPANY_CODE_MAX) }, placeholder = stringResource(R.string.register_code_hint), hint = stringResource(R.string.register_code_why))
+                    UserRole.Caregiver -> Field(stringResource(R.string.register_invite), code, { code = typedCode(it, INVITE_MAX) }, placeholder = stringResource(R.string.register_invite_hint), hint = stringResource(R.string.register_invite_why))
+                    UserRole.Professional -> Note(VoltikIcons.Shield, stringResource(R.string.pro_activation_signup, VOLTIK_EMAIL), Modifier.padding(bottom = 14.dp))
                 }
                 Body(stringResource(R.string.auth_providers_signup), Modifier.padding(bottom = 10.dp), size = 16, bold = true)
                 SocialButtons(busy, ::signIn)
                 AuthStatus(status, problem)
                 if (BuildConfig.DEMO_ALLOWED) {
-                    VButton(stringResource(R.string.demo_enter), { onDemo(role.demo) }, Modifier.padding(top = 12.dp), variant = BtnVariant.Soft, full = true, icon = VoltikIcons.Users)
+                    VButton(stringResource(R.string.demo_enter), { onDemo(role) }, Modifier.padding(top = 12.dp), variant = BtnVariant.Soft, full = true, icon = VoltikIcons.Users)
                 }
                 SwitchLine(stringResource(R.string.auth_have_account), stringResource(R.string.auth_sign_in)) { register = false; status = null; problem = null }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
                     Muted(stringResource(R.string.auth_business_ask), size = 15)
                     VButton(stringResource(R.string.auth_business_link), { uri.openUri(BuildConfig.WEB_BASE_URL + "empresas") }, variant = BtnVariant.Ghost, small = true)
                 }
-                Legal { uri.openUri(BuildConfig.WEB_BASE_URL + it) }
+                Legal(stringResource(R.string.auth_legal))
                 CareCircle()
             }
             Gap(24.dp)
@@ -306,33 +285,39 @@ private fun AuthStatus(status: String?, problem: Pair<String, String>?) {
     problem?.let { (t, b) -> Note(VoltikIcons.Warn, "**$t** $b", Modifier.padding(top = 14.dp), risk = true) }
 }
 
-private fun roleIcon(r: SignupRole) = when (r) {
-    SignupRole.Patient -> VoltikIcons.Heart
-    SignupRole.Caregiver -> VoltikIcons.Users
-    SignupRole.Professional -> VoltikIcons.Doctor
+/** One of the three answers to "Como vai usar a Voltik?". */
+@Composable
+internal fun RoleCard(r: UserRole, selected: Boolean, onClick: () -> Unit) = ChoiceCard(selected, onClick) {
+    IconBadge(roleIcon(r), size = 48.dp, iconSize = 26.dp)
+    Column {
+        Body(roleName(r), size = 18, bold = true)
+        Muted(
+            stringResource(
+                when (r) {
+                    UserRole.Patient -> R.string.signup_patient_summary
+                    UserRole.Caregiver -> R.string.signup_caregiver_summary
+                    UserRole.Professional -> R.string.signup_professional_summary
+                },
+            ),
+        )
+    }
 }
 
-private fun roleTitle(r: SignupRole) = when (r) {
-    SignupRole.Patient -> R.string.signup_patient_title
-    SignupRole.Caregiver -> R.string.signup_caregiver_title
-    SignupRole.Professional -> R.string.signup_professional_title
-}
-
-private fun roleSummary(r: SignupRole) = when (r) {
-    SignupRole.Patient -> R.string.signup_patient_summary
-    SignupRole.Caregiver -> R.string.signup_caregiver_summary
-    SignupRole.Professional -> R.string.signup_professional_summary
+internal fun roleIcon(r: UserRole) = when (r) {
+    UserRole.Patient -> VoltikIcons.Heart
+    UserRole.Caregiver -> VoltikIcons.Users
+    UserRole.Professional -> VoltikIcons.Doctor
 }
 
 /** "Com esta conta:" and what the chosen profile can do. */
 @Composable
-private fun RoleDetails(r: SignupRole) {
+private fun RoleDetails(r: UserRole) {
     val c = VoltikTheme.colors
     val items = stringArrayResource(
         when (r) {
-            SignupRole.Patient -> R.array.signup_patient_details
-            SignupRole.Caregiver -> R.array.signup_caregiver_details
-            SignupRole.Professional -> R.array.signup_professional_details
+            UserRole.Patient -> R.array.signup_patient_details
+            UserRole.Caregiver -> R.array.signup_caregiver_details
+            UserRole.Professional -> R.array.signup_professional_details
         },
     )
     VCard(Modifier.padding(bottom = 14.dp), color = c.background) {
@@ -346,14 +331,15 @@ private fun RoleDetails(r: SignupRole) {
     }
 }
 
-/** "Ao criar conta, aceita os Termos e condições e a Política de privacidade." */
+/** [text], "Ao criar conta, aceita os termos e a política de privacidade:", and where to read them. */
 @Composable
-private fun Legal(open: (String) -> Unit) {
+internal fun Legal(text: String) {
+    val uri = LocalUriHandler.current
     Column(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Muted(stringResource(R.string.auth_legal), size = 14)
+        Muted(text, size = 14)
         Row {
-            VButton(stringResource(R.string.auth_terms), { open("termos") }, variant = BtnVariant.Ghost, small = true)
-            VButton(stringResource(R.string.auth_privacy), { open("privacidade") }, variant = BtnVariant.Ghost, small = true)
+            VButton(stringResource(R.string.auth_terms), { uri.openUri(BuildConfig.WEB_BASE_URL + "termos") }, variant = BtnVariant.Ghost, small = true)
+            VButton(stringResource(R.string.auth_privacy), { uri.openUri(BuildConfig.WEB_BASE_URL + "privacidade") }, variant = BtnVariant.Ghost, small = true)
         }
     }
 }

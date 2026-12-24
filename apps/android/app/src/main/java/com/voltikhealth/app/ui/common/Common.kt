@@ -79,6 +79,7 @@ import com.voltikhealth.app.domain.WeightUnit
 import com.voltikhealth.app.domain.number
 import com.voltikhealth.app.domain.text
 import com.voltikhealth.app.push.Notifications
+import com.voltikhealth.app.ui.auth.roleIcon
 import com.voltikhealth.app.ui.icons.IrisMark
 import com.voltikhealth.app.ui.icons.VoltikIcons
 import com.voltikhealth.app.ui.kit.Avatar
@@ -547,7 +548,11 @@ fun SimpleProfileScreen() {
                 if (followed.size > 1) s(R.string.cares_for, followed.size) else if (followed.size == 1) s(R.string.cares_for_one) else p.subtitle,
                 navy = env.role == UserRole.Professional,
             )
-            VList(Modifier.padding(top = 14.dp)) { personalRow(env) }
+            VList(Modifier.padding(top = 14.dp)) {
+                personalRow(env)
+                switchRow(env)
+                if (!env.isDemo && env.patient == null) row { Li(s(R.string.also_patient), s(R.string.also_patient_sub), lead = { LeadIcon(VoltikIcons.Drop) }, onClick = { env.root.startPatientProfile() }) }
+            }
             if (followed.isNotEmpty()) {
                 com.voltikhealth.app.ui.kit.Sect(s(R.string.warnings_per_person))
                 VList { followed.forEach { f -> row { Li(f.shortName, lead = { Avatar(f.initials, 40.dp) }, onClick = { env.go(PersonWarningsRoute(f.id)) }) } } }
@@ -558,6 +563,30 @@ fun SimpleProfileScreen() {
         }
     }
 }
+
+/** "Mudar de perfil", for who has more than one: the person's own values, whoever they follow, or their patients (UC007). */
+fun VListScope.switchRow(env: AppEnv) {
+    if (env.ready.roles.size < 2) return
+    row {
+        var choosing by remember { mutableStateOf(false) }
+        Li(s(R.string.switch_profile), s(R.string.switch_now, roleOpens(env.role)), lead = { LeadIcon(VoltikIcons.Refresh) }, onClick = { choosing = true })
+        if (choosing) Sheet({ choosing = false }, s(R.string.switch_profile)) {
+            VList(Modifier.padding(top = 6.dp, bottom = 12.dp)) {
+                env.ready.roles.forEach { r -> row { RadioRow(roleOpens(r), selected = r == env.role, icon = roleIcon(r)) { choosing = false; if (r != env.role) env.root.switchRole(r) } } }
+            }
+        }
+    }
+}
+
+/** What a profile shows, said by who has it: "Os meus valores". */
+@Composable
+fun roleOpens(r: UserRole): String = s(
+    when (r) {
+        UserRole.Patient -> R.string.opens_patient
+        UserRole.Caregiver -> R.string.opens_caregiver
+        UserRole.Professional -> R.string.opens_professional
+    },
+)
 
 /** A horizontally scrolling row of suggestion chips (Iris). */
 @Composable

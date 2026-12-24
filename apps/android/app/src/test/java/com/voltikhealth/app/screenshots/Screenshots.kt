@@ -91,6 +91,11 @@ internal object NoRoot : RootActions {
     override suspend fun deleteAccount() = Result.success(Unit)
     override fun patientUpdated(patient: Patient) = Unit
     override fun profileUpdated(user: com.voltikhealth.app.domain.User, patient: com.voltikhealth.app.domain.Patient?) = Unit
+    override fun switchRole(role: Role, open: Any?, remember: Boolean) = Unit
+    override fun startPatientProfile() = Unit
+    override fun joined(who: com.voltikhealth.app.domain.JoinedPatient) = Unit
+    override fun refreshAccount() = Unit
+    override fun opened() = Unit
 }
 
 /** Renders the real app shell over the example data, opened on [start]. */
@@ -415,7 +420,7 @@ class EnglishOnly(private val name: String, private val role: Role, private val 
             Triple("contacts", Role.Patient, EmergencyRoute), Triple("access", Role.Patient, CaregiversRoute), Triple("warnings", Role.Patient, WarningsRoute),
             Triple("look", Role.Patient, LookRoute), Triple("language", Role.Patient, LanguageRoute), Triple("devices", Role.Patient, DevicesRoute), Triple("subscription", Role.Patient, SubscriptionRoute()),
             Triple("family", Role.Caregiver, null), Triple("person", Role.Caregiver, FollowedPersonRoute("maria")), Triple("family_alerts", Role.Caregiver, CaregiverAlertsRoute),
-            Triple("family_messages", Role.Caregiver, MessagesRoute), Triple("join", Role.Caregiver, JoinRoute), Triple("person_warnings", Role.Caregiver, PersonWarningsRoute("maria")),
+            Triple("family_messages", Role.Caregiver, MessagesRoute), Triple("join", Role.Caregiver, JoinRoute()), Triple("person_warnings", Role.Caregiver, PersonWarningsRoute("maria")),
             Triple("patients", Role.Professional, null), Triple("file", Role.Professional, PatientFileRoute("manuel")), Triple("agenda", Role.Professional, AgendaRoute), Triple("availability", Role.Professional, AvailabilityRoute), Triple("move_visit", Role.Professional, MoveVisitRoute("v4", day)),
             Triple("file_report", Role.Professional, ReportRoute("made:rui:${day - 14}:${day - 1}", true, "rui")), Triple("move_book", Role.Patient, BookRoute(move = "a1")),
             Triple("pro_messages", Role.Professional, MessagesRoute), Triple("pro_profile", Role.Professional, SimpleProfileRoute),

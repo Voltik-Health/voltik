@@ -46,6 +46,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.currentCompositeKeyHash
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
@@ -269,6 +270,13 @@ fun ErrorState(error: Throwable, onRetry: () -> Unit, modifier: Modifier = Modif
     }
 }
 
+/** Does [action] by itself when the screen opens, if [wanted]; not again when Android rebuilds the screen. */
+@Composable
+fun OnOpen(wanted: Boolean, action: () -> Unit) {
+    var done by rememberSaveable { mutableStateOf(!wanted) }
+    LaunchedEffect(Unit) { if (!done) { done = true; action() } }
+}
+
 /**
  * A short message at the bottom of the screen (the prototype's .toast). With an [Toaster.show]
  * action ("Anular") it stays 6 seconds, so there is time to read it and undo.
@@ -277,6 +285,8 @@ class Toaster {
     internal var message by mutableStateOf<String?>(null)
     internal var action by mutableStateOf<Pair<String, () -> Unit>?>(null)
     internal var serial by mutableIntStateOf(0)
+    /** Nobody had the time to read it yet. When the profile changes the message goes on there, and an old one does not come back. */
+    internal var unread = false
     /** The height of the buttons at the bottom of the screen: a message goes above them, never over them. */
     internal val feet = mutableStateMapOf<Any, Dp>()
     internal val footHeight: Dp get() = feet.values.maxOrNull() ?: 0.dp
@@ -284,6 +294,7 @@ class Toaster {
     fun show(text: String, actionLabel: String?, onAction: (() -> Unit)?) {
         message = text
         action = if (actionLabel != null && onAction != null) actionLabel to onAction else null
+        unread = true
         serial++
     }
 }
@@ -297,10 +308,11 @@ fun ToastHost(toaster: Toaster, bottom: androidx.compose.ui.unit.Dp, content: @C
             content()
             var visible by remember { mutableStateOf(false) }
             LaunchedEffect(toaster.serial) {
-                if (toaster.message != null) {
+                if (toaster.unread) {
                     visible = true
                     delay(if (toaster.action != null) 10_000 else 2600)
                     visible = false
+                    toaster.unread = false
                 }
             }
             val c = VoltikTheme.colors

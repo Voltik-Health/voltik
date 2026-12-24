@@ -391,7 +391,7 @@ data class CompanyLicenseDto(
 )
 
 @Serializable
-data class SubscriptionSummaryDto(val status: String, @SerialName("end_at") val endAt: String? = null)
+data class SubscriptionSummaryDto(@SerialName("plan_code") val planCode: String? = null, val status: String, @SerialName("end_at") val endAt: String? = null)
 
 @Serializable
 data class LicenseDto(
@@ -466,6 +466,7 @@ data class CaregiverLinkDto(
 data class ClinicianAssignmentDto(
     val id: String,
     @SerialName("full_name") val fullName: String,
+    val specialty: String? = null,
     @SerialName("specialty_label") val specialtyLabel: String,
     val institution: String? = null,
     val status: String,

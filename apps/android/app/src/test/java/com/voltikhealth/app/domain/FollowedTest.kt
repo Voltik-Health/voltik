@@ -117,6 +117,9 @@ class FollowedTest {
 
     @Test fun `titles are not initials`() {
         assertEquals("AR", initialsOf("Dra. Ana Ribeiro"))
+        assertEquals("AR", initialsOf("Dr Ana Ribeiro"))
+        assertEquals("MS", initialsOf("Enf.ª Marta Silva"))
+        assertEquals("MS", initialsOf("Nurse Marta Silva"))
         assertEquals("MS", initialsOf("Manuel da Silva Sousa"))
         assertEquals("AN", initialsOf("Ana"))
     }

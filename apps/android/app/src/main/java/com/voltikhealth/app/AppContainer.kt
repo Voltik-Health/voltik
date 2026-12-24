@@ -3,7 +3,9 @@ package com.voltikhealth.app
 import android.app.ActivityManager
 import android.content.Context
 import android.util.Log
+import androidx.datastore.core.DataStore
 import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
+import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.preferencesDataStore
 import com.voltikhealth.app.data.api.ApiClient
@@ -30,12 +32,14 @@ import com.voltikhealth.app.data.repo.demoRepositories
 import com.voltikhealth.app.data.session.KeystoreTokenCipher
 import com.voltikhealth.app.data.session.SessionMode
 import com.voltikhealth.app.data.session.SessionStore
+import com.voltikhealth.app.data.session.TokenCipher
 import com.voltikhealth.app.devices.DeviceSyncStore
 import com.voltikhealth.app.devices.HealthSync
 import com.voltikhealth.app.devices.HealthSyncWorker
 import com.voltikhealth.app.devices.MeterStore
 import com.voltikhealth.app.devices.MeterSync
 import com.voltikhealth.app.devices.MeterUploadWorker
+import com.voltikhealth.app.push.Pushed
 import com.voltikhealth.app.system.ConnectivityMonitor
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -61,18 +65,29 @@ private val Context.deviceSyncStore by preferencesDataStore(
  * session store, the HTTP client and the repositories. Screens receive only the
  * repositories they need, which keeps them easy to test with fakes.
  */
-class AppContainer(context: Context) {
+class AppContainer(
+    context: Context,
+    apiUrl: String = BuildConfig.API_BASE_URL,
+    store: DataStore<Preferences> = context.voltikStore,
+    deviceStore: DataStore<Preferences> = context.deviceSyncStore,
+    cipher: TokenCipher = KeystoreTokenCipher(),
+) {
     val appContext: Context = context.applicationContext
     val clock: Clock = Clock.systemDefaultZone()
-    val session = SessionStore(context.voltikStore, KeystoreTokenCipher())
+    val session = SessionStore(store, cipher)
     val connectivity = ConnectivityMonitor(context)
 
     private val _sessionExpired = MutableSharedFlow<Unit>(extraBufferCapacity = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST)
     /** Emits when the API answers 401: the token expired or the account was deactivated. */
     val sessionExpired: SharedFlow<Unit> = _sessionExpired
 
+    private val _pushed = MutableSharedFlow<Pushed>(extraBufferCapacity = 8, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+    /** A push said that something changed. Only the open app wants to know: a closed one asks when it opens. */
+    val pushed: SharedFlow<Pushed> = _pushed
+    fun onPushed(what: Pushed) { _pushed.tryEmit(what) }
+
     private val api = ApiClient.create(
-        baseUrl = BuildConfig.API_BASE_URL,
+        baseUrl = apiUrl,
         token = { session.currentToken },
         onUnauthorized = { _sessionExpired.tryEmit(Unit) },
         userAgent = "Voltik-Android/${BuildConfig.VERSION_NAME}",
@@ -84,7 +99,7 @@ class AppContainer(context: Context) {
     val healthSync = HealthSync(
         source = AndroidHealthConnectSource(appContext),
         uploads = HealthUploads(api),
-        store = DeviceSyncStore(context.deviceSyncStore) { Log.w("HealthSync", it) },
+        store = DeviceSyncStore(deviceStore) { Log.w("HealthSync", it) },
         clock = clock,
         inForeground = {
             val process = ActivityManager.RunningAppProcessInfo().also(ActivityManager::getMyMemoryState)
@@ -105,7 +120,7 @@ class AppContainer(context: Context) {
     val meterSync = MeterSync(
         source = meterSource,
         uploads = HealthUploads(api),
-        store = MeterStore(context.deviceSyncStore, KeystoreTokenCipher("voltik_meter_key")) { Log.w("MeterSync", it) },
+        store = MeterStore(deviceStore, KeystoreTokenCipher("voltik_meter_key")) { Log.w("MeterSync", it) },
         clock = clock,
         signedIn = ::signedInToApi,
         sendLater = { MeterUploadWorker.schedule(appContext) },

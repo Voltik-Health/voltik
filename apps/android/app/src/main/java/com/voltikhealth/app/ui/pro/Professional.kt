@@ -54,8 +54,10 @@ import com.voltikhealth.app.ui.common.dayName
 import com.voltikhealth.app.ui.common.timedValues
 import com.voltikhealth.app.ui.icons.VoltikIcons
 import com.voltikhealth.app.ui.kit.Avatar
+import com.voltikhealth.app.ui.kit.Beside
 import com.voltikhealth.app.ui.kit.Body
 import com.voltikhealth.app.ui.kit.BtnVariant
+import com.voltikhealth.app.ui.kit.ButtonRow
 import com.voltikhealth.app.ui.kit.ChartPoint
 import com.voltikhealth.app.ui.kit.Chip
 import com.voltikhealth.app.ui.kit.ChipKind
@@ -162,7 +164,7 @@ fun PatientsScreen() {
         ScrollBody {
             Loaded(load) { patients ->
                 if (patients.isEmpty()) {
-                    VCard { EmptyState(s(R.string.pro_empty), s(R.string.pro_empty_sub), icon = VoltikIcons.Users) { VButton(s(R.string.pro_join), { env.go(JoinRoute) }, icon = VoltikIcons.Plus) } }
+                    VCard { EmptyState(s(R.string.pro_empty), s(R.string.pro_empty_sub), icon = VoltikIcons.Users) { VButton(s(R.string.pro_join), { env.go(JoinRoute()) }, icon = VoltikIcons.Plus) } }
                     return@Loaded
                 }
                 val tests: List<Pair<String, (PatientSummary) -> Boolean>> = listOf(
@@ -181,15 +183,14 @@ fun PatientsScreen() {
                     Order.Range -> found.sortedBy { it.timeInRangePct ?: 101 }
                     Order.Name -> found.sortedBy { it.name }
                 }
-                Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Muted(s(R.string.last_14), Modifier.weight(1f))
-                    VButton(names.getValue(order), { ordering = true }, variant = BtnVariant.Ghost, small = true, icon = VoltikIcons.ArrowDown)
+                Beside({ VButton(names.getValue(order), { ordering = true }, variant = BtnVariant.Ghost, small = true, icon = VoltikIcons.ArrowDown) }, Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
+                    Muted(s(R.string.last_14))
                 }
                 if (list.isEmpty()) VCard { EmptyState(s(R.string.pro_none), s(R.string.pro_none_sub), icon = VoltikIcons.Search) }
                 val (first, others) = if (order == Order.First) list.partition { it.reason != null || it.lookFirst(now) != null } else emptyList<PatientSummary>() to list
                 if (first.isNotEmpty()) { Sect(s(R.string.see_first), top = 0.dp); PatientList(first, now) }
                 if (others.isNotEmpty()) { if (first.isNotEmpty()) Sect(s(R.string.other_patients), top = 20.dp); PatientList(others, now) }
-                VButton(s(R.string.pro_join), { env.go(JoinRoute) }, Modifier.padding(top = 16.dp), variant = BtnVariant.Soft, full = true, icon = VoltikIcons.Plus)
+                VButton(s(R.string.pro_join), { env.go(JoinRoute()) }, Modifier.padding(top = 16.dp), variant = BtnVariant.Soft, full = true, icon = VoltikIcons.Plus)
             }
         }
     }
@@ -235,14 +236,16 @@ private fun PatientList(list: List<PatientSummary>, now: Instant) {
                 Column(Modifier.fillMaxWidth().clickable(role = Role.Button) { env.go(PatientFileRoute(p.id)) }.padding(horizontal = 16.dp, vertical = 14.dp).semantics(mergeDescendants = true) { }) {
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         Avatar(p.initials, 46.dp, navy = true)
-                        Column(Modifier.weight(1f)) {
+                        Beside(
+                            side = { Column(horizontalAlignment = Alignment.End) { Display(p.timeInRangePct?.let { "$it%" } ?: "—", 20); Muted(s(R.string.fact_in), size = 13) } },
+                            Modifier.weight(1f), align = Alignment.Top,
+                        ) {
                             Body(p.name, size = 18, bold = true)
                             Muted(aboutLine(p, now), size = 14)
                             // The chips below say how many alerts there are: it is not said twice.
                             val why = whyFirst(p, now).takeIf { p.reason != null || p.lookFirst(now) !in COUNTED } ?: inUnits(p.note)
                             if (why.isNotEmpty()) Body(why, Modifier.padding(top = 4.dp), size = 15)
                         }
-                        Column(horizontalAlignment = Alignment.End) { Display(p.timeInRangePct?.let { "$it%" } ?: "—", 20); Muted(s(R.string.fact_in), size = 13) }
                     }
                     // Under the name and over the whole width, so two of them fit side by side.
                     ChipRow(Modifier.padding(start = 58.dp, top = 8.dp)) {
@@ -292,9 +295,9 @@ fun PatientFileScreen(id: String) {
                 if (!env.online) Note(VoltikIcons.Wifioff, s(R.string.person_offline))
                 whyFirst(patient, now)?.let { Note(VoltikIcons.Warn, it, risk = patient.isLow(now)) }
                 // Video calls and messages come with the teleconsultations (DVT-89).
-                if (env.isDemo) Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    VButton(s(R.string.pro_call), { env.call(patient.name, me) }, Modifier.weight(1f), small = true, icon = VoltikIcons.Video)
-                    VButton(s(R.string.pro_message), { env.writeTo(patient) }, Modifier.weight(1f), variant = BtnVariant.Soft, small = true, icon = VoltikIcons.Msg)
+                if (env.isDemo) ButtonRow {
+                    VButton(s(R.string.pro_call), { env.call(patient.name, me) }, small = true, icon = VoltikIcons.Video)
+                    VButton(s(R.string.pro_message), { env.writeTo(patient) }, variant = BtnVariant.Soft, small = true, icon = VoltikIcons.Msg)
                 }
                 NowCard(patient, day, now)
                 Column {
@@ -326,16 +329,13 @@ private fun NowCard(p: PatientSummary, load: Loadable<DayChart>, now: Instant) {
     val latest = p.latest
     val status = p.statusAt(now)
     VCard(padding = 16.dp) {
-        Row(Modifier.padding(bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                if (latest == null) Body(s(R.string.state_none), bold = true)
-                else {
-                    val age = ago(latest.measuredAt, now)
-                    Muted(if (status == GlucoseStatus.Stale) s(R.string.pro_last_reading, age) else if (latest.minutesAt(now) < 1) age.replaceFirstChar { it.uppercase() } else s(R.string.pro_now, age))
-                    Display(glucoseText(latest.valueMgDl), 26)
-                }
+        Beside({ if (latest != null) { if (status == GlucoseStatus.Stale) StatusChip(status) else BandChip(status) } }, Modifier.padding(bottom = 10.dp)) {
+            if (latest == null) Body(s(R.string.state_none), bold = true)
+            else {
+                val age = ago(latest.measuredAt, now)
+                Muted(if (status == GlucoseStatus.Stale) s(R.string.pro_last_reading, age) else if (latest.minutesAt(now) < 1) age.replaceFirstChar { it.uppercase() } else s(R.string.pro_now, age))
+                Display(glucoseText(latest.valueMgDl), 26)
             }
-            if (latest != null) { if (status == GlucoseStatus.Stale) StatusChip(status) else BandChip(status) }
         }
         Loaded(load) { day ->
             val start = now.minus(Duration.ofHours(24))

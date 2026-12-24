@@ -29,7 +29,7 @@ data class SavedReport(val from: Long, val to: Long)
 @Serializable
 data class UserPrefs(
     val owner: String? = null,
-    /** What the app opens as, chosen by someone with more than one profile. */
+    /** What the app opens as: the profile last chosen on this phone. */
     val role: Role? = null,
     /** The person's own patient profile: an alert about another patient is about someone they follow. */
     val patientId: String? = null,

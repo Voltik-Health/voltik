@@ -42,6 +42,7 @@ import com.voltikhealth.app.domain.Therapy
 import com.voltikhealth.app.domain.Thresholds
 import com.voltikhealth.app.domain.Trend
 import com.voltikhealth.app.domain.relationName
+import com.voltikhealth.app.domain.tr
 import com.voltikhealth.app.domain.typicalDay
 import java.time.Instant
 import java.time.LocalDate
@@ -140,10 +141,18 @@ internal fun CareInviteDto.toInvite() = CareInvite(
     expiresAt = Instant.parse(expiresAt),
 )
 
+/** The API names plans and specialties in Portuguese only; a code that is not here keeps the name it came with. */
+private val ENGLISH_NAMES = mapOf(
+    "free" to "Free plan", "company" to "Company plan", "premium_individual" to "Premium individual plan", "premium_family" to "Premium family plan",
+    "endocrinology" to "Endocrinology and nutrition", "general_practice" to "General practice", "diabetes_nursing" to "Diabetes nursing", "clinical_nutrition" to "Clinical nutrition",
+)
+
+private fun named(code: String?, fromApi: String) = tr(fromApi, ENGLISH_NAMES[code] ?: fromApi)
+
 /** The API also brings who had access before: only who has it now is shown. */
 internal fun CareTeamDto.toTeam() = CareTeam(
     caregivers = caregivers.filter { it.status == "active" }.map { Caregiver(it.id, it.fullName, relationName(it.relationship.orEmpty()), CarePermission.from(it.permissionLevel)) },
-    clinicians = clinicians.filter { it.status == "active" }.map { CareClinician(it.id, it.fullName, it.specialtyLabel, it.institution, LocalDate.parse(it.startDate)) },
+    clinicians = clinicians.filter { it.status == "active" }.map { CareClinician(it.id, it.fullName, named(it.specialty, it.specialtyLabel), it.institution, LocalDate.parse(it.startDate)) },
 )
 
 internal fun EmergencyContactDto.toContact() = EmergencyContact(fullName, relationName(relationship.orEmpty()), phone, id, notifyBySms)
@@ -155,7 +164,7 @@ internal fun LicenseDto.toSubscription(zone: ZoneId): Subscription {
         else -> PlanSource.Free
     }
     return Subscription(
-        planName = planLabel,
+        planName = named(if (from == PlanSource.Subscription) subscription?.planCode else source, planLabel),
         sponsor = company?.companyName,
         // The plan in force; a company licence that no longer counts is told apart by its own date.
         active = from != PlanSource.Subscription || subscription?.status == "active",

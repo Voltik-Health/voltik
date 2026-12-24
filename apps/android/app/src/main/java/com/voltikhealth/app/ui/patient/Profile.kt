@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -34,6 +33,7 @@ import com.voltikhealth.app.ui.common.firstName
 import com.voltikhealth.app.ui.common.lookRows
 import com.voltikhealth.app.ui.common.rememberCanNotify
 import com.voltikhealth.app.ui.common.rememberContacts
+import com.voltikhealth.app.ui.common.switchRow
 import com.voltikhealth.app.ui.icons.VoltikIcons
 import com.voltikhealth.app.ui.kit.Avatar
 import com.voltikhealth.app.ui.kit.Body
@@ -48,6 +48,7 @@ import com.voltikhealth.app.ui.kit.LocalToaster
 import com.voltikhealth.app.ui.kit.LocalUnits
 import com.voltikhealth.app.ui.kit.Muted
 import com.voltikhealth.app.ui.kit.Note
+import com.voltikhealth.app.ui.kit.OnOpen
 import com.voltikhealth.app.ui.kit.Page
 import com.voltikhealth.app.ui.kit.Sect
 import com.voltikhealth.app.ui.kit.TOO_MANY
@@ -65,6 +66,7 @@ import com.voltikhealth.app.ui.root.AppEnv
 import com.voltikhealth.app.ui.root.CaregiversRoute
 import com.voltikhealth.app.ui.root.DevicesRoute
 import com.voltikhealth.app.ui.root.EmergencyRoute
+import com.voltikhealth.app.ui.root.JoinRoute
 import com.voltikhealth.app.ui.root.LocalEnv
 import com.voltikhealth.app.ui.root.PersonalDataRoute
 import com.voltikhealth.app.ui.root.PlanRoute
@@ -90,6 +92,7 @@ fun ProfileScreen() {
         )
         VList(Modifier.padding(top = 14.dp)) {
             personalRow(env)
+            switchRow(env)
             row { Li(s(R.string.devices_title), devices.value?.let { sensorLine(it, now) }, lead = { LeadIcon(VoltikIcons.Sensor) }, onClick = { env.go(DevicesRoute) }) }
             row {
                 Li(
@@ -98,6 +101,8 @@ fun ProfileScreen() {
                     lead = { LeadIcon(VoltikIcons.Users) }, onClick = { env.go(CaregiversRoute) },
                 )
             }
+            // Who already follows someone does it from that profile, one line above.
+            if (!env.isDemo && Role.Caregiver !in env.ready.roles) row { Li(s(R.string.join_title), s(R.string.join_with_code), lead = { LeadIcon(VoltikIcons.Heart) }, onClick = { env.go(JoinRoute()) }) }
         }
         Sect(s(R.string.profile_safety))
         VList {
@@ -224,7 +229,6 @@ private fun CompanyCode(first: String?) {
     val toaster = LocalToaster.current
     val done = s(R.string.sub_code_done)
     var code by rememberSaveable { mutableStateOf(first.orEmpty()) }
-    var tried by rememberSaveable { mutableStateOf(first.isNullOrBlank()) }
     var problem by remember { mutableStateOf<Throwable?>(null) }
     var busy by remember { mutableStateOf(false) }
     fun use() {
@@ -235,7 +239,7 @@ private fun CompanyCode(first: String?) {
             busy = false
         }
     }
-    LaunchedEffect(Unit) { if (!tried) { tried = true; use() } }
+    OnOpen(!first.isNullOrBlank()) { use() }
     VCard {
         Display(s(R.string.sub_code_title), 19, Modifier.padding(bottom = 4.dp))
         Muted(s(R.string.sub_code_why), Modifier.padding(bottom = 14.dp), size = 16)

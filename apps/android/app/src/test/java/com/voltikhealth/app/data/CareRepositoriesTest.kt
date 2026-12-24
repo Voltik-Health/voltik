@@ -12,6 +12,7 @@ import com.voltikhealth.app.data.repo.RemoteProfessionalRepository
 import com.voltikhealth.app.data.repo.RemoteReportRepository
 import com.voltikhealth.app.data.session.SessionStore
 import com.voltikhealth.app.data.session.TokenCipher
+import com.voltikhealth.app.domain.AppLanguage
 import com.voltikhealth.app.domain.CarePermission
 import com.voltikhealth.app.domain.DayRecord
 import com.voltikhealth.app.domain.EmergencyContact
@@ -58,7 +59,7 @@ class CareRepositoriesTest {
         account = RemoteAccountRepository(api, SessionStore(PreferenceDataStoreFactory.create(scope = CoroutineScope(Dispatchers.IO + SupervisorJob())) { tmp.newFile("s.preferences_pb").also { it.delete() } }, cipher))
     }
 
-    @After fun tearDown() = server.close()
+    @After fun tearDown() { AppLanguage.english = false; server.close() }
 
     private fun answer(code: Int, body: String = "") =
         server.enqueue(MockResponse.Builder().code(code).apply { if (body.isNotEmpty()) addHeader("Content-Type", "application/json").body(body) }.build())
@@ -201,6 +202,20 @@ class CareRepositoriesTest {
         assertEquals(AppError.Rejected(404, "code_not_found"), circle.redeemCompanyCode("X").exceptionOrNull())
     }
 
+    @Test fun `plans and specialties are in the app's language, and an unknown one keeps its name`() = runTest {
+        suspend fun plan(source: String, label: String, subscription: String = "null"): String {
+            answer(200, """{"source":"$source","plan_label":"$label","company":null,"subscription":$subscription}""")
+            return circle.subscription().getOrThrow().planName
+        }
+        assertEquals("Plano Gratuito", plan("free", "Plano Gratuito"))
+        AppLanguage.english = true
+        assertEquals("Free plan", plan("free", "Plano Gratuito"))
+        assertEquals("Premium family plan", plan("subscription", "Plano Premium Familiar", """{"plan_code":"premium_family","status":"active","end_at":null}"""))
+        assertEquals("Plano Plus", plan("subscription", "Plano Plus", """{"plan_code":"plus","status":"active","end_at":null}"""))
+        answer(200, """{"caregivers":[],"clinicians":[{"id":"f1","full_name":"Dra. Rita Almeida","specialty":"endocrinology","specialty_label":"Endocrinologia e Nutrição","status":"active","start_date":"2026-10-16"}]}""")
+        assertEquals("Endocrinology and nutrition", circle.team().getOrThrow().clinicians.single().specialty)
+    }
+
     // ---------- caregiver ----------
 
     private fun followed(id: String, name: String, value: String = """{"value_mg_dl":64,"trend":"falling","measured_at":"2026-10-16T11:55:00Z","range_status":"low"}""") =
@@ -214,7 +229,7 @@ class CareRepositoriesTest {
         val p = people.first()
         assertEquals("l-p1", p.linkId)
         assertEquals(GlucoseStatus.Low, p.latest!!.statusAt(clock.instant()))
-        assertEquals(Trend.Falling, p.latest!!.trend)
+        assertEquals(Trend.Falling, p.latest.trend)
         assertEquals("in the middle of its 15 minutes", Instant.parse("2026-10-16T11:52:30Z"), p.series.single().at)
         assertEquals(2 to 1, p.pending to p.pendingCritical)
         assertNull("the API gives no number to call", p.phone)
@@ -245,7 +260,7 @@ class CareRepositoriesTest {
         val day = caregiver.day("p1").getOrThrow()
         assertEquals("GET /v1/patients/p1/dashboard", asked())
         assertEquals("Manuel Sousa", day.name)
-        assertEquals(80 to 160, day.thresholds!!.targetMin to day.thresholds!!.targetMax)
+        assertEquals(80 to 160, day.thresholds!!.targetMin to day.thresholds.targetMax)
         assertEquals(142, day.latest!!.valueMgDl)
         assertEquals(71, day.heartRate!!.bpm)
         assertEquals(136, day.prediction!!.valueMgDl)
@@ -302,7 +317,7 @@ class CareRepositoriesTest {
         val url = server.takeRequest().url
         assertEquals("whole days, in the patient's own time", "2026-10-01T23:00:00Z" to "2026-10-15T23:00:00Z", url.queryParameter("from") to url.queryParameter("to"))
         assertEquals("15m", url.queryParameter("resolution"))
-        assertEquals(Triple(3, 72, 25), Triple(f.stats!!.belowPct, f.stats!!.timeInRangePct, f.stats!!.abovePct))
+        assertEquals(Triple(3, 72, 25), Triple(f.stats!!.belowPct, f.stats.timeInRangePct, f.stats.abovePct))
         assertEquals(98, f.coveragePct)
         assertEquals(6.9, f.gmi!!, 0.0)
         assertEquals(32, f.cvPct)

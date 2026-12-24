@@ -71,13 +71,14 @@ import kotlin.math.max
 import kotlinx.coroutines.launch
 
 /**
- * First use after signing in with the API as a patient: the diabetes, the limits, the
- * plan for a low (it can be written later) and the two mandatory consents (terms
- * of service and processing of health data, GDPR art. 9). Ends with POST /v1/me/patient.
+ * The first questions of someone with diabetes, on a new account or on one that only
+ * followed others until now: the diabetes, the limits, the plan for a low (it can be
+ * written later) and the two mandatory consents (terms of service and processing of
+ * health data, GDPR art. 9). Ends with POST /v1/me/patient.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun OnboardingScreen(firstName: String, onSubmit: suspend (NewPatient) -> Result<Unit>, onSignOut: () -> Unit, onPlan: (List<String>) -> Unit = {}) {
+fun OnboardingScreen(firstName: String, onSubmit: suspend (NewPatient) -> Result<Unit>, onBack: () -> Unit, onPlan: (List<String>) -> Unit = {}) {
     var step by rememberSaveable { mutableIntStateOf(0) }
     var birthEpochDay by rememberSaveable { mutableStateOf<Long?>(null) }
     var diabetes by rememberSaveable { mutableStateOf<DiabetesType?>(null) }
@@ -94,12 +95,12 @@ fun OnboardingScreen(firstName: String, onSubmit: suspend (NewPatient) -> Result
     val scope = rememberCoroutineScope()
     val uri = LocalUriHandler.current
 
-    BackHandler(step > 0) { step-- }
+    fun back() { if (step > 0) step-- else onBack() }
+    BackHandler(enabled = !submitting) { back() }
 
     Column(Modifier.fillMaxSize().background(VoltikTheme.colors.background).safeDrawingPadding().imePadding()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (step > 0) VButton(stringResource(R.string.action_back), { step-- }, variant = BtnVariant.Ghost, small = true, icon = VoltikIcons.Back)
-            else VButton(stringResource(R.string.action_sign_out), onSignOut, variant = BtnVariant.Ghost, small = true, icon = VoltikIcons.Logout)
+            VButton(stringResource(R.string.action_back), { back() }, variant = BtnVariant.Ghost, small = true, icon = VoltikIcons.Back, enabled = !submitting)
             Text(stringResource(R.string.onboarding_step, step + 1, 4), Modifier.weight(1f).padding(end = 8.dp), style = VoltikTheme.type.bodyMd.copy(color = VoltikTheme.colors.textMuted), textAlign = androidx.compose.ui.text.style.TextAlign.End)
         }
         Column(
