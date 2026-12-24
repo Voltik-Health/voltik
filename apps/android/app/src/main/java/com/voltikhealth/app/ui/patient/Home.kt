@@ -115,6 +115,7 @@ import com.voltikhealth.app.ui.kit.num
 import com.voltikhealth.app.ui.kit.rememberClock
 import com.voltikhealth.app.ui.kit.rememberLoad
 import com.voltikhealth.app.ui.kit.richText
+import com.voltikhealth.app.ui.kit.inUnits
 import com.voltikhealth.app.ui.kit.s
 import com.voltikhealth.app.ui.kit.timeOf
 import com.voltikhealth.app.ui.root.ActivityRoute
@@ -187,9 +188,9 @@ private const val HEART_RATE_HOURS = 24L
 @Composable
 private fun largeText() = LocalDensity.current.fontScale > 1.2f
 
-/** [ask] within the time limit; a failure or a slow answer gives [kept]. */
-private suspend fun <T> orKept(kept: T?, ask: suspend () -> Result<T>): T? {
-    val answer = withTimeoutOrNull(LINKS_TIMEOUT_MS) { ask() }
+/** [ask] within the time [limit]; a failure or a slow answer gives [kept]. */
+private suspend fun <T> orKept(kept: T?, limit: Long = LINKS_TIMEOUT_MS, ask: suspend () -> Result<T>): T? {
+    val answer = withTimeoutOrNull(limit) { ask() }
     return if (answer == null || answer.isFailure) kept else answer.getOrNull()
 }
 
@@ -233,7 +234,7 @@ fun HomeScreen() {
                 val devices = async { orKept(before?.devices) { repos.devices.devices() } }
                 val heart = async { orKept(before?.heart) { repos.devices.latestHeartRate() } }
                 // The first request of the day waits for Iris to write the tip: the next refresh brings it.
-                val insight = async { withTimeoutOrNull(PREDICTION_TIMEOUT_MS) { orKept(before?.insight) { repos.iris.insight() } } ?: before?.insight }
+                val insight = async { orKept(before?.insight, PREDICTION_TIMEOUT_MS) { repos.iris.insight() } }
                 val alerts = async { orKept(before?.alerts) { repos.alerts.pending() } }
                 val list = devices.await()
                 HomeLinks(list, heart.await(), insight.await(), alerts.await().orEmpty())
@@ -328,7 +329,7 @@ private fun HomeContent(d: HomeData, day: HomeDay?, yesterday: DiaryDay?, links:
         }
         day?.diary?.let { TodayCard(it) }
         if (sensor != null) {
-            links.insight?.let { IrisCard(it) }
+            links.insight?.let { IrisCard(inUnits(it)) }
         }
     }
 }

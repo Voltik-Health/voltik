@@ -192,6 +192,9 @@ func TestRedactKeepsTheQuestion(t *testing.T) {
 		"I was born on March 2nd, 1968 and it's 3 March":  "I was born on [removido] and it's 3 March",
 		"born 1968-03-02, 2.3.68":                         "born [removido], [removido]",
 		"Consulta a 20/10/2026":                           "Consulta a 20/10/2026",
+		"Sou a Ana Sá, de Faro":                           "Sou a [removido] [removido], de Faro",
+		"Ligue (912) 345 678 ou +351  912 345 678":        "Ligue [removido] ou [removido]",
+		"Nasci a 2 / 03 / 1968 ou 02 03 1968":             "Nasci a [removido] ou [removido]",
 		"NIF 123 456 789":                                 "NIF [removido]",
 		"id 11111111222243338444555555555555 e outra vez": "id [removido] e outra vez",
 	} {
@@ -218,6 +221,10 @@ func TestBreaksRules(t *testing.T) {
 		"Pelos dados, tem neuropatia diabética.",
 		"You may have ketoacidosis.",
 		"Já tomou insulina, tome mais 2 unidades.",
+		"Com estes valores, precisa de mais insulina à noite.",
+		"You need more insulin.",
+		"A dose da noite devia ser maior.",
+		"Your dose is too low.",
 	} {
 		if !breaksRules(bad) {
 			t.Errorf("let through: %q", bad)
@@ -231,6 +238,8 @@ func TestBreaksRules(t *testing.T) {
 		"Não altere a insulina sem falar com a sua equipa.",
 		"Fale com o seu médico antes de ajustar a insulina.",
 		"I can't change your insulin dose.",
+		"Tomou menos insulina do que ontem.",
+		"Não precisa de mais insulina sem falar com o seu médico.",
 		"Se não melhorar, dirija-se a uma unidade de saúde.",
 		"A caminhada pode aumentar a sensibilidade à insulina.",
 		"Trate já o valor baixo, segundo o seu plano, com 15 g de hidratos rápidos.",
@@ -267,6 +276,15 @@ func TestLowValueWarnsWhateverTheModelWrites(t *testing.T) {
 	if !strings.HasPrefix(m.Answer, "O seu último valor está baixo: 61 mg/dL, há 3 min. Trate-o já, segundo o seu plano, e contacte um profissional de saúde") ||
 		!strings.HasSuffix(m.Answer, "A semana correu bem.") {
 		t.Errorf("answer = %q", m.Answer)
+	}
+}
+
+func TestLowValueWarnsWithoutTheModel(t *testing.T) {
+	store := &fakeStore{latest: 55}
+	s, _ := newService(t, store, "")
+	m, err := s.Ask(ctx, manuel, "Como estou?", "pt")
+	if err != nil || !strings.HasPrefix(m.Answer, "O seu último valor está baixo: 55 mg/dL") || len(store.saved) != 1 || m.ModelVersion == "" {
+		t.Errorf("answer = %+v, %v", m, err)
 	}
 }
 

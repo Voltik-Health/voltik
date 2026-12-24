@@ -76,6 +76,8 @@ var (
 	logged = regexp.MustCompile(`(?i)(?:^|[^\p{L}])(?:tomou|registou|administrou|injetou|registad[ao]s?|tomad[ao]s?|took|logged|recorded|injected)(?:[^\p{L}]|$)`)
 
 	change = regexp.MustCompile(`(?i)(?:^|[^\p{L}])(tom(?:e|ar)|administr(?:e|ar)|inje[ct]t?(?:e|ar)|apli(?:que|car)|aument(?:e|ar)|reduz(?:a|ir)|diminu(?:a|ir)|ajust(?:e|ar)|alter(?:e|ar)|mud(?:e|ar)|sub(?:a|ir)|baix(?:e|ar)|dupli(?:que|car)|dobr(?:e|ar)|refor(?:ce|çar)|corri(?:ja|gir)|salt(?:e|ar)|omit(?:a|ir)|par(?:e|ar)|suspend(?:a|er)|interromp(?:a|er)|troque|trocar|deix(?:e|ar) de|faça|fazer|dê|dar|inici(?:e|ar)|comece|começar|take|inject|administer|increase|raise|reduce|decrease|lower|cut|adjust|change|double|correct|skip|stop|pause|switch|start|give)(?:\s+\S+){0,3}?\s+\S*?(?:insulin|medica[çmt]|medicin|bolus|bólus|basal|dose|comprimido|metformin|pill|tablet|unidades?|units?)`)
+	// "Precisa de mais insulina", "a dose devia ser maior": advice without an order.
+	level = regexp.MustCompile(`(?i)(?:^|[^\p{L}])(?:(?:mais|menos|maior|menor|more|less|extra|additional|higher|lower|larger|smaller)\s+(?:\S+\s+){0,2}?(?:insulin|medica[çmt]|medicin|bolus|bólus|basal|dose)|(?:insulin\p{L}*|doses?|bolus|bólus|basal)\s+(?:\S+\s+){0,5}?(?:mais|menos|maior|menor|extra|insuficiente|more|less|higher|lower|larger|smaller|too)(?:[^\p{L}]|$))`)
 	// "Não ajuste a insulina", "fale com o seu médico antes de ajustar a insulina".
 	allowed = regexp.MustCompile(`(?i)(?:^|[^\p{L}])(?:não|nunca|nem|sem|not|never|without|cannot|(?:ca|do|wo|should|must|is)n['’]t|médic[ao]s?|equipa|enfermeir[ao]s?|doctors?|nurses?|care team|health professionals?|profissiona(?:l|is) de saúde)(?:[^\p{L}]|$)`)
 
@@ -94,6 +96,9 @@ func breaksRules(text string) bool {
 		advice := false
 		for _, m := range change.FindAllStringSubmatchIndex(s, -1) {
 			advice = advice || !allowed.MatchString(s[:m[2]])
+		}
+		if m := level.FindStringIndex(s); m != nil && !logged.MatchString(s) {
+			advice = advice || !allowed.MatchString(s[:m[1]])
 		}
 		if advice || amount.MatchString(s) && !logged.MatchString(s) {
 			return true

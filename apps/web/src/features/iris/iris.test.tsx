@@ -89,7 +89,7 @@ describe('ReportSummary', () => {
   it('switches between plain and technical language, and asks Iris when there is no summary', async () => {
     const user = userEvent.setup();
     const { api, request } = fakeApi();
-    const { container } = render(
+    const { container, rerender } = render(
       <ReportSummary request={request} reportId="r1" irisSummary={null}>
         <p>TIR 72 %; CV 33,1 %</p>
       </ReportSummary>,
@@ -104,6 +104,15 @@ describe('ReportSummary', () => {
     expect(screen.getByText(/TIR 72/)).toBeInTheDocument();
     expect(screen.queryByText('Correu bem.')).toBeNull();
     expect(await axeViolations(container)).toEqual([]);
+
+    // Another report never shows the summary of this one.
+    rerender(
+      <ReportSummary request={request} reportId="r2" irisSummary={null}>
+        {null}
+      </ReportSummary>,
+    );
+    await user.click(button('Linguagem simples'));
+    expect(screen.getByText('Este relatório ainda não tem um resumo simples.')).toBeInTheDocument();
   });
 
   it('speaks English too', async () => {

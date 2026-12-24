@@ -32,14 +32,14 @@ const copy = { pt, en };
 export function ReportSummary({ request, reportId, irisSummary, children }: { request: IrisRequest; reportId: string; irisSummary: string | null; children: ReactNode }) {
   const t = useCopy(copy);
   const [technical, setTechnical] = useState(false);
-  const [asked, setAsked] = useState<string | null>(null);
+  const [asked, setAsked] = useState<{ id: string; text: string | null }>();
   const [state, setState] = useState<'writing' | 'consent' | 'failed'>();
-  const summary = irisSummary ?? asked;
+  const summary = irisSummary ?? (asked?.id === reportId ? asked.text : null);
 
   async function explain() {
     setState('writing');
     try {
-      setAsked((await explainReport(request, reportId)).iris_summary);
+      setAsked({ id: reportId, text: (await explainReport(request, reportId)).iris_summary });
       setState(undefined);
     } catch (e) {
       setState(e instanceof IrisError && e.code === 'consent_required' ? 'consent' : 'failed');

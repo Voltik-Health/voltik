@@ -131,13 +131,12 @@ func (s *Service) Ask(ctx context.Context, a domain.Account, question, language 
 	if err != nil {
 		return domain.IrisMessage{}, err
 	}
-	answer, model, err := s.generate(ctx, fmt.Sprintf(askPrompt, languages[language]), snapshot)
-	if err != nil {
-		s.log.Warn("Iris did not answer", "error", err)
-		return domain.IrisMessage{}, domain.ErrServiceUnavailable
-	}
+	answer, model, failure := s.generate(ctx, fmt.Sprintf(askPrompt, languages[language]), snapshot)
 	m := domain.IrisMessage{PatientID: pid, Question: question, Answer: answer, Snapshot: snapshot, ModelVersion: model}
-	if breaksRules(answer) {
+	if failure != nil {
+		s.log.Warn("Iris did not answer", "error", failure)
+		m.ModelVersion = "none"
+	} else if breaksRules(answer) {
 		s.log.Warn("Iris: an answer broke the clinical rules and was replaced", "model", model)
 		m.Answer, m.GuardrailTriggered = refusals[language], true
 	}
@@ -146,7 +145,9 @@ func (s *Service) Ask(ctx context.Context, a domain.Account, question, language 
 		return domain.IrisMessage{}, err
 	}
 	if now = s.now(); err == nil && isLow(latest, card.Thresholds, now) {
-		m.Answer = lowWarning(language, latest.ValueMgDl, max(0, now.Sub(latest.MeasuredAt))) + m.Answer
+		m.Answer = strings.TrimSpace(lowWarning(language, latest.ValueMgDl, max(0, now.Sub(latest.MeasuredAt))) + m.Answer)
+	} else if failure != nil { // a low value gets its warning even without the model
+		return domain.IrisMessage{}, domain.ErrServiceUnavailable
 	}
 	return s.store.SaveIrisMessage(ctx, m)
 }

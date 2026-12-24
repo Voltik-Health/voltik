@@ -141,8 +141,10 @@ func TestReportSummaryOnRequest(t *testing.T) {
 	f.api.ai.text = "Tome 4 unidades."
 	expectCode(t, f.rosa, 503, "service_unavailable", "POST", path, "")
 
+	dbtest.Exec(t, `UPDATE clinical_reports SET work_impact_analysis = 'As tardes descem mais.'`)
 	f.api.ai.text = "O dia correu bem."
-	if r := f.rosa.must(200, "POST", path, ""); r["iris_summary"] != "O dia correu bem." || r["time_in_range_percent"] != 100.0 {
+	if r := f.rosa.must(200, "POST", path, ""); r["iris_summary"] != "O dia correu bem." ||
+		r["work_impact_analysis"] != "As tardes descem mais." || r["time_in_range_percent"] != 100.0 {
 		t.Fatalf("report = %v", r)
 	}
 	// The PDF without the summary is gone; the next export has it.

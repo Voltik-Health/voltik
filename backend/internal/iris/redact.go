@@ -17,8 +17,10 @@ var (
 	emailPattern = regexp.MustCompile(`[^\s@<>(),;:"]+@[^\s@<>(),;:"]+`)
 	uuidPattern  = regexp.MustCompile(`(?i)\b[0-9a-f]{8}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{12}\b`)
 	// Phone, health user, tax and card numbers: 9 digits or more, however they are grouped.
-	numberPattern = regexp.MustCompile(`\+?\d(?:[ .-]?\d){8,}`)
+	numberPattern = regexp.MustCompile(`\+?\(?\d(?:[ .()-]{0,3}\d){8,}`)
 	wordPattern   = regexp.MustCompile(`[\p{L}\p{M}]+`)
+	// In every sentence, and they identify nobody.
+	particles = map[string]bool{"da": true, "de": true, "do": true, "das": true, "dos": true}
 )
 
 // redact takes the identifiers out of a question: emails, ids, long numbers,
@@ -33,8 +35,7 @@ func redact(question string, names []string, birthDate time.Time) string {
 	known := map[string]bool{}
 	for _, name := range names {
 		for _, w := range wordPattern.FindAllString(norm.NFC.String(name), -1) {
-			// "da", "de", "dos": in every sentence, and they identify nobody
-			if w = fold(w); len(w) > 2 && w != "dos" && w != "das" {
+			if w = fold(w); len(w) > 1 && !particles[w] { // a letter alone is an initial
 				known[w] = true
 			}
 		}
@@ -56,7 +57,7 @@ func birthDatePattern(b time.Time) *regexp.Regexp {
 	d, m, y := fmt.Sprintf("0?%d", b.Day()), fmt.Sprintf("0?%d", int(b.Month())), b.Year()
 	month := "(?:" + months[b.Month()-1] + ")"
 	year := fmt.Sprintf("(?:%d|%02d)", y, y%100)
-	const ordinal, sep = "(?:º|st|nd|rd|th)?", "[/.-]"
+	const ordinal, sep = "(?:º|st|nd|rd|th)?", `(?:\s*[/.-]\s*|\s+)`
 	return regexp.MustCompile(`(?i)\b` + d + ordinal + `\s+(?:de\s+|of\s+)?` + month + fmt.Sprintf(`(?:,?\s+(?:de\s+)?%d)?`, y) +
 		`|\b` + month + `\s+` + d + ordinal + fmt.Sprintf(`\b(?:,?\s+%d)?`, y) +
 		`|\b(?:` + d + sep + m + `|` + m + sep + d + `)` + sep + year + `\b` +

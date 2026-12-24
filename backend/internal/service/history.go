@@ -30,7 +30,7 @@ type HistoryStore interface {
 	GetReport(ctx context.Context, patientID, id uuid.UUID) (domain.Report, error)
 	ListReports(ctx context.Context, patientID uuid.UUID, limit int, cursor string) ([]domain.Report, string, error)
 	DeleteReport(ctx context.Context, patientID, id uuid.UUID) error
-	SetReportPDF(ctx context.Context, patientID, reportID uuid.UUID, pdf domain.StoredFile) (uuid.UUID, error)
+	SetReportPDF(ctx context.Context, r domain.Report, pdf domain.StoredFile) (uuid.UUID, error)
 	WeeklyReportCandidates(ctx context.Context, from, to, startDate time.Time) ([]uuid.UUID, error)
 	ReportByID(ctx context.Context, id uuid.UUID) (domain.Report, error)
 	OpenPatient(ctx context.Context, userID, patientID uuid.UUID, view domain.PatientView, meta domain.RequestMeta) (domain.PatientAccess, error)
@@ -193,6 +193,9 @@ func (h *History) SummarizeReport(ctx context.Context, a domain.Account, id uuid
 	if summary == nil {
 		return domain.Report{}, domain.ErrServiceUnavailable
 	}
+	if impact == nil { // keep the one the report may have
+		impact = r.WorkImpactAnalysis
+	}
 	if err := h.store.SetReportSummary(ctx, pid, r.ID, summary, impact); err != nil {
 		return domain.Report{}, err
 	}
@@ -319,7 +322,7 @@ func (h *History) ExportPDF(ctx context.Context, a domain.Account, id uuid.UUID,
 		}
 	}
 	fileID := r.PDFFileID
-	if fileID == nil {
+	for fileID == nil {
 		card, err := h.store.PatientCard(ctx, pid)
 		if err != nil {
 			return "", time.Time{}, err
@@ -334,7 +337,14 @@ func (h *History) ExportPDF(ctx context.Context, a domain.Account, id uuid.UUID,
 		if err != nil {
 			return "", time.Time{}, err
 		}
-		id, err := h.store.SetReportPDF(ctx, pid, r.ID, domain.StoredFile{Purpose: domain.FileReportPDF, ContentType: "application/pdf", Data: pdf})
+		id, err := h.store.SetReportPDF(ctx, r, domain.StoredFile{Purpose: domain.FileReportPDF, ContentType: "application/pdf", Data: pdf})
+		if errors.Is(err, domain.ErrReportChanged) { // make it again, with the summary
+			if r, err = h.store.GetReport(ctx, pid, r.ID); err != nil {
+				return "", time.Time{}, err
+			}
+			fileID = r.PDFFileID
+			continue
+		}
 		if err != nil {
 			return "", time.Time{}, err
 		}

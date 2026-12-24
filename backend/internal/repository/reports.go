@@ -169,13 +169,16 @@ func (s *Store) DeleteReport(ctx context.Context, patientID, id uuid.UUID) error
 	})
 }
 
-// SetReportPDF stores the PDF of a report and links it.
-func (s *Store) SetReportPDF(ctx context.Context, patientID, reportID uuid.UUID, pdf domain.StoredFile) (uuid.UUID, error) {
+// SetReportPDF stores the PDF made from r and links it. It is ErrReportChanged
+// when the report got another summary in the meantime.
+func (s *Store) SetReportPDF(ctx context.Context, r domain.Report, pdf domain.StoredFile) (uuid.UUID, error) {
 	var fileID uuid.UUID
 	err := database.WithTx(ctx, s.pool, func(tx pgx.Tx) error {
 		var existing *uuid.UUID
-		err := tx.QueryRow(ctx, `SELECT pdf_file_id FROM clinical_reports
-			 WHERE id = $1 AND patient_id = $2 AND deleted_at IS NULL FOR UPDATE`, reportID, patientID).Scan(&existing)
+		var same bool
+		err := tx.QueryRow(ctx, `SELECT pdf_file_id, iris_summary IS NOT DISTINCT FROM $3 AND work_impact_analysis IS NOT DISTINCT FROM $4
+			  FROM clinical_reports WHERE id = $1 AND patient_id = $2 AND deleted_at IS NULL FOR UPDATE`,
+			r.ID, r.PatientID, r.IrisSummary, r.WorkImpactAnalysis).Scan(&existing, &same)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return domain.ErrNotFound
 		}
@@ -186,12 +189,15 @@ func (s *Store) SetReportPDF(ctx context.Context, patientID, reportID uuid.UUID,
 			fileID = *existing
 			return nil
 		}
-		pdf.PatientID = patientID
+		if !same {
+			return domain.ErrReportChanged
+		}
+		pdf.PatientID = r.PatientID
 		if fileID, err = insertFile(ctx, tx, pdf); err != nil {
 			return err
 		}
 		_, err = tx.Exec(ctx, `UPDATE clinical_reports SET pdf_file_id = $2, pdf_file_url = $3 WHERE id = $1`,
-			reportID, fileID, "/v1/files/"+fileID.String())
+			r.ID, fileID, "/v1/files/"+fileID.String())
 		return err
 	})
 	return fileID, err
