@@ -48,6 +48,10 @@ const (
 	AuditEmergencyContactView  = "emergency_contacts_view"
 	AuditAlertAcknowledged     = "alert_acknowledged" // by a caregiver
 	AuditAlertClosed           = "alert_closed"       // by a caregiver
+
+	// Telemedicine (DVT-89): reads by the clinician.
+	AuditConversationView     = "conversation_view"
+	AuditTeleconsultationView = "teleconsultation_view"
 )
 
 // AuditReadWindow is how long one audit row stands for the repeated reads of
@@ -58,7 +62,8 @@ const AuditReadWindow = 5 * time.Minute
 // AuditReadWindow. Every change and every export has its own row.
 func AuditIsRead(operation string) bool {
 	switch operation {
-	case AuditRealtimeGlucoseView, AuditFoodDiaryView, AuditReportView, AuditEmergencyContactView:
+	case AuditRealtimeGlucoseView, AuditFoodDiaryView, AuditReportView, AuditEmergencyContactView,
+		AuditConversationView, AuditTeleconsultationView:
 		return true
 	}
 	return false

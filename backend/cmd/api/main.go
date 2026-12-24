@@ -32,6 +32,7 @@ import (
 	"github.com/voltik/voltik/backend/internal/service"
 	"github.com/voltik/voltik/backend/internal/simulator"
 	"github.com/voltik/voltik/backend/internal/sms"
+	"github.com/voltik/voltik/backend/internal/telemedicine"
 )
 
 // version is set at build time: -ldflags "-X main.version=<commit>"
@@ -140,6 +141,8 @@ func main() {
 		TwilioAuthToken: twilioToken,
 
 		Care: care,
+
+		Telemedicine: telemedicine.NewService(store, outbox, tasks),
 	})
 
 	// The background work stops with ctx. On shutdown the API waits for it

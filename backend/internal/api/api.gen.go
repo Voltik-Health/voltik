@@ -798,6 +798,24 @@ func (e MealType) Valid() bool {
 	}
 }
 
+// Defines values for MessageAttachmentType.
+const (
+	MessageAttachmentTypeClinicalReportPdf MessageAttachmentType = "clinical_report_pdf"
+	MessageAttachmentTypeNone              MessageAttachmentType = "none"
+)
+
+// Valid indicates whether the value is a known member of the MessageAttachmentType enum.
+func (e MessageAttachmentType) Valid() bool {
+	switch e {
+	case MessageAttachmentTypeClinicalReportPdf:
+		return true
+	case MessageAttachmentTypeNone:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for MetricUnit.
 const (
 	G  MetricUnit = "g"
@@ -810,6 +828,24 @@ func (e MetricUnit) Valid() bool {
 	case G:
 		return true
 	case Ml:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ParticipantRole.
+const (
+	ParticipantRolePatient      ParticipantRole = "patient"
+	ParticipantRoleProfessional ParticipantRole = "professional"
+)
+
+// Valid indicates whether the value is a known member of the ParticipantRole enum.
+func (e ParticipantRole) Valid() bool {
+	switch e {
+	case ParticipantRolePatient:
+		return true
+	case ParticipantRoleProfessional:
 		return true
 	default:
 		return false
@@ -839,19 +875,19 @@ func (e PatientListFilter) Valid() bool {
 
 // Defines values for PredictionRisk.
 const (
-	ImminentHyperglycemia PredictionRisk = "imminent_hyperglycemia"
-	ImminentHypoglycemia  PredictionRisk = "imminent_hypoglycemia"
-	None                  PredictionRisk = "none"
+	PredictionRiskImminentHyperglycemia PredictionRisk = "imminent_hyperglycemia"
+	PredictionRiskImminentHypoglycemia  PredictionRisk = "imminent_hypoglycemia"
+	PredictionRiskNone                  PredictionRisk = "none"
 )
 
 // Valid indicates whether the value is a known member of the PredictionRisk enum.
 func (e PredictionRisk) Valid() bool {
 	switch e {
-	case ImminentHyperglycemia:
+	case PredictionRiskImminentHyperglycemia:
 		return true
-	case ImminentHypoglycemia:
+	case PredictionRiskImminentHypoglycemia:
 		return true
-	case None:
+	case PredictionRiskNone:
 		return true
 	default:
 		return false
@@ -984,6 +1020,72 @@ func (e SubscriptionSummaryStatus) Valid() bool {
 	case SubscriptionSummaryStatusExpired:
 		return true
 	case SubscriptionSummaryStatusPaymentPending:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for TeleconsultationConsultationType.
+const (
+	AsyncReview TeleconsultationConsultationType = "async_review"
+	Video       TeleconsultationConsultationType = "video"
+)
+
+// Valid indicates whether the value is a known member of the TeleconsultationConsultationType enum.
+func (e TeleconsultationConsultationType) Valid() bool {
+	switch e {
+	case AsyncReview:
+		return true
+	case Video:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for TeleconsultationStatus.
+const (
+	TeleconsultationStatusCancelled  TeleconsultationStatus = "cancelled"
+	TeleconsultationStatusCompleted  TeleconsultationStatus = "completed"
+	TeleconsultationStatusInProgress TeleconsultationStatus = "in_progress"
+	TeleconsultationStatusNoShow     TeleconsultationStatus = "no_show"
+	TeleconsultationStatusScheduled  TeleconsultationStatus = "scheduled"
+)
+
+// Valid indicates whether the value is a known member of the TeleconsultationStatus enum.
+func (e TeleconsultationStatus) Valid() bool {
+	switch e {
+	case TeleconsultationStatusCancelled:
+		return true
+	case TeleconsultationStatusCompleted:
+		return true
+	case TeleconsultationStatusInProgress:
+		return true
+	case TeleconsultationStatusNoShow:
+		return true
+	case TeleconsultationStatusScheduled:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for TeleconsultationUpdateStatus.
+const (
+	TeleconsultationUpdateStatusCompleted  TeleconsultationUpdateStatus = "completed"
+	TeleconsultationUpdateStatusInProgress TeleconsultationUpdateStatus = "in_progress"
+	TeleconsultationUpdateStatusNoShow     TeleconsultationUpdateStatus = "no_show"
+)
+
+// Valid indicates whether the value is a known member of the TeleconsultationUpdateStatus enum.
+func (e TeleconsultationUpdateStatus) Valid() bool {
+	switch e {
+	case TeleconsultationUpdateStatusCompleted:
+		return true
+	case TeleconsultationUpdateStatusInProgress:
+		return true
+	case TeleconsultationUpdateStatusNoShow:
 		return true
 	default:
 		return false
@@ -1247,6 +1349,13 @@ type AssignmentEnd struct {
 
 // AssignmentStatus defines model for AssignmentStatus.
 type AssignmentStatus string
+
+// AttachedReport A report sent with a message. Its PDF is in `GET /v1/reports/{report_id}/pdf`.
+type AttachedReport struct {
+	EndDate   openapi_types.Date `json:"end_date"`
+	Id        openapi_types.UUID `json:"id"`
+	StartDate openapi_types.Date `json:"start_date"`
+}
 
 // BatchResult Outcome of a batch upload. `inserted + duplicates + rejected` adds up to the batch size.
 type BatchResult struct {
@@ -1542,6 +1651,32 @@ type ConsentList struct {
 // ConsentType `terms_of_service` and `health_data_processing` are mandatory for patients.
 // `external_ai_processing` is needed to use Iris.
 type ConsentType string
+
+// Conversation defines model for Conversation.
+type Conversation struct {
+	// Active `false` when the follow-up ended: no new messages.
+	Active bool `json:"active"`
+
+	// Id The id of the follow-up.
+	Id          openapi_types.UUID         `json:"id"`
+	LastMessage nullable.Nullable[Message] `json:"last_message"`
+
+	// MyRole The side of a follow-up.
+	MyRole                     ParticipantRole    `json:"my_role"`
+	PatientFullName            string             `json:"patient_full_name"`
+	PatientId                  openapi_types.UUID `json:"patient_id"`
+	ProfessionalFullName       string             `json:"professional_full_name"`
+	ProfessionalId             openapi_types.UUID `json:"professional_id"`
+	ProfessionalSpecialtyLabel string             `json:"professional_specialty_label"`
+
+	// UnreadCount Messages of the other side that the caller has not read.
+	UnreadCount int `json:"unread_count"`
+}
+
+// ConversationList defines model for ConversationList.
+type ConversationList struct {
+	Items []Conversation `json:"items"`
+}
 
 // Device defines model for Device.
 type Device struct {
@@ -2425,6 +2560,41 @@ type MealUpdate struct {
 	TotalCarbsG *float64 `json:"total_carbs_g,omitempty"`
 }
 
+// Message defines model for Message.
+type Message struct {
+	// AttachedReport `null` without an attachment, or when the patient deleted the report.
+	AttachedReport nullable.Nullable[AttachedReport] `json:"attached_report"`
+	AttachmentType MessageAttachmentType             `json:"attachment_type"`
+	Body           string                            `json:"body"`
+	Id             openapi_types.UUID                `json:"id"`
+
+	// ReadAt When the other side read it.
+	ReadAt nullable.Nullable[time.Time] `json:"read_at"`
+
+	// SenderRole The side of a follow-up.
+	SenderRole ParticipantRole `json:"sender_role"`
+	SentAt     time.Time       `json:"sent_at"`
+}
+
+// MessageAttachmentType defines model for Message.AttachmentType.
+type MessageAttachmentType string
+
+// MessageCreate defines model for MessageCreate.
+type MessageCreate struct {
+	// AttachedReportId A report of the patient of the conversation.
+	AttachedReportId nullable.Nullable[openapi_types.UUID] `json:"attached_report_id,omitempty"`
+	Body             string                                `json:"body"`
+}
+
+// MessagePage defines model for MessagePage.
+type MessagePage struct {
+	HasMore bool      `json:"has_more"`
+	Items   []Message `json:"items"`
+
+	// ReadUpTo The other side has read every message the caller sent up to this instant, the ones of earlier pages included.
+	ReadUpTo nullable.Nullable[time.Time] `json:"read_up_to"`
+}
+
 // MetricUnit defines model for MetricUnit.
 type MetricUnit string
 
@@ -2444,6 +2614,9 @@ type NightscoutSecret struct {
 	// NightscoutUrl The "Nightscout URL" to set in Juggluco or xDrip+.
 	NightscoutUrl string `json:"nightscout_url"`
 }
+
+// ParticipantRole The side of a follow-up.
+type ParticipantRole string
 
 // Patient defines model for Patient.
 type Patient struct {
@@ -2676,6 +2849,71 @@ type SubscriptionSummary struct {
 // SubscriptionSummaryStatus defines model for SubscriptionSummary.Status.
 type SubscriptionSummaryStatus string
 
+// Teleconsultation defines model for Teleconsultation.
+type Teleconsultation struct {
+	// AssignmentId The follow-up, which is also the id of the conversation.
+	AssignmentId openapi_types.UUID `json:"assignment_id"`
+
+	// ClinicalNotes Written by the clinician. The patient sees them.
+	ClinicalNotes    nullable.Nullable[string]        `json:"clinical_notes"`
+	ConsultationType TeleconsultationConsultationType `json:"consultation_type"`
+	DurationMinutes  int                              `json:"duration_minutes"`
+	Id               openapi_types.UUID               `json:"id"`
+
+	// JoinClosesAt One hour after the start.
+	JoinClosesAt time.Time `json:"join_closes_at"`
+
+	// JoinOpensAt 10 minutes before the start.
+	JoinOpensAt time.Time `json:"join_opens_at"`
+
+	// JoinUrl The video room. `null` before `join_opens_at`, after `join_closes_at` and when the consultation is not `scheduled` or `in_progress`. Ask for the consultation again when the room opens.
+	JoinUrl nullable.Nullable[string] `json:"join_url"`
+
+	// MyRole The side of a follow-up.
+	MyRole                     ParticipantRole        `json:"my_role"`
+	PatientFullName            string                 `json:"patient_full_name"`
+	PatientId                  openapi_types.UUID     `json:"patient_id"`
+	ProfessionalFullName       string                 `json:"professional_full_name"`
+	ProfessionalId             openapi_types.UUID     `json:"professional_id"`
+	ProfessionalSpecialtyLabel string                 `json:"professional_specialty_label"`
+	ScheduledAt                time.Time              `json:"scheduled_at"`
+	Status                     TeleconsultationStatus `json:"status"`
+}
+
+// TeleconsultationConsultationType defines model for Teleconsultation.ConsultationType.
+type TeleconsultationConsultationType string
+
+// TeleconsultationCreate defines model for TeleconsultationCreate.
+type TeleconsultationCreate struct {
+	ProfessionalId openapi_types.UUID `json:"professional_id"`
+
+	// ScheduledAt The start of a free slot.
+	ScheduledAt time.Time `json:"scheduled_at"`
+}
+
+// TeleconsultationList defines model for TeleconsultationList.
+type TeleconsultationList struct {
+	Items []Teleconsultation `json:"items"`
+}
+
+// TeleconsultationSlotList defines model for TeleconsultationSlotList.
+type TeleconsultationSlotList struct {
+	DurationMinutes int         `json:"duration_minutes"`
+	Items           []time.Time `json:"items"`
+}
+
+// TeleconsultationStatus defines model for TeleconsultationStatus.
+type TeleconsultationStatus string
+
+// TeleconsultationUpdate defines model for TeleconsultationUpdate.
+type TeleconsultationUpdate struct {
+	ClinicalNotes nullable.Nullable[string]     `json:"clinical_notes,omitempty"`
+	Status        *TeleconsultationUpdateStatus `json:"status,omitempty"`
+}
+
+// TeleconsultationUpdateStatus defines model for TeleconsultationUpdate.Status.
+type TeleconsultationUpdateStatus string
+
 // Therapy defines model for Therapy.
 type Therapy string
 
@@ -2703,6 +2941,9 @@ type ConsentTypePath = ConsentType
 
 // ContactId defines model for ContactId.
 type ContactId = openapi_types.UUID
+
+// ConversationId defines model for ConversationId.
+type ConversationId = openapi_types.UUID
 
 // Cursor defines model for Cursor.
 type Cursor = string
@@ -2768,6 +3009,9 @@ type ReportId = openapi_types.UUID
 
 // ServingId defines model for ServingId.
 type ServingId = openapi_types.UUID
+
+// TeleconsultationId defines model for TeleconsultationId.
+type TeleconsultationId = openapi_types.UUID
 
 // TimeSeriesLimit defines model for TimeSeriesLimit.
 type TimeSeriesLimit = int
@@ -2871,6 +3115,12 @@ type ListFollowedPatientsParams struct {
 
 	// Q Only patients whose name contains this text, in upper or lower case.
 	Q *NameSearch `form:"q,omitempty" json:"q,omitempty"`
+}
+
+// ListMessagesParams defines parameters for ListMessages.
+type ListMessagesParams struct {
+	// After Only messages after this one, which must be of the same conversation.
+	After *openapi_types.UUID `form:"after,omitempty" json:"after,omitempty"`
 }
 
 // SearchFoodsParams defines parameters for SearchFoods.
@@ -2996,6 +3246,24 @@ type GetGlucoseStatsParams struct {
 	To RangeTo `form:"to" json:"to"`
 }
 
+// ListTeleconsultationsParams defines parameters for ListTeleconsultations.
+type ListTeleconsultationsParams struct {
+	// From Only consultations that start at or after this instant.
+	From *time.Time `form:"from,omitempty" json:"from,omitempty"`
+
+	// To Only consultations that start before this instant.
+	To *time.Time `form:"to,omitempty" json:"to,omitempty"`
+}
+
+// ListTeleconsultationSlotsParams defines parameters for ListTeleconsultationSlots.
+type ListTeleconsultationSlotsParams struct {
+	// ProfessionalId A clinician who follows the patient (`ClinicianAssignment.professional_id`).
+	ProfessionalId openapi_types.UUID `form:"professional_id" json:"professional_id"`
+
+	// Date A day in Portugal.
+	Date openapi_types.Date `form:"date" json:"date"`
+}
+
 // ListPatientAlertsParams defines parameters for ListPatientAlerts.
 type ListPatientAlertsParams struct {
 	// AckStatus Only alerts in this state.
@@ -3100,6 +3368,9 @@ type SignInWithMicrosoftJSONRequestBody = MicrosoftSignInRequest
 // AcceptCareInviteJSONRequestBody defines body for AcceptCareInvite for application/json ContentType.
 type AcceptCareInviteJSONRequestBody = CareInviteAcceptance
 
+// SendMessageJSONRequestBody defines body for SendMessage for application/json ContentType.
+type SendMessageJSONRequestBody = MessageCreate
+
 // CreateFoodJSONRequestBody defines body for CreateFood for application/json ContentType.
 type CreateFoodJSONRequestBody = FoodCreate
 
@@ -3199,11 +3470,17 @@ type RegisterPushTokenJSONRequestBody = PushTokenRegistration
 // CreateReportJSONRequestBody defines body for CreateReport for application/json ContentType.
 type CreateReportJSONRequestBody = ReportCreate
 
+// BookTeleconsultationJSONRequestBody defines body for BookTeleconsultation for application/json ContentType.
+type BookTeleconsultationJSONRequestBody = TeleconsultationCreate
+
 // UpdateClinicalNotesJSONRequestBody defines body for UpdateClinicalNotes for application/json ContentType.
 type UpdateClinicalNotesJSONRequestBody = ClinicalNotesUpdate
 
 // CreatePatientReportJSONRequestBody defines body for CreatePatientReport for application/json ContentType.
 type CreatePatientReportJSONRequestBody = ReportCreate
+
+// UpdateTeleconsultationJSONRequestBody defines body for UpdateTeleconsultation for application/json ContentType.
+type UpdateTeleconsultationJSONRequestBody = TeleconsultationUpdate
 
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
@@ -3273,6 +3550,15 @@ type ServerInterface interface {
 	// LeaveCaregiving Stop following a patient
 	// (DELETE /v1/caregiving/{link_id})
 	LeaveCaregiving(w http.ResponseWriter, r *http.Request, linkId LinkId)
+	// ListMessages Read a conversation
+	// (GET /v1/conversations/{conversation_id}/messages)
+	ListMessages(w http.ResponseWriter, r *http.Request, conversationId ConversationId, params ListMessagesParams)
+	// SendMessage Send a message
+	// (POST /v1/conversations/{conversation_id}/messages)
+	SendMessage(w http.ResponseWriter, r *http.Request, conversationId ConversationId)
+	// MarkConversationRead Mark a conversation as read
+	// (POST /v1/conversations/{conversation_id}/read)
+	MarkConversationRead(w http.ResponseWriter, r *http.Request, conversationId ConversationId)
 	// ListFoodCategories List the food categories
 	// (GET /v1/food-categories)
 	ListFoodCategories(w http.ResponseWriter, r *http.Request)
@@ -3351,6 +3637,9 @@ type ServerInterface interface {
 	// RevokeConsent Revoke a consent
 	// (DELETE /v1/me/consents/{consent_type})
 	RevokeConsent(w http.ResponseWriter, r *http.Request, consentType ConsentTypePath)
+	// ListConversations The caller's conversations
+	// (GET /v1/me/conversations)
+	ListConversations(w http.ResponseWriter, r *http.Request)
 	// ListDevices List the patient's devices
 	// (GET /v1/me/devices)
 	ListDevices(w http.ResponseWriter, r *http.Request)
@@ -3504,6 +3793,15 @@ type ServerInterface interface {
 	// GetGlucoseStats Glucose metrics for a period
 	// (GET /v1/me/stats)
 	GetGlucoseStats(w http.ResponseWriter, r *http.Request, params GetGlucoseStatsParams)
+	// ListTeleconsultations The caller's teleconsultations
+	// (GET /v1/me/teleconsultations)
+	ListTeleconsultations(w http.ResponseWriter, r *http.Request, params ListTeleconsultationsParams)
+	// BookTeleconsultation Book a teleconsultation
+	// (POST /v1/me/teleconsultations)
+	BookTeleconsultation(w http.ResponseWriter, r *http.Request)
+	// ListTeleconsultationSlots The free slots of a clinician on a day
+	// (GET /v1/me/teleconsultations/slots)
+	ListTeleconsultationSlots(w http.ResponseWriter, r *http.Request, params ListTeleconsultationSlotsParams)
 	// ListPatientAlerts A followed patient's alerts
 	// (GET /v1/patients/{patient_id}/alerts)
 	ListPatientAlerts(w http.ResponseWriter, r *http.Request, patientId PatientId, params ListPatientAlertsParams)
@@ -3531,6 +3829,12 @@ type ServerInterface interface {
 	// ExportReportPdf Get a link to the report's PDF
 	// (GET /v1/reports/{report_id}/pdf)
 	ExportReportPdf(w http.ResponseWriter, r *http.Request, reportId ReportId)
+	// UpdateTeleconsultation Change the state or the notes of a consultation
+	// (PATCH /v1/teleconsultations/{teleconsultation_id})
+	UpdateTeleconsultation(w http.ResponseWriter, r *http.Request, teleconsultationId TeleconsultationId)
+	// CancelTeleconsultation Cancel a consultation
+	// (POST /v1/teleconsultations/{teleconsultation_id}/cancel)
+	CancelTeleconsultation(w http.ResponseWriter, r *http.Request, teleconsultationId TeleconsultationId)
 }
 
 // ServerInterfaceWrapper converts contexts to parameters.
@@ -4208,6 +4512,100 @@ func (siw *ServerInterfaceWrapper) LeaveCaregiving(w http.ResponseWriter, r *htt
 	handler.ServeHTTP(w, r)
 }
 
+// ListMessages operation middleware
+func (siw *ServerInterfaceWrapper) ListMessages(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "conversation_id" -------------
+	var conversationId ConversationId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "conversation_id", r.PathValue("conversation_id"), &conversationId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "conversation_id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListMessagesParams
+
+	// ------------- Optional query parameter "after" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "after", r.URL.Query(), &params.After, runtime.BindQueryParameterOptions{Type: "string", Format: "uuid"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "after"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "after", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListMessages(w, r, conversationId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SendMessage operation middleware
+func (siw *ServerInterfaceWrapper) SendMessage(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "conversation_id" -------------
+	var conversationId ConversationId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "conversation_id", r.PathValue("conversation_id"), &conversationId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "conversation_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SendMessage(w, r, conversationId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// MarkConversationRead operation middleware
+func (siw *ServerInterfaceWrapper) MarkConversationRead(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "conversation_id" -------------
+	var conversationId ConversationId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "conversation_id", r.PathValue("conversation_id"), &conversationId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "conversation_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.MarkConversationRead(w, r, conversationId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListFoodCategories operation middleware
 func (siw *ServerInterfaceWrapper) ListFoodCategories(w http.ResponseWriter, r *http.Request) {
 
@@ -4844,6 +5242,20 @@ func (siw *ServerInterfaceWrapper) RevokeConsent(w http.ResponseWriter, r *http.
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.RevokeConsent(w, r, consentType)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListConversations operation middleware
+func (siw *ServerInterfaceWrapper) ListConversations(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListConversations(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -6175,6 +6587,112 @@ func (siw *ServerInterfaceWrapper) GetGlucoseStats(w http.ResponseWriter, r *htt
 	handler.ServeHTTP(w, r)
 }
 
+// ListTeleconsultations operation middleware
+func (siw *ServerInterfaceWrapper) ListTeleconsultations(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListTeleconsultationsParams
+
+	// ------------- Optional query parameter "from" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "from", r.URL.Query(), &params.From, runtime.BindQueryParameterOptions{Type: "string", Format: "date-time"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "from"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "from", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "to" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "to", r.URL.Query(), &params.To, runtime.BindQueryParameterOptions{Type: "string", Format: "date-time"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "to"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "to", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListTeleconsultations(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// BookTeleconsultation operation middleware
+func (siw *ServerInterfaceWrapper) BookTeleconsultation(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.BookTeleconsultation(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListTeleconsultationSlots operation middleware
+func (siw *ServerInterfaceWrapper) ListTeleconsultationSlots(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListTeleconsultationSlotsParams
+
+	// ------------- Required query parameter "professional_id" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "professional_id", r.URL.Query(), &params.ProfessionalId, runtime.BindQueryParameterOptions{Type: "string", Format: "uuid"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "professional_id"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "professional_id", Err: err})
+		}
+		return
+	}
+
+	// ------------- Required query parameter "date" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "date", r.URL.Query(), &params.Date, runtime.BindQueryParameterOptions{Type: "string", Format: "date"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "date"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "date", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListTeleconsultationSlots(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListPatientAlerts operation middleware
 func (siw *ServerInterfaceWrapper) ListPatientAlerts(w http.ResponseWriter, r *http.Request) {
 
@@ -6636,6 +7154,58 @@ func (siw *ServerInterfaceWrapper) ExportReportPdf(w http.ResponseWriter, r *htt
 	handler.ServeHTTP(w, r)
 }
 
+// UpdateTeleconsultation operation middleware
+func (siw *ServerInterfaceWrapper) UpdateTeleconsultation(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "teleconsultation_id" -------------
+	var teleconsultationId TeleconsultationId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "teleconsultation_id", r.PathValue("teleconsultation_id"), &teleconsultationId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "teleconsultation_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UpdateTeleconsultation(w, r, teleconsultationId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CancelTeleconsultation operation middleware
+func (siw *ServerInterfaceWrapper) CancelTeleconsultation(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "teleconsultation_id" -------------
+	var teleconsultationId TeleconsultationId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "teleconsultation_id", r.PathValue("teleconsultation_id"), &teleconsultationId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "teleconsultation_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CancelTeleconsultation(w, r, teleconsultationId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 type UnescapedCookieParamError struct {
 	ParamName string
 	Err       error
@@ -6864,6 +7434,15 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/patients/{patient_id}/emergency-contacts", wrapper.ListPatientEmergencyContacts)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/me/license", wrapper.GetLicense)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/me/license", wrapper.RedeemLicense)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/me/conversations", wrapper.ListConversations)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/conversations/{conversation_id}/messages", wrapper.ListMessages)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/conversations/{conversation_id}/messages", wrapper.SendMessage)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/conversations/{conversation_id}/read", wrapper.MarkConversationRead)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/me/teleconsultations/slots", wrapper.ListTeleconsultationSlots)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/me/teleconsultations", wrapper.ListTeleconsultations)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/me/teleconsultations", wrapper.BookTeleconsultation)
+	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/v1/teleconsultations/{teleconsultation_id}", wrapper.UpdateTeleconsultation)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/teleconsultations/{teleconsultation_id}/cancel", wrapper.CancelTeleconsultation)
 
 	return m
 }
@@ -8695,6 +9274,208 @@ func (response LeaveCaregiving404JSONResponse) VisitLeaveCaregivingResponse(w ht
 	return err
 }
 
+type ListMessagesRequestObject struct {
+	ConversationId ConversationId `json:"conversation_id"`
+	Params         ListMessagesParams
+}
+
+type ListMessagesResponseObject interface {
+	VisitListMessagesResponse(w http.ResponseWriter) error
+}
+
+type ListMessages200JSONResponse MessagePage
+
+func (response ListMessages200JSONResponse) VisitListMessagesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListMessages400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response ListMessages400JSONResponse) VisitListMessagesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListMessages401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response ListMessages401JSONResponse) VisitListMessagesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListMessages404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response ListMessages404JSONResponse) VisitListMessagesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SendMessageRequestObject struct {
+	ConversationId ConversationId `json:"conversation_id"`
+	Body           *SendMessageJSONRequestBody
+}
+
+type SendMessageResponseObject interface {
+	VisitSendMessageResponse(w http.ResponseWriter) error
+}
+
+type SendMessage201JSONResponse Message
+
+func (response SendMessage201JSONResponse) VisitSendMessageResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SendMessage400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response SendMessage400JSONResponse) VisitSendMessageResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SendMessage401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response SendMessage401JSONResponse) VisitSendMessageResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SendMessage404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response SendMessage404JSONResponse) VisitSendMessageResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SendMessage409JSONResponse Error
+
+func (response SendMessage409JSONResponse) VisitSendMessageResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type MarkConversationReadRequestObject struct {
+	ConversationId ConversationId `json:"conversation_id"`
+}
+
+type MarkConversationReadResponseObject interface {
+	VisitMarkConversationReadResponse(w http.ResponseWriter) error
+}
+
+type MarkConversationRead204Response struct {
+}
+
+func (response MarkConversationRead204Response) VisitMarkConversationReadResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type MarkConversationRead400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response MarkConversationRead400JSONResponse) VisitMarkConversationReadResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type MarkConversationRead401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response MarkConversationRead401JSONResponse) VisitMarkConversationReadResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type MarkConversationRead404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response MarkConversationRead404JSONResponse) VisitMarkConversationReadResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListFoodCategoriesRequestObject struct {
 }
 
@@ -10273,6 +11054,41 @@ func (response RevokeConsent409JSONResponse) VisitRevokeConsentResponse(w http.R
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListConversationsRequestObject struct {
+}
+
+type ListConversationsResponseObject interface {
+	VisitListConversationsResponse(w http.ResponseWriter) error
+}
+
+type ListConversations200JSONResponse ConversationList
+
+func (response ListConversations200JSONResponse) VisitListConversationsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListConversations401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response ListConversations401JSONResponse) VisitListConversationsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -13809,6 +14625,202 @@ func (response GetGlucoseStats404JSONResponse) VisitGetGlucoseStatsResponse(w ht
 	return err
 }
 
+type ListTeleconsultationsRequestObject struct {
+	Params ListTeleconsultationsParams
+}
+
+type ListTeleconsultationsResponseObject interface {
+	VisitListTeleconsultationsResponse(w http.ResponseWriter) error
+}
+
+type ListTeleconsultations200JSONResponse TeleconsultationList
+
+func (response ListTeleconsultations200JSONResponse) VisitListTeleconsultationsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListTeleconsultations400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response ListTeleconsultations400JSONResponse) VisitListTeleconsultationsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListTeleconsultations401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response ListTeleconsultations401JSONResponse) VisitListTeleconsultationsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type BookTeleconsultationRequestObject struct {
+	Body *BookTeleconsultationJSONRequestBody
+}
+
+type BookTeleconsultationResponseObject interface {
+	VisitBookTeleconsultationResponse(w http.ResponseWriter) error
+}
+
+type BookTeleconsultation201JSONResponse Teleconsultation
+
+func (response BookTeleconsultation201JSONResponse) VisitBookTeleconsultationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type BookTeleconsultation400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response BookTeleconsultation400JSONResponse) VisitBookTeleconsultationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type BookTeleconsultation401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response BookTeleconsultation401JSONResponse) VisitBookTeleconsultationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type BookTeleconsultation404JSONResponse struct {
+	NotFoundOrNoProfileJSONResponse
+}
+
+func (response BookTeleconsultation404JSONResponse) VisitBookTeleconsultationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type BookTeleconsultation409JSONResponse Error
+
+func (response BookTeleconsultation409JSONResponse) VisitBookTeleconsultationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListTeleconsultationSlotsRequestObject struct {
+	Params ListTeleconsultationSlotsParams
+}
+
+type ListTeleconsultationSlotsResponseObject interface {
+	VisitListTeleconsultationSlotsResponse(w http.ResponseWriter) error
+}
+
+type ListTeleconsultationSlots200JSONResponse TeleconsultationSlotList
+
+func (response ListTeleconsultationSlots200JSONResponse) VisitListTeleconsultationSlotsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListTeleconsultationSlots400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response ListTeleconsultationSlots400JSONResponse) VisitListTeleconsultationSlotsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListTeleconsultationSlots401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response ListTeleconsultationSlots401JSONResponse) VisitListTeleconsultationSlotsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListTeleconsultationSlots404JSONResponse struct {
+	NotFoundOrNoProfileJSONResponse
+}
+
+func (response ListTeleconsultationSlots404JSONResponse) VisitListTeleconsultationSlotsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListPatientAlertsRequestObject struct {
 	PatientId PatientId `json:"patient_id"`
 	Params    ListPatientAlertsParams
@@ -14422,6 +15434,157 @@ func (response ExportReportPdf404JSONResponse) VisitExportReportPdfResponse(w ht
 	return err
 }
 
+type UpdateTeleconsultationRequestObject struct {
+	TeleconsultationId TeleconsultationId `json:"teleconsultation_id"`
+	Body               *UpdateTeleconsultationJSONRequestBody
+}
+
+type UpdateTeleconsultationResponseObject interface {
+	VisitUpdateTeleconsultationResponse(w http.ResponseWriter) error
+}
+
+type UpdateTeleconsultation200JSONResponse Teleconsultation
+
+func (response UpdateTeleconsultation200JSONResponse) VisitUpdateTeleconsultationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateTeleconsultation400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response UpdateTeleconsultation400JSONResponse) VisitUpdateTeleconsultationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateTeleconsultation401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response UpdateTeleconsultation401JSONResponse) VisitUpdateTeleconsultationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateTeleconsultation404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response UpdateTeleconsultation404JSONResponse) VisitUpdateTeleconsultationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateTeleconsultation409JSONResponse Error
+
+func (response UpdateTeleconsultation409JSONResponse) VisitUpdateTeleconsultationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CancelTeleconsultationRequestObject struct {
+	TeleconsultationId TeleconsultationId `json:"teleconsultation_id"`
+}
+
+type CancelTeleconsultationResponseObject interface {
+	VisitCancelTeleconsultationResponse(w http.ResponseWriter) error
+}
+
+type CancelTeleconsultation204Response struct {
+}
+
+func (response CancelTeleconsultation204Response) VisitCancelTeleconsultationResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type CancelTeleconsultation400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response CancelTeleconsultation400JSONResponse) VisitCancelTeleconsultationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CancelTeleconsultation401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response CancelTeleconsultation401JSONResponse) VisitCancelTeleconsultationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CancelTeleconsultation404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response CancelTeleconsultation404JSONResponse) VisitCancelTeleconsultationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CancelTeleconsultation409JSONResponse Error
+
+func (response CancelTeleconsultation409JSONResponse) VisitCancelTeleconsultationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 // StrictServerInterface represents all server handlers.
 type StrictServerInterface interface {
 	// CreateFoodCategory Create a food category
@@ -14490,6 +15653,15 @@ type StrictServerInterface interface {
 	// LeaveCaregiving Stop following a patient
 	// (DELETE /v1/caregiving/{link_id})
 	LeaveCaregiving(ctx context.Context, request LeaveCaregivingRequestObject) (LeaveCaregivingResponseObject, error)
+	// ListMessages Read a conversation
+	// (GET /v1/conversations/{conversation_id}/messages)
+	ListMessages(ctx context.Context, request ListMessagesRequestObject) (ListMessagesResponseObject, error)
+	// SendMessage Send a message
+	// (POST /v1/conversations/{conversation_id}/messages)
+	SendMessage(ctx context.Context, request SendMessageRequestObject) (SendMessageResponseObject, error)
+	// MarkConversationRead Mark a conversation as read
+	// (POST /v1/conversations/{conversation_id}/read)
+	MarkConversationRead(ctx context.Context, request MarkConversationReadRequestObject) (MarkConversationReadResponseObject, error)
 	// ListFoodCategories List the food categories
 	// (GET /v1/food-categories)
 	ListFoodCategories(ctx context.Context, request ListFoodCategoriesRequestObject) (ListFoodCategoriesResponseObject, error)
@@ -14568,6 +15740,9 @@ type StrictServerInterface interface {
 	// RevokeConsent Revoke a consent
 	// (DELETE /v1/me/consents/{consent_type})
 	RevokeConsent(ctx context.Context, request RevokeConsentRequestObject) (RevokeConsentResponseObject, error)
+	// ListConversations The caller's conversations
+	// (GET /v1/me/conversations)
+	ListConversations(ctx context.Context, request ListConversationsRequestObject) (ListConversationsResponseObject, error)
 	// ListDevices List the patient's devices
 	// (GET /v1/me/devices)
 	ListDevices(ctx context.Context, request ListDevicesRequestObject) (ListDevicesResponseObject, error)
@@ -14721,6 +15896,15 @@ type StrictServerInterface interface {
 	// GetGlucoseStats Glucose metrics for a period
 	// (GET /v1/me/stats)
 	GetGlucoseStats(ctx context.Context, request GetGlucoseStatsRequestObject) (GetGlucoseStatsResponseObject, error)
+	// ListTeleconsultations The caller's teleconsultations
+	// (GET /v1/me/teleconsultations)
+	ListTeleconsultations(ctx context.Context, request ListTeleconsultationsRequestObject) (ListTeleconsultationsResponseObject, error)
+	// BookTeleconsultation Book a teleconsultation
+	// (POST /v1/me/teleconsultations)
+	BookTeleconsultation(ctx context.Context, request BookTeleconsultationRequestObject) (BookTeleconsultationResponseObject, error)
+	// ListTeleconsultationSlots The free slots of a clinician on a day
+	// (GET /v1/me/teleconsultations/slots)
+	ListTeleconsultationSlots(ctx context.Context, request ListTeleconsultationSlotsRequestObject) (ListTeleconsultationSlotsResponseObject, error)
 	// ListPatientAlerts A followed patient's alerts
 	// (GET /v1/patients/{patient_id}/alerts)
 	ListPatientAlerts(ctx context.Context, request ListPatientAlertsRequestObject) (ListPatientAlertsResponseObject, error)
@@ -14748,6 +15932,12 @@ type StrictServerInterface interface {
 	// ExportReportPdf Get a link to the report's PDF
 	// (GET /v1/reports/{report_id}/pdf)
 	ExportReportPdf(ctx context.Context, request ExportReportPdfRequestObject) (ExportReportPdfResponseObject, error)
+	// UpdateTeleconsultation Change the state or the notes of a consultation
+	// (PATCH /v1/teleconsultations/{teleconsultation_id})
+	UpdateTeleconsultation(ctx context.Context, request UpdateTeleconsultationRequestObject) (UpdateTeleconsultationResponseObject, error)
+	// CancelTeleconsultation Cancel a consultation
+	// (POST /v1/teleconsultations/{teleconsultation_id}/cancel)
+	CancelTeleconsultation(ctx context.Context, request CancelTeleconsultationRequestObject) (CancelTeleconsultationResponseObject, error)
 }
 
 type StrictHandlerFunc func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error)
@@ -15437,6 +16627,92 @@ func (sh *strictHandler) LeaveCaregiving(w http.ResponseWriter, r *http.Request,
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(LeaveCaregivingResponseObject); ok {
 		if err := validResponse.VisitLeaveCaregivingResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListMessages operation middleware
+func (sh *strictHandler) ListMessages(w http.ResponseWriter, r *http.Request, conversationId ConversationId, params ListMessagesParams) {
+	var request ListMessagesRequestObject
+
+	request.ConversationId = conversationId
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ListMessages(ctx, request.(ListMessagesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListMessages")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListMessagesResponseObject); ok {
+		if err := validResponse.VisitListMessagesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// SendMessage operation middleware
+func (sh *strictHandler) SendMessage(w http.ResponseWriter, r *http.Request, conversationId ConversationId) {
+	var request SendMessageRequestObject
+
+	request.ConversationId = conversationId
+
+	var body SendMessageJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.SendMessage(ctx, request.(SendMessageRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SendMessage")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(SendMessageResponseObject); ok {
+		if err := validResponse.VisitSendMessageResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// MarkConversationRead operation middleware
+func (sh *strictHandler) MarkConversationRead(w http.ResponseWriter, r *http.Request, conversationId ConversationId) {
+	var request MarkConversationReadRequestObject
+
+	request.ConversationId = conversationId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.MarkConversationRead(ctx, request.(MarkConversationReadRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "MarkConversationRead")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(MarkConversationReadResponseObject); ok {
+		if err := validResponse.VisitMarkConversationReadResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -16160,6 +17436,30 @@ func (sh *strictHandler) RevokeConsent(w http.ResponseWriter, r *http.Request, c
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(RevokeConsentResponseObject); ok {
 		if err := validResponse.VisitRevokeConsentResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListConversations operation middleware
+func (sh *strictHandler) ListConversations(w http.ResponseWriter, r *http.Request) {
+	var request ListConversationsRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ListConversations(ctx, request.(ListConversationsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListConversations")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListConversationsResponseObject); ok {
+		if err := validResponse.VisitListConversationsResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -17619,6 +18919,89 @@ func (sh *strictHandler) GetGlucoseStats(w http.ResponseWriter, r *http.Request,
 	}
 }
 
+// ListTeleconsultations operation middleware
+func (sh *strictHandler) ListTeleconsultations(w http.ResponseWriter, r *http.Request, params ListTeleconsultationsParams) {
+	var request ListTeleconsultationsRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ListTeleconsultations(ctx, request.(ListTeleconsultationsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListTeleconsultations")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListTeleconsultationsResponseObject); ok {
+		if err := validResponse.VisitListTeleconsultationsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// BookTeleconsultation operation middleware
+func (sh *strictHandler) BookTeleconsultation(w http.ResponseWriter, r *http.Request) {
+	var request BookTeleconsultationRequestObject
+
+	var body BookTeleconsultationJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.BookTeleconsultation(ctx, request.(BookTeleconsultationRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "BookTeleconsultation")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(BookTeleconsultationResponseObject); ok {
+		if err := validResponse.VisitBookTeleconsultationResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListTeleconsultationSlots operation middleware
+func (sh *strictHandler) ListTeleconsultationSlots(w http.ResponseWriter, r *http.Request, params ListTeleconsultationSlotsParams) {
+	var request ListTeleconsultationSlotsRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ListTeleconsultationSlots(ctx, request.(ListTeleconsultationSlotsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListTeleconsultationSlots")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListTeleconsultationSlotsResponseObject); ok {
+		if err := validResponse.VisitListTeleconsultationSlotsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // ListPatientAlerts operation middleware
 func (sh *strictHandler) ListPatientAlerts(w http.ResponseWriter, r *http.Request, patientId PatientId, params ListPatientAlertsParams) {
 	var request ListPatientAlertsRequestObject
@@ -17864,6 +19247,65 @@ func (sh *strictHandler) ExportReportPdf(w http.ResponseWriter, r *http.Request,
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(ExportReportPdfResponseObject); ok {
 		if err := validResponse.VisitExportReportPdfResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// UpdateTeleconsultation operation middleware
+func (sh *strictHandler) UpdateTeleconsultation(w http.ResponseWriter, r *http.Request, teleconsultationId TeleconsultationId) {
+	var request UpdateTeleconsultationRequestObject
+
+	request.TeleconsultationId = teleconsultationId
+
+	var body UpdateTeleconsultationJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.UpdateTeleconsultation(ctx, request.(UpdateTeleconsultationRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "UpdateTeleconsultation")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(UpdateTeleconsultationResponseObject); ok {
+		if err := validResponse.VisitUpdateTeleconsultationResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CancelTeleconsultation operation middleware
+func (sh *strictHandler) CancelTeleconsultation(w http.ResponseWriter, r *http.Request, teleconsultationId TeleconsultationId) {
+	var request CancelTeleconsultationRequestObject
+
+	request.TeleconsultationId = teleconsultationId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.CancelTeleconsultation(ctx, request.(CancelTeleconsultationRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CancelTeleconsultation")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CancelTeleconsultationResponseObject); ok {
+		if err := validResponse.VisitCancelTeleconsultationResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

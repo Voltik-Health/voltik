@@ -13,6 +13,7 @@ import (
 	"github.com/voltik/voltik/backend/internal/auth"
 	"github.com/voltik/voltik/backend/internal/domain"
 	"github.com/voltik/voltik/backend/internal/service"
+	"github.com/voltik/voltik/backend/internal/telemedicine"
 )
 
 type HealthChecker interface {
@@ -73,6 +74,9 @@ type Deps struct {
 
 	// Care team (DVT-87)
 	Care *service.Care
+
+	// Messages and teleconsultations (DVT-89)
+	Telemedicine *telemedicine.Service
 }
 
 // Server implements api.StrictServerInterface.
@@ -98,6 +102,8 @@ type Server struct {
 	twilioAuthToken string
 
 	care *service.Care
+
+	telemedicine *telemedicine.Service
 }
 
 var _ api.StrictServerInterface = (*Server)(nil)
@@ -128,6 +134,8 @@ func NewRouter(d Deps) http.Handler {
 		twilioAuthToken: d.TwilioAuthToken,
 
 		care: d.Care,
+
+		telemedicine: d.Telemedicine,
 	}
 	badRequestHandler := func(w http.ResponseWriter, r *http.Request, err error) {
 		s.writeError(w, r, &badRequest{message: "The request is not valid: " + err.Error()})

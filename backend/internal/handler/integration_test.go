@@ -19,6 +19,7 @@ import (
 	"github.com/voltik/voltik/backend/internal/jobs"
 	"github.com/voltik/voltik/backend/internal/repository"
 	"github.com/voltik/voltik/backend/internal/service"
+	"github.com/voltik/voltik/backend/internal/telemedicine"
 )
 
 // Integration tests: the whole API (handlers, services, repository) against
@@ -56,6 +57,7 @@ type testAPI struct {
 	diary   *service.Diary
 	history *service.History
 	care    *service.Care
+	pushes  *sentPushes // of the messages and teleconsultations
 }
 
 const testSecret = "0123456789abcdef0123456789abcdef"
@@ -74,6 +76,7 @@ func newFullAPI(t *testing.T) testAPI {
 		diary:   service.NewDiary(store, ai, quiet{}, log),
 		history: history,
 		care:    service.NewCare(store, history, quiet{}, jobs.NewBackground(log), log),
+		pushes:  &sentPushes{},
 	}
 	a.Handler = handler.NewRouter(handler.Deps{
 		Log:         log,
@@ -96,6 +99,8 @@ func newFullAPI(t *testing.T) testAPI {
 		Files:       files,
 		SMSReceipts: store,
 		Care:        a.care,
+
+		Telemedicine: telemedicine.NewService(store, a.pushes, a.pushes),
 	})
 	return a
 }

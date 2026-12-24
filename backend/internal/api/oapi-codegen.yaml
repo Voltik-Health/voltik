@@ -37,3 +37,5 @@ output-options:
     - Followed patients
     - Emergency contacts
     - License
+    - Messages
+    - Teleconsultations
