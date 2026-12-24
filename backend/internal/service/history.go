@@ -187,7 +187,9 @@ func (h *History) SummarizeReport(ctx context.Context, a domain.Account, id uuid
 	if s.ReadingsCount == 0 {
 		return domain.Report{}, domain.ErrNoReadings
 	}
-	summary, impact := h.summary(ctx, s, domain.Profile(points, card.Thresholds), r.EndDate.Sub(r.StartDate)/(24*time.Hour)+1)
+	short, cancel := context.WithTimeout(ctx, 18*time.Second) // the apps wait 20 seconds
+	defer cancel()
+	summary, impact := h.summary(short, s, domain.Profile(points, card.Thresholds), r.EndDate.Sub(r.StartDate)/(24*time.Hour)+1)
 	if summary == nil {
 		return domain.Report{}, domain.ErrServiceUnavailable
 	}
