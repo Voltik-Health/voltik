@@ -5,9 +5,8 @@ import type { Locale } from '../i18n/locale';
 const ZONE = 'Europe/Lisbon';
 const HOUR = 3_600_000;
 
-function format(at: string | Date, locale: Locale, options: Intl.DateTimeFormatOptions): string {
-  return new Intl.DateTimeFormat(locale === 'en' ? 'en-GB' : 'pt-PT', { timeZone: ZONE, ...options }).format(new Date(at));
-}
+const formatter = (locale: Locale, options: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat(locale === 'en' ? 'en-GB' : 'pt-PT', { timeZone: ZONE, ...options });
+const format = (at: string | Date, locale: Locale, options: Intl.DateTimeFormatOptions) => formatter(locale, options).format(new Date(at));
 
 /** '2026-10-19', the day in Portugal. */
 export function dayOf(at: string | Date): string {
@@ -32,6 +31,38 @@ export function startOf(day: string): Date {
 
 export const timeText = (at: string, locale: Locale) => format(at, locale, { hour: '2-digit', minute: '2-digit' });
 export const dayText = (day: string, locale: Locale) => format(`${day}T12:00:00Z`, locale, { weekday: 'long', day: 'numeric', month: 'long' });
-export const dateTimeText = (at: string, locale: Locale) => format(at, locale, { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
-export const periodText = (r: { start_date: string; end_date: string }, locale: Locale) =>
-  [r.start_date, r.end_date].map((d) => format(`${d}T12:00:00Z`, locale, { day: 'numeric', month: 'short', year: 'numeric' })).join(' – ');
+export const dateTimeText = (at: string, locale: Locale) => format(at, locale, { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
+export const periodText = (r: { start_date: string; end_date: string }, locale: Locale) => rangeText(r.start_date, r.end_date, locale, { year: 'numeric' });
+
+/** '28 de dezembro a 1 de janeiro', as each language writes it. */
+export const rangeText = (from: string, to: string, locale: Locale, more: Intl.DateTimeFormatOptions = {}) =>
+  formatter(locale, { day: 'numeric', month: 'long', ...more }).formatRange(new Date(`${from}T12:00:00Z`), new Date(`${to}T12:00:00Z`));
+
+/** '28/12'. */
+export const shortDayText = (day: string, locale: Locale) => format(`${day}T12:00:00Z`, locale, { day: 'numeric', month: 'short' });
+
+/** The pieces of a calendar tile: 'seg', '28', 'dez'. */
+export const tileText = (day: string, locale: Locale) => ({
+  // Portuguese has no shorter form in Intl than 'segunda'.
+  weekday: format(`${day}T12:00:00Z`, locale, { weekday: 'short' }).slice(0, 3),
+  number: String(Number(day.slice(8))),
+  month: format(`${day}T12:00:00Z`, locale, { month: 'short' }).replace('.', ''),
+});
+
+/** '28 dez – 1 jan', for where rangeText does not fit. */
+export const shortRangeText = (from: string, to: string, locale: Locale) =>
+  [from, to].map((d) => tileText(d, locale)).map((t) => `${t.number} ${t.month}`).join(' – ');
+
+/** '10:30 – 11:00'. */
+export const hoursText = (at: string, minutes: number, locale: Locale) =>
+  `${timeText(at, locale)} – ${timeText(new Date(Date.parse(at) + minutes * 60_000).toISOString(), locale)}`;
+
+/** Minutes since midnight in Portugal. */
+export function minuteOf(at: string | Date): number {
+  const [h, m] = format(at, 'en', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).split(':').map(Number);
+  return h! * 60 + m!;
+}
+
+/** 'hoje', 'amanhã', 'ontem', 'dentro de 3 dias'. */
+export const fromNowText = (day: string, today: string, locale: Locale) =>
+  new Intl.RelativeTimeFormat(locale === 'en' ? 'en-GB' : 'pt-PT', { numeric: 'auto' }).format((Date.parse(day) - Date.parse(today)) / (24 * HOUR), 'day');

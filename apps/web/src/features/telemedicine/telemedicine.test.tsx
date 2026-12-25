@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -79,7 +79,8 @@ function fakeApi(role: Role) {
       api.visits.push(v);
       return reply(201, v);
     }
-    return reply(200, { items: api.visits });
+    const [from, to] = [url.searchParams.get('from') ?? '', url.searchParams.get('to') ?? '9'];
+    return reply(200, { items: api.visits.filter((v) => from <= v.scheduled_at && v.scheduled_at < to) });
   };
   return { api, request };
 }
@@ -116,7 +117,13 @@ describe('Messages', () => {
     const { api, request } = fakeApi('patient');
     api.messages.push(message('m3', 'patient', 'Obrigado'));
     const { container } = render(<Messages request={request} side="patient" />);
-    await user.click(await screen.findByRole('button', { name: /Rita Carvalho.*2 por ler/ }));
+    await screen.findByRole('log');
+    expect(api.calls.filter((c) => c.startsWith('POST'))).toEqual(['POST /v1/conversations/a1/read']);
+    // Beside it, the list shows the last message and nothing unread.
+    const row = screen.getByRole('button', { name: /^Rita Carvalho/ });
+    expect(row).toHaveTextContent('Eu: Obrigado');
+    expect(row).not.toHaveTextContent('por ler');
+    await user.click(row);
 
     const log = await screen.findByRole('log', { name: 'Rita Carvalho' });
     expect(within(log).getAllByRole('article')).toHaveLength(3);
@@ -136,18 +143,24 @@ describe('Messages', () => {
     expect(api.calls).toEqual(['GET /v1/conversations/a1/messages?after=m3', 'POST /v1/conversations/a1/read']);
 
     await user.click(button('Voltar às mensagens'));
-    expect(await screen.findByRole('heading', { name: 'Mensagens' })).toHaveFocus();
+    expect(screen.queryByRole('log')).toBeNull();
+    expect(row).toHaveFocus();
   });
 
   it('sends a message with a report of the patient, and keeps the text when it fails', async () => {
     const user = setup();
     const { api, request } = fakeApi('patient');
+    // The only conversation of a patient is already open.
     render(<Messages request={request} side="patient" />);
-    await user.click(await screen.findByRole('button', { name: /Rita Carvalho/ }));
     const field = await screen.findByLabelText('Escrever mensagem');
     expect(button('Enviar')).toBeDisabled();
     await user.type(field, 'Segue o relatório.');
-    await user.selectOptions(await screen.findByLabelText('Anexar um relatório'), 'r1');
+    await user.click(await screen.findByRole('button', { name: 'Anexar um relatório' }));
+    await user.click(button(/^2.15 de outubro de 2026$/));
+    expect(button('Anexar um relatório')).toHaveAttribute('aria-expanded', 'false');
+    await user.click(button('Retirar o relatório'));
+    await user.click(button('Anexar um relatório'));
+    await user.click(button(/^2.15 de outubro de 2026$/));
 
     api.fail = [500, 'internal_error'];
     await user.click(button('Enviar'));
@@ -155,7 +168,7 @@ describe('Messages', () => {
     expect(field).toHaveValue('Segue o relatório.');
 
     await user.click(button('Enviar'));
-    await screen.findByRole('button', { name: /Abrir relatório: / });
+    await screen.findByRole('button', { name: /^Abrir relatório.*outubro de 2026$/ });
     expect(api.calls).toContain('POST /v1/conversations/a1/messages {"body":"Segue o relatório.","attached_report_id":"r1"}');
     expect(field).toHaveValue('');
     expect(screen.queryByRole('alert')).toBeNull();
@@ -171,7 +184,10 @@ describe('Messages', () => {
     const tab = { opener: window as unknown, location: { href: '' }, close: vi.fn() };
     const open = vi.spyOn(window, 'open').mockReturnValue(tab as unknown as Window);
     render(<Messages request={request} side="professional" />);
-    await user.click(await screen.findByRole('button', { name: /Manuel Sousa/ }));
+    await screen.findByText('Escolha uma conversa');
+    // Opening one is a recorded read: it waits for the clinician to choose it.
+    expect(api.calls).toEqual(['GET /v1/me/conversations']);
+    await user.click(screen.getByRole('button', { name: /Manuel Sousa.*2 por ler/ }));
     await user.click(await screen.findByRole('button', { name: /Abrir relatório/ }));
     await waitFor(() => expect(tab.location.href).toBe('https://files.voltik.test/r1.pdf'));
     expect(open).toHaveBeenCalledOnce();
@@ -186,12 +202,29 @@ describe('Messages', () => {
     expect(tab.close).toHaveBeenCalled();
   });
 
-  it('is read only after the follow-up ends, and shows only the side it is for', async () => {
+  it('keeps what was not sent when another conversation is opened, and Enter sends', async () => {
     const user = setup();
+    vi.spyOn(window, 'matchMedia').mockImplementation((query) => ({ matches: query === '(pointer: fine)' }) as MediaQueryList);
+    const { api, request } = fakeApi('professional');
+    api.conversations.push({ ...api.conversations[0]!, id: 'a2', patient_full_name: 'Joana Pires', unread_count: 0, last_message: null });
+    render(<Messages request={request} side="professional" />);
+    await user.click(await screen.findByRole('button', { name: /Manuel Sousa/ }));
+    await user.type(await screen.findByLabelText('Escrever mensagem'), 'Até já');
+    await user.click(button(/Joana Pires/));
+    await screen.findByRole('heading', { name: 'Joana Pires' });
+    expect(screen.getByLabelText('Escrever mensagem')).toHaveValue('');
+    await user.click(button(/Manuel Sousa/));
+    const field = screen.getByLabelText('Escrever mensagem');
+    expect(field).toHaveValue('Até já');
+    await user.type(field, '{Shift>}{Enter}{/Shift}!{Enter}');
+    await waitFor(() => expect(field).toHaveValue(''));
+    expect(api.calls).toContain('POST /v1/conversations/a1/messages {"body":"Até já\\n!"}');
+  });
+
+  it('is read only after the follow-up ends, and shows only the side it is for', async () => {
     const { api, request } = fakeApi('patient');
     api.conversations = api.conversations.flatMap((c) => [{ ...c, active: false }, { ...c, ...people('professional'), id: 'a2' }]);
     render(<Messages request={request} side="patient" />);
-    await user.click(await screen.findByRole('button', { name: /Rita Carvalho/ }));
     await screen.findByText(/Este acompanhamento terminou/);
     expect(screen.queryByLabelText('Escrever mensagem')).toBeNull();
   });
@@ -205,9 +238,9 @@ describe('Messages', () => {
     await screen.findByRole('alert');
     api.down = false;
     await user.click(button('Tentar outra vez'));
-    await screen.findByText('Ainda não segue nenhum doente.');
+    await screen.findByText('Ainda não segue nenhum doente');
     act(() => applyLocale('en'));
-    await screen.findByText('You are not following any patient yet.');
+    await screen.findByText('You are not following any patient yet');
   });
 });
 
@@ -216,30 +249,41 @@ describe('PatientDoctor', () => {
     const user = setup();
     const { api, request } = fakeApi('patient');
     const { container } = render(<PatientDoctor request={request} />);
-    await screen.findByText('Não tem consultas marcadas.');
-    const day = await screen.findByLabelText('Dia');
-    expect(day).toHaveAttribute('min', '2026-10-19');
-    fireEvent.change(day, { target: { value: '2026-10-20' } });
+    await screen.findByText('Não tem consultas marcadas');
+    await user.click(await screen.findByRole('button', { name: 'Marcar consulta' }));
+    expect(screen.getByRole('heading', { name: 'Marcar consulta' })).toHaveFocus();
+    // The first day with free times is chosen; what already passed is not offered.
+    expect(button('segunda-feira, 19 de outubro')).toHaveAttribute('aria-pressed', 'true');
+    expect(button('Semana anterior')).toBeDisabled();
+    await user.click(button('Semana seguinte'));
+    expect(button('segunda-feira, 26 de outubro')).toHaveAttribute('aria-pressed', 'true');
+    await user.click(button('Semana anterior'));
+    await user.click(button('terça-feira, 20 de outubro'));
     await user.click(await screen.findByRole('button', { name: '09:00' }));
     expect(api.calls).toContain('GET /v1/me/teleconsultations/slots?professional_id=h1&date=2026-10-20');
+    const summary = screen.getByRole('complementary', { name: 'A sua consulta' });
+    expect(summary).toHaveTextContent('terça-feira, 20 de outubro');
+    expect(summary).toHaveTextContent('09:00 – 09:30');
+    expect(await axeViolations(container)).toEqual([]);
 
     api.fail = [409, 'slot_taken'];
     api.slots = ['2026-10-20T08:30:00Z'];
-    await user.click(button(/^Marcar: /));
+    await user.click(button('Confirmar consulta'));
     expect(await screen.findByRole('alert')).toHaveTextContent('já não está livre');
     await waitFor(() => expect(screen.queryByRole('button', { name: '09:00' })).toBeNull());
-    expect(button('Marcar')).toBeDisabled();
+    expect(button('Confirmar consulta')).toBeDisabled();
 
     await user.click(button('09:30'));
-    await user.click(button(/^Marcar: /));
-    await screen.findByText('Consulta marcada.');
+    await user.click(button('Confirmar consulta'));
+    expect(await screen.findByRole('status')).toHaveTextContent('Consulta marcada: terça-feira, 20 de outubro às 09:30');
     expect(api.calls).toContain('POST /v1/me/teleconsultations {"professional_id":"h1","scheduled_at":"2026-10-20T08:30:00Z"}');
     await screen.findByRole('heading', { name: 'Rita Carvalho' });
+    expect(screen.getByText('amanhã')).toBeInTheDocument();
     expect(await axeViolations(container)).toEqual([]);
 
     await user.click(button('Desmarcar'));
     await user.click(button('Sim, desmarcar'));
-    await screen.findByText('Não tem consultas marcadas.');
+    await screen.findByText('Não tem consultas marcadas');
     expect(api.calls).toContain('POST /v1/teleconsultations/v1/cancel');
   });
 
@@ -267,15 +311,37 @@ describe('PatientDoctor', () => {
     expect(screen.queryByRole('button', { name: 'Desmarcar' })).toBeNull();
   });
 
+  it('starts on the next weekday when today has no times left, and can go back', async () => {
+    const user = setup();
+    vi.setSystemTime('2026-10-23T16:00:00Z'); // Friday, 17:00 in Portugal
+    const { request } = fakeApi('patient');
+    render(<PatientDoctor request={request} />);
+    await user.click(await screen.findByRole('button', { name: 'Marcar consulta' }));
+    expect(button('segunda-feira, 26 de outubro')).toHaveAttribute('aria-pressed', 'true');
+    await user.click(button('Voltar'));
+    expect(screen.getByRole('heading', { name: 'Médico' })).toHaveFocus();
+  });
+
+  it('opens the messages of a doctor from the list of who follows the patient', async () => {
+    const user = setup();
+    const { api, request } = fakeApi('patient');
+    api.conversations.push({ ...api.conversations[0]!, id: 'a2', professional_id: 'h2', professional_full_name: 'Tiago Moura', unread_count: 0 });
+    render(<PatientDoctor request={request} />);
+    expect(await screen.findByRole('button', { name: /^Mensagens 2 por ler/ })).toBeInTheDocument();
+    await user.click(button('Mensagens com Tiago Moura'));
+    await screen.findByRole('heading', { name: 'Tiago Moura' });
+    expect(api.calls).toContain('GET /v1/conversations/a2/messages');
+  });
+
   it('has the messages beside the consultations, and tells who has no doctor', async () => {
     const user = setup();
     const { api, request } = fakeApi('patient');
     api.conversations = [];
     render(<PatientDoctor request={request} />);
     await screen.findByText(/Só pode marcar consultas com quem o acompanha/);
-    expect(screen.queryByLabelText('Dia')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Marcar consulta' })).toBeNull();
     await user.click(button('Mensagens'));
-    await screen.findByText('Ainda não tem médicos associados.');
+    await screen.findByText('Ainda não tem médicos associados');
   });
 });
 
@@ -285,18 +351,26 @@ describe('ClinicianAgenda', () => {
     const { api, request } = fakeApi('professional');
     api.visits = [visit('v1', 'professional', '2026-10-19T09:20:00Z', { join_url: 'https://meet.jit.si/voltik-abc' }), visit('v2', 'professional', '2026-10-19T13:00:00Z')];
     const { container } = render(<ClinicianAgenda request={request} />);
-    const card = (await screen.findByRole('heading', { name: '10:20 Manuel Sousa' })).closest('li')!;
-    const later = screen.getByRole('heading', { name: '14:00 Manuel Sousa' }).closest('li')!;
+    // The one that is on is open beside the list.
+    let card = await screen.findByRole('article', { name: 'Manuel Sousa' });
+    expect(within(card).getByText('10:20 – 10:50')).toBeInTheDocument();
     expect(api.calls).toEqual(['GET /v1/me/teleconsultations?from=2026-10-18T23%3A00%3A00.000Z&to=2026-10-19T23%3A00%3A00.000Z']);
-    expect(within(later).queryByRole('button', { name: 'Marcar como concluída' })).toBeNull();
-    expect(within(later).getByRole('button', { name: 'Desmarcar' })).toBeEnabled();
     expect(await axeViolations(container)).toEqual([]);
+
+    await user.click(button(/^14:00 Manuel Sousa/));
+    card = screen.getByRole('article', { name: 'Manuel Sousa' });
+    expect(within(card).getByRole('heading')).toHaveFocus();
+    expect(within(card).queryByRole('button', { name: 'Marcar como concluída' })).toBeNull();
+    expect(within(card).getByRole('button', { name: 'Desmarcar' })).toBeEnabled();
+    await user.click(button('Voltar à agenda'));
+    expect(button(/^14:00 Manuel Sousa/)).toHaveFocus();
+    card = screen.getByRole('article', { name: 'Manuel Sousa' });
 
     await user.click(within(card).getByRole('link', { name: 'Entrar na consulta' }));
     await within(card).findByText('A decorrer');
     expect(api.calls).toContain('PATCH /v1/teleconsultations/v1 {"status":"in_progress"}');
 
-    const notes = within(card).getByLabelText('Notas clínicas');
+    let notes = within(card).getByLabelText('Notas clínicas');
     // Written in another tab: it shows up here, and is not overwritten.
     api.visits[0]!.clinical_notes = 'De outro separador.';
     await tick(30_000);
@@ -306,6 +380,12 @@ describe('ClinicianAgenda', () => {
     expect(notes).toHaveAccessibleDescription('O doente vê estas notas.');
     await user.type(notes, 'Rever em 3 meses.');
     await tick(30_000); // the agenda loads again and what is being written stays
+    expect(notes).toHaveValue('Rever em 3 meses.');
+    // And stays too when another consultation is opened in between.
+    await user.click(button(/^14:00 Manuel Sousa/));
+    await user.click(button(/^10:20 Manuel Sousa.*Notas por guardar/));
+    card = screen.getByRole('article', { name: 'Manuel Sousa' });
+    notes = within(card).getByLabelText('Notas clínicas');
     expect(notes).toHaveValue('Rever em 3 meses.');
     api.fail = [500, 'internal_error'];
     await user.click(within(card).getByRole('button', { name: 'Guardar notas' }));
@@ -324,16 +404,24 @@ describe('ClinicianAgenda', () => {
     const user = setup();
     const { api, request } = fakeApi('professional');
     api.visits = [visit('v1', 'professional', '2026-10-21T08:00:00Z')];
-    render(<ClinicianAgenda request={request} />);
-    await screen.findByText('Sem consultas.');
+    const { container } = render(<ClinicianAgenda request={request} />);
+    await screen.findByText('Sem consultas');
     await user.click(button('Semana'));
-    const wednesday = await screen.findByRole('region', { name: /quarta-feira, 21 de outubro/ });
-    expect(within(wednesday).getByRole('heading', { name: '09:00 Manuel Sousa' })).toBeInTheDocument();
-    expect(screen.getAllByText('Sem consultas.')).toHaveLength(6);
+    const wednesday = await screen.findByRole('region', { name: 'quarta-feira, 21 de outubro' });
+    const event = within(wednesday).getByRole('button', { name: '09:00 Manuel Sousa Marcada' });
+    // The first half hour of the timetable, which starts at 9.
+    expect(event.closest('li')).toHaveStyle({ '--row': '1' });
+    expect(screen.getAllByText('Sem consultas')).toHaveLength(6);
+    expect(await axeViolations(container)).toEqual([]);
 
+    await user.click(event);
+    await screen.findByRole('article', { name: 'Manuel Sousa' });
+    expect(button('quarta-feira, 21 de outubro')).toHaveAttribute('aria-pressed', 'true');
+
+    await user.click(button('Semana'));
     api.visits = [];
     await user.click(button('Seguinte'));
-    await screen.findByRole('heading', { name: /domingo, 1 de novembro/ });
+    await screen.findByRole('region', { name: 'domingo, 1 de novembro' });
     expect(api.calls.at(-1)).toBe('GET /v1/me/teleconsultations?from=2026-10-26T00%3A00%3A00.000Z&to=2026-11-02T00%3A00%3A00.000Z');
     await user.click(button('Hoje'));
     await screen.findByRole('region', { name: /segunda-feira, 19 de outubro/ });
