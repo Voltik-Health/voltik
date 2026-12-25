@@ -6,7 +6,8 @@ import { axeViolations } from '../../test/axe';
 import { applyLocale } from '../i18n/locale';
 import { openReport, type Consultation, type Conversation, type Message, type Role, type TelemedicineRequest } from './api';
 import { ClinicianAgenda } from './ClinicianAgenda';
-import { addDays, dayOf, mondayOf, startOf } from './lisbon';
+import { closeness } from './closeness';
+import { addDays, clockText, dayOf, leftText, mondayOf, rangeText, startOf } from './lisbon';
 import { Messages } from './Messages';
 import { PatientDoctor } from './PatientDoctor';
 
@@ -108,6 +109,28 @@ describe('the days in Portugal', () => {
     expect(mondayOf('2026-10-25')).toBe('2026-10-19');
     expect(mondayOf('2026-10-19')).toBe('2026-10-19');
     expect(addDays('2026-10-31', 1)).toBe('2026-11-01');
+    expect(rangeText('2026-12-28', '2027-01-03', 'pt')).toBe('28 de dezembro – 3 de janeiro');
+  });
+});
+
+describe('the way to a consultation', () => {
+  const now = Date.parse(NOW);
+  const left = (at: string, locale: 'pt' | 'en' = 'pt') => Object.values(leftText(at, now, locale)).join(' ');
+
+  it('counts days, then hours, then minutes', () => {
+    expect(left('2026-10-22T08:00:00Z')).toBe('3 dias');
+    expect(left('2026-10-20T10:00:00Z')).toBe('1 dia');
+    expect(left('2026-10-20T08:00:00Z')).toBe('22 horas');
+    expect(left('2026-10-19T09:50:30Z', 'en')).toBe('26 minutes');
+    expect(clockText(521_000)).toBe('08:41');
+  });
+
+  it('closes the ring little by little, and whole when the room opens', () => {
+    const at = (time: string) => closeness(visit('v1', 'patient', time), now);
+    const way = ['2026-11-19T09:00:00Z', '2026-10-22T09:00:00Z', '2026-10-20T09:00:00Z', '2026-10-19T11:00:00Z', '2026-10-19T09:35:00Z'].map(at);
+    expect(way).toEqual([...way].sort((a, b) => a - b));
+    expect(way[0]).toBeGreaterThan(0);
+    expect(way.at(-1)).toBe(1);
   });
 });
 
@@ -278,7 +301,7 @@ describe('PatientDoctor', () => {
     expect(await screen.findByRole('status')).toHaveTextContent('Consulta marcada: terça-feira, 20 de outubro às 09:30');
     expect(api.calls).toContain('POST /v1/me/teleconsultations {"professional_id":"h1","scheduled_at":"2026-10-20T08:30:00Z"}');
     await screen.findByRole('heading', { name: 'Rita Carvalho' });
-    expect(screen.getByText('amanhã')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'amanhã, às 09:30' })).toBeInTheDocument();
     expect(await axeViolations(container)).toEqual([]);
 
     await user.click(button('Desmarcar'));
@@ -296,7 +319,7 @@ describe('PatientDoctor', () => {
       visit('v4', 'patient', '2026-10-19T09:36:00Z'),
     ];
     render(<PatientDoctor request={request} />);
-    await screen.findByText('Pode entrar a partir das 10:26.');
+    await screen.findByText('Pode entrar a partir das 10:26');
     expect(screen.queryByRole('link')).toBeNull();
     const past = screen.getByRole('region', { name: 'Consultas anteriores' });
     expect(within(past).getAllByRole('listitem')).toHaveLength(2);
@@ -322,13 +345,40 @@ describe('PatientDoctor', () => {
     expect(screen.getByRole('heading', { name: 'Médico' })).toHaveFocus();
   });
 
+  it('books with the doctor it was asked for', async () => {
+    const user = setup();
+    const { api, request } = fakeApi('patient');
+    api.conversations.push({ ...api.conversations[0]!, id: 'a2', professional_id: 'h2', professional_full_name: 'Tiago Moura', unread_count: 0 });
+    render(<PatientDoctor request={request} />);
+    await user.click(await screen.findByRole('button', { name: 'Marcar consulta com Tiago Moura' }));
+    expect(button(/^Tiago Moura/)).toHaveAttribute('aria-pressed', 'true');
+    expect(api.calls).toContain('GET /v1/me/teleconsultations/slots?professional_id=h2&date=2026-10-19');
+  });
+
+  it('moves between views in one movement where the browser can, unless less motion was asked for', async () => {
+    const user = setup();
+    const { request } = fakeApi('patient');
+    const start = vi.fn((change: () => void) => change());
+    Object.assign(document, { startViewTransition: start });
+    const reduced = vi.spyOn(window, 'matchMedia').mockReturnValue({ matches: false } as MediaQueryList);
+    render(<PatientDoctor request={request} />);
+    await user.click(await screen.findByRole('button', { name: 'Marcar consulta' }));
+    expect(start).toHaveBeenCalledOnce();
+    expect(screen.getByRole('heading', { name: 'Marcar consulta' })).toHaveFocus();
+    reduced.mockReturnValue({ matches: true } as MediaQueryList);
+    await user.click(button('Voltar'));
+    expect(start).toHaveBeenCalledOnce();
+    expect(screen.getByRole('heading', { name: 'Médico' })).toHaveFocus();
+    Reflect.deleteProperty(document, 'startViewTransition');
+  });
+
   it('opens the messages of a doctor from the list of who follows the patient', async () => {
     const user = setup();
     const { api, request } = fakeApi('patient');
     api.conversations.push({ ...api.conversations[0]!, id: 'a2', professional_id: 'h2', professional_full_name: 'Tiago Moura', unread_count: 0 });
     render(<PatientDoctor request={request} />);
     expect(await screen.findByRole('button', { name: /^Mensagens 2 por ler/ })).toBeInTheDocument();
-    await user.click(button('Mensagens com Tiago Moura'));
+    await user.click(button('Mensagem para Tiago Moura'));
     await screen.findByRole('heading', { name: 'Tiago Moura' });
     expect(api.calls).toContain('GET /v1/conversations/a2/messages');
   });
@@ -354,6 +404,8 @@ describe('ClinicianAgenda', () => {
     // The one that is on is open beside the list.
     let card = await screen.findByRole('article', { name: 'Manuel Sousa' });
     expect(within(card).getByText('10:20 – 10:50')).toBeInTheDocument();
+    // Where the day is by now, between what started and what is to come.
+    expect(within(card.parentElement!).getAllByRole('listitem').map((li) => li.textContent?.slice(0, 5))).toEqual(['10:20', 'Agora', '14:00']);
     expect(api.calls).toEqual(['GET /v1/me/teleconsultations?from=2026-10-18T23%3A00%3A00.000Z&to=2026-10-19T23%3A00%3A00.000Z']);
     expect(await axeViolations(container)).toEqual([]);
 

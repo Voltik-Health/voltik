@@ -68,10 +68,9 @@ portal has to:
 3. Handle the 401 in `request` (sign in again), as for the rest of the portal: here it is
    only shown as "it could not be updated".
 
-Each page brings its own `<h1>` and follows the web prototype (*Médico*, *Consultas*,
-*Mensagens*). It adapts to the width the portal leaves it (container queries), so it needs
-no breakpoint of its own: up to 73.75rem wide, and on a narrow screen the open conversation
-or consultation takes the whole page. Do not put it inside another `max-width` column.
+Each page brings its own `<h1>` and adapts to the width the portal leaves it (container
+queries), up to 78rem: on a narrow screen the open conversation or consultation takes the
+whole page. Do not put it inside a narrower `max-width` column.
 
 What each page already does: new messages every 10 seconds while a conversation is open
 (nothing while the browser tab is hidden), the video link as soon as the room opens, and
@@ -81,6 +80,27 @@ opening a page is a recorded read of the patient's data (ADR 0013), so mount it 
 when the person goes there, never to count unread messages in the background. For the same
 reason the agenda only asks for the day or the week on screen, and a clinician's conversation
 only opens when they choose it.
+
+### The look, for the rest of the portal
+
+These pages take the language of the Android app to a large screen. To keep the portal as
+one product, the other pages can start from the same pieces:
+
+- **The ring** (`Ring.tsx`), the app's glucose gauge. Here it closes as the consultation gets
+  nearer and is whole when the room opens. One per view, and always with text beside it that
+  says the same.
+- **Few boxes.** Content sits on the page background; each view has at most one raised surface
+  (`.tele__sheet`), for what is open. One large sentence says what matters now.
+- **Round shapes**: buttons and segmented controls are pills, icon buttons are circles.
+- **The brand gradient is for one thing at a time**: the ring, and the way into the video room.
+  Other main buttons use `--v-action-primary-bg`.
+- **Motion answers what the person did.** `smoothly()` (`motion.ts`) changes view in one
+  movement, and the ring travels from one page to the next. Only an open room moves by itself.
+  Everything stops with `prefers-reduced-motion`.
+
+They were designed under a bar at the top (logo, a pill with the sections, the person's
+initials) with the app's tabs at the bottom on a phone, over a soft mist of aqua and sky. That
+frame is not in the repository: it belongs to DVT-83.
 
 ## Team photos
 

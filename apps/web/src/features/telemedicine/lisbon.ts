@@ -34,9 +34,12 @@ export const dayText = (day: string, locale: Locale) => format(`${day}T12:00:00Z
 export const dateTimeText = (at: string, locale: Locale) => format(at, locale, { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
 export const periodText = (r: { start_date: string; end_date: string }, locale: Locale) => rangeText(r.start_date, r.end_date, locale, { year: 'numeric' });
 
-/** '28 de dezembro a 1 de janeiro', as each language writes it. */
-export const rangeText = (from: string, to: string, locale: Locale, more: Intl.DateTimeFormatOptions = {}) =>
-  formatter(locale, { day: 'numeric', month: 'long', ...more }).formatRange(new Date(`${from}T12:00:00Z`), new Date(`${to}T12:00:00Z`));
+/** '21–27 de dezembro', as each language writes it. From one year to the next, the years only show when asked for. */
+export function rangeText(from: string, to: string, locale: Locale, more: Intl.DateTimeFormatOptions = {}): string {
+  const days = formatter(locale, { day: 'numeric', month: 'long', ...more });
+  const [start, end] = [new Date(`${from}T12:00:00Z`), new Date(`${to}T12:00:00Z`)];
+  return !more.year && from.slice(0, 4) !== to.slice(0, 4) ? `${days.format(start)} – ${days.format(end)}` : days.formatRange(start, end);
+}
 
 /** '28/12'. */
 export const shortDayText = (day: string, locale: Locale) => format(`${day}T12:00:00Z`, locale, { day: 'numeric', month: 'short' });
@@ -66,3 +69,15 @@ export function minuteOf(at: string | Date): number {
 /** 'hoje', 'amanhã', 'ontem', 'dentro de 3 dias'. */
 export const fromNowText = (day: string, today: string, locale: Locale) =>
   new Intl.RelativeTimeFormat(locale === 'en' ? 'en-GB' : 'pt-PT', { numeric: 'auto' }).format((Date.parse(day) - Date.parse(today)) / (24 * HOUR), 'day');
+
+/** What is left, in its largest unit: { number: '3', unit: 'dias' }. Days are those of the calendar, as in fromNowText. */
+export function leftText(at: string, now: number, locale: Locale): { number: string; unit: string } {
+  const left = Math.max(0, Date.parse(at) - now);
+  const days = Math.round((Date.parse(dayOf(at)) - Date.parse(dayOf(new Date(now)))) / (24 * HOUR));
+  const [n, unit] = left >= 24 * HOUR ? [days, 'day'] : left >= HOUR ? [Math.floor(left / HOUR), 'hour'] : [Math.ceil(left / 60_000), 'minute'];
+  const parts = new Intl.NumberFormat(locale === 'en' ? 'en-GB' : 'pt-PT', { style: 'unit', unit, unitDisplay: 'long' }).formatToParts(n);
+  return { number: String(n), unit: parts.find((p) => p.type === 'unit')?.value.trim() ?? '' };
+}
+
+/** '08:41', minutes and seconds. */
+export const clockText = (ms: number) => [ms / 60_000, (ms / 1000) % 60].map((n) => String(Math.floor(n)).padStart(2, '0')).join(':');

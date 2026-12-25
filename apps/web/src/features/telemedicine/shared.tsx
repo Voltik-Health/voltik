@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useState, type CSSProperties, type ReactNode } from 'react';
 
 import { CheckIcon, ChevronLeftIcon, ClockIcon, CloseIcon, InfoIcon, VideoIcon, WarningIcon } from '../../components/icons';
 import { useCopy, useLocale } from '../i18n/useLocale';
@@ -32,29 +32,26 @@ const en: typeof pt = {
 };
 const copy = { pt, en };
 
-/** The title of a page, with its main action on the right. */
-export function PageHead({ title, sub, onBack, focus, children }: { title: string; sub?: string; onBack?: () => void; focus?: boolean; children?: ReactNode }) {
+/** The title of a page, with what changes the view on the right. */
+export function PageHead({ title, onBack, focus, children }: { title: string; onBack?: () => void; focus?: boolean; children?: ReactNode }) {
   const t = useCopy(copy);
   return (
     <header className="tele__head">
       {onBack && (
-        <button type="button" className="icon-button" aria-label={t.back} onClick={onBack}>
+        <button type="button" className="tele__round" aria-label={t.back} onClick={onBack}>
           <ChevronLeftIcon />
         </button>
       )}
-      <div className="tele__head-text">
-        <h1 tabIndex={-1} ref={focus ? focusOn : undefined}>
-          {title}
-        </h1>
-        {sub && <p>{sub}</p>}
-      </div>
+      <h1 tabIndex={-1} ref={focus ? focusOn : undefined}>
+        {title}
+      </h1>
       {children}
     </header>
   );
 }
 
 /** What a list shows before it has data, and when the last load failed. */
-export function LoadState({ load }: { load: { data?: unknown; failed: boolean; reload: () => void } }) {
+export function LoadState({ load, tall }: { load: { data?: unknown; failed: boolean; reload: () => void }; tall?: boolean }) {
   const t = useCopy(copy);
   if (load.failed)
     return (
@@ -67,7 +64,7 @@ export function LoadState({ load }: { load: { data?: unknown; failed: boolean; r
       </div>
     );
   return load.data === undefined ? (
-    <div role="status" className="tele__skeleton">
+    <div role="status" className={tall ? 'tele__skeleton tele__skeleton--tall' : 'tele__skeleton'}>
       <span className="sr-only">{t.loading}</span>
     </div>
   ) : null;
@@ -84,13 +81,17 @@ export function Empty({ icon, title, children }: { icon: ReactNode; title: strin
   );
 }
 
-/** The initials of the first and last names. Decorative: the name is always next to it. */
-export function Avatar({ name, size }: { name: string; size?: 'sm' }) {
+/** The initials of the first and last names. */
+export function Initials({ name }: { name: string }) {
   const words = name.trim().split(/\s+/);
-  const initials = [words[0], words.length > 1 ? words.at(-1) : ''].map((w) => w?.charAt(0) ?? '').join('');
+  return [words[0], words.length > 1 ? words.at(-1) : ''].map((w) => w?.charAt(0) ?? '').join('').toUpperCase();
+}
+
+/** Decorative: the name is always next to it. */
+export function Avatar({ name, size }: { name: string; size?: 'sm' }) {
   return (
     <span className={size ? 'tele__avatar tele__avatar--sm' : 'tele__avatar'} aria-hidden>
-      {initials.toUpperCase()}
+      <Initials name={name} />
     </span>
   );
 }
@@ -145,10 +146,10 @@ export function StatusChip({ status }: { status: ConsultationStatus }) {
 
 type Option<T> = { id: T; text: string; unread?: number };
 
-/** The segmented control of the design system: one of the buttons is on. */
+/** The segmented control of the design system: one of the buttons is on, and the mark slides to it. */
 export function Choice<T extends string>({ label, options, value, onChange }: { label: string; options: Option<T>[]; value: T; onChange: (v: T) => void }) {
   return (
-    <div className="tele__seg" role="group" aria-label={label}>
+    <div className="tele__seg" role="group" aria-label={label} style={{ '--n': options.length, '--at': options.findIndex((o) => o.id === value) } as CSSProperties}>
       {options.map((o) => (
         <button key={o.id} type="button" aria-pressed={o.id === value} onClick={() => onChange(o.id)}>
           {o.text}
@@ -165,7 +166,7 @@ export function CancelButton({ disabled, onCancel }: { disabled: boolean; onCanc
   const [asking, setAsking] = useState(false);
   if (!asking)
     return (
-      <button type="button" className="button button--compact button--soft" disabled={disabled} onClick={() => setAsking(true)}>
+      <button type="button" className="tele__quiet" disabled={disabled} onClick={() => setAsking(true)}>
         {t.cancel}
       </button>
     );
