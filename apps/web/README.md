@@ -68,12 +68,19 @@ portal has to:
 3. Handle the 401 in `request` (sign in again), as for the rest of the portal: here it is
    only shown as "it could not be updated".
 
+Each page brings its own `<h1>` and follows the web prototype (*Médico*, *Consultas*,
+*Mensagens*). It adapts to the width the portal leaves it (container queries), so it needs
+no breakpoint of its own: up to 73.75rem wide, and on a narrow screen the open conversation
+or consultation takes the whole page. Do not put it inside another `max-width` column.
+
 What each page already does: new messages every 10 seconds while a conversation is open
 (nothing while the browser tab is hidden), the video link as soon as the room opens, and
 the hours of mainland Portugal wherever the browser is. The patient attaches reports that
 already exist on the server; making them belongs to the reports page of DVT-83. A clinician
 opening a page is a recorded read of the patient's data (ADR 0013), so mount it only
-when the person goes there, never to count unread messages in the background.
+when the person goes there, never to count unread messages in the background. For the same
+reason the agenda only asks for the day or the week on screen, and a clinician's conversation
+only opens when they choose it.
 
 ## Team photos
 
