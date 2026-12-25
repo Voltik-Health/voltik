@@ -1,23 +1,26 @@
-import { useCallback, useId, useState, type CSSProperties } from 'react';
+import { Fragment, useCallback, useId, useState, type CSSProperties } from 'react';
 
 import { CalendarIcon, ChevronLeftIcon, ChevronRightIcon, ClockIcon, VideoIcon, WarningIcon } from '../../components/icons';
 import { useCopy, useLocale } from '../i18n/useLocale';
 import { cancelConsultation, listConsultations, updateConsultation, type Consultation, type ConsultationChange, type TelemedicineRequest } from './api';
+import { closeness } from './closeness';
 import { focusOn } from './focus';
 import { addDays, dayOf, dayText, hoursText, minuteOf, mondayOf, rangeText, startOf, timeText } from './lisbon';
-import { Avatar, CancelButton, Choice, DayFace, Empty, LoadState, PageHead, StatusChip, StatusMark } from './shared';
+import { smoothly } from './motion';
+import { Ring } from './Ring';
+import { Avatar, CancelButton, Choice, DayFace, Empty, Initials, LoadState, PageHead, StatusChip, StatusMark } from './shared';
 import './telemedicine.css';
 import { useLoad } from './useLoad';
 
 const pt = {
   title: 'Consultas',
-  sub: 'Agenda de consultas por vídeo.',
   view: 'Vista',
   views: { day: 'Dia', week: 'Semana' },
   date: 'Escolher data',
   before: 'Anterior',
   today: 'Hoje',
   after: 'Seguinte',
+  now: 'Agora',
   none: 'Sem consultas',
   noneHint: 'As consultas que os doentes marcarem para este dia aparecem aqui.',
   back: 'Voltar à agenda',
@@ -36,13 +39,13 @@ const pt = {
 
 const en: typeof pt = {
   title: 'Consultations',
-  sub: 'Your video consultations.',
   view: 'View',
   views: { day: 'Day', week: 'Week' },
   date: 'Choose a date',
   before: 'Previous',
   today: 'Today',
   after: 'Next',
+  now: 'Now',
   none: 'No consultations',
   noneHint: 'The consultations patients book for this day show up here.',
   back: 'Back to the agenda',
@@ -93,22 +96,36 @@ export function ClinicianAgenda({ request }: { request: TelemedicineRequest }) {
   const shown = chosen ?? items?.find((c) => isOpen(c) && Date.parse(c.join_closes_at) > now) ?? items?.[0];
 
   function pick(c: Consultation) {
-    setDay(dayOf(c.scheduled_at));
-    setView('day');
-    setPicked({ id: c.id, focus: true });
+    smoothly(() => {
+      setDay(dayOf(c.scheduled_at));
+      setView('day');
+      setPicked({ id: c.id, focus: true });
+    });
   }
   /** Another day or view: nothing in it was chosen yet. */
   function go(nextDay: string, nextView = view) {
-    setDay(nextDay);
-    setView(nextView);
-    setPicked(undefined);
-    setLeft(undefined);
+    smoothly(() => {
+      setDay(nextDay);
+      setView(nextView);
+      setPicked(undefined);
+      setLeft(undefined);
+    });
   }
+  // Where the day is by now: before the first one still to start.
+  const isToday = day === dayOf(new Date(now));
+  const upcoming = items?.find((c) => Date.parse(c.scheduled_at) > now);
+  const nowLine = (
+    <li className="tele__now">
+      <span>
+        {t.now}, {timeText(new Date(now).toISOString(), locale)}
+      </span>
+    </li>
+  );
   const unsaved = (c: Consultation) => drafts[c.id] !== undefined && drafts[c.id]!.trim() !== (c.clinical_notes ?? '');
 
   return (
     <section className="tele" aria-label={t.title}>
-      <PageHead title={t.title} sub={t.sub}>
+      <PageHead title={t.title}>
         <Choice label={t.view} options={[{ id: 'day', text: t.views.day }, { id: 'week', text: t.views.week }]} value={view} onChange={(next) => go(day, next)} />
       </PageHead>
       <div className="tele__toolbar">
@@ -116,13 +133,13 @@ export function ClinicianAgenda({ request }: { request: TelemedicineRequest }) {
           {view === 'day' ? dayText(day, locale) : rangeText(monday, addDays(monday, 6), locale)}
         </h2>
         <div className="tele__pager">
-          <button type="button" className="icon-button" aria-label={t.before} onClick={() => go(addDays(day, -length))}>
+          <button type="button" className="tele__round" aria-label={t.before} onClick={() => go(addDays(day, -length))}>
             <ChevronLeftIcon />
           </button>
           <button type="button" className="button button--compact button--soft" onClick={() => go(dayOf(new Date()))}>
             {t.today}
           </button>
-          <button type="button" className="icon-button" aria-label={t.after} onClick={() => go(addDays(day, length))}>
+          <button type="button" className="tele__round" aria-label={t.after} onClick={() => go(addDays(day, length))}>
             <ChevronRightIcon />
           </button>
         </div>
@@ -143,28 +160,30 @@ export function ClinicianAgenda({ request }: { request: TelemedicineRequest }) {
       <LoadState load={agenda} />
       {items && view === 'week' && <Week items={items} monday={monday} now={now} onPick={pick} onDay={(d) => go(d, 'day')} />}
       {items?.length === 0 && view === 'day' && (
-        <div className="tele__card">
-          <Empty icon={<CalendarIcon />} title={t.none}>
-            {t.noneHint}
-          </Empty>
-        </div>
+        <Empty icon={<CalendarIcon />} title={t.none}>
+          {t.noneHint}
+        </Empty>
       )}
       {shown && view === 'day' && (
         <div className="tele__split" data-open={!!chosen && picked!.focus}>
-          <ul className="tele__pane tele__agenda">
+          <ul className="tele__agenda">
             {items!.map((c) => (
-              <li key={c.id}>
-                <button type="button" aria-current={c === shown || undefined} ref={!picked && c.id === left ? focusOn : undefined} onClick={() => pick(c)}>
-                  <time dateTime={c.scheduled_at}>{timeText(c.scheduled_at, locale)}</time>
-                  <Avatar name={c.patient_full_name} size="sm" />
-                  <span className="tele__agenda-text">
-                    <strong>{c.patient_full_name}</strong>
-                    <StatusChip status={c.status} />
-                    {unsaved(c) && <span className="tele__unsaved">{t.unsaved}</span>}
-                  </span>
-                </button>
-              </li>
+              <Fragment key={c.id}>
+                {isToday && c === upcoming && nowLine}
+                <li className={isOpen(c) ? undefined : 'tele__done'}>
+                  <button type="button" aria-current={c === shown || undefined} ref={!picked && c.id === left ? focusOn : undefined} onClick={() => pick(c)}>
+                    <time dateTime={c.scheduled_at}>{timeText(c.scheduled_at, locale)}</time>
+                    <Avatar name={c.patient_full_name} size="sm" />
+                    <span className="tele__agenda-text">
+                      <strong>{c.patient_full_name}</strong>
+                      <StatusChip status={c.status} />
+                      {unsaved(c) && <span className="tele__unsaved">{t.unsaved}</span>}
+                    </span>
+                  </button>
+                </li>
+              </Fragment>
             ))}
+            {isToday && !upcoming && nowLine}
           </ul>
           <Detail
             key={shown.id}
@@ -177,10 +196,12 @@ export function ClinicianAgenda({ request }: { request: TelemedicineRequest }) {
             // Whoever is working on one keeps it, even when the next one is due.
             onTouch={() => chosen || setPicked({ id: shown.id, focus: false })}
             onChanged={agenda.reload}
-            onBack={() => {
-              setLeft(shown.id);
-              setPicked(undefined);
-            }}
+            onBack={() =>
+              smoothly(() => {
+                setLeft(shown.id);
+                setPicked(undefined);
+              })
+            }
           />
         </div>
       )}
@@ -200,8 +221,9 @@ function Week({ items, monday, now, onPick, onDay }: WeekProps) {
   const from = Math.floor(Math.min(9 * 60, ...starts) / 60);
   const to = Math.min(24, Math.ceil(Math.max(17 * 60, ...held.map((c, i) => starts[i]! + c.duration_minutes)) / 60));
   const today = dayOf(new Date(now));
+  const nowAt = (minuteOf(new Date(now)) - from * 60) / 30;
   return (
-    <div className="tele__week" style={{ '--halves': (to - from) * 2 } as CSSProperties}>
+    <div className="tele__week" style={{ '--halves': (to - from) * 2, '--now': nowAt } as CSSProperties}>
       <div className="tele__gutter" aria-hidden>
         {Array.from({ length: to - from }, (_, i) => (
           <span key={i}>{String(from + i).padStart(2, '0')}:00</span>
@@ -218,7 +240,7 @@ function Week({ items, monday, now, onPick, onDay }: WeekProps) {
               </button>
             </h3>
             {ofDay.length === 0 && <p className="tele__col-none">{t.none}</p>}
-            <ul>
+            <ul className={d === today && nowAt >= 0 && nowAt <= (to - from) * 2 ? 'tele__col-now' : undefined}>
               {ofDay.map((c) => (
                 <li key={c.id} style={{ '--row': Math.floor((minuteOf(c.scheduled_at) - from * 60) / 30) + 1 } as CSSProperties}>
                   <button type="button" className={`tele__event tele__event--${c.status}`} onClick={() => onPick(c)}>
@@ -265,12 +287,14 @@ function Detail({ request, consultation: c, now, focus, draft, onDraft, onTouch,
   const change = (body: ConsultationChange, done?: 'saved') => void run(updateConsultation(request, c.id, body), done);
 
   return (
-    <article className="tele__pane tele__detail" aria-labelledby={`${id}-name`}>
+    <article className="tele__sheet tele__detail" aria-labelledby={`${id}-name`}>
       <header>
-        <button type="button" className="icon-button tele__back" aria-label={t.back} onClick={onBack}>
+        <button type="button" className="tele__round tele__back" aria-label={t.back} onClick={onBack}>
           <ChevronLeftIcon />
         </button>
-        <Avatar name={c.patient_full_name} />
+        <Ring size="sm" live={!!c.join_url} value={c.join_url || !isOpen(c) ? 1 : closeness(c, now)}>
+          <Initials name={c.patient_full_name} />
+        </Ring>
         <div>
           <h3 id={`${id}-name`} tabIndex={-1} ref={focus ? focusOn : undefined}>
             {c.patient_full_name}
@@ -317,7 +341,7 @@ function Detail({ request, consultation: c, now, focus, draft, onDraft, onTouch,
             </button>
           )}
           {now >= Date.parse(c.scheduled_at) && (
-            <button type="button" className="button button--compact button--soft" disabled={busy} onClick={() => change({ status: 'no_show' })}>
+            <button type="button" className="tele__quiet" disabled={busy} onClick={() => change({ status: 'no_show' })}>
               {t.noShow}
             </button>
           )}
@@ -349,7 +373,7 @@ function Detail({ request, consultation: c, now, focus, draft, onDraft, onTouch,
           />
           <div className="tele__note-foot">
             <p id={`${id}-seen`}>{t.notesSeen}</p>
-            <button type="submit" className="button button--compact button--start" disabled={busy || notes.trim() === (c.clinical_notes ?? '')}>
+            <button type="submit" className="button button--compact" disabled={busy || notes.trim() === (c.clinical_notes ?? '')}>
               {t.save}
             </button>
           </div>

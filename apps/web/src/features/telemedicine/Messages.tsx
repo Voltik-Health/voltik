@@ -9,13 +9,13 @@ import {
 } from './api';
 import { focusOn } from './focus';
 import { addDays, dayOf, dayText, fromNowText, periodText, shortDayText, timeText } from './lisbon';
+import { smoothly } from './motion';
 import { Avatar, Empty, LoadState, PageHead, UnreadBadge } from './shared';
 import './telemedicine.css';
 import { useLoad } from './useLoad';
 
 const pt = {
   title: 'Mensagens',
-  sub: 'Conversas com os doentes que acompanha.',
   none: { patient: 'Ainda não tem médicos associados', professional: 'Ainda não segue nenhum doente' },
   noMessages: 'Ainda não há mensagens',
   start: 'Escreva a primeira.',
@@ -41,7 +41,6 @@ const pt = {
 
 const en: typeof pt = {
   title: 'Messages',
-  sub: 'Conversations with the patients you follow.',
   none: { patient: 'You have no doctors yet', professional: 'You are not following any patient yet' },
   noMessages: 'There are no messages yet',
   start: 'Write the first one.',
@@ -99,9 +98,11 @@ export function Messages({ request, side, initial }: Props) {
   const onLatest = useCallback((conversation: string, m: Message) => setLatest((all) => ({ ...all, [conversation]: m })), []);
 
   function choose(id: string | null) {
-    setLeft(open?.id);
-    setChosen(id);
-    list.reload();
+    smoothly(() => {
+      setLeft(open?.id);
+      setChosen(id);
+      list.reload();
+    });
   }
 
   return (
@@ -111,17 +112,15 @@ export function Messages({ request, side, initial }: Props) {
           {t.title}
         </h2>
       ) : (
-        <PageHead title={t.title} sub={t.sub} />
+        <PageHead title={t.title} />
       )}
       <LoadState load={list} />
       {items?.length === 0 && (
-        <div className="tele__card">
-          <Empty icon={<MessageIcon />} title={t.none[side]} />
-        </div>
+        <Empty icon={<MessageIcon />} title={t.none[side]} />
       )}
       {!!items?.length && (
         <div className="tele__split tele__split--chat" data-open={!!open}>
-          <ul className="tele__pane tele__threads">
+          <ul className="tele__threads">
             {items.map((c) => {
               const seen = latest[c.id];
               const last = seen && (!c.last_message || Date.parse(seen.sent_at) >= Date.parse(c.last_message.sent_at)) ? seen : c.last_message;
@@ -155,7 +154,7 @@ export function Messages({ request, side, initial }: Props) {
               onBack={() => choose(null)}
             />
           ) : (
-            <div className="tele__pane tele__nothing">
+            <div className="tele__sheet tele__nothing">
               <Empty icon={<MessageIcon />} title={t.choose}>
                 {t.chooseHint}
               </Empty>
@@ -183,6 +182,7 @@ function Thread({ request, conversation, focus, draft, onDraft, onLatest, onBack
   const id = useId();
   const { id: thread, my_role: me, active } = conversation;
   const known = useRef<Message[]>([]);
+  const opened = useRef<number>(undefined);
   const log = useRef<HTMLDivElement>(null);
   const [error, setError] = useState<'notSent' | 'notOpened'>();
 
@@ -192,10 +192,11 @@ function Thread({ request, conversation, focus, draft, onDraft, onLatest, onBack
       const page = await listMessages(request, thread, known.current.at(-1)?.id);
       const fresh = page.items.filter((m) => known.current.every((k) => k.id !== m.id));
       known.current = [...known.current, ...fresh];
+      opened.current ??= known.current.length;
       if (fresh.length) onLatest(thread, fresh.at(-1)!);
       // If this fails, it stays unread in the list and the next opening tries again.
       if (fresh.some((m) => m.sender_role !== me && !m.read_at)) markRead(request, thread).catch(() => {});
-      return { today: dayOf(new Date()), messages: known.current, readUpTo: page.readUpTo };
+      return { today: dayOf(new Date()), messages: known.current, opened: opened.current, readUpTo: page.readUpTo };
     }, [request, thread, me, onLatest]),
     10_000,
   );
@@ -209,9 +210,9 @@ function Thread({ request, conversation, focus, draft, onDraft, onLatest, onBack
   const dayName = (day: string) => (day >= addDays(load.data!.today, -1) ? fromNowText(day, load.data!.today, locale) : dayText(day, locale));
 
   return (
-    <div className="tele__pane tele__thread">
+    <div className="tele__sheet tele__thread">
       <header>
-        <button type="button" className="icon-button tele__back" aria-label={t.back} onClick={onBack}>
+        <button type="button" className="tele__round tele__back" aria-label={t.back} onClick={onBack}>
           <ChevronLeftIcon />
         </button>
         <Avatar name={otherName(conversation)} />
@@ -222,12 +223,6 @@ function Thread({ request, conversation, focus, draft, onDraft, onLatest, onBack
           <p>{me === 'patient' ? conversation.professional_specialty_label : t.patient}</p>
         </div>
       </header>
-      {me === 'patient' && (
-        <p className="tele__urgent">
-          <InfoIcon width={18} height={18} />
-          {t.urgent}
-        </p>
-      )}
       <LoadState load={load} />
       {messages?.length === 0 && (
         <div className="tele__log">
@@ -246,7 +241,9 @@ function Thread({ request, conversation, focus, draft, onDraft, onLatest, onBack
             return (
               <Fragment key={m.id}>
                 {(i === 0 || dayOf(messages[i - 1]!.sent_at) !== day) && <p className="tele__day">{dayName(day)}</p>}
-                <article className={mine ? 'tele__bubble tele__bubble--me' : 'tele__bubble'}>
+                {/* What arrives or is sent while it is open comes in with a movement. */}
+                <article className={`tele__msg${mine ? ' tele__msg--me' : ''}${i >= load.data!.opened ? ' tele__msg--new' : ''}`}>
+                  <div className="tele__bubble">
                   <p>
                     <span className="sr-only">{mine ? t.me : otherName(conversation)}: </span>
                     {m.body}
@@ -271,6 +268,7 @@ function Thread({ request, conversation, focus, draft, onDraft, onLatest, onBack
                       {t.deleted}
                     </p>
                   )}
+                  </div>
                   <small>
                     <time dateTime={m.sent_at}>{timeText(m.sent_at, locale)}</time>
                     {mine && isRead(m) && (
@@ -290,6 +288,12 @@ function Thread({ request, conversation, focus, draft, onDraft, onLatest, onBack
         <p role="alert" className="tele__banner tele__banner--risk">
           <WarningIcon />
           {t[error]}
+        </p>
+      )}
+      {me === 'patient' && active && (
+        <p className="tele__urgent">
+          <InfoIcon width={18} height={18} />
+          {t.urgent}
         </p>
       )}
       {active ? (

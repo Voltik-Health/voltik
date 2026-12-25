@@ -4,6 +4,7 @@ import { CalendarIcon, ChevronLeftIcon, ChevronRightIcon, ClockIcon, VideoIcon, 
 import { useCopy, useLocale } from '../i18n/useLocale';
 import { book, listSlots, TelemedicineError, type Conversation, type TelemedicineRequest } from './api';
 import { addDays, dayOf, dayText, hoursText, minuteOf, mondayOf, shortRangeText, timeText } from './lisbon';
+import { Ring } from './Ring';
 import { Avatar, DayFace, Empty, LoadState, PageHead } from './shared';
 import { useLoad } from './useLoad';
 
@@ -11,7 +12,6 @@ const MINUTES = 30; // every slot of the API
 
 const pt = {
   title: 'Marcar consulta',
-  sub: 'Escolha com quem, o dia e a hora.',
   doctor: 'Com quem',
   day: 'Dia',
   before: 'Semana anterior',
@@ -32,7 +32,6 @@ const pt = {
 
 const en: typeof pt = {
   title: 'Book a consultation',
-  sub: 'Choose who with, the day and the time.',
   doctor: 'Who with',
   day: 'Day',
   before: 'Previous week',
@@ -61,14 +60,14 @@ function firstDay(now: Date): string {
   return day > addDays(monday, 4) ? addDays(monday, 7) : day;
 }
 
-type Props = { request: TelemedicineRequest; doctors: Conversation[]; onBack: () => void; onBooked: (at: string) => void };
+type Props = { request: TelemedicineRequest; doctors: Conversation[]; /** The professional chosen before getting here. */ initial?: string; onBack: () => void; onBooked: (at: string) => void };
 
-/** Three choices on the left, and what will be booked always in sight on the right. */
-export function Booking({ request, doctors, onBack, onBooked }: Props) {
+/** Three choices on the left. On the right, always in sight, the ring closes as the consultation gets its day and time. */
+export function Booking({ request, doctors, initial, onBack, onBooked }: Props) {
   const t = useCopy(copy);
   const id = useId();
   const locale = useLocale();
-  const [chosen, setChosen] = useState<string>();
+  const [chosen, setChosen] = useState(initial);
   const [first] = useState(() => firstDay(new Date()));
   const [day, setDay] = useState(first);
   const [slot, setSlot] = useState<string>();
@@ -101,8 +100,8 @@ export function Booking({ request, doctors, onBack, onBooked }: Props) {
 
   return (
     <div className="tele">
-      <PageHead title={t.title} sub={t.sub} onBack={onBack} focus />
-      <div className="tele__cols">
+      <PageHead title={t.title} onBack={onBack} focus />
+      <div className="tele__booking">
         <div className="tele__stack">
           <section aria-labelledby={`${id}-doctor`}>
             <h2 id={`${id}-doctor`}>{t.doctor}</h2>
@@ -131,10 +130,10 @@ export function Booking({ request, doctors, onBack, onBooked }: Props) {
             <div className="tele__section-head">
               <h2 id={`${id}-day`}>{t.day}</h2>
               <span aria-live="polite">{shortRangeText(monday, addDays(monday, 4), locale)}</span>
-              <button type="button" className="icon-button" aria-label={t.before} disabled={monday <= mondayOf(first)} onClick={() => pickDay(addDays(monday, -7))}>
+              <button type="button" className="tele__round" aria-label={t.before} disabled={monday <= mondayOf(first)} onClick={() => pickDay(addDays(monday, -7))}>
                 <ChevronLeftIcon />
               </button>
-              <button type="button" className="icon-button" aria-label={t.after} onClick={() => pickDay(addDays(monday, 7))}>
+              <button type="button" className="tele__round" aria-label={t.after} onClick={() => pickDay(addDays(monday, 7))}>
                 <ChevronRightIcon />
               </button>
             </div>
@@ -153,11 +152,9 @@ export function Booking({ request, doctors, onBack, onBooked }: Props) {
             <h2 id={`${id}-hours`}>{t.hours}</h2>
             <LoadState load={slots} />
             {slots.data?.length === 0 && (
-              <div className="tele__card">
-                <Empty icon={<ClockIcon />} title={t.noHours}>
-                  {t.noHoursHint}
-                </Empty>
-              </div>
+              <Empty icon={<ClockIcon />} title={t.noHours}>
+                {t.noHoursHint}
+              </Empty>
             )}
             {([['morning', isMorning], ['afternoon', (s: string) => !isMorning(s)]] as const).map(([part, belongs]) => {
               const hours = slots.data?.filter(belongs) ?? [];
@@ -186,8 +183,11 @@ export function Booking({ request, doctors, onBack, onBooked }: Props) {
             })}
           </section>
         </div>
-        <aside className="tele__card tele__summary" aria-labelledby={`${id}-summary`}>
-          <h2 id={`${id}-summary`}>{t.summary}</h2>
+        <aside className="tele__summary" aria-labelledby={`${id}-summary`}>
+          <h2 id={`${id}-summary`} className="sr-only">
+            {t.summary}
+          </h2>
+          <Ring value={slot ? 1 : 0.66}>{slot ? <strong key={slot}>{timeText(slot, locale)}</strong> : <span>{t.choose}</span>}</Ring>
           <div className="tele__person">
             <Avatar name={doctor.professional_full_name} />
             <div>
@@ -215,7 +215,7 @@ export function Booking({ request, doctors, onBack, onBooked }: Props) {
               {t[error]}
             </p>
           )}
-          <button type="button" className="button button--large button--start" disabled={!slot || busy} aria-busy={busy} onClick={() => void confirm()}>
+          <button type="button" className="button button--large" disabled={!slot || busy} aria-busy={busy} onClick={() => void confirm()}>
             {t.confirm}
           </button>
           <p className="tele__fine">{t.zone}</p>
