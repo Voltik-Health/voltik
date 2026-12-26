@@ -3,6 +3,10 @@
 -- Professionals do not register themselves (SRS UC039), and the administration
 -- portal that will do this (POST /v1/admin/professionals) comes in a later phase.
 --
+-- It looks for the mark of a staging or local database (database/README.md) and
+-- stops without it: production has none, because an account turned into a health
+-- professional is never erased.
+--
 -- 1. The person signs in to the app once, with a test account, so that it exists.
 -- 2. Change the four values below and run the whole file with a user that writes
 --    (voltik_api or voltik_migrations). Do not commit the values.
@@ -17,9 +21,14 @@ DECLARE
     v_specialty   TEXT := 'endocrinology';          -- general_practice, diabetes_nursing or clinical_nutrition
     v_institution TEXT := 'Voltik clinical team';
 
+    v_environment  TEXT := (SELECT shobj_description(oid, 'pg_database') FROM pg_database WHERE datname = current_database());
     v_user         users%ROWTYPE;
     v_specialty_id medical_specialties.id%TYPE;
 BEGIN
+    IF v_environment IS NULL OR v_environment NOT IN ('staging', 'local') THEN
+        RAISE EXCEPTION 'This database is not marked as staging or local, so nothing was changed. This script never runs in production.';
+    END IF;
+
     SELECT * INTO v_user FROM users WHERE lower(email) = lower(btrim(v_email)) AND deleted_at IS NULL;
     IF NOT FOUND THEN
         RAISE EXCEPTION 'No account has the email %. The person signs in to the app first.', v_email;
