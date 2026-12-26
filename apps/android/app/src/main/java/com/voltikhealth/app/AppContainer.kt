@@ -142,7 +142,7 @@ class AppContainer(
         diary = RemoteDiaryRepository(api, clock),
         reports = RemoteReportRepository(api),
         care = RemoteCareRepository,
-        iris = RemoteIrisRepository,
+        iris = RemoteIrisRepository(api),
         circle = RemoteCircleRepository(api, remoteAccount, clock),
         caregiver = RemoteCaregiverRepository(api, clock),
         professional = RemoteProfessionalRepository(api, clock),

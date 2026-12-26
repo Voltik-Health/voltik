@@ -49,6 +49,13 @@ func TestRetentionErasesDeletedAccounts(t *testing.T) {
 			           SELECT $1, id, 'Voltik CGM simulator' FROM device_types WHERE code = 'cgm_sensor' RETURNING id)
 			INSERT INTO glucose_readings (patient_id, device_id, measured_at, value_mg_dl, source)
 			SELECT $1, d.id, now(), 120, 'cgm_sensor' FROM d`, p.ID)
+		// The conversation with Iris and the tip of the day
+		if _, err := store.SaveIrisMessage(ctx, domain.IrisMessage{PatientID: p.ID, Question: "Olá?", Answer: "Olá.", Snapshot: []byte(`{}`), ModelVersion: "test-model"}); err != nil {
+			t.Fatal(err)
+		}
+		if _, _, err := store.ClaimIrisInsight(ctx, p.ID, domain.LisbonDate(time.Now()), time.Now()); err != nil {
+			t.Fatal(err)
+		}
 		// The notice to an emergency contact names the patient
 		if _, err := store.CreateEmergencyContact(ctx, domain.EmergencyContact{PatientID: p.ID, FullName: "Joana", Phone: "+351913456789",
 			NotifyBySMS: true}); err != nil {
@@ -90,6 +97,8 @@ func TestRetentionErasesDeletedAccounts(t *testing.T) {
 		"patient":           count(`SELECT count(*) FROM patients WHERE id = $1`, gonePatient),
 		"devices":           count(`SELECT count(*) FROM devices WHERE patient_id = $1`, gonePatient),
 		"glucose readings":  count(`SELECT count(*) FROM glucose_readings WHERE patient_id = $1`, gonePatient),
+		"Iris messages":     count(`SELECT count(*) FROM iris_chat_interactions i JOIN iris_conversations c ON c.id = i.conversation_id WHERE c.patient_id = $1`, gonePatient),
+		"Iris tip":          count(`SELECT count(*) FROM iris_daily_insights WHERE patient_id = $1`, gonePatient),
 		"notice texts":      count(`SELECT count(*) FROM sms_messages WHERE body LIKE '%leaves indicou%'`),
 		"audit with person": count(`SELECT count(*) FROM data_access_audit_log WHERE actor_user_id = $1 OR target_patient_id = $2`, gone, gonePatient),
 	} {

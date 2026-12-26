@@ -377,6 +377,29 @@ data class GlucosePredictionDto(
     @SerialName("created_at") val createdAt: String,
 )
 
+// --- Iris (DVT-84) ---
+
+@Serializable
+data class IrisQuestionDto(val question: String, val language: String)
+
+@Serializable
+data class IrisMessageDto(val id: String, val answer: String)
+
+@Serializable
+data class IrisRatingDto(val rating: String)
+
+@Serializable
+data class IrisInsightDto(val text: String)
+
+@Serializable
+data class ConsentDto(
+    @SerialName("consent_type") val consentType: String,
+    @SerialName("revoked_at") val revokedAt: String? = null,
+)
+
+@Serializable
+data class ConsentListDto(val items: List<ConsentDto>)
+
 // ---------- DVT-88: the people around the patient ----------
 
 /** A code typed by the person: of a care invite or of a company's licence. */

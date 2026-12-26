@@ -44,6 +44,7 @@ import com.voltikhealth.app.domain.Prediction
 import com.voltikhealth.app.domain.Professional
 import com.voltikhealth.app.domain.ProfileEdit
 import com.voltikhealth.app.domain.ReadingSource
+import com.voltikhealth.app.domain.IrisRating
 import com.voltikhealth.app.domain.Report
 import com.voltikhealth.app.domain.ShareKind
 import com.voltikhealth.app.domain.Subscription
@@ -166,6 +167,8 @@ interface ReportRepository {
     suspend fun share(report: Report, to: Professional): Result<String>
     /** A temporary link to the report's PDF; null in the example data (nothing to download). */
     suspend fun pdfLink(id: String): Result<String?>
+    /** Asks Iris for the plain summary of a report that has none ([Report.irisMissing]). */
+    suspend fun explain(id: String): Result<Report>
     /** The reports of a patient, for a caregiver who sees everything or for their health professional. Newest first. */
     suspend fun reportsOf(patientId: String): Result<List<Report>>
     suspend fun reportOf(patientId: String, id: String): Result<Report>
@@ -192,10 +195,17 @@ interface CareRepository {
 
 /** The Iris assistant. Never suggests doses or diagnoses. */
 interface IrisRepository {
+    /** The first message. Fails with `consent_required` ([needsConsent]) until the person accepts. */
     suspend fun greeting(): Result<String>
     suspend fun insight(): Result<String?>
-    suspend fun ask(question: String): Result<String>
+    suspend fun ask(question: String): Result<IrisAnswer>
+    suspend fun rate(id: String, rating: IrisRating): Result<Unit>
+    /** Accepts, or takes back, the consent to have the records read by an external AI. */
+    suspend fun setConsent(on: Boolean): Result<Unit>
 }
+
+/** [id] is null in the example data: there is nothing to rate. */
+data class IrisAnswer(val id: String?, val text: String)
 
 /** The people around the patient: emergency contacts, who sees their data, and the plan. */
 interface CircleRepository {

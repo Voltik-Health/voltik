@@ -431,6 +431,7 @@ class RemoteReportRepository(private val api: VoltikApi) : ReportRepository {
     /** Sharing goes with the clinical team's messages, which the API does not have yet. */
     override suspend fun share(report: Report, to: Professional): Result<String> = notYet()
     override suspend fun pdfLink(id: String): Result<String?> = apiCall { api.reportPdf(id).url }
+    override suspend fun explain(id: String): Result<Report> = apiCall { api.explainReport(id).toReport() }
 
     override suspend fun reportsOf(patientId: String): Result<List<Report>> = patientCall { api.patientReports(patientId).items.map { it.toReport(own = false) } }
 
@@ -468,13 +469,6 @@ object RemoteCareRepository : CareRepository {
     override suspend fun reschedule(id: String, at: Instant): Result<Appointment> = notYet()
     override suspend fun cancel(id: String): Result<Unit> = notYet()
     override suspend fun threadWith(professional: Professional): Result<String> = notYet()
-}
-
-/** The Iris chat needs the assistant service; until then the app does not pretend. */
-object RemoteIrisRepository : IrisRepository {
-    override suspend fun greeting(): Result<String> = notYet()
-    override suspend fun insight(): Result<String?> = Result.success(null)
-    override suspend fun ask(question: String): Result<String> = notYet()
 }
 
 /** The API does not offer this yet: the screen shows "Disponível em breve". */

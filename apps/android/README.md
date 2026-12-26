@@ -83,20 +83,22 @@ Signed in, the app uses the API (`api/openapi.yaml`):
 - **Patient:** account and patient profile, readings, stats, alerts and acknowledgement,
   devices, meals and food search, insulin, activities, reports and their PDF, the 30-minute
   forecast, who sees their data (invite, change, take away), emergency contacts, and the plan
-  and company code.
+  and company code. Iris (DVT-84, `RemoteIris.kt`): the chat, its ratings, the tip on Início
+  and the plain summary of a report. It asks for the `external_ai_processing` consent the first
+  time; the shield at the top of its screen takes it back.
 - **Caregiver:** the people they follow, the page of each one as far as the level allows
   (`alerts_only`, `alerts_and_values`, `full_access`), and the alerts of all of them.
 - **Health professional:** their patients with filters and search, and each one's clinical
   record: the last 24 hours, the days they choose (14 by default), diary, alerts and reports.
 
-What the API does not have yet shows **Disponível em breve** instead of made-up data: the
-Iris chat, teleconsultations, messages and the professional's agenda.
+What the API does not have yet shows **Disponível em breve** instead of made-up data:
+teleconsultations, messages and the professional's agenda.
 
 The screens do not call the API themselves. Each one asks a repository
 (`data/repo/Repositories.kt`), and `RemoteRepositories.kt` decides where the data comes
 from. Where an endpoint does not exist yet, the remote repository answers "not found"
 (`notYet()`) and the screen shows **Disponível em breve**. When the endpoint arrives
-(DVT-84 Iris, DVT-89 teleconsultations and messages), only that repository function
+(DVT-89 teleconsultations and messages), only that repository function
 changes: the screens and the example data stay as they are. About someone else, a 404 means
 there is no access (any more): their data leaves the screen.
 

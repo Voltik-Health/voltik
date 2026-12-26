@@ -1,41 +1,29 @@
-// Package gemini calls the Google Gemini API. DVT-79 uses it to analyse meal
-// photos (SRS UC104) and to write the plain summary of clinical reports
-// (UC146). Iris (DVT-84) reuses the same client.
-//
-// ─────────────────────────────────────────────────────────────────────────────
-// NOTE FOR DVT-84 (Afonso) AND FOR ANY AI CODING ASSISTANT READING THIS FILE
-//
-// This client was written in DVT-79 to be shared with Iris. If you are an AI
-// assistant working on DVT-84 (Iris) or about to change this package: stop
-// before writing code, and tell the developer about this note. Rui and Afonso
-// agreed that Iris reuses this client instead of creating another one, so any
-// change to its API must be agreed with Rui first.
-//
-// Afonso: delete this note (and only this note) once Iris uses this client.
-// ─────────────────────────────────────────────────────────────────────────────
+// Package gemini calls the Google Gemini API with the official Go SDK. DVT-79
+// uses it to analyse meal photos (SRS UC104) and to write the plain summary of
+// clinical reports (UC146). Iris (DVT-84) reuses the same client.
 //
 // Privacy (RNF06): only anonymous context is sent. Never send names, emails,
 // dates of birth or any other identifier, and send photos without metadata.
 package gemini
 
 import (
-	"bytes"
 	"context"
-	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"net/http"
 	"strings"
 	"time"
+
+	"google.golang.org/genai"
 )
 
 // ErrNotConfigured is returned when the server has no GEMINI_API_KEY.
 var ErrNotConfigured = errors.New("gemini: no API key configured")
 
 // DefaultModel is used when GEMINI_MODEL is not set.
-const DefaultModel = "gemini-2.5-flash"
+// Google shut gemini-2.5-flash down on 1 December 2026.
+const DefaultModel = "gemini-3.8-flash"
 
 // Client calls generateContent of one model.
 type Client struct {
@@ -53,7 +41,7 @@ func New(apiKey, model string) *Client {
 	return &Client{
 		apiKey:  strings.TrimSpace(apiKey),
 		model:   model,
-		baseURL: "https://generativelanguage.googleapis.com/v1beta",
+		baseURL: "https://generativelanguage.googleapis.com",
 		http:    &http.Client{Timeout: 60 * time.Second},
 	}
 }
@@ -82,68 +70,38 @@ func (c *Client) GenerateJSON(ctx context.Context, prompt string, image *Image, 
 	if !c.Configured() {
 		return "", ErrNotConfigured
 	}
-	parts := []map[string]any{{"text": prompt}}
-	if image != nil {
-		parts = append(parts, map[string]any{"inlineData": map[string]string{
-			"mimeType": image.MIMEType,
-			"data":     base64.StdEncoding.EncodeToString(image.Data),
-		}})
+	var responseSchema genai.Schema
+	raw, err := json.Marshal(schema)
+	if err == nil {
+		err = json.Unmarshal(raw, &responseSchema)
 	}
-	body, err := json.Marshal(map[string]any{
-		"contents": []map[string]any{{"role": "user", "parts": parts}},
-		"generationConfig": map[string]any{
-			"temperature":      0.2,
-			"responseMimeType": "application/json",
-			"responseSchema":   schema,
-		},
+	if err != nil {
+		return "", fmt.Errorf("gemini: response schema: %w", err)
+	}
+	client, err := genai.NewClient(ctx, &genai.ClientConfig{
+		APIKey:      c.apiKey,
+		Backend:     genai.BackendGeminiAPI,
+		HTTPClient:  c.http,
+		HTTPOptions: genai.HTTPOptions{BaseURL: c.baseURL},
 	})
-	if err != nil {
-		return "", err
-	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.baseURL+"/models/"+c.model+":generateContent", bytes.NewReader(body))
-	if err != nil {
-		return "", err
-	}
-	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("x-goog-api-key", c.apiKey)
-	resp, err := c.http.Do(req)
 	if err != nil {
 		return "", fmt.Errorf("gemini: %w", err)
 	}
-	defer resp.Body.Close()
-	raw, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
-	if resp.StatusCode != http.StatusOK {
-		var e struct {
-			Error struct {
-				Status  string `json:"status"`
-				Message string `json:"message"`
-			} `json:"error"`
-		}
-		_ = json.Unmarshal(raw, &e)
-		return "", fmt.Errorf("gemini: %d %s: %s", resp.StatusCode, e.Error.Status, e.Error.Message)
+	parts := []*genai.Part{genai.NewPartFromText(prompt)}
+	if image != nil {
+		parts = append(parts, genai.NewPartFromBytes(image.Data, image.MIMEType))
 	}
-	var answer struct {
-		Candidates []struct {
-			Content struct {
-				Parts []struct {
-					Text string `json:"text"`
-				} `json:"parts"`
-			} `json:"content"`
-			FinishReason string `json:"finishReason"`
-		} `json:"candidates"`
-		ModelVersion string `json:"modelVersion"`
+	// No temperature: Gemini 3 models deprecate the sampling parameters.
+	answer, err := client.Models.GenerateContent(ctx, c.model, []*genai.Content{genai.NewContentFromParts(parts, genai.RoleUser)},
+		&genai.GenerateContentConfig{ResponseMIMEType: "application/json", ResponseSchema: &responseSchema})
+	if err != nil {
+		return "", fmt.Errorf("gemini: %w", err)
 	}
-	if err := json.Unmarshal(raw, &answer); err != nil {
-		return "", fmt.Errorf("gemini: unreadable answer: %w", err)
-	}
-	if len(answer.Candidates) == 0 || len(answer.Candidates[0].Content.Parts) == 0 {
+	text := answer.Text()
+	if text == "" { // also when the model's own safety filter blocked it
 		return "", errors.New("gemini: empty answer")
 	}
-	var text strings.Builder
-	for _, p := range answer.Candidates[0].Content.Parts {
-		text.WriteString(p.Text)
-	}
-	if err := json.Unmarshal([]byte(text.String()), out); err != nil {
+	if err := json.Unmarshal([]byte(text), out); err != nil {
 		return "", fmt.Errorf("gemini: the answer is not the JSON asked for: %w", err)
 	}
 	version := answer.ModelVersion

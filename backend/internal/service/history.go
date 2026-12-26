@@ -30,7 +30,7 @@ type HistoryStore interface {
 	GetReport(ctx context.Context, patientID, id uuid.UUID) (domain.Report, error)
 	ListReports(ctx context.Context, patientID uuid.UUID, limit int, cursor string) ([]domain.Report, string, error)
 	DeleteReport(ctx context.Context, patientID, id uuid.UUID) error
-	SetReportPDF(ctx context.Context, patientID, reportID uuid.UUID, pdf domain.StoredFile) (uuid.UUID, error)
+	SetReportPDF(ctx context.Context, r domain.Report, pdf domain.StoredFile) (uuid.UUID, error)
 	WeeklyReportCandidates(ctx context.Context, from, to, startDate time.Time) ([]uuid.UUID, error)
 	ReportByID(ctx context.Context, id uuid.UUID) (domain.Report, error)
 	OpenPatient(ctx context.Context, userID, patientID uuid.UUID, view domain.PatientView, meta domain.RequestMeta) (domain.PatientAccess, error)
@@ -43,12 +43,22 @@ type History struct {
 	ai       AI
 	notifier Notifier
 	files    *Files
+	limiter  *HourlyLimiter
 	log      *slog.Logger
 	now      func() time.Time
 }
 
+// MaxSummariesPerHour limits the summaries each user can ask for: every one
+// calls the AI model.
+const MaxSummariesPerHour = 20
+
+// summaryTimeout is under the 20 seconds that the apps wait: a clinician whose
+// app gave up would create the same report again.
+const summaryTimeout = 18 * time.Second
+
 func NewHistory(store HistoryStore, ai AI, notifier Notifier, files *Files, log *slog.Logger) *History {
-	return &History{store: store, ai: ai, notifier: notifier, files: files, log: log, now: time.Now}
+	return &History{store: store, ai: ai, notifier: notifier, files: files,
+		limiter: NewHourlyLimiter(MaxSummariesPerHour), log: log, now: time.Now}
 }
 
 // Stats computes the metrics of [from, to) with the patient's limits.
@@ -137,6 +147,64 @@ func (h *History) generate(ctx context.Context, patientID, userID uuid.UUID, ass
 	return r, nil
 }
 
+// SummarizeReport asks Iris for the summary of a report that has none: it was
+// made before the consent, or the AI model did not answer then (DVT-84).
+func (h *History) SummarizeReport(ctx context.Context, a domain.Account, id uuid.UUID) (domain.Report, error) {
+	pid, err := patientOf(a)
+	if err != nil {
+		return domain.Report{}, err
+	}
+	consent, err := h.store.HasActiveConsent(ctx, a.ID, domain.DocExternalAIProcessing)
+	if err != nil {
+		return domain.Report{}, err
+	}
+	if !consent {
+		return domain.Report{}, domain.ErrConsentRequired
+	}
+	r, err := h.store.GetReport(ctx, pid, id)
+	if err != nil || r.IrisSummary != nil {
+		return r, err
+	}
+	if h.ai == nil || !h.ai.Configured() {
+		return domain.Report{}, domain.ErrServiceUnavailable
+	}
+	if ok, wait := h.limiter.Allow(a.ID, h.now()); !ok {
+		return domain.Report{}, domain.RateLimited("At most 20 report summaries can be asked for in an hour.", wait)
+	}
+	from, to := domain.DayStart(r.StartDate), domain.DayStart(r.EndDate.AddDate(0, 0, 1))
+	points, err := h.store.ReadingPoints(ctx, pid, from, to)
+	if err != nil {
+		return domain.Report{}, err
+	}
+	active, err := h.store.ActiveMinutes(ctx, pid, from, to)
+	if err != nil {
+		return domain.Report{}, err
+	}
+	card, err := h.store.PatientCard(ctx, pid)
+	if err != nil {
+		return domain.Report{}, err
+	}
+	if r.TargetMin != nil && r.TargetMax != nil { // the target the report was made with
+		card.TargetMin, card.TargetMax = *r.TargetMin, *r.TargetMax
+	}
+	s := domain.ComputeStats(points, from, to, card.Thresholds, active)
+	if s.ReadingsCount == 0 {
+		return domain.Report{}, domain.ErrNoReadings
+	}
+	summary, impact := h.summary(ctx, s, domain.Profile(points, card.Thresholds), r.EndDate.Sub(r.StartDate)/(24*time.Hour)+1)
+	if summary == nil {
+		return domain.Report{}, domain.ErrServiceUnavailable
+	}
+	if impact == nil { // keep the one the report may have
+		impact = r.WorkImpactAnalysis
+	}
+	if err := h.store.SetReportSummary(ctx, pid, r.ID, summary, impact); err != nil {
+		return domain.Report{}, err
+	}
+	r.IrisSummary, r.WorkImpactAnalysis = summary, impact
+	return r, nil
+}
+
 // summaryPrompt gives Iris only numbers and times of day: never who the
 // patient is (RNF06). The rules keep it away from doses and diagnoses (RNF07).
 const summaryPrompt = `És a Iris, a assistente do Voltik, uma app de acompanhamento da diabetes.
@@ -182,7 +250,7 @@ func (h *History) summary(ctx context.Context, s domain.Stats, profile []domain.
 		fmt.Fprintf(&b, "- %s: média nos dias úteis %s, no fim de semana %s; tempo no alvo nos dias úteis %s\n",
 			p.Block, mgdl(p.WeekdayMean), mgdl(p.WeekendMean), percent(p.WeekdayTIR))
 	}
-	ctx, cancel := context.WithTimeout(ctx, 25*time.Second)
+	ctx, cancel := context.WithTimeout(ctx, summaryTimeout)
 	defer cancel()
 	var out struct {
 		Summary    string `json:"summary"`
@@ -256,7 +324,7 @@ func (h *History) ExportPDF(ctx context.Context, a domain.Account, id uuid.UUID,
 		}
 	}
 	fileID := r.PDFFileID
-	if fileID == nil {
+	for fileID == nil {
 		card, err := h.store.PatientCard(ctx, pid)
 		if err != nil {
 			return "", time.Time{}, err
@@ -271,7 +339,14 @@ func (h *History) ExportPDF(ctx context.Context, a domain.Account, id uuid.UUID,
 		if err != nil {
 			return "", time.Time{}, err
 		}
-		id, err := h.store.SetReportPDF(ctx, pid, r.ID, domain.StoredFile{Purpose: domain.FileReportPDF, ContentType: "application/pdf", Data: pdf})
+		id, err := h.store.SetReportPDF(ctx, r, domain.StoredFile{Purpose: domain.FileReportPDF, ContentType: "application/pdf", Data: pdf})
+		if errors.Is(err, domain.ErrReportChanged) { // make it again, with the summary
+			if r, err = h.store.GetReport(ctx, pid, r.ID); err != nil {
+				return "", time.Time{}, err
+			}
+			fileID = r.PDFFileID
+			continue
+		}
 		if err != nil {
 			return "", time.Time{}, err
 		}

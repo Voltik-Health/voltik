@@ -209,6 +209,8 @@ data class Report(
     val to: LocalDate? = null,
     /** See [typicalDay]; empty with too few days. */
     val typicalDay: List<List<Int>> = emptyList(),
+    /** A report of the server without the summary of Iris: it can be asked for. */
+    val irisMissing: Boolean = false,
 )
 
 /** One line of the alert lists. */
@@ -231,7 +233,10 @@ data class Appointment(val id: String, val professional: Professional, val at: I
     companion object { const val ROOM_MINUTES = 10L }
 }
 
-data class ChatMessage(val fromMe: Boolean, val text: String, val attachment: String? = null, val at: Instant? = null, val read: Boolean = false, val urgent: Boolean = false, val link: ChatLink? = null)
+data class ChatMessage(val fromMe: Boolean, val text: String, val attachment: String? = null, val at: Instant? = null, val read: Boolean = false, val urgent: Boolean = false, val link: ChatLink? = null, /** The answer of Iris it belongs to, when the person can rate it. */ val irisId: String? = null, val rating: IrisRating? = null)
+
+/** What the person thought of an answer of Iris; [code] as in the API. */
+enum class IrisRating(val code: String) { Helpful("helpful"), NotHelpful("not_helpful"), Incorrect("incorrect") }
 
 /** Where an answer of Iris can take the person ("Ver a semana"). */
 enum class ChatLink { Week, Visits, Alerts, Diary }

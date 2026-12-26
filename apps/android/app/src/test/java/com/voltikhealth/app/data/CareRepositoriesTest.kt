@@ -411,6 +411,7 @@ class CareRepositoriesTest {
         val r = reports.createFor("p1", LocalDate.of(2026, 10, 2), LocalDate.of(2026, 10, 15)).getOrThrow()
         assertEquals("""POST /v1/patients/p1/reports {"period_type":"custom","start_date":"2026-10-02","end_date":"2026-10-15"}""", asked())
         assertEquals("**72% do tempo** no intervalo.", r.simple.single())
+        assertFalse("only the patient asks Iris for the summary", r.irisMissing)
         assertEquals("TIR 70–180 mg/dL: 72%; TBR <70: 3% (<54: 1%); TAR >180: 25% (>250: 6%).", r.technical.first())
         answer(200, """{"items":[$report],"next_cursor":null}""")
         assertEquals("r3", reports.reportOf("p1", "r3").getOrThrow().id)

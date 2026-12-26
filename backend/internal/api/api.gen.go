@@ -684,6 +684,45 @@ func (e InsulinType) Valid() bool {
 	}
 }
 
+// Defines values for IrisLanguage.
+const (
+	En IrisLanguage = "en"
+	Pt IrisLanguage = "pt"
+)
+
+// Valid indicates whether the value is a known member of the IrisLanguage enum.
+func (e IrisLanguage) Valid() bool {
+	switch e {
+	case En:
+		return true
+	case Pt:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for IrisRating.
+const (
+	Helpful    IrisRating = "helpful"
+	Incorrect  IrisRating = "incorrect"
+	NotHelpful IrisRating = "not_helpful"
+)
+
+// Valid indicates whether the value is a known member of the IrisRating enum.
+func (e IrisRating) Valid() bool {
+	switch e {
+	case Helpful:
+		return true
+	case Incorrect:
+		return true
+	case NotHelpful:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for LicenseSource.
 const (
 	Company      LicenseSource = "company"
@@ -2170,6 +2209,41 @@ type InsulinReason string
 // InsulinType defines model for InsulinType.
 type InsulinType string
 
+// IrisInsight defines model for IrisInsight.
+type IrisInsight struct {
+	Date openapi_types.Date `json:"date"`
+	Text string             `json:"text"`
+}
+
+// IrisLanguage Language of the app, `pt` when left out. Iris answers in Portuguese or English. It uses the language of the question, or this one when the question is in neither.
+type IrisLanguage string
+
+// IrisMessage defines model for IrisMessage.
+type IrisMessage struct {
+	Answer    string             `json:"answer"`
+	CreatedAt time.Time          `json:"created_at"`
+	Id        openapi_types.UUID `json:"id"`
+	Question  string             `json:"question"`
+
+	// Rating How the patient rated the answer.
+	Rating nullable.Nullable[IrisRating] `json:"rating"`
+}
+
+// IrisMessageCreate defines model for IrisMessageCreate.
+type IrisMessageCreate struct {
+	// Language Language of the app, `pt` when left out. Iris answers in Portuguese or English. It uses the language of the question, or this one when the question is in neither.
+	Language *IrisLanguage `json:"language,omitempty"`
+	Question string        `json:"question"`
+}
+
+// IrisRating defines model for IrisRating.
+type IrisRating string
+
+// IrisRatingUpdate defines model for IrisRatingUpdate.
+type IrisRatingUpdate struct {
+	Rating IrisRating `json:"rating"`
+}
+
 // License defines model for License.
 type License struct {
 	// Company The company licence, if the patient redeemed a code.
@@ -2969,6 +3043,11 @@ type ListInsulinLogsParams struct {
 	To RangeTo `form:"to" json:"to"`
 }
 
+// GetIrisInsightParams defines parameters for GetIrisInsight.
+type GetIrisInsightParams struct {
+	Language *IrisLanguage `form:"language,omitempty" json:"language,omitempty"`
+}
+
 // ListMealsParams defines parameters for ListMeals.
 type ListMealsParams struct {
 	// Date One day.
@@ -3168,6 +3247,12 @@ type CreateInsulinLogJSONRequestBody = InsulinLogCreate
 
 // UpdateInsulinLogJSONRequestBody defines body for UpdateInsulinLog for application/json ContentType.
 type UpdateInsulinLogJSONRequestBody = InsulinLogUpdate
+
+// CreateIrisMessageJSONRequestBody defines body for CreateIrisMessage for application/json ContentType.
+type CreateIrisMessageJSONRequestBody = IrisMessageCreate
+
+// RateIrisMessageJSONRequestBody defines body for RateIrisMessage for application/json ContentType.
+type RateIrisMessageJSONRequestBody = IrisRatingUpdate
 
 // RedeemLicenseJSONRequestBody defines body for RedeemLicense for application/json ContentType.
 type RedeemLicenseJSONRequestBody = LicenseRedemption
@@ -3429,6 +3514,15 @@ type ServerInterface interface {
 	// UpdateInsulinLog Correct an insulin dose
 	// (PATCH /v1/me/insulin-logs/{insulin_log_id})
 	UpdateInsulinLog(w http.ResponseWriter, r *http.Request, insulinLogId InsulinLogId)
+	// GetIrisInsight Get the tip of the day
+	// (GET /v1/me/iris/insight)
+	GetIrisInsight(w http.ResponseWriter, r *http.Request, params GetIrisInsightParams)
+	// CreateIrisMessage Ask Iris a question
+	// (POST /v1/me/iris/messages)
+	CreateIrisMessage(w http.ResponseWriter, r *http.Request)
+	// RateIrisMessage Rate an answer of Iris
+	// (PUT /v1/me/iris/messages/{message_id}/rating)
+	RateIrisMessage(w http.ResponseWriter, r *http.Request, messageId openapi_types.UUID)
 	// GetLicense Where the patient's access comes from
 	// (GET /v1/me/license)
 	GetLicense(w http.ResponseWriter, r *http.Request)
@@ -3504,6 +3598,9 @@ type ServerInterface interface {
 	// GetReport Get a clinical report
 	// (GET /v1/me/reports/{report_id})
 	GetReport(w http.ResponseWriter, r *http.Request, reportId ReportId)
+	// CreateReportIrisSummary Ask Iris for the plain-language version of a report
+	// (POST /v1/me/reports/{report_id}/iris-summary)
+	CreateReportIrisSummary(w http.ResponseWriter, r *http.Request, reportId ReportId)
 	// GetGlucoseStats Glucose metrics for a period
 	// (GET /v1/me/stats)
 	GetGlucoseStats(w http.ResponseWriter, r *http.Request, params GetGlucoseStatsParams)
@@ -5519,6 +5616,79 @@ func (siw *ServerInterfaceWrapper) UpdateInsulinLog(w http.ResponseWriter, r *ht
 	handler.ServeHTTP(w, r)
 }
 
+// GetIrisInsight operation middleware
+func (siw *ServerInterfaceWrapper) GetIrisInsight(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetIrisInsightParams
+
+	// ------------- Optional query parameter "language" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "language", r.URL.Query(), &params.Language, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "language"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "language", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetIrisInsight(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreateIrisMessage operation middleware
+func (siw *ServerInterfaceWrapper) CreateIrisMessage(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateIrisMessage(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// RateIrisMessage operation middleware
+func (siw *ServerInterfaceWrapper) RateIrisMessage(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "message_id" -------------
+	var messageId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "message_id", r.PathValue("message_id"), &messageId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "message_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RateIrisMessage(w, r, messageId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // GetLicense operation middleware
 func (siw *ServerInterfaceWrapper) GetLicense(w http.ResponseWriter, r *http.Request) {
 
@@ -6123,6 +6293,32 @@ func (siw *ServerInterfaceWrapper) GetReport(w http.ResponseWriter, r *http.Requ
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.GetReport(w, r, reportId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreateReportIrisSummary operation middleware
+func (siw *ServerInterfaceWrapper) CreateReportIrisSummary(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "report_id" -------------
+	var reportId ReportId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "report_id", r.PathValue("report_id"), &reportId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "report_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateReportIrisSummary(w, r, reportId)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -6840,6 +7036,10 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/me/reports", wrapper.CreateReport)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/me/reports/{report_id}", wrapper.DeleteReport)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/me/reports/{report_id}", wrapper.GetReport)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/me/reports/{report_id}/iris-summary", wrapper.CreateReportIrisSummary)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/me/iris/messages", wrapper.CreateIrisMessage)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/me/iris/messages/{message_id}/rating", wrapper.RateIrisMessage)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/me/iris/insight", wrapper.GetIrisInsight)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/reports/{report_id}/pdf", wrapper.ExportReportPdf)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/me/care-invites", wrapper.ListCareInvites)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/me/care-invites", wrapper.CreateCareInvite)
@@ -11975,6 +12175,276 @@ func (response UpdateInsulinLog404JSONResponse) VisitUpdateInsulinLogResponse(w 
 	return err
 }
 
+type GetIrisInsightRequestObject struct {
+	Params GetIrisInsightParams
+}
+
+type GetIrisInsightResponseObject interface {
+	VisitGetIrisInsightResponse(w http.ResponseWriter) error
+}
+
+type GetIrisInsight200JSONResponse IrisInsight
+
+func (response GetIrisInsight200JSONResponse) VisitGetIrisInsightResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetIrisInsight204Response struct {
+}
+
+func (response GetIrisInsight204Response) VisitGetIrisInsightResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type GetIrisInsight400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response GetIrisInsight400JSONResponse) VisitGetIrisInsightResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetIrisInsight401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response GetIrisInsight401JSONResponse) VisitGetIrisInsightResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetIrisInsight403JSONResponse struct{ ConsentRequiredJSONResponse }
+
+func (response GetIrisInsight403JSONResponse) VisitGetIrisInsightResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetIrisInsight404JSONResponse struct{ NoPatientProfileJSONResponse }
+
+func (response GetIrisInsight404JSONResponse) VisitGetIrisInsightResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateIrisMessageRequestObject struct {
+	Body *CreateIrisMessageJSONRequestBody
+}
+
+type CreateIrisMessageResponseObject interface {
+	VisitCreateIrisMessageResponse(w http.ResponseWriter) error
+}
+
+type CreateIrisMessage201JSONResponse IrisMessage
+
+func (response CreateIrisMessage201JSONResponse) VisitCreateIrisMessageResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateIrisMessage400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response CreateIrisMessage400JSONResponse) VisitCreateIrisMessageResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateIrisMessage401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response CreateIrisMessage401JSONResponse) VisitCreateIrisMessageResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateIrisMessage403JSONResponse struct{ ConsentRequiredJSONResponse }
+
+func (response CreateIrisMessage403JSONResponse) VisitCreateIrisMessageResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateIrisMessage404JSONResponse struct{ NoPatientProfileJSONResponse }
+
+func (response CreateIrisMessage404JSONResponse) VisitCreateIrisMessageResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateIrisMessage429JSONResponse struct{ RateLimitedJSONResponse }
+
+func (response CreateIrisMessage429JSONResponse) VisitCreateIrisMessageResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.RetryAfter != nil {
+		w.Header().Set("Retry-After", fmt.Sprint(*response.Headers.RetryAfter))
+	}
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateIrisMessage503JSONResponse struct{ ServiceUnavailableJSONResponse }
+
+func (response CreateIrisMessage503JSONResponse) VisitCreateIrisMessageResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RateIrisMessageRequestObject struct {
+	MessageId openapi_types.UUID `json:"message_id"`
+	Body      *RateIrisMessageJSONRequestBody
+}
+
+type RateIrisMessageResponseObject interface {
+	VisitRateIrisMessageResponse(w http.ResponseWriter) error
+}
+
+type RateIrisMessage204Response struct {
+}
+
+func (response RateIrisMessage204Response) VisitRateIrisMessageResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type RateIrisMessage400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response RateIrisMessage400JSONResponse) VisitRateIrisMessageResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RateIrisMessage401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response RateIrisMessage401JSONResponse) VisitRateIrisMessageResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RateIrisMessage403JSONResponse struct{ ConsentRequiredJSONResponse }
+
+func (response RateIrisMessage403JSONResponse) VisitRateIrisMessageResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RateIrisMessage404JSONResponse struct {
+	NotFoundOrNoProfileJSONResponse
+}
+
+func (response RateIrisMessage404JSONResponse) VisitRateIrisMessageResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type GetLicenseRequestObject struct {
 }
 
@@ -13748,6 +14218,131 @@ func (response GetReport404JSONResponse) VisitGetReportResponse(w http.ResponseW
 	return err
 }
 
+type CreateReportIrisSummaryRequestObject struct {
+	ReportId ReportId `json:"report_id"`
+}
+
+type CreateReportIrisSummaryResponseObject interface {
+	VisitCreateReportIrisSummaryResponse(w http.ResponseWriter) error
+}
+
+type CreateReportIrisSummary200JSONResponse ClinicalReport
+
+func (response CreateReportIrisSummary200JSONResponse) VisitCreateReportIrisSummaryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateReportIrisSummary400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response CreateReportIrisSummary400JSONResponse) VisitCreateReportIrisSummaryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateReportIrisSummary401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response CreateReportIrisSummary401JSONResponse) VisitCreateReportIrisSummaryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateReportIrisSummary403JSONResponse struct{ ConsentRequiredJSONResponse }
+
+func (response CreateReportIrisSummary403JSONResponse) VisitCreateReportIrisSummaryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateReportIrisSummary404JSONResponse struct {
+	NotFoundOrNoProfileJSONResponse
+}
+
+func (response CreateReportIrisSummary404JSONResponse) VisitCreateReportIrisSummaryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateReportIrisSummary409JSONResponse Error
+
+func (response CreateReportIrisSummary409JSONResponse) VisitCreateReportIrisSummaryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateReportIrisSummary429JSONResponse struct{ RateLimitedJSONResponse }
+
+func (response CreateReportIrisSummary429JSONResponse) VisitCreateReportIrisSummaryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.RetryAfter != nil {
+		w.Header().Set("Retry-After", fmt.Sprint(*response.Headers.RetryAfter))
+	}
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateReportIrisSummary503JSONResponse struct{ ServiceUnavailableJSONResponse }
+
+func (response CreateReportIrisSummary503JSONResponse) VisitCreateReportIrisSummaryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type GetGlucoseStatsRequestObject struct {
 	Params GetGlucoseStatsParams
 }
@@ -14646,6 +15241,15 @@ type StrictServerInterface interface {
 	// UpdateInsulinLog Correct an insulin dose
 	// (PATCH /v1/me/insulin-logs/{insulin_log_id})
 	UpdateInsulinLog(ctx context.Context, request UpdateInsulinLogRequestObject) (UpdateInsulinLogResponseObject, error)
+	// GetIrisInsight Get the tip of the day
+	// (GET /v1/me/iris/insight)
+	GetIrisInsight(ctx context.Context, request GetIrisInsightRequestObject) (GetIrisInsightResponseObject, error)
+	// CreateIrisMessage Ask Iris a question
+	// (POST /v1/me/iris/messages)
+	CreateIrisMessage(ctx context.Context, request CreateIrisMessageRequestObject) (CreateIrisMessageResponseObject, error)
+	// RateIrisMessage Rate an answer of Iris
+	// (PUT /v1/me/iris/messages/{message_id}/rating)
+	RateIrisMessage(ctx context.Context, request RateIrisMessageRequestObject) (RateIrisMessageResponseObject, error)
 	// GetLicense Where the patient's access comes from
 	// (GET /v1/me/license)
 	GetLicense(ctx context.Context, request GetLicenseRequestObject) (GetLicenseResponseObject, error)
@@ -14721,6 +15325,9 @@ type StrictServerInterface interface {
 	// GetReport Get a clinical report
 	// (GET /v1/me/reports/{report_id})
 	GetReport(ctx context.Context, request GetReportRequestObject) (GetReportResponseObject, error)
+	// CreateReportIrisSummary Ask Iris for the plain-language version of a report
+	// (POST /v1/me/reports/{report_id}/iris-summary)
+	CreateReportIrisSummary(ctx context.Context, request CreateReportIrisSummaryRequestObject) (CreateReportIrisSummaryResponseObject, error)
 	// GetGlucoseStats Glucose metrics for a period
 	// (GET /v1/me/stats)
 	GetGlucoseStats(ctx context.Context, request GetGlucoseStatsRequestObject) (GetGlucoseStatsResponseObject, error)
@@ -16882,6 +17489,96 @@ func (sh *strictHandler) UpdateInsulinLog(w http.ResponseWriter, r *http.Request
 	}
 }
 
+// GetIrisInsight operation middleware
+func (sh *strictHandler) GetIrisInsight(w http.ResponseWriter, r *http.Request, params GetIrisInsightParams) {
+	var request GetIrisInsightRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetIrisInsight(ctx, request.(GetIrisInsightRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetIrisInsight")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetIrisInsightResponseObject); ok {
+		if err := validResponse.VisitGetIrisInsightResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CreateIrisMessage operation middleware
+func (sh *strictHandler) CreateIrisMessage(w http.ResponseWriter, r *http.Request) {
+	var request CreateIrisMessageRequestObject
+
+	var body CreateIrisMessageJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.CreateIrisMessage(ctx, request.(CreateIrisMessageRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CreateIrisMessage")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CreateIrisMessageResponseObject); ok {
+		if err := validResponse.VisitCreateIrisMessageResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// RateIrisMessage operation middleware
+func (sh *strictHandler) RateIrisMessage(w http.ResponseWriter, r *http.Request, messageId openapi_types.UUID) {
+	var request RateIrisMessageRequestObject
+
+	request.MessageId = messageId
+
+	var body RateIrisMessageJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.RateIrisMessage(ctx, request.(RateIrisMessageRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "RateIrisMessage")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(RateIrisMessageResponseObject); ok {
+		if err := validResponse.VisitRateIrisMessageResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // GetLicense operation middleware
 func (sh *strictHandler) GetLicense(w http.ResponseWriter, r *http.Request) {
 	var request GetLicenseRequestObject
@@ -17589,6 +18286,32 @@ func (sh *strictHandler) GetReport(w http.ResponseWriter, r *http.Request, repor
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GetReportResponseObject); ok {
 		if err := validResponse.VisitGetReportResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CreateReportIrisSummary operation middleware
+func (sh *strictHandler) CreateReportIrisSummary(w http.ResponseWriter, r *http.Request, reportId ReportId) {
+	var request CreateReportIrisSummaryRequestObject
+
+	request.ReportId = reportId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.CreateReportIrisSummary(ctx, request.(CreateReportIrisSummaryRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CreateReportIrisSummary")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CreateReportIrisSummaryResponseObject); ok {
+		if err := validResponse.VisitCreateReportIrisSummaryResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

@@ -20,7 +20,8 @@ Clean Architecture: each layer only calls the one below it.
 | `internal/sms/` | Escalation texts: log only, or Twilio, and its delivery receipts. |
 | `internal/simulator/` | CGM simulator of the demo sensors in staging, with the traces of `tools/cgm-traces` ([ADR 0009](../docs/adr/0009-cgm-data-sources.md)). |
 | `internal/prediction/` | 30-minute glucose forecast (DVT-81): after each new sensor reading, asks the ML service (`ml/`) and saves the result; raises `predicted_low` when a drop below the range is likely. See [docs/prediction.md](../docs/prediction.md). |
-| `internal/gemini/` | Gemini client: meal photos and report summaries. Iris (DVT-84) reuses it. |
+| `internal/gemini/` | Gemini client (official Go SDK): meal photos, report summaries and Iris. |
+| `internal/iris/` | The Iris assistant (DVT-84): anonymous context, clinical rules, chat and tip of the day ([ADR 0012](../docs/adr/0012-iris-assistant.md)). |
 | `internal/openfoodfacts/` | Packaged products by barcode. |
 | `internal/reportpdf/` | PDF of a clinical report, with the AGP chart. |
 | `internal/jobs/` | Runs the background jobs every few seconds or minutes. |
@@ -60,7 +61,7 @@ Without the provider variables, every sign-in answers 503 `provider_unavailable`
 | `FACEBOOK_APP_ID`, `FACEBOOK_APP_SECRET` | | Meta app with Facebook Login. The secret only lives on the server |
 | `PUBLIC_URL` | in staging; in production, `https://` | Public address of the API, e.g. `https://voltik-cgm-staging.duckdns.org`. Goes in the signed file links and the Nightscout URL. Default `http://localhost:<PORT>`. Production refuses to start without an `https://` address |
 | `FIREBASE_CREDENTIALS_FILE` or `FIREBASE_CREDENTIALS_BASE64` | in production | Service-account key of the Firebase project (file path, or the JSON in base64). Locally and in staging it is optional: pushes fail and alerts go straight to the escalation. Production refuses to start without it |
-| `GEMINI_API_KEY`, `GEMINI_MODEL` | | Meal photo analysis and report summaries (default model `gemini-2.5-flash`). Without the key, photos end as `failed` and reports have no summary |
+| `GEMINI_API_KEY`, `GEMINI_MODEL` | | Iris, meal photo analysis and report summaries (default model `gemini-3.8-flash`). Without the key, Iris answers 503, photos end as `failed` and reports have no summary |
 | `OPENFOODFACTS_USER_AGENT` | | How the API identifies itself to Open Food Facts, with a contact email. Default `Voltik/1.0 (voltik.startup@gmail.com)` |
 | `SMS_PROVIDER` | | `log` (default: texts only in the log, recorded as failed because nobody receives them) or `twilio`. In production `log` is allowed until there is a provider account, with an ERROR in the log at start-up |
 | `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_FROM` | with `twilio` | Twilio account and sender (number or alphanumeric id). Users choose the numbers, so limit the countries in the account (*Messaging → Settings → Geo permissions*) |

@@ -162,10 +162,31 @@ interface VoltikApi {
     @GET("v1/reports/{id}/pdf")
     suspend fun reportPdf(@Path("id") id: String): FileLinkDto
 
-    // ---------- the people around the patient (DVT-88) ----------
+    // --- Iris (DVT-84) ---
+
+    @POST("v1/me/reports/{id}/iris-summary")
+    suspend fun explainReport(@Path("id") id: String): ClinicalReportDto
+
+    @POST("v1/me/iris/messages")
+    suspend fun askIris(@Body body: IrisQuestionDto): IrisMessageDto
+
+    @PUT("v1/me/iris/messages/{id}/rating")
+    suspend fun rateIris(@Path("id") id: String, @Body body: IrisRatingDto): Response<Unit>
+
+    /** 204 when there is no tip today. */
+    @GET("v1/me/iris/insight")
+    suspend fun irisInsight(@Query("language") language: String): Response<IrisInsightDto>
+
+    @GET("v1/me/consents")
+    suspend fun consents(): ConsentListDto
 
     @POST("v1/me/consents")
     suspend fun acceptConsent(@Body body: ConsentAcceptanceDto): Response<Unit>
+
+    @DELETE("v1/me/consents/{type}")
+    suspend fun revokeConsent(@Path("type") type: String): Response<Unit>
+
+    // ---------- the people around the patient (DVT-88) ----------
 
     @GET("v1/me/license")
     suspend fun license(): LicenseDto
