@@ -86,7 +86,7 @@ class CareTest : ShotsBase() {
     }
 
     @Test fun `the doctor can call, write and make a report from the file`() {
-        app(Role.Professional, PatientFileRoute(3))
+        app(Role.Professional, PatientFileRoute("rui"))
         listOf("Ligar", "Mensagem", "Criar relatório destas datas").forEach { compose.onNodeWithText(it).assertIsEnabled() }
         tap("Criar relatório destas datas")
         press("Criar relatório de 14 dias")

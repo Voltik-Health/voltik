@@ -74,6 +74,13 @@ func (c *Care) Dashboard(ctx context.Context, a domain.Account, patientID uuid.U
 		case !errors.Is(err, domain.ErrNotFound):
 			return d, err
 		}
+		p, err := c.store.LatestPrediction(ctx, patientID, c.now().Add(-domain.PredictionFreshFor))
+		switch {
+		case err == nil:
+			d.LatestPrediction = &p
+		case !errors.Is(err, domain.ErrNotFound):
+			return d, err
+		}
 	}
 	if acc.ShowsDiary() {
 		if d.Meals, d.InsulinLogs, d.Activities, err = c.diaryOf(ctx, patientID, start, end); err != nil {

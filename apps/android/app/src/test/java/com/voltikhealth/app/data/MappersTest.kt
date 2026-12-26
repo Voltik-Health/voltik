@@ -23,6 +23,7 @@ import com.voltikhealth.app.domain.AlertSeverity
 import com.voltikhealth.app.domain.DiabetesType
 import com.voltikhealth.app.domain.ProfileType
 import com.voltikhealth.app.domain.ReadingSource
+import com.voltikhealth.app.domain.Role
 import com.voltikhealth.app.domain.Trend
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -40,12 +41,14 @@ class MappersTest {
         ).toUser()
         assertEquals("Manuel", me.firstName)
         assertEquals(setOf(ProfileType.Patient, ProfileType.Unknown), me.profileTypes)
-        assertFalse(me.needsOnboarding)
+        assertEquals(listOf(Role.Patient), me.roles)
     }
 
-    @Test fun `user without profiles needs onboarding`() {
-        val me = ApiJson.decodeFromString<MeDto>("""{"id":"u1","full_name":"Ana","account_status":"active"}""").toUser()
-        assertTrue(me.needsOnboarding)
+    @Test fun `what the app opens as, the person's own values first`() {
+        fun roles(types: String) = ApiJson.decodeFromString<MeDto>("""{"id":"u1","full_name":"Ana","account_status":"active"$types}""").toUser().roles
+        assertEquals(emptyList<Role>(), roles(""))
+        assertEquals(listOf(Role.Patient, Role.Caregiver, Role.Professional), roles(""","profile_types":["health_professional","caregiver","patient"]"""))
+        assertEquals("they use the web portal", emptyList<Role>(), roles(""","profile_types":["company_manager","admin"]"""))
     }
 
     @Test fun `patient thresholds`() {
@@ -115,7 +118,9 @@ class MappersTest {
         ).toReport()
         assertEquals(79, r.stats.timeInRangePct)
         assertEquals(listOf("Correu bem."), r.simple)
-        assertTrue(r.technical.first().contains("GMI estimado 6,4%"))
+        assertEquals("the three shares add up to 100", 100, r.stats.belowPct!! + r.stats.timeInRangePct + r.stats.abovePct!!)
+        assertEquals("TIR 70–180 mg/dL: 79%; TBR <70: 3%; TAR >180: 18%.", r.technical[0])
+        assertEquals("Glicemia média 131 mg/dL; GMI estimado 6,4%.", r.technical[1])
     }
 
     @Test fun `critical alerts are red in the lists`() {

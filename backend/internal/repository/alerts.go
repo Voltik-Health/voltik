@@ -528,14 +528,14 @@ func (s *Store) ClaimPushJobs(ctx context.Context, now time.Time, limit int) ([]
 	}
 	type info struct {
 		typ, severity, title, message, status string
-		patientUser                           uuid.UUID
+		patient, patientUser                  uuid.UUID
 		patientName                           string
 		access                                *string
 		forecastAt                            *time.Time
 	}
 	infos := map[uuid.UUID]info{}
 	rows, err = s.pool.Query(ctx, `
-		SELECT j.id, a.alert_type, a.severity, a.title, a.message, a.ack_status, p.user_id, u.full_name,
+		SELECT j.id, a.alert_type, a.severity, a.title, a.message, a.ack_status, p.id, p.user_id, u.full_name,
 		       `+accessOf("j.user_id")+`, `+forecastTime+`
 		  FROM unnest($1::uuid[], $2::uuid[], $3::uuid[]) AS j (id, alert_id, user_id)
 		  JOIN alerts a ON a.id = j.alert_id`+alertSources+`
@@ -547,7 +547,7 @@ func (s *Store) ClaimPushJobs(ctx context.Context, now time.Time, limit int) ([]
 	for rows.Next() {
 		var id uuid.UUID
 		var i info
-		if err := rows.Scan(&id, &i.typ, &i.severity, &i.title, &i.message, &i.status, &i.patientUser, &i.patientName, &i.access, &i.forecastAt); err != nil {
+		if err := rows.Scan(&id, &i.typ, &i.severity, &i.title, &i.message, &i.status, &i.patient, &i.patientUser, &i.patientName, &i.access, &i.forecastAt); err != nil {
 			rows.Close()
 			return nil, err
 		}
@@ -563,7 +563,7 @@ func (s *Store) ClaimPushJobs(ctx context.Context, now time.Time, limit int) ([]
 	for k, j := range jobs {
 		i := infos[j.RecipientID]
 		jobs[k].AlertType, jobs[k].Severity, jobs[k].Title, jobs[k].Message, jobs[k].AckStatus = i.typ, i.severity, i.title, i.message, i.status
-		jobs[k].PatientUserID, jobs[k].PatientName = i.patientUser, i.patientName
+		jobs[k].PatientID, jobs[k].PatientUserID, jobs[k].PatientName = i.patient, i.patientUser, i.patientName
 		jobs[k].ForecastAt = i.forecastAt
 		if i.access != nil {
 			jobs[k].Access = *i.access

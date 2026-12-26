@@ -3,6 +3,7 @@ package com.voltikhealth.app.data.repo
 import com.voltikhealth.app.data.api.ActivityCreateDto
 import com.voltikhealth.app.data.api.ActivityUpdateDto
 import com.voltikhealth.app.data.api.AppError
+import com.voltikhealth.app.data.api.CodeDto
 import com.voltikhealth.app.data.api.ConsentAcceptanceDto
 import com.voltikhealth.app.data.api.GlucoseReadingBatchDto
 import com.voltikhealth.app.data.api.GlucoseReadingInputDto
@@ -19,6 +20,7 @@ import com.voltikhealth.app.data.api.MicrosoftSignInRequest
 import com.voltikhealth.app.data.api.PatientCreateDto
 import com.voltikhealth.app.data.api.PatientUpdateDto
 import com.voltikhealth.app.data.api.PushTokenRegistrationDto
+import com.voltikhealth.app.data.api.ReportCreateDto
 import com.voltikhealth.app.data.api.SessionDto
 import com.voltikhealth.app.data.api.VoltikApi
 import com.voltikhealth.app.data.api.apiCall
@@ -30,41 +32,31 @@ import com.voltikhealth.app.devices.MeterSync
 import com.voltikhealth.app.devices.SyncOutcome
 import com.voltikhealth.app.devices.share
 import com.voltikhealth.app.domain.ActivityEntry
-import com.voltikhealth.app.domain.AgendaEntry
 import com.voltikhealth.app.domain.Alert
 import com.voltikhealth.app.domain.AlertItem
 import com.voltikhealth.app.domain.Appointment
-import com.voltikhealth.app.domain.Availability
-import com.voltikhealth.app.domain.CarePermission
-import com.voltikhealth.app.domain.Caregiver
 import com.voltikhealth.app.domain.Clinical
 import com.voltikhealth.app.domain.DayParts
 import com.voltikhealth.app.domain.Device
 import com.voltikhealth.app.domain.DiaryDay
 import com.voltikhealth.app.domain.DiaryItem
-import com.voltikhealth.app.domain.EmergencyContact
-import com.voltikhealth.app.domain.FollowedPerson
 import com.voltikhealth.app.domain.Food
 import com.voltikhealth.app.domain.GlucoseReading
 import com.voltikhealth.app.domain.HeartRate
 import com.voltikhealth.app.domain.InsulinDose
 import com.voltikhealth.app.domain.InsulinKind
 import com.voltikhealth.app.domain.Intensity
-import com.voltikhealth.app.domain.InviteCode
+import com.voltikhealth.app.domain.JoinedPatient
 import com.voltikhealth.app.domain.MealSlot
 import com.voltikhealth.app.domain.NewPatient
 import com.voltikhealth.app.domain.Patient
-import com.voltikhealth.app.domain.PatientFile
-import com.voltikhealth.app.domain.PatientSummary
 import com.voltikhealth.app.domain.Period
 import com.voltikhealth.app.domain.PeriodStats
-import com.voltikhealth.app.domain.PersonalData
 import com.voltikhealth.app.domain.Prediction
 import com.voltikhealth.app.domain.Professional
 import com.voltikhealth.app.domain.ProfileEdit
 import com.voltikhealth.app.domain.Report
 import com.voltikhealth.app.domain.ShareKind
-import com.voltikhealth.app.domain.Subscription
 import com.voltikhealth.app.domain.SyncResult
 import com.voltikhealth.app.domain.Thread
 import com.voltikhealth.app.domain.Thresholds
@@ -76,7 +68,6 @@ import java.time.Clock
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
-import java.time.Period as DatePeriod
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
@@ -152,6 +143,11 @@ class RemoteAccountRepository(private val api: VoltikApi, private val session: S
         newUser to newPatient
     }
 
+    override suspend fun acceptInvite(code: String): Result<JoinedPatient> = apiCall { api.acceptCareInvite(CodeDto(code.trim())).toJoined() }
+
+    override suspend fun acceptTerms(): Result<Unit> =
+        apiCall { api.acceptConsent(ConsentAcceptanceDto("terms_of_service", LegalDocuments.VERSION)).orThrow().let { } }
+
     override suspend fun deleteAccount(): Result<Unit> = apiCall { api.deleteMe().orThrow().let { } }
 }
 
@@ -178,26 +174,19 @@ class RemoteGlucoseRepository(private val api: VoltikApi, private val clock: Clo
     }
 
     override suspend fun series(period: Period, from: LocalDate, to: LocalDate): Result<List<Int>> {
-        val (start, end) = bounds(from, to)
+        val (start, end) = wholeDays(from, to, clock)
         return range(start, end).map { readings -> downsample(readings.map { it.valueMgDl }, CHART_POINTS) }
     }
 
     override suspend fun stats(period: Period, from: LocalDate, to: LocalDate): Result<PeriodStats?> = apiCall {
-        val (start, end) = bounds(from, to)
-        val s = api.stats(start.toString(), end.toString())
-        val tir = s.timeInRange
-        val mean = s.mean
-        if (s.readingsCount == 0 || tir == null || mean == null) null
-        else {
-            val below = s.timeBelowRange?.toInt()
-            PeriodStats(tir.toInt(), mean, s.hypoEpisodes, s.hyperEpisodes, below, below?.let { (100 - tir.toInt() - it).coerceAtLeast(0) }, coveragePct = s.coveragePercent.toInt())
-        }
+        val (start, end) = wholeDays(from, to, clock)
+        api.stats(start.toString(), end.toString()).toStats()
     }
 
     override suspend fun deleteManual(id: Long): Result<Unit> = apiCall { api.deleteGlucose(id).orThrow(); Unit }
 
     override suspend fun dayParts(from: LocalDate, to: LocalDate, thresholds: Thresholds): Result<DayParts> {
-        val (start, end) = bounds(from, to)
+        val (start, end) = wholeDays(from, to, clock)
         return range(start, end).map { dayPartsOf(it, thresholds, clock.zone) }
     }
 
@@ -208,18 +197,6 @@ class RemoteGlucoseRepository(private val api: VoltikApi, private val clock: Clo
             ),
         )
         result.rejected.firstOrNull()?.let { throw AppError.Rejected(400, it.code) }
-    }
-
-    /** From the start of [from] to the end of [to], clamped to <= 90 days and start < end (DVT-79 CheckRange). */
-    private fun bounds(from: LocalDate, to: LocalDate): Pair<Instant, Instant> {
-        val zone = clock.zone
-        val orderedFrom = minOf(from, to)
-        val orderedTo = maxOf(from, to)
-        val clampedFrom = if (java.time.temporal.ChronoUnit.DAYS.between(orderedFrom, orderedTo) > 89) orderedTo.minusDays(89) else orderedFrom
-        val start = clampedFrom.atStartOfDay(zone).toInstant()
-        val rawEnd = minOf(orderedTo.plusDays(1).atStartOfDay(zone).toInstant(), clock.instant())
-        val end = if (!rawEnd.isAfter(start)) start.plusSeconds(1) else rawEnd
-        return start to end
     }
 
     companion object {
@@ -455,39 +432,28 @@ class RemoteReportRepository(private val api: VoltikApi) : ReportRepository {
     override suspend fun share(report: Report, to: Professional): Result<String> = notYet()
     override suspend fun pdfLink(id: String): Result<String?> = apiCall { api.reportPdf(id).url }
     override suspend fun explain(id: String): Result<Report> = apiCall { api.explainReport(id).toReport() }
+
+    override suspend fun reportsOf(patientId: String): Result<List<Report>> = patientCall { api.patientReports(patientId).items.map { it.toReport(own = false) } }
+
+    /** The API has no address for one report of someone else: it is found in their list, newest first. */
+    override suspend fun reportOf(patientId: String, id: String): Result<Report> = patientCall {
+        var cursor: String? = null
+        do {
+            val page = api.patientReports(patientId, limit = 100, cursor = cursor)
+            page.items.firstOrNull { it.id == id }?.let { return@patientCall it.toReport(own = false) }
+            cursor = page.nextCursor
+        } while (cursor != null)
+        throw AppError.NoAccess
+    }
+
+    override suspend fun createFor(patientId: String, from: LocalDate, to: LocalDate): Result<Report> =
+        patientCall { api.createPatientReport(patientId, ReportCreateDto("custom", from.toString(), to.toString())).toReport(own = false) }
 }
 
 class RemotePushRepository(private val api: VoltikApi) : PushRepository {
     override suspend fun register(fcmToken: String): Result<String> =
         apiCall { api.registerPushToken(PushTokenRegistrationDto("android", fcmToken)).id }
     override suspend fun unregister(id: String): Result<Unit> = apiCall { api.unregisterPushToken(id).orThrow().let { } }
-}
-
-/** Personal data comes from the API; the circle around the patient does not exist there yet. */
-class RemoteCircleRepository(private val account: AccountRepository, private val clock: Clock) : CircleRepository {
-    override suspend fun personalData(): Result<PersonalData> {
-        val user = account.me().getOrElse { return Result.failure(it) }
-        val patient = account.patient().getOrElse { return Result.failure(it) }
-        return Result.success(
-            PersonalData(
-                name = user.fullName,
-                age = patient?.birthDate?.let { DatePeriod.between(it, LocalDate.now(clock)).years },
-                occupation = patient?.occupation,
-                diabetesType = patient?.diabetesType,
-                company = null,
-                account = listOfNotNull("Google", user.email).joinToString(" · "),
-            ),
-        )
-    }
-    override suspend fun emergencyContacts(): Result<List<EmergencyContact>> = notYet()
-    override suspend fun addEmergencyContact(contact: EmergencyContact): Result<Unit> = notYet()
-    override suspend fun removeEmergencyContact(index: Int): Result<Unit> = notYet()
-    override suspend fun moveEmergencyContactUp(index: Int): Result<Unit> = notYet()
-    override suspend fun caregivers(): Result<List<Caregiver>> = notYet()
-    override suspend fun revokeCaregiver(index: Int): Result<Unit> = notYet()
-    override suspend fun setPermission(index: Int, permission: CarePermission): Result<Unit> = notYet()
-    override suspend fun inviteCaregiver(permission: CarePermission): Result<InviteCode> = notYet()
-    override suspend fun subscription(): Result<Subscription> = notYet()
 }
 
 /** Teleconsultations and messages: not in the API yet. */
@@ -505,31 +471,8 @@ object RemoteCareRepository : CareRepository {
     override suspend fun threadWith(professional: Professional): Result<String> = notYet()
 }
 
-object RemoteCaregiverRepository : CaregiverRepository {
-    override suspend fun followed(): Result<List<FollowedPerson>> = notYet()
-    override suspend fun alertsFor(person: FollowedPerson): Result<List<AlertItem>> = notYet()
-    override suspend fun threads(): Result<List<Thread>> = notYet()
-    override suspend fun join(code: String): Result<Unit> = notYet()
-}
-
-object RemoteProfessionalRepository : ProfessionalRepository {
-    override suspend fun patients(): Result<List<PatientSummary>> = notYet()
-    override suspend fun file(patient: PatientSummary, from: LocalDate, to: LocalDate): Result<PatientFile> = notYet()
-    override suspend fun readings(patient: PatientSummary, from: Instant, to: Instant): Result<List<GlucoseReading>> = notYet()
-    override suspend fun diary(patient: PatientSummary, date: LocalDate): Result<DiaryDay> = notYet()
-    override suspend fun alerts(patient: PatientSummary): Result<List<AlertItem>> = notYet()
-    override suspend fun agenda(date: LocalDate): Result<List<AgendaEntry>> = notYet()
-    override suspend fun reschedule(id: String, date: LocalDate, time: LocalTime): Result<Unit> = notYet()
-    override suspend fun cancel(id: String, message: String): Result<Unit> = notYet()
-    override suspend fun slots(date: LocalDate): Result<List<LocalTime>> = notYet()
-    override suspend fun availability(): Result<Availability> = notYet()
-    override suspend fun setAvailability(availability: Availability): Result<Unit> = notYet()
-    override suspend fun threads(): Result<List<Thread>> = notYet()
-    override suspend fun threadFor(patient: PatientSummary): Result<String> = notYet()
-}
-
 /** The API does not offer this yet: the screen shows "Disponível em breve". */
-private fun <T> notYet(): Result<T> = Result.failure(AppError.NotFound)
+internal fun <T> notYet(): Result<T> = Result.failure(AppError.NotFound)
 
 /** The body of a successful response, or the matching [AppError]. */
 internal fun <T> Response<T>.orThrow(): T? {

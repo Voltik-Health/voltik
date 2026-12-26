@@ -139,6 +139,7 @@ func (o *Outbox) send(ctx context.Context, j domain.PushJob) {
 		"type":         "alert",
 		"alert_id":     j.AlertID.String(),
 		"recipient_id": j.RecipientID.String(),
+		"patient_id":   j.PatientID.String(),
 		"alert_type":   j.AlertType,
 		"severity":     j.Severity,
 		"title":        j.Title,

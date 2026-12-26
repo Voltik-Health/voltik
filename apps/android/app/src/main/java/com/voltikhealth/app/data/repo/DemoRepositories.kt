@@ -1,8 +1,22 @@
 package com.voltikhealth.app.data.repo
 
+import com.voltikhealth.app.data.api.AppError
+import com.voltikhealth.app.domain.CareClinician
+import com.voltikhealth.app.domain.CareInvite
+import com.voltikhealth.app.domain.CareTeam
+import com.voltikhealth.app.domain.DayChart
+import com.voltikhealth.app.domain.DayRecord
+import com.voltikhealth.app.domain.FollowedAlert
+import com.voltikhealth.app.domain.FollowedDay
+import com.voltikhealth.app.domain.InviteKind
+import com.voltikhealth.app.domain.JoinedPatient
+import com.voltikhealth.app.domain.LastValue
+import com.voltikhealth.app.domain.PlanSource
+import com.voltikhealth.app.domain.SeriesPoint
+import com.voltikhealth.app.domain.relationName
 import com.voltikhealth.app.domain.heldPrick
-import com.voltikhealth.app.domain.initialsOf
 import com.voltikhealth.app.domain.classify
+import com.voltikhealth.app.domain.forSearch
 import com.voltikhealth.app.domain.dayPartsOf
 import com.voltikhealth.app.domain.gmi
 import com.voltikhealth.app.domain.variationPct
@@ -39,12 +53,12 @@ import com.voltikhealth.app.domain.DiaryItem
 import com.voltikhealth.app.domain.EmergencyContact
 import com.voltikhealth.app.domain.Food
 import com.voltikhealth.app.domain.FollowedPerson
+import com.voltikhealth.app.domain.GMI_DAYS
 import com.voltikhealth.app.domain.GlucoseReading
 import com.voltikhealth.app.domain.GlucoseStatus
 import com.voltikhealth.app.domain.InsulinDose
 import com.voltikhealth.app.domain.InsulinKind
 import com.voltikhealth.app.domain.Intensity
-import com.voltikhealth.app.domain.InviteCode
 import com.voltikhealth.app.domain.MealSlot
 import com.voltikhealth.app.domain.NewPatient
 import com.voltikhealth.app.domain.Patient
@@ -556,7 +570,7 @@ class DemoData(val clock: Clock = Clock.systemDefaultZone()) {
                 ChatMessage(false, tr("Doutora, o sensor desligou-se outra vez.", "Doctor, the sensor disconnected again."), at = at(-1, 18, 12)),
             ))
             "p_manuel" -> Thread(id, "Manuel Sousa", "MS", patient, drChat().map { it.copy(fromMe = !it.fromMe) })
-            else -> patients.firstOrNull { "p${it.index}" == id }.let { p -> Thread(id, p?.name.orEmpty(), p?.initials.orEmpty(), patient, emptyList()) }
+            else -> patients.firstOrNull { patientThread(it.id) == id }.let { p -> Thread(id, p?.name.orEmpty(), p?.initials.orEmpty(), patient, emptyList()) }
         }
         return t.copy(messages = t.messages + sent[id].orEmpty())
     }
@@ -617,19 +631,43 @@ class DemoData(val clock: Clock = Clock.systemDefaultZone()) {
 
     // ---------- profile ----------
 
+    private var nextPerson = 1
+
     /** Relations are kept in Portuguese and shown in the language of the app. */
-    private fun relation(r: String) = RELATIONS.firstOrNull { it.first == r || it.second == r }?.let { tr(it.first, it.second) } ?: r
     private val emergencyList = mutableListOf(
-        EmergencyContact("Inês Sousa", "Filha", "+351 912 345 678"),
-        EmergencyContact("Pedro Sousa", "Filho", "+351 913 222 111"),
+        EmergencyContact("Inês Sousa", "Filha", "+351912345678", "c1"),
+        EmergencyContact("Pedro Sousa", "Filho", "+351913222111", "c2"),
     )
-    val emergency: MutableList<EmergencyContact> get() = emergencyList
-    fun contacts(): List<EmergencyContact> = emergencyList.map { it.copy(relation = relation(it.relation)) }
-    val caregivers = mutableListOf(
-        Caregiver("Inês Sousa", "Filha", CarePermission.Full),
-        Caregiver("Pedro Sousa", "Filho", CarePermission.AlertsOnly),
+    fun contacts(): List<EmergencyContact> = emergencyList.map { it.copy(relation = relationName(it.relation)) }
+    fun addContact(c: EmergencyContact): EmergencyContact = c.copy(id = "c${100 + nextPerson++}").also { emergencyList += it }
+    fun updateContact(c: EmergencyContact) = emergencyList.replaceAll { if (it.id == c.id) c else it }
+    fun removeContact(id: String) = emergencyList.removeAll { it.id == id }
+    fun orderContacts(ids: List<String>) = emergencyList.sortBy { ids.indexOf(it.id) }
+
+    private val caregivers = mutableListOf(
+        Caregiver("l1", "Inês Sousa", "Filha", CarePermission.Full),
+        Caregiver("l2", "Pedro Sousa", "Filho", CarePermission.AlertsOnly),
     )
-    fun circle(): List<Caregiver> = caregivers.map { it.copy(relation = relation(it.relation)) }
+    private var followedByAna = true
+    fun team() = CareTeam(
+        caregivers.map { it.copy(relation = relationName(it.relation)) },
+        if (followedByAna) listOf(CareClinician("f1", pros[0].name, pros[0].specialty, tr("Clínica de exemplo", "Example clinic"), day(-34))) else emptyList(),
+    )
+    fun setPermission(id: String, permission: CarePermission) = caregivers.replaceAll { if (it.id == id) it.copy(permission = permission) else it }
+    fun revokeCaregiver(id: String) = caregivers.removeAll { it.id == id }
+    fun endFollowUp() { followedByAna = false }
+
+    private val inviteList = mutableListOf<CareInvite>()
+    fun invites(): List<CareInvite> = inviteList.map { it.copy(relation = relationName(it.relation)) }
+    fun invite(kind: InviteKind, permission: CarePermission?, relation: String): CareInvite {
+        val n = nextPerson++
+        val code = List(2) { i -> List(4) { k -> CODE_LETTERS[(n * 7 + i * 11 + k * 5) % CODE_LETTERS.length] }.joinToString("") }.joinToString("")
+        return CareInvite("n$n", kind, code, permission, relation, clock.instant().plus(Duration.ofHours(72))).also { inviteList += it }
+    }
+    fun cancelInvite(id: String) = inviteList.removeAll { it.id == id }
+
+    val subscription: Subscription get() = Subscription(tr("Plano da empresa", "Company plan"), "Metalúrgica do Vale", true, PlanSource.Company, today.plusMonths(7).with(TemporalAdjusters.lastDayOfMonth()))
+
     val shared = mutableListOf(
         ShareToggle(ShareKind.HeartRate, true),
         ShareToggle(ShareKind.Steps, true),
@@ -693,49 +731,89 @@ class DemoData(val clock: Clock = Clock.systemDefaultZone()) {
         "On work afternoons your glucose usually goes down between 15:00 and 18:00. It is worth mentioning at your next appointment.",
     )
 
-    val personal: PersonalData get() = PersonalData(user.fullName, java.time.Period.between(patient.birthDate, today).years, patient.occupation, patient.diabetesType, "Metalúrgica do Vale", "Google · manuel.s@exemplo.pt")
+    val personal: PersonalData get() = PersonalData(user.fullName, java.time.Period.between(patient.birthDate, today).years, patient.occupation, patient.diabetesType, "Metalúrgica do Vale", "manuel.s@exemplo.pt")
 
     // ---------- caregiver (Inês Sousa) ----------
 
-    private val joined = mutableListOf<String>()
+    private var joined = false
+    /** Who the caregiver stopped following in this session. */
+    private val left = mutableSetOf<String>()
 
-    /** 23:00 to 07:00 of the last night that is over: the same readings the father sees. */
-    private fun lastNight(): List<Int> {
-        val end = at(0, 7, 0).let { if (it.isAfter(clock.instant())) at(-1, 7, 0) else it }
-        return range(end.minus(Duration.ofHours(8)), end.plusSeconds(1)).filter { it.source == ReadingSource.Sensor }.map { it.valueMgDl }
-    }
+    private fun value(who: Int, trend: Trend = Trend.Stable) = NOWS[who].let { n -> LastValue(n.value, clock.instant().minus(Duration.ofMinutes(n.minutes)), trend, classify(n.value, Thresholds())) }
 
-    val followed: List<FollowedPerson> get() = listOf(
+    /** The last hours of someone, in the quarters of an hour the API gives. */
+    private fun points(who: Int, hours: Long): List<SeriesPoint> = clock.instant().let { now -> quarters(patientRange(who, now.minus(Duration.ofHours(hours)), now.plusSeconds(1))) }
+
+    private fun quarters(readings: List<GlucoseReading>): List<SeriesPoint> =
+        readings.groupBy { it.measuredAt.epochSecond / 900 }.map { (quarter, r) ->
+            SeriesPoint(Instant.ofEpochSecond(quarter * 900 + 450), r.map { it.valueMgDl }.average().roundToInt(), r.minOf { it.valueMgDl }, r.maxOf { it.valueMgDl })
+        }.sortedBy { it.at }
+
+    val followed: List<FollowedPerson> get() = listOfNotNull(
         FollowedPerson(
-            tr("Avó Maria", "Grandma Maria"), "Maria Fernandes", "MF", 124, GlucoseStatus.InRange, tr("há 3 min", "3 min ago"), CarePermission.AlertsAndValues, series(36, 5, 126, 12, 124),
-            phone = "+351 220 123 456", summary = tr("Noite calma, sem alertas", "Quiet night, no alerts"),
-            night = listOf(142, 136, 128, 120, 112, 105, 100, 92, 98, 104, 110, 116, 124),
-            lastMeal = tr("Pequeno-almoço às 08:30", "Breakfast at 08:30") to tr("Torrada e chá, 32 g", "Toast and tea, 32 g"), threadId = "avo",
+            PEOPLE[1], "k1", tr("Avó Maria", "Grandma Maria"), "Maria Fernandes", CarePermission.AlertsAndValues, value(1), points(1, 3),
+            phone = "+351 220 123 456", summary = tr("Noite calma, sem alertas", "Quiet night, no alerts"), threadId = "avo",
         ),
         FollowedPerson(
-            tr("Pai", "Dad"), "Manuel Sousa", "MS", 112, GlucoseStatus.InRange, tr("há 1 min", "1 min ago"), CarePermission.Full, last3h, trend = Trend.FallingSlow,
-            phone = "+351 910 456 789", summary = tr("Um valor baixo ontem, tratado", "One low yesterday, treated"),
-            night = lastNight(),
-            lastMeal = tr("Almoço às 12:45", "Lunch at 12:45") to tr("Sopa e arroz de pato, 79 g", "Soup and duck rice, 79 g"), threadId = "pai", atRisk = true,
+            PEOPLE[0], "k0", tr("Pai", "Dad"), "Manuel Sousa", CarePermission.Full, value(0, Trend.FallingSlow), points(0, 3),
+            pending = pendingAlerts().size, phone = "+351 910 456 789", summary = tr("Um valor baixo ontem, tratado", "One low yesterday, treated"), threadId = "pai", atRisk = true,
         ),
-    ) + joined.map {
-        FollowedPerson(tr("Tio Jorge", "Uncle Jorge"), "Jorge Sousa", "JS", 138, GlucoseStatus.InRange, tr("agora", "now"), CarePermission.AlertsAndValues, series(36, 9, 132, 12, 138), summary = tr("Acabou de se juntar", "Just joined"), night = List(13) { i -> 128 + i % 4 * 3 })
+        if (joined) FollowedPerson(
+            UNCLE, "k9", tr("Tio Jorge", "Uncle Jorge"), "Jorge Sousa", CarePermission.AlertsAndValues,
+            LastValue(138, clock.instant(), Trend.Stable, GlucoseStatus.InRange), uncle(3), summary = tr("Acabou de se juntar", "Just joined"),
+        ) else null,
+    ).filter { it.id !in left }
+
+    private fun uncle(hours: Int): List<SeriesPoint> {
+        val end = clock.instant().epochSecond / 900
+        return List(hours * 4) { i -> (128 + i % 4 * 3).let { v -> SeriesPoint(Instant.ofEpochSecond((end - hours * 4 + 1 + i) * 900 - 450), v, v - 2, v + 2) } }
     }
 
-    fun join(code: String): Boolean {
-        if (code.count { it.isLetterOrDigit() } < 6 || joined.isNotEmpty()) return false
-        joined += code
-        return true
+    /** The last 24 hours of a followed person; what they do not share is null, as in the API. */
+    fun followedDay(id: String): FollowedDay? {
+        val p = followed.firstOrNull { it.id == id } ?: return null
+        val now = clock.instant()
+        val from = now.minus(Duration.ofHours(24))
+        val who = PEOPLE.indexOf(id)
+        return FollowedDay(
+            name = p.fullName, permission = p.permission, thresholds = Thresholds(), latest = p.latest,
+            series = if (who < 0) uncle(24) else points(who, 24),
+            heartRate = if (who == 0) heartRate else null,
+            prediction = if (who == 0) prediction else null,
+            alerts = alertsOf(p),
+            records = if (p.permission != CarePermission.Full) null else listOf(-1L, 0L).map { diaryDay(day(it)) }.flatMap { d ->
+                d.meals.flatMap { (slot, items) -> items.filter { it.eaten && it.at != null }.groupBy { it.at!! }.map { (at, same) -> DayRecord.Meal(at, slot, same) } } +
+                    d.insulin.map { DayRecord.Insulin(it.at, it) } + d.activities.map { DayRecord.Activity(it.startedAt, it) }
+            }.filter { !it.at.isBefore(from) && !it.at.isAfter(now) }.sortedByDescending { it.at },
+        )
     }
 
-    fun followedAlerts(p: FollowedPerson): List<AlertItem> = if (p.initials == "MF") listOf(
-        AlertItem(null, tr("Risco de valor baixo", "Risk of a low"), tr("Comeu e ficou em 102 mg/dL.", "She ate and settled at 102 mg/dL."), AlertLevel.Warn, at(-1, 11, 2)),
-        AlertItem(null, tr("Sem internet", "No internet"), tr("Durante 40 minutos. Já temos as leituras.", "For 40 minutes. We now have the readings."), AlertLevel.Plain, at(-2, 7, 15)),
-    ) else if (p.initials == "MS") listOf(
-        AlertItem(null, tr("Risco de valor baixo", "Risk of a low"), tr("Previsão experimental: cerca de 78 mg/dL daqui a 30 minutos.", "Experimental forecast: about 78 mg/dL in 30 minutes."), AlertLevel.Warn, opened),
-        AlertItem(null, tr("Risco de valor baixo", "Risk of a low"), tr("Tratou a tempo. O valor ficou em 96 mg/dL.", "He treated it in time. It settled at 96 mg/dL."), AlertLevel.Warn, at(0, 10, 12)),
+    /** With 6 letters or digits any code works, once. */
+    fun join(code: String): JoinedPatient? {
+        if (code.count { it.isLetterOrDigit() } < 6 || joined) return null
+        joined = true
+        return JoinedPatient(UNCLE, "Jorge Sousa", InviteKind.Caregiver, CarePermission.AlertsAndValues)
+    }
+
+    fun leave(id: String) { left += id }
+
+    fun followedAlerts(p: FollowedPerson): List<AlertItem> = if (p.id == PEOPLE[1]) listOf(
+        AlertItem(null, tr("Valor alto, 192 mg/dL", "High, 192 mg/dL"), tr("Depois do jantar. Voltou ao intervalo em 1 hora.", "After dinner. Back in range within an hour."), AlertLevel.Warn, at(-1, 21, 10)),
+    ) + lowsOf(1).filter { it.at!!.isBefore(at(-1, 21, 10)) } else if (p.id == PEOPLE[0]) listOf(
+        AlertItem(null, tr("Risco de valor baixo", "Risk of a low"), tr("Viu o alerta a tempo. O valor ficou em 96 mg/dL.", "He saw the alert in time. It settled at 96 mg/dL."), AlertLevel.Warn, at(0, 10, 12)),
         AlertItem(null, tr("Valor baixo, 68 mg/dL", "Low, 68 mg/dL"), tr("Tratou e subiu em 20 minutos.", "He treated it and it rose in 20 minutes."), AlertLevel.Risk, at(-1, 16, 40)),
     ).plus(lowsOf(0).filter { it.at!!.isBefore(start(today.minusDays(1))) }).filter { !it.at!!.isAfter(clock.instant()) } else emptyList()
+
+    /** The same, and first the alert of now that nobody confirmed yet. */
+    private fun alertsOf(p: FollowedPerson): List<Alert> =
+        (if (p.id == PEOPLE[0]) pendingAlerts() else emptyList()) + followedAlerts(p).mapIndexed { i, a ->
+            val type = when (a.level) { AlertLevel.Risk -> "critical_low"; AlertLevel.Warn -> "predicted_low"; AlertLevel.Plain -> "sensor_disconnected" }
+            Alert("${p.id}-$i", type, if (a.level == AlertLevel.Risk) AlertSeverity.Critical else AlertSeverity.Warning, a.title, a.detail, null, a.at!!, pending = false)
+        }
+
+    fun pendingOf(id: String): List<Alert> = followed.filter { it.id == id }.flatMap { alertsOf(it) }.filter { it.pending }
+
+    fun everyAlert(): List<FollowedAlert> = followed.flatMap { p -> alertsOf(p).map { FollowedAlert(p.id, p.shortName, it) } }.sortedByDescending { it.alert.triggeredAt }
 
     // ---------- health professional (Dra. Ana Ribeiro) ----------
 
@@ -787,40 +865,62 @@ class DemoData(val clock: Clock = Clock.systemDefaultZone()) {
     /** Two weeks of figures for the list, worked out once. */
     private val fortnight by lazy { NOWS.indices.map { patientStats(it, today.minusDays(14), today.minusDays(1))!! } }
 
+    /** The place of a patient in the example's lists. */
+    fun indexOf(id: String): Int = PEOPLE.indexOf(id)
+
     val patients: List<PatientSummary> get() {
-        val one = tr("Tipo 1", "Type 1"); val two = tr("Tipo 2 com insulina", "Type 2 on insulin")
         val same = tr("Sem alterações", "No changes")
-        fun patient(i: Int, name: String, age: Int, type: String, note: String? = null, reason: String? = null, trend: Trend = Trend.Stable): PatientSummary {
-            val n = NOWS[i]; val s = fortnight[i]
-            val status = if (n.minutes > Clinical.STALE_MINUTES) GlucoseStatus.Stale else classify(n.value, Thresholds())
-            val warned = patientAlerts(i).count { it.at!!.isAfter(clock.instant().minus(Duration.ofDays(7))) }
-            return PatientSummary(i, name, initialsOf(name), age, type, s.timeInRangePct, warned, tr("há ${n.minutes} min", "${n.minutes} min ago"), n.value, status, reason, note ?: when (s.lowEpisodes) { 0 -> same; 1 -> tr("1 valor baixo em 14 dias", "1 low in 14 days"); else -> tr("${s.lowEpisodes} valores baixos em 14 dias", "${s.lowEpisodes} lows in 14 days") }, trend, s.lowEpisodes, s.veryLowPct ?: 0)
+        fun patient(i: Int, name: String, age: Int, type: DiabetesType, note: String? = null, reason: String? = null, trend: Trend = Trend.Stable): PatientSummary {
+            val s = fortnight[i]
+            // What is happening now and nobody confirmed: a sensor without values, a high value, a warning of a low.
+            val open = if (i == 0) pendingAlerts().size else listOf(NOWS[i].minutes > 30, NOWS[i].value > Clinical.DEFAULT_TARGET_MAX).count { it }
+            val critical = lowsOf(i).count { it.at!!.isAfter(clock.instant().minus(Duration.ofDays(7))) && it.title.startsWith(tr("Valor muito baixo", "Very low")) }
+            return PatientSummary(
+                PEOPLE[i], name, age, type, value(i, trend), s.timeInRangePct, s.belowPct, open, critical, reason,
+                note ?: when (s.lowEpisodes) { 0 -> same; 1 -> tr("1 valor baixo em 14 dias", "1 low in 14 days"); else -> tr("${s.lowEpisodes} valores baixos em 14 dias", "${s.lowEpisodes} lows in 14 days") },
+                s.lowEpisodes,
+            )
         }
         val rui = fortnight[3].lowEpisodes
         return listOf(
-            patient(0, "Manuel Sousa", 58, one, tr("Valores baixos à tarde", "Lows in the afternoon"), trend = Trend.FallingSlow),
-            patient(1, "Maria Fernandes", 81, two),
-            patient(2, "Joana Pires", 24, one),
-            patient(3, "Rui Carvalho", 45, one, reason = tr("$rui valores baixos em 14 dias, sem dados há 40 min", "$rui lows in 14 days, no data for 40 min"), trend = Trend.Unknown),
-            patient(4, "Fernando Alves", 67, two, reason = lasted(highSince(4)).let { (pt, en) -> tr("186 mg/dL agora, alto há $pt", "186 mg/dL now, high for $en") }),
-            patient(5, "Sofia Martins", 33, one),
+            patient(0, "Manuel Sousa", 58, DiabetesType.Type1, tr("Valores baixos à tarde", "Lows in the afternoon"), trend = Trend.FallingSlow),
+            patient(1, "Maria Fernandes", 81, DiabetesType.Type2),
+            patient(2, "Joana Pires", 24, DiabetesType.Type1),
+            patient(3, "Rui Carvalho", 45, DiabetesType.Type1, reason = tr("$rui valores baixos em 14 dias, sem dados há 40 min", "$rui lows in 14 days, no data for 40 min"), trend = Trend.Unknown),
+            patient(4, "Fernando Alves", 67, DiabetesType.Type2, reason = lasted(highSince(4)).let { (pt, en) -> tr("186 mg/dL agora, alto há $pt", "186 mg/dL now, high for $en") }),
+            patient(5, "Sofia Martins", 33, DiabetesType.Type1),
         )
     }
 
+    /** The last 24 hours of a patient, for the chart. */
+    fun lastDay(who: Int) = DayChart(Thresholds(), points(who, 24))
+
     /** The chosen days in the shape of a clinical report, all of it from the readings. */
-    fun file(p: PatientSummary, from: LocalDate = today.minusDays(14), to: LocalDate = today.minusDays(1)): PatientFile {
+    fun file(who: Int, from: LocalDate = today.minusDays(14), to: LocalDate = today.minusDays(1)): PatientFile {
         val end = minOf(start(to.plusDays(1)), clock.instant())
-        val list = patientRange(p.index, start(from), end)
-        val s = periodStats(list, start(from), end) ?: PeriodStats(0, 0, 0, 0)
+        val list = patientRange(who, start(from), end)
+        val s = periodStats(list, start(from), end)
         val afternoon = list.count { it.valueMgDl < Clinical.DEFAULT_TARGET_MIN && it.measuredAt.atZone(zone).hour in 12..17 } * 2 > list.count { it.valueMgDl < Clinical.DEFAULT_TARGET_MIN }
+        val long = java.time.temporal.ChronoUnit.DAYS.between(from, to) + 1 >= GMI_DAYS
         return PatientFile(
-            from, to, s.coveragePct ?: 0, s.belowPct ?: 0, s.timeInRangePct, s.abovePct ?: 0,
-            s.meanMgDl, gmi(s.meanMgDl), variationPct(list) ?: 0, typicalDay(list, zone),
-            if (s.lowEpisodes > 2 && afternoon) tr("Valores baixos entre as 12:00 e as 18:00", "Lows between 12:00 and 18:00") to tr("Foi nestas horas a maioria do tempo com valores baixos. Veja no diário o que comeu e a atividade desses dias.", "Most of the time in lows was at these hours. See in the diary what they ate and did on those days.") else null,
-            if (p.diabetesLabel.contains("1")) tr("Insulina rápida e lenta, várias injeções por dia", "Rapid and long-acting insulin, multiple daily injections") else tr("Insulina lenta e comprimidos", "Long-acting insulin and tablets"),
-            s,
+            from, to, s, s?.takeIf { long }?.let { gmi(it.meanMgDl) }, variationPct(list), typicalDay(list, zone),
+            if (patients[who].diabetesType == DiabetesType.Type1) Therapy.MultipleDailyInjections else Therapy.OralMedication,
+            if (s != null && s.lowEpisodes > 2 && afternoon) tr("Valores baixos entre as 12:00 e as 18:00", "Lows between 12:00 and 18:00") to tr("Foi nestas horas a maioria do tempo com valores baixos. Veja no diário o que comeu e a atividade desses dias.", "Most of the time in lows was at these hours. See in the diary what they ate and did on those days.") else null,
         )
     }
+
+    // ---------- reports about someone else ----------
+
+    /** Only the days are in the id, so the numbers are always worked out from the readings. */
+    fun patientReport(who: Int, from: LocalDate, to: LocalDate): Report? {
+        val days = java.time.temporal.ChronoUnit.DAYS.between(from, to) + 1
+        val list = patientRange(who, start(from), minOf(start(to.plusDays(1)), clock.instant()))
+        val now = patientStats(who, from, to) ?: return null
+        return writeReport("$MADE${PEOPLE[who]}:${from.toEpochDay()}:${to.toEpochDay()}", from, to, now, patientStats(who, from.minusDays(days), from.minusDays(1)), list, zone)
+    }
+
+    fun reportOf(patient: String, id: String): Report? = if (id.startsWith(MADE)) id.split(':').let { patientReport(indexOf(patient), LocalDate.ofEpochDay(it[2].toLong()), LocalDate.ofEpochDay(it[3].toLong())) }
+        else reports.firstOrNull { patient == PEOPLE[0] && it.id == id }
 
     /** What a patient logged: Manuel's own diary; for the others, a plain day of the example dishes. */
     fun patientDiary(who: Int, date: LocalDate): DiaryDay {
@@ -845,23 +945,23 @@ class DemoData(val clock: Clock = Clock.systemDefaultZone()) {
         }
     }
 
-    fun patientThread(who: Int) = when (who) { 0 -> "p_manuel"; 3 -> "p_rui"; else -> "p$who" }
+    fun patientThread(id: String) = "p_$id"
 
     /** The conversations with patients: the two of the example, and whoever was written to since. */
-    fun patientThreads(): List<Thread> = (listOf(3, 0) + patients.map { it.index }.filter { it != 3 && it != 0 && patientThread(it) in sent }).map { thread(patientThread(it)) }
+    fun patientThreads(): List<Thread> = listOf(PEOPLE[3], PEOPLE[0]).let { two -> two + PEOPLE.filter { it !in two && patientThread(it) in sent } }.map { thread(patientThread(it)) }
 
     /** The doctor moves or cancels an appointment: the patient reads it in the conversation. */
     fun moveFor(id: String, date: LocalDate, time: LocalTime): Boolean {
         val v = visits.firstOrNull { it.id == id } ?: return false
         move(id, date.atTime(time).atZone(zone).toInstant())
-        send(patientThread(v.patient), tr("A sua consulta passou para ${shortDate(date)}, às ${"%02d:%02d".format(time.hour, time.minute)}.", "Your appointment is now on ${shortDate(date)}, at ${"%02d:%02d".format(time.hour, time.minute)}."), null)
+        send(patientThread(PEOPLE[v.patient]), tr("A sua consulta passou para ${shortDate(date)}, às ${"%02d:%02d".format(time.hour, time.minute)}.", "Your appointment is now on ${shortDate(date)}, at ${"%02d:%02d".format(time.hour, time.minute)}."), null)
         return true
     }
 
     fun cancelFor(id: String, message: String): Boolean {
         val v = visits.firstOrNull { it.id == id } ?: return false
         cancel(id)
-        if (message.isNotBlank()) send(patientThread(v.patient), message, null)
+        if (message.isNotBlank()) send(patientThread(PEOPLE[v.patient]), message, null)
         return true
     }
 
@@ -880,6 +980,12 @@ class DemoData(val clock: Clock = Clock.systemDefaultZone()) {
             Curve(134.0, { 2.2 }, 78.0) { it in setOf(2, 7, 11) || it > 14 && it % 6 == 0 },
             Curve(104.0, { 2.1 }),
         )
+        /** The ids of the example people: the first two are also who the caregiver follows. */
+        private val PEOPLE = listOf("manuel", "maria", "joana", "rui", "fernando", "sofia")
+        private const val UNCLE = "jorge"
+        /** A report made in the example, by its days. */
+        private const val MADE = "made:"
+        private const val CODE_LETTERS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
         private val NOWS = listOf(Now(112, 1), Now(124, 3), Now(131, 1), Now(74, 40), Now(186, 5), Now(104, 1))
         /** The conversations with each of [pros]. */
         private val THREADS = listOf("dr", "tiago", "carla")
@@ -902,11 +1008,6 @@ class DemoData(val clock: Clock = Clock.systemDefaultZone()) {
             WORKSHOP to "Workshop job", SITE to "Physical work", "Caminhar" to "Walking", "Correr" to "Running", "Bicicleta" to "Cycling",
             "Ginásio" to "Gym", "Jardim" to "Gardening", "Outra" to "Other",
         )
-        private val RELATIONS = listOf(
-            "Filha" to "Daughter", "Filho" to "Son", "Filho/a" to "Child", "Marido/mulher" to "Partner", "Irmão/ã" to "Sibling",
-            "Vizinho/a" to "Neighbour", "Colega de trabalho" to "Colleague", "Outra pessoa" to "Someone else",
-        )
-
         /** The prototype's seeded random numbers (mulberry32), so the charts look the same. */
         internal fun rng(seed0: Int): () -> Double {
             var seed = seed0
@@ -960,6 +1061,9 @@ fun demoRepositories(data: DemoData = DemoData()): Repositories {
                 data.edit(edit)
                 return Result.success(data.user to data.patient)
             }
+            override suspend fun acceptInvite(code: String): Result<JoinedPatient> =
+                data.join(code)?.let { Result.success(it) } ?: Result.failure(AppError.Rejected(404, "invite_not_found"))
+            override suspend fun acceptTerms() = Result.success(ok())
             override suspend fun deleteAccount() = Result.success(ok())
         },
         glucose = object : GlucoseRepository {
@@ -979,7 +1083,7 @@ fun demoRepositories(data: DemoData = DemoData()): Repositories {
             override suspend fun pending() = Result.success(data.pendingAlerts())
             override suspend fun since(from: Instant) = Result.success(emptyList<Alert>())
             override suspend fun acknowledge(id: String): Result<Alert> {
-                return data.acknowledgePredictedLow()?.let { Result.success(it) } ?: Result.failure(com.voltikhealth.app.data.api.AppError.NotFound)
+                return data.acknowledgePredictedLow()?.let { Result.success(it) } ?: Result.failure(AppError.NotFound)
             }
             override suspend fun recent() = Result.success(data.recentAlerts())
         },
@@ -1040,7 +1144,7 @@ fun demoRepositories(data: DemoData = DemoData()): Repositories {
         reports = object : ReportRepository {
             override suspend fun reports() = Result.success(data.reports)
             override suspend fun report(id: String) = data.reports.firstOrNull { it.id == id }?.let { Result.success(it) }
-                ?: Result.failure(com.voltikhealth.app.data.api.AppError.NotFound)
+                ?: Result.failure(AppError.NotFound)
             override suspend fun share(report: Report, to: Professional): Result<String> {
                 val id = data.threadOf(to)
                 data.send(id, tr("Envio o relatório.", "Here is the report."), report.title)
@@ -1048,6 +1152,10 @@ fun demoRepositories(data: DemoData = DemoData()): Repositories {
             }
             override suspend fun pdfLink(id: String) = Result.success<String?>(null)
             override suspend fun explain(id: String) = report(id)
+            override suspend fun reportsOf(patientId: String) = Result.success(if (data.indexOf(patientId) == 0) data.reports else emptyList())
+            override suspend fun reportOf(patientId: String, id: String): Result<Report> = data.reportOf(patientId, id)?.let { Result.success(it) } ?: gone()
+            override suspend fun createFor(patientId: String, from: LocalDate, to: LocalDate): Result<Report> =
+                data.patientReport(data.indexOf(patientId), from, to)?.let { Result.success(it) } ?: Result.failure(AppError.Rejected(409, "no_readings"))
         },
         care = object : CareRepository {
             override suspend fun professionals() = Result.success(data.pros)
@@ -1075,34 +1183,34 @@ fun demoRepositories(data: DemoData = DemoData()): Repositories {
         circle = object : CircleRepository {
             override suspend fun personalData() = Result.success(data.personal)
             override suspend fun emergencyContacts() = Result.success(data.contacts())
-            override suspend fun addEmergencyContact(contact: EmergencyContact) = Result.success(data.emergency.add(contact).let { })
-            override suspend fun removeEmergencyContact(index: Int) = Result.success(data.emergency.removeAt(index).let { })
-            override suspend fun moveEmergencyContactUp(index: Int): Result<Unit> {
-                if (index > 0) data.emergency.add(index - 1, data.emergency.removeAt(index))
-                return Result.success(ok())
-            }
-            override suspend fun caregivers() = Result.success(data.circle())
-            override suspend fun revokeCaregiver(index: Int) = Result.success(data.caregivers.removeAt(index).let { })
-            override suspend fun setPermission(index: Int, permission: CarePermission): Result<Unit> {
-                data.caregivers[index] = data.caregivers[index].copy(permission = permission)
-                return Result.success(ok())
-            }
-            override suspend fun inviteCaregiver(permission: CarePermission) = Result.success(InviteCode("4K7-29P", 24))
-            override suspend fun subscription() = Result.success(Subscription(tr("Plano da empresa", "Company plan"), "Metalúrgica do Vale", true))
+            override suspend fun addContact(contact: EmergencyContact) = Result.success(data.addContact(contact))
+            override suspend fun updateContact(before: EmergencyContact, after: EmergencyContact) = Result.success(after.also(data::updateContact))
+            override suspend fun removeContact(id: String) = Result.success(data.removeContact(id).let { })
+            override suspend fun orderContacts(ids: List<String>) = Result.success(data.orderContacts(ids).let { data.contacts() })
+            override suspend fun team() = Result.success(data.team())
+            override suspend fun setPermission(caregiverId: String, permission: CarePermission) = Result.success(data.setPermission(caregiverId, permission))
+            override suspend fun revokeCaregiver(caregiverId: String, reason: String?) = Result.success(data.revokeCaregiver(caregiverId).let { })
+            override suspend fun endFollowUp(clinicianId: String) = Result.success(data.endFollowUp())
+            override suspend fun invites() = Result.success(data.invites())
+            override suspend fun invite(kind: InviteKind, permission: CarePermission?, relation: String) = Result.success(data.invite(kind, permission, relation))
+            override suspend fun cancelInvite(id: String) = Result.success(data.cancelInvite(id).let { })
+            override suspend fun subscription() = Result.success(data.subscription)
+            override suspend fun redeemCompanyCode(code: String): Result<Subscription> = Result.failure(AppError.Rejected(409, "already_licensed"))
         },
         caregiver = object : CaregiverRepository {
             override suspend fun followed() = Result.success(data.followed)
-            override suspend fun alertsFor(person: FollowedPerson) = Result.success(data.followedAlerts(person))
+            override suspend fun day(personId: String): Result<FollowedDay> = data.followedDay(personId)?.let { Result.success(it) } ?: Result.failure(AppError.NoAccess)
+            override suspend fun alerts() = Result.success(data.everyAlert())
+            override suspend fun pendingOf(personId: String) = Result.success(data.pendingOf(personId))
+            override suspend fun leave(person: FollowedPerson) = Result.success(data.leave(person.id))
             override suspend fun threads() = Result.success(listOf(data.thread("avo"), data.thread("pai"), data.thread("eqavo")))
-            override suspend fun join(code: String): Result<Unit> =
-                if (data.join(code)) Result.success(ok()) else Result.failure(com.voltikhealth.app.data.api.AppError.Rejected(400, "invalid_code"))
         },
         professional = object : ProfessionalRepository {
             override suspend fun patients() = Result.success(data.patients)
-            override suspend fun file(patient: PatientSummary, from: LocalDate, to: LocalDate) = Result.success(data.file(patient, from, to))
-            override suspend fun readings(patient: PatientSummary, from: Instant, to: Instant) = Result.success(data.patientRange(patient.index, from, minOf(to, data.clock.instant())))
-            override suspend fun diary(patient: PatientSummary, date: LocalDate) = Result.success(data.patientDiary(patient.index, date))
-            override suspend fun alerts(patient: PatientSummary) = Result.success(data.patientAlerts(patient.index))
+            override suspend fun file(patientId: String, from: LocalDate, to: LocalDate) = Result.success(data.file(data.indexOf(patientId), from, to))
+            override suspend fun lastDay(patientId: String) = Result.success(data.lastDay(data.indexOf(patientId)))
+            override suspend fun diary(patientId: String, date: LocalDate) = Result.success(data.patientDiary(data.indexOf(patientId), date))
+            override suspend fun alerts(patientId: String) = Result.success(data.patientAlerts(data.indexOf(patientId)))
             override suspend fun agenda(date: LocalDate) = Result.success(data.agenda(date))
             override suspend fun reschedule(id: String, date: LocalDate, time: LocalTime): Result<Unit> = if (data.moveFor(id, date, time)) Result.success(ok()) else gone()
             override suspend fun cancel(id: String, message: String): Result<Unit> = if (data.cancelFor(id, message)) Result.success(ok()) else gone()
@@ -1110,7 +1218,7 @@ fun demoRepositories(data: DemoData = DemoData()): Repositories {
             override suspend fun availability() = Result.success(data.availability)
             override suspend fun setAvailability(availability: Availability): Result<Unit> { data.availability = availability; return Result.success(ok()) }
             override suspend fun threads() = Result.success(data.patientThreads())
-            override suspend fun threadFor(patient: PatientSummary) = Result.success(data.patientThread(patient.index))
+            override suspend fun threadFor(patientId: String) = Result.success(data.patientThread(patientId))
         },
         push = object : PushRepository {
             override suspend fun register(fcmToken: String) = Result.success("demo")
@@ -1121,10 +1229,10 @@ fun demoRepositories(data: DemoData = DemoData()): Repositories {
 
 /** Every word of [query] starts a word of [name], without minding accents or the plural. */
 internal fun matches(name: String, query: String): Boolean {
-    fun words(s: String) = java.text.Normalizer.normalize(s.lowercase(), java.text.Normalizer.Form.NFD).replace(Regex("\\p{M}"), "").split(Regex("[^a-z0-9]+")).filter { it.isNotEmpty() }
+    fun words(s: String) = forSearch(s).split(Regex("[^a-z0-9]+")).filter { it.isNotEmpty() }
     val own = words(name)
     return words(query).all { q -> own.any { it.startsWith(if (q.length > 3) q.removeSuffix("s") else q) } }
 }
 
 /** Something that is not in the example any more. */
-private fun <T> gone(): Result<T> = Result.failure(com.voltikhealth.app.data.api.AppError.NotFound)
+private fun <T> gone(): Result<T> = Result.failure(AppError.NotFound)
