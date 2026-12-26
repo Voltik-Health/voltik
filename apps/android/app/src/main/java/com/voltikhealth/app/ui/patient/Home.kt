@@ -29,10 +29,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -70,8 +67,12 @@ import com.voltikhealth.app.domain.heldPrick
 import com.voltikhealth.app.domain.initialsOf
 import com.voltikhealth.app.domain.mostUrgent
 import com.voltikhealth.app.domain.statusOf
+import com.voltikhealth.app.ui.common.ForecastLine
+import com.voltikhealth.app.ui.common.LastHoursCard
 import com.voltikhealth.app.ui.common.NotificationsOffNote
 import com.voltikhealth.app.ui.common.firstName
+import com.voltikhealth.app.ui.common.StateChip
+import com.voltikhealth.app.ui.common.TimedValue
 import com.voltikhealth.app.ui.icons.IrisMark
 import com.voltikhealth.app.ui.icons.VoltikIcons
 import com.voltikhealth.app.ui.kit.Avatar
@@ -79,8 +80,6 @@ import com.voltikhealth.app.ui.kit.Body
 import com.voltikhealth.app.ui.kit.BtnVariant
 import com.voltikhealth.app.ui.kit.Call112
 import com.voltikhealth.app.ui.kit.CardHeader
-import com.voltikhealth.app.ui.kit.ChartMark
-import com.voltikhealth.app.ui.kit.ChartPoint
 import com.voltikhealth.app.ui.kit.Chip
 import com.voltikhealth.app.ui.kit.ChipKind
 import com.voltikhealth.app.ui.kit.Display
@@ -99,9 +98,7 @@ import com.voltikhealth.app.ui.kit.OffStrip
 import com.voltikhealth.app.ui.kit.QuickActions
 import com.voltikhealth.app.ui.kit.RefreshEvery
 import com.voltikhealth.app.ui.kit.ScrollBody
-import com.voltikhealth.app.ui.kit.Seg
 import com.voltikhealth.app.ui.kit.Tag
-import com.voltikhealth.app.ui.kit.TimeChart
 import com.voltikhealth.app.ui.kit.TopBar
 import com.voltikhealth.app.ui.kit.VButton
 import com.voltikhealth.app.ui.kit.VCard
@@ -181,7 +178,7 @@ private const val PREDICTION_TIMEOUT_MS = 3_000L
 private const val LINKS_TIMEOUT_MS = 5_000L
 
 /** A heart rate older than this says nothing about now. */
-private const val HEART_RATE_HOURS = 24L
+const val HEART_RATE_HOURS = 24L
 
 /** With large text, things that sit side by side go one under the other. */
 @Composable
@@ -290,7 +287,7 @@ private fun HomeContent(d: HomeData, day: HomeDay?, yesterday: DiaryDay?, links:
         GlucoseGauge(shown?.valueMgDl, status, shown?.trend?.takeIf { status != GlucoseStatus.Stale } ?: Trend.Unknown, baseSize = if (big) 268.dp else 236.dp)
         Gap(10.dp)
         if (held != null && (status == GlucoseStatus.InRange || status == GlucoseStatus.High)) Chip(s(R.string.state_held), ChipKind.Risk, icon = VoltikIcons.Warn)
-        else StateChip(status, advice, shown, now)
+        else StateChip(status, advice, shown?.measuredAt, now)
         if (shown != null) SourceLine(shown, status == GlucoseStatus.Stale, now)
     }
 
@@ -369,22 +366,6 @@ private fun SourceLine(reading: GlucoseReading, stale: Boolean, now: Instant) {
     Row(Modifier.padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Icon(icon, null, Modifier.size(18.dp), tint = c.textSecondary)
         Body(text, size = 16, color = c.textSecondary)
-    }
-}
-
-/** One state only, under the ring: colour, icon and words together (accessibility.md §1). */
-@Composable
-private fun StateChip(status: GlucoseStatus, advice: ForecastAdvice?, latest: GlucoseReading?, now: Instant) {
-    when {
-        latest == null -> Chip(s(R.string.state_none), ChipKind.Plain, icon = VoltikIcons.Clock)
-        status == GlucoseStatus.Stale -> Chip(s(R.string.state_old_ago, ago(latest.measuredAt, now)), ChipKind.Plain, icon = VoltikIcons.Clock)
-        status == GlucoseStatus.CriticalLow -> Chip(s(R.string.state_very_low), ChipKind.Risk, icon = VoltikIcons.Warn)
-        status == GlucoseStatus.Low -> Chip(s(R.string.state_low), ChipKind.Risk, icon = VoltikIcons.Warn)
-        status == GlucoseStatus.CriticalHigh -> Chip(s(R.string.state_very_high), ChipKind.Risk, icon = VoltikIcons.Warn)
-        status == GlucoseStatus.High -> Chip(s(R.string.state_high), ChipKind.Warn, icon = VoltikIcons.ArrowUp)
-        advice == ForecastAdvice.MayDrop -> Chip(s(R.string.state_falling), ChipKind.Warn, icon = VoltikIcons.Warn)
-        advice == ForecastAdvice.MayRise -> Chip(s(R.string.state_rising), ChipKind.Warn, icon = VoltikIcons.Warn)
-        else -> Chip(s(R.string.state_ok), ChipKind.Ok, icon = VoltikIcons.Check)
     }
 }
 
@@ -568,52 +549,21 @@ private fun BigActions() {
     }
 }
 
-/** The last 3 or 24 hours, with what was logged on the line; the forecast, dashed, goes with the 3 hours. */
+/** The last 3 or 24 hours, with what was logged on the line and the way to the whole day. */
 @Composable
 private fun RecentCard(recent: List<GlucoseReading>, diary: DiaryDay?, yesterday: DiaryDay?, prediction: Prediction?, now: Instant, showForecast: Boolean) {
     val env = LocalEnv.current
     val t = env.thresholds
-    var wholeDay by rememberSaveable { mutableStateOf(false) }
-    val from = now.minus(Duration.ofHours(if (wholeDay) 24 else 3))
-    val curve = prediction?.curve?.takeIf { it.isNotEmpty() && !wholeDay }
-    val total = Duration.between(from, now).seconds + (if (curve != null) prediction.minutesAhead * 60L else 0L)
-    fun x(at: Instant) = Duration.between(from, at).seconds.toFloat() / total
-    val shown = recent.filter { !it.measuredAt.isBefore(from) }
-    val points = shown.map { ChartPoint(x(it.measuredAt), it.valueMgDl) }
-    val joined = shown.any { it.source != ReadingSource.Fingerstick }
-    val last = points.lastOrNull()?.x ?: 1f
-    val forecast = curve?.mapIndexed { i, v -> ChartPoint(last + (1f - last) * (i + 1) / curve.size, v) }.orEmpty()
-    val marks = listOfNotNull(yesterday?.takeIf { wholeDay }, diary).flatMap { day ->
+    val marks = listOfNotNull(yesterday, diary).flatMap { day ->
         day.items.filter { it.eaten }.mapNotNull { it.at }.distinct().map { it to VoltikIcons.Cup } +
             day.insulin.map { it.at to VoltikIcons.Syringe } + day.activities.map { it.startedAt to VoltikIcons.Run }
-    }.filter { (at, _) -> at.isAfter(from) && !at.isAfter(now) }.map { (at, icon) -> ChartMark(x(at), icon) }
-    // 24 hours: midnight, 6, 12 and 18 below the line, leaving room for "agora".
-    val hours = if (!wholeDay) emptyList() else (0L..4L).map { from.atZone(env.clock.zone).toLocalDate().atStartOfDay(env.clock.zone).plusHours(it * 6 + from.atZone(env.clock.zone).hour / 6 * 6) .toInstant() }
-        .filter { it.isAfter(from) && x(it) < 0.86f && x(it) > 0.04f }
-    VCard(padding = 16.dp) {
-        CardHeader(if (wholeDay) s(R.string.home_last_24h) else s(R.string.home_last_3h)) {
-            VButton(s(R.string.home_see_day), { env.requests.historyDay = env.today; env.tab(HistoryRoute) }, variant = BtnVariant.Ghost, small = true)
-        }
-        Seg(listOf(s(R.string.hours_3), s(R.string.hours_24)), if (wholeDay) 1 else 0, { wholeDay = it == 1 }, Modifier.padding(top = 4.dp, bottom = 12.dp))
-        if (points.size > 1) {
-            // A new period draws its own line.
-            key(wholeDay) {
-                TimeChart(
-                    points, if (wholeDay) s(R.string.chart_last24h_a11y) else s(R.string.chart_last3h_a11y), height = 148.dp, loose = if (joined) shown.indices.filter { shown[it].source == ReadingSource.Fingerstick }.toSet() else emptySet(), forecast = forecast, marks = marks,
-                    // The forecast's own hour does not fit beside "agora"; it is written in the forecast.
-                    xLabels = (if (wholeDay) hours.map { timeOf(it) } else listOf(timeOf(from))) + s(R.string.now),
-                    xAt = (if (wholeDay) hours.map { x(it) } else listOf(0f)) + x(now),
-                    low = t.targetMin, high = t.targetMax,
-                    // An hour without the sensor stays a gap. Finger-pricks alone are always far apart.
-                    maxGap = if (joined) 3_600f / total else 1f,
-                )
-            }
-        } else Muted(s(R.string.home_chart_none), size = 16)
+    }
+    LastHoursCard(
+        recent.map { TimedValue(it.measuredAt, it.valueMgDl, loose = it.source == ReadingSource.Fingerstick) }, marks, t, prediction, now,
+        action = { VButton(s(R.string.home_see_day), { env.requests.historyDay = env.today; env.tab(HistoryRoute) }, variant = BtnVariant.Ghost, small = true) },
+    ) { wholeDay ->
         Muted(s(R.string.home_range, glucoseNumber(t.targetMin), glucoseText(t.targetMax)), Modifier.padding(top = 8.dp))
-        if (prediction != null && showForecast && !wholeDay) {
-            val target = prediction.targetAt ?: now.plus(Duration.ofMinutes(prediction.minutesAhead.toLong()))
-            Muted(s(R.string.home_forecast_line, glucoseNumber(prediction.valueMgDl), timeOf(target)), Modifier.padding(top = 4.dp))
-        }
+        if (prediction != null && showForecast && !wholeDay) ForecastLine(prediction, now, Modifier.padding(top = 4.dp))
     }
 }
 

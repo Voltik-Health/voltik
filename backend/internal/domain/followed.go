@@ -221,9 +221,11 @@ type PatientDashboard struct {
 	LatestGlucose   *GlucoseSnapshot
 	Series          []SeriesPoint
 	LatestHeartRate *HeartRateSample
-	Meals           []Meal
-	InsulinLogs     []InsulinLog
-	Activities      []Activity
+	// LatestPrediction is the current forecast, or nil without a fresh one.
+	LatestPrediction *GlucosePrediction
+	Meals            []Meal
+	InsulinLogs      []InsulinLog
+	Activities       []Activity
 }
 
 // ClinicalRecord is what the clinician sees of a patient (UC139).

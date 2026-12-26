@@ -6,6 +6,7 @@ import com.voltikhealth.app.data.api.ClinicalReportDto
 import com.voltikhealth.app.data.api.DeviceDto
 import com.voltikhealth.app.data.api.GlucosePredictionDto
 import com.voltikhealth.app.data.api.GlucoseReadingDto
+import com.voltikhealth.app.data.api.GlucoseStatsDto
 import com.voltikhealth.app.data.api.InsulinLogDto
 import com.voltikhealth.app.data.api.MeDto
 import com.voltikhealth.app.data.api.MealDto
@@ -36,6 +37,7 @@ import com.voltikhealth.app.domain.Therapy
 import com.voltikhealth.app.domain.Thresholds
 import com.voltikhealth.app.domain.Trend
 import com.voltikhealth.app.domain.User
+import com.voltikhealth.app.domain.shareText
 import com.voltikhealth.app.domain.tr
 import java.time.Instant
 import java.time.LocalDate
@@ -43,6 +45,7 @@ import java.time.LocalTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import kotlin.math.roundToInt
 
 // From the API's JSON (snake_case strings) to the app's types. Unknown enum values
 // become Unknown instead of crashing, so a newer API never breaks an older app.
@@ -74,20 +77,23 @@ internal fun PatientDto.toPatient() = Patient(
     gender = com.voltikhealth.app.domain.Gender.from(gender),
     weightKg = weightKg,
     heightCm = heightCm,
+    id = id,
 )
+
+internal fun trendOf(api: String): Trend = when (api) {
+    "rising_fast" -> Trend.RisingFast
+    "rising" -> Trend.Rising
+    "stable" -> Trend.Stable
+    "falling" -> Trend.Falling
+    "falling_fast" -> Trend.FallingFast
+    else -> Trend.Unknown
+}
 
 internal fun GlucoseReadingDto.toReading() = GlucoseReading(
     id = id,
     measuredAt = Instant.parse(measuredAt),
     valueMgDl = valueMgDl,
-    trend = when (trend) {
-        "rising_fast" -> Trend.RisingFast
-        "rising" -> Trend.Rising
-        "stable" -> Trend.Stable
-        "falling" -> Trend.Falling
-        "falling_fast" -> Trend.FallingFast
-        else -> Trend.Unknown
-    },
+    trend = trendOf(trend),
     source = when (source) {
         "cgm_sensor" -> ReadingSource.Sensor
         "manual_fingerstick" -> ReadingSource.Fingerstick
@@ -116,18 +122,23 @@ fun alertTitle(type: String, fromApi: String): String = if (!AppLanguage.english
     "critical_high" -> "Very high glucose"
     "predicted_high" -> "Risk of high glucose"
     "sensor_disconnected" -> "Sensor disconnected"
+    "sensor_expiring" -> "Sensor about to expire"
     else -> "Voltik alert"
 }
 
-fun alertMessage(type: String, fromApi: String): String {
+/** [own]: about the person reading it. A caregiver must never read "your glucose" about someone else. */
+fun alertMessage(type: String, fromApi: String, own: Boolean = true): String {
     if (!AppLanguage.english) return fromApi
+    val whose = if (own) "Your glucose" else "Glucose"
+    val range = if (own) "your range" else "range"
     val value = Regex("""\d{2,3}(?=(?:\s| )*mg/dL)""").find(fromApi)?.value
     return when (type) {
-        "critical_low" -> if (value != null) "Your glucose is $value mg/dL." else "Your glucose is very low."
-        "predicted_low" -> if (value != null) "The experimental forecast for the next 30 minutes is about $value mg/dL." else "Your glucose may drop below your range in the next 30 minutes."
-        "critical_high" -> if (value != null) "Your glucose is $value mg/dL." else "Your glucose is very high."
-        "predicted_high" -> "Your glucose may rise above your range in the next 30 minutes."
+        "critical_low" -> if (value != null) "$whose is $value mg/dL." else "$whose is very low."
+        "predicted_low" -> if (value != null) "The experimental forecast for the next 30 minutes is about $value mg/dL." else "$whose may drop below $range in the next 30 minutes."
+        "critical_high" -> if (value != null) "$whose is $value mg/dL." else "$whose is very high."
+        "predicted_high" -> "$whose may rise above $range in the next 30 minutes."
         "sensor_disconnected" -> "There are no new readings from the sensor."
+        "sensor_expiring" -> "The sensor is about to expire. Keep a new one at hand."
         else -> "Open Voltik to see what happened."
     }
 }
@@ -139,7 +150,7 @@ private fun alertAction(type: String): String? = when (type) {
     else -> null
 }
 
-internal fun AlertDto.toAlert() = Alert(
+internal fun AlertDto.toAlert(own: Boolean = true) = Alert(
     id = id,
     type = alertType,
     severity = when (severity) {
@@ -148,7 +159,7 @@ internal fun AlertDto.toAlert() = Alert(
         else -> AlertSeverity.Info
     },
     title = alertTitle(alertType, title),
-    message = alertMessage(alertType, message),
+    message = alertMessage(alertType, message, own),
     suggestedAction = if (AppLanguage.english && suggestedAction != null) alertAction(alertType) else suggestedAction,
     triggeredAt = Instant.parse(triggeredAt),
     pending = ackStatus == "pending",
@@ -185,7 +196,7 @@ internal fun Alert.toAlertItem() = AlertItem(
     detail = message,
     level = when {
         severity == AlertSeverity.Critical -> AlertLevel.Risk
-        type.contains("disconnect") || type.contains("stale") || type.contains("offline") -> AlertLevel.Plain
+        type.startsWith("sensor") -> AlertLevel.Plain
         else -> AlertLevel.Warn
     },
     at = triggeredAt,
@@ -262,21 +273,42 @@ internal fun reportTitle(periodType: String, start: LocalDate, end: LocalDate): 
     }
 }
 
-internal fun ClinicalReportDto.toReport(): Report {
-    val tir = timeInRange.toInt()
-    val stats = PeriodStats(tir, mean, hypoEpisodes, hyperEpisodes, timeBelowRange.toInt(), 100 - tir - timeBelowRange.toInt())
+/** The server's shares as whole numbers that add up to 100: in range and below are its own, above is the rest. */
+private fun figures(within: Double, below: Double, below54: Double?, above250: Double?, mean: Int, lows: Int, highs: Int, coverage: Double?): PeriodStats {
+    val low = below.roundToInt().coerceIn(0, 100)
+    val tir = within.roundToInt().coerceIn(0, 100 - low)
+    val high = 100 - tir - low
+    return PeriodStats(tir, mean, lows, highs, low, high, below54?.roundToInt()?.coerceAtMost(low), above250?.roundToInt()?.coerceAtMost(high), coverage?.roundToInt())
+}
+
+/** Null without readings. */
+internal fun GlucoseStatsDto.toStats(): PeriodStats? {
+    val within = timeInRange; val average = mean
+    if (readingsCount == 0 || within == null || average == null) return null
+    return figures(within, timeBelowRange ?: 0.0, timeBelow54, timeAbove250, average, hypoEpisodes, hyperEpisodes, coveragePercent)
+}
+
+/** [own]: read by the patient. */
+internal fun ClinicalReportDto.toReport(own: Boolean = true): Report {
+    val stats = figures(timeInRange, timeBelowRange, timeBelow54, timeAbove250, mean, hypoEpisodes, hyperEpisodes, coveragePercent)
+    val tir = stats.timeInRangePct
     val gmiText = gmi?.let {
         val n = "%.1f".format(Locale.ROOT, it)
         tr("; GMI estimado ${n.replace('.', ',')}%", "; estimated GMI $n%")
     } ?: ""
+    val variationText = variation?.let { "; CV ${it.roundToInt()}%" } ?: ""
+    val veryLow = stats.veryLowPct?.let { " (<54: $it%)" } ?: ""
+    val veryHigh = stats.veryHighPct?.let { " (>250: $it%)" } ?: ""
     return Report(
         id = id,
         title = reportTitle(periodType, LocalDate.parse(startDate), LocalDate.parse(endDate)),
         stats = stats,
-        simple = listOfNotNull(irisSummary, workImpact).ifEmpty { listOf(tr("Esteve **$tir% do tempo** dentro do seu intervalo.", "You were in range **$tir% of the time**.")) },
+        simple = listOfNotNull(irisSummary, workImpact).ifEmpty {
+            listOf(if (own) tr("Esteve **$tir% do tempo** dentro do seu intervalo.", "You were in range **$tir% of the time**.") else tr("**$tir% do tempo** no intervalo.", "In range **$tir% of the time**."))
+        },
         technical = listOfNotNull(
-            "TIR 70–180 mg/dL: $tir% (TBR: ${timeBelowRange.toInt()}%; TAR: ${timeAboveRange.toInt()}%). " +
-                tr("Glicemia média", "Mean glucose") + " $mean mg/dL$gmiText.",
+            "TIR 70–180 mg/dL: $tir%; TBR <70: ${shareText(stats.belowPct ?: 0, hypoEpisodes)}$veryLow; TAR >180: ${shareText(stats.abovePct ?: 0, hyperEpisodes)}$veryHigh.",
+            tr("Glicemia média", "Mean glucose") + " $mean mg/dL$gmiText$variationText.",
             tr("$hypoEpisodes episódios de hipoglicemia e $hyperEpisodes de hiperglicemia no período.", "$hypoEpisodes hypoglycaemia and $hyperEpisodes hyperglycaemia episodes in the period."),
             workImpact,
         ),

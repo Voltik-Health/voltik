@@ -216,7 +216,8 @@ func TestPushOutboxFencesAndGivesUp(t *testing.T) {
 	// A worker claims the push and stalls past its lease; another claims it again.
 	now := time.Now().Add(time.Second)
 	first, err := api.store.ClaimPushJobs(ctx, now, 5)
-	if err != nil || len(first) != 1 || first[0].Attempts != 1 || first[0].Access != domain.AccessPatient {
+	if err != nil || len(first) != 1 || first[0].Attempts != 1 || first[0].Access != domain.AccessPatient ||
+		first[0].PatientID.String() != patientID(manuel) {
 		t.Fatalf("first claim: %+v %v", first, err)
 	}
 	second, err := api.store.ClaimPushJobs(ctx, now.Add(3*time.Minute), 5)

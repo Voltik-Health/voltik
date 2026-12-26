@@ -24,6 +24,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -161,7 +162,8 @@ import kotlinx.serialization.Serializable
 @Serializable object CaregiversRoute
 @Serializable object DevicesRoute
 @Serializable object SensorRoute
-@Serializable object SubscriptionRoute
+/** [code]: a company code typed at sign-up, used as soon as the account exists. */
+@Serializable data class SubscriptionRoute(val code: String? = null)
 /** Books with the doctor [pro], or moves the appointment [move] to another time. */
 @Serializable data class BookRoute(val pro: Int = 0, val move: String? = null)
 @Serializable data class MealRoute(val epochDay: Long, val slot: String? = null)
@@ -180,23 +182,25 @@ import kotlinx.serialization.Serializable
 @Serializable object LookRoute
 @Serializable object LanguageRoute
 @Serializable object UnitsRoute
-@Serializable object JoinRoute
-/** The alerts of one followed person, for a caregiver. */
-@Serializable data class PersonWarningsRoute(val index: Int)
-@Serializable data class ReportRoute(val id: String, val technical: Boolean = false)
+/** [code]: an invitation typed at sign-up, used as soon as this opens. */
+@Serializable data class JoinRoute(val code: String? = null)
+/** The alerts of one followed person, for a caregiver. [id] is always the patient's, here and below: a place in a list changes. */
+@Serializable data class PersonWarningsRoute(val id: String)
+/** [patient]: whose report it is, when it is not the person's own. */
+@Serializable data class ReportRoute(val id: String, val technical: Boolean = false, val patient: String? = null)
 /** Makes a report of the days from [from] to [to]; [patient] when it is the professional's. */
-@Serializable data class NewReportRoute(val from: Long? = null, val to: Long? = null, val patient: Int? = null)
+@Serializable data class NewReportRoute(val from: Long? = null, val to: Long? = null, val patient: String? = null)
 /** The professional moves an appointment. */
 @Serializable data class MoveVisitRoute(val id: String, val epochDay: Long)
 @Serializable object AvailabilityRoute
 @Serializable data class ThreadRoute(val id: String)
 @Serializable object FollowedRoute
-@Serializable data class FollowedPersonRoute(val index: Int)
+@Serializable data class FollowedPersonRoute(val id: String)
 @Serializable object CaregiverAlertsRoute
 @Serializable object MessagesRoute
 @Serializable object SimpleProfileRoute
 @Serializable object PatientsRoute
-@Serializable data class PatientFileRoute(val index: Int)
+@Serializable data class PatientFileRoute(val id: String)
 @Serializable object AgendaRoute
 
 /** What every screen of the signed-in app can use (repositories, navigation, toasts…). */
@@ -210,12 +214,13 @@ class AppEnv(
     val requests: ShellRequests,
     private val prefsState: State<UserPrefs>,
     private val onPrefs: ((UserPrefs) -> UserPrefs) -> Unit,
-    /** Lives as long as the signed-in app: for "Anular", after its screen is gone. */
+    /** Goes on after the screen that used it is gone, also into another profile: for "Anular", and for an alert being confirmed. */
     val scope: CoroutineScope,
     private val onCall: (String, String) -> Unit,
 ) {
     val repos: Repositories get() = ready.repos
     val role: Role get() = ready.role
+    /** The person's own patient profile, in whatever profile the app is. */
     val patient: Patient? get() = ready.patient
     val thresholds: Thresholds get() = ready.patient?.thresholds ?: Thresholds()
     val isDemo: Boolean get() = ready.mode == SessionMode.Demo
@@ -230,9 +235,11 @@ class AppEnv(
     val planHigh: String get() = prefs.planHigh ?: if (isDemo) tr(DEMO_PLAN_HIGH.first, DEMO_PLAN_HIGH.second) else ""
 
     /** Something was logged, changed or deleted: the screens that show it load again. */
-    fun changed() { requests.version++ }
+    fun changed() = requests.changed()
 
     fun go(route: Any) = nav.navigate(route) { launchSingleTop = true }
+    /** Opens something about the person's own diabetes: from another profile, in the one it belongs to. */
+    fun mine(route: Any) { if (role == Role.Patient) go(route) else root.switchRole(Role.Patient, route, remember = false) }
     fun back() { if (!nav.popBackStack()) Unit }
 
     /** Switches tab like the bottom bar: one copy of each tab, state kept. */
@@ -255,10 +262,12 @@ private val DEMO_PLAN = listOf(
 private val DEMO_PLAN_HIGH = "Beber água\nVer as cetonas, com o aparelho e as tiras que a minha médica me deu\nMedir outra vez ao fim de uma hora. Se continuar alta, ligar à minha médica\nSe tiver vómitos, cetonas altas ou muito sono, ligar para o 112" to
     "Drink water\nCheck my ketones, with the meter and strips my doctor gave me\nMeasure again after an hour. If it is still high, call my doctor\nWith vomiting, high ketones or unusual sleepiness, call 112"
 
-/** One-off requests between screens, and what lives as long as the session. */
+/** One-off requests between screens, and what lives as long as the session, whatever the profile. */
 class ShellRequests {
     /** Grows with every change to the records; part of the keys of the screens that show them. */
     var version by mutableIntStateOf(0)
+        private set
+    fun changed() { version++ }
     /** The day the history should open on ("Ver o dia"). */
     var historyDay by mutableStateOf<LocalDate?>(null)
     var historyPeriod by mutableStateOf<com.voltikhealth.app.domain.Period?>(null)
@@ -266,6 +275,9 @@ class ShellRequests {
     var diaryDay by mutableStateOf<LocalDate?>(null)
     /** An alert opened by hand from the list. */
     var showAlert by mutableStateOf<Alert?>(null)
+    /** The person's own alerts that already opened by themselves, which do not do it again, and the one on screen. */
+    var shownAlerts by mutableStateOf(setOf<String>())
+    var openAlertId by mutableStateOf<String?>(null)
     /** The conversation with Iris lives as long as the session, as in the prototype. */
     val iris = androidx.compose.runtime.mutableStateListOf<com.voltikhealth.app.domain.ChatMessage>()
     var irisTyping by mutableStateOf(false)
@@ -303,7 +315,8 @@ fun personFor(ready: RootState.Ready): Person {
 
 private data class Tab(val route: Any, val label: Int, val icon: androidx.compose.ui.graphics.vector.ImageVector)
 
-private fun tabsFor(role: Role): List<Tab> = when (role) {
+/** [demo]: a caregiver writes messages only in the example, because the API has none for them. */
+private fun tabsFor(role: Role, demo: Boolean): List<Tab> = when (role) {
     Role.Patient -> listOf(
         Tab(HomeRoute, R.string.tab_home, VoltikIcons.Home),
         Tab(DiaryRoute, R.string.tab_diary, VoltikIcons.Diary),
@@ -311,10 +324,10 @@ private fun tabsFor(role: Role): List<Tab> = when (role) {
         Tab(DoctorRoute, R.string.tab_doctor, VoltikIcons.Doctor),
         Tab(IrisRoute, R.string.tab_iris, VoltikIcons.Iris),
     )
-    Role.Caregiver -> listOf(
+    Role.Caregiver -> listOfNotNull(
         Tab(FollowedRoute, R.string.tab_followed, VoltikIcons.Users),
         Tab(CaregiverAlertsRoute, R.string.tab_alerts, VoltikIcons.Bell),
-        Tab(MessagesRoute, R.string.tab_messages, VoltikIcons.Msg),
+        if (demo) Tab(MessagesRoute, R.string.tab_messages, VoltikIcons.Msg) else null,
         Tab(SimpleProfileRoute, R.string.tab_profile, VoltikIcons.User),
     )
     Role.Professional -> listOf(
@@ -328,7 +341,8 @@ private fun tabsFor(role: Role): List<Tab> = when (role) {
 /**
  * The signed-in app of one profile: its bottom bar, its screens and the overlays.
  * [start] opens another screen first (screenshot tests); [alerts] off stops the alert
- * sheet from arriving by itself (screenshot tests).
+ * sheet from arriving by itself (screenshot tests). [toaster] and [scope] come from outside
+ * because they go on when the profile changes.
  */
 @Composable
 fun AppShell(
@@ -339,39 +353,33 @@ fun AppShell(
     theme: ThemeMode,
     start: Any? = null,
     alerts: Boolean = true,
-    openAlertId: String? = null,
-    onAlertOpened: () -> Unit = {},
     prefs: UserPrefs? = null,
     onPrefs: (((UserPrefs) -> UserPrefs) -> Unit)? = null,
+    toaster: Toaster = remember { Toaster() },
+    scope: CoroutineScope = rememberCoroutineScope(),
 ) {
     AppLanguage.english = currentLocale().language == "en"
     val nav = rememberNavController()
     val entry by nav.currentBackStackEntryAsState()
-    val tabs = remember(ready.role) { tabsFor(ready.role) }
+    val tabs = remember(ready.role, ready.mode) { tabsFor(ready.role, ready.mode == SessionMode.Demo) }
     val current = tabs.firstOrNull { t -> entry?.destination?.hasRoute(t.route::class) == true }
-    val toaster = remember { Toaster() }
     var call by rememberSaveable { mutableStateOf<List<String>?>(null) }
-    val requests = remember { ShellRequests() }
+    val requests = ready.requests
     // Without a store (screenshot tests) the choices live as long as the screen.
     val local = remember { mutableStateOf(UserPrefs()) }
     val stored = rememberUpdatedState(prefs ?: UserPrefs())
     val save by rememberUpdatedState(onPrefs)
-    val scope = rememberCoroutineScope()
-    val env = remember(ready, root, nav, clock, online, theme, requests) {
+    val env = remember(ready, root, nav, clock, online, theme, scope) {
         AppEnv(ready, root, nav, clock, online, theme, requests, if (prefs != null) stored else local, { change ->
             save?.invoke(change) ?: run { local.value = change(local.value) }
         }, scope) { who, me -> call = listOf(who, me) }
     }
 
-    LaunchedEffect(openAlertId, ready.role) {
-        if (openAlertId != null) {
-            if (ready.role == Role.Patient) {
-                env.go(if (openAlertId == Notifications.RECHECK_ID) RecheckRoute else AlertsRoute)
-            } else if (ready.role == Role.Caregiver) {
-                env.tab(CaregiverAlertsRoute)
-            }
-            onAlertOpened()
-        }
+    // Asked from outside the screens: a tapped alert, a code typed at sign-up, someone who is followed from now on.
+    LaunchedEffect(ready.open) {
+        val route = ready.open ?: return@LaunchedEffect
+        if (tabs.any { it.route == route }) env.tab(route) else env.go(route)
+        root.opened()
     }
 
     // What a meter brings, even after its screen is gone, shows up in the Início and in the Diário.
@@ -432,7 +440,8 @@ fun AppShell(
                     } }
                 }
             }
-            if (ready.role == Role.Patient) PatientAlerts(env, polls = alerts)
+            // The person's own low matters more than who they are looking at.
+            if (ready.patient != null) PatientAlerts(env, polls = alerts)
             call?.let { (who, me) -> CallScreen(who, me) { call = null; toaster.show(it) } }
         }
     }
@@ -456,6 +465,13 @@ private fun Wash(on: Boolean) {
     )
 }
 
+/**
+ * A page about one person. Opening it for someone else reuses the same page (launchSingleTop):
+ * it starts again from nothing, so the values of one are never under the name of the other.
+ */
+@Composable
+private fun AboutOne(id: String, content: @Composable (String) -> Unit) = key(id) { content(id) }
+
 private fun androidx.navigation.NavGraphBuilder.graph() {
     // patient
     composable<HomeRoute> { HomeScreen() }
@@ -471,7 +487,7 @@ private fun androidx.navigation.NavGraphBuilder.graph() {
     composable<CaregiversRoute> { CaregiversScreen() }
     composable<DevicesRoute> { DevicesScreen() }
     composable<SensorRoute> { SensorScreen() }
-    composable<SubscriptionRoute> { SubscriptionScreen() }
+    composable<SubscriptionRoute> { e -> SubscriptionScreen(e.toRoute<SubscriptionRoute>().code) }
     composable<BookRoute> { e -> e.toRoute<BookRoute>().let { BookScreen(it.pro, it.move) } }
     composable<MealRoute> { e -> val r = e.toRoute<MealRoute>(); MealScreen(LocalDate.ofEpochDay(r.epochDay), r.slot?.let { enumValueOf<MealSlot>(it) }) }
     composable<FingerstickRoute> { FingerstickScreen(LocalEnv.current.today) }
@@ -483,14 +499,14 @@ private fun androidx.navigation.NavGraphBuilder.graph() {
     composable<RecheckRoute> { RecheckScreen() }
     composable<PlanRoute> { e -> PlanScreen(e.toRoute<PlanRoute>().high) }
     composable<WarningsRoute> { WarningsScreen() }
-    composable<ReportRoute> { e -> val r = e.toRoute<ReportRoute>(); ReportScreen(r.id, r.technical) }
+    composable<ReportRoute> { e -> val r = e.toRoute<ReportRoute>(); key(r.patient, r.id) { ReportScreen(r.id, r.technical, r.patient) } }
     composable<ThreadRoute> { e -> ThreadScreen(e.toRoute<ThreadRoute>().id) }
     // caregiver
     composable<FollowedRoute> { FollowedScreen() }
-    composable<FollowedPersonRoute> { e -> FollowedPersonScreen(e.toRoute<FollowedPersonRoute>().index) }
+    composable<FollowedPersonRoute> { e -> AboutOne(e.toRoute<FollowedPersonRoute>().id) { FollowedPersonScreen(it) } }
     composable<CaregiverAlertsRoute> { CaregiverAlertsScreen() }
-    composable<JoinRoute> { JoinScreen() }
-    composable<PersonWarningsRoute> { e -> PersonWarningsScreen(e.toRoute<PersonWarningsRoute>().index) }
+    composable<JoinRoute> { e -> JoinScreen(e.toRoute<JoinRoute>().code) }
+    composable<PersonWarningsRoute> { e -> AboutOne(e.toRoute<PersonWarningsRoute>().id) { PersonWarningsScreen(it) } }
     // shared by every profile
     composable<LookRoute> { LookScreen() }
     composable<LanguageRoute> { LanguageScreen() }
@@ -499,7 +515,7 @@ private fun androidx.navigation.NavGraphBuilder.graph() {
     composable<SimpleProfileRoute> { SimpleProfileScreen() }
     // professional
     composable<PatientsRoute> { PatientsScreen() }
-    composable<PatientFileRoute> { e -> PatientFileScreen(e.toRoute<PatientFileRoute>().index) }
+    composable<PatientFileRoute> { e -> AboutOne(e.toRoute<PatientFileRoute>().id) { PatientFileScreen(it) } }
     composable<AgendaRoute> { AgendaScreen() }
     composable<NewReportRoute> { e -> e.toRoute<NewReportRoute>().let { NewReportScreen(it.from, it.to, it.patient) } }
     composable<MoveVisitRoute> { e -> e.toRoute<MoveVisitRoute>().let { MoveVisitScreen(it.id, it.epochDay) } }
@@ -517,10 +533,10 @@ private fun androidx.navigation.NavGraphBuilder.graph() {
 @Composable
 private fun PatientAlerts(env: AppEnv, polls: Boolean) {
     var alert by remember { mutableStateOf<Alert?>(null) }
-    var shown by rememberSaveable { mutableStateOf(setOf<String>()) }
-    // What was on screen when Android rebuilt the app (dark mode, language, rotation): it must come back.
-    var openId by rememberSaveable { mutableStateOf<String?>(null) }
-    val scope = rememberCoroutineScope()
+    var shown by env.requests::shownAlerts
+    // What was on screen when Android rebuilt the app (dark mode, language, rotation) or the profile changed: it must come back.
+    var openId by env.requests::openAlertId
+    val scope = env.scope
     val toaster = LocalToaster.current
     val context = LocalContext.current
     val ackText = stringResource(R.string.alert_ack_toast)
@@ -584,12 +600,12 @@ private fun PatientAlerts(env: AppEnv, polls: Boolean) {
             onLogCarbs = {
                 close()
                 if (pending) scope.launch { acknowledge() }
-                env.go(MealRoute(env.today.toEpochDay()))
+                env.mine(MealRoute(env.today.toEpochDay()))
             },
             onDetails = {
                 close()
                 if (pending) scope.launch { acknowledge() }
-                env.go(AlertsRoute)
+                env.mine(AlertsRoute)
             },
             onDismiss = {
                 close()
@@ -604,15 +620,17 @@ private fun PatientAlerts(env: AppEnv, polls: Boolean) {
                 if (a.id == DEMO_LOW) { toaster.show(exampleText); return@treated }
                 if (pending) scope.launch { acknowledge() }
                 recheck()
-                env.go(RecheckRoute)
+                env.mine(RecheckRoute)
             },
             onFingerstick = finger@{
                 close()
                 if (a.id == DEMO_LOW) { toaster.show(exampleText); return@finger }
                 if (pending) scope.launch { acknowledge() }
-                env.go(FingerstickRoute)
+                env.mine(FingerstickRoute)
             },
-            onPlan = { close(); env.go(PlanRoute(high = a.type == "critical_high" || a.type == "predicted_high")) },
+            onPlan = { close(); env.mine(PlanRoute(high = a.type == "critical_high" || a.type == "predicted_high")) },
+            // Over someone else's values, "48 mg/dL" alone could be taken for theirs.
+            aboutYou = env.role != Role.Patient,
         )
     }
 }

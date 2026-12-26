@@ -41,6 +41,7 @@ type CareStore interface {
 	LatestReading(ctx context.Context, patientID uuid.UUID) (domain.GlucoseReading, error)
 	GlucoseSeries(ctx context.Context, patientID uuid.UUID, from, to time.Time, bucket time.Duration) ([]domain.SeriesPoint, error)
 	LatestHeartRate(ctx context.Context, patientID uuid.UUID) (domain.HeartRateSample, error)
+	LatestPrediction(ctx context.Context, patientID uuid.UUID, since time.Time) (domain.GlucosePrediction, error)
 	ListMeals(ctx context.Context, patientID uuid.UUID, from, to time.Time) ([]domain.Meal, error)
 	ListInsulinLogs(ctx context.Context, patientID uuid.UUID, from, to time.Time) ([]domain.InsulinLog, []domain.InsulinDailyTotal, error)
 	ListActivities(ctx context.Context, patientID uuid.UUID, from, to time.Time) ([]domain.Activity, error)

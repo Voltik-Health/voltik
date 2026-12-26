@@ -19,33 +19,47 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
 import com.voltikhealth.app.R
+import com.voltikhealth.app.data.api.AppError
 import com.voltikhealth.app.domain.AgendaEntry
 import com.voltikhealth.app.domain.Appointment
 import com.voltikhealth.app.domain.Availability
-import com.voltikhealth.app.domain.GMI_DAYS
+import com.voltikhealth.app.domain.Clinical
+import com.voltikhealth.app.domain.DayChart
+import com.voltikhealth.app.domain.DiabetesType
 import com.voltikhealth.app.domain.GlucoseStatus
 import com.voltikhealth.app.domain.InsulinKind
+import com.voltikhealth.app.domain.LookFirst
 import com.voltikhealth.app.domain.MealSlot
 import com.voltikhealth.app.domain.PatientSummary
 import com.voltikhealth.app.domain.User
 import com.voltikhealth.app.domain.WorkDay
+import com.voltikhealth.app.domain.forSearch
+import com.voltikhealth.app.domain.lookFirst
 import com.voltikhealth.app.domain.parse
 import com.voltikhealth.app.domain.typicalDay
 import com.voltikhealth.app.ui.auth.diabetesLabel
+import com.voltikhealth.app.ui.auth.therapyLabel
+import com.voltikhealth.app.ui.caregiver.TICK_MS
 import com.voltikhealth.app.ui.common.AlertRows
 import com.voltikhealth.app.ui.common.FiveRanges
+import com.voltikhealth.app.ui.common.ReportsOf
+import com.voltikhealth.app.ui.common.ToSee
 import com.voltikhealth.app.ui.common.TypicalDayCard
 import com.voltikhealth.app.ui.common.dayName
+import com.voltikhealth.app.ui.common.timedValues
 import com.voltikhealth.app.ui.icons.VoltikIcons
 import com.voltikhealth.app.ui.kit.Avatar
+import com.voltikhealth.app.ui.kit.Beside
 import com.voltikhealth.app.ui.kit.Body
 import com.voltikhealth.app.ui.kit.BtnVariant
+import com.voltikhealth.app.ui.kit.ButtonRow
 import com.voltikhealth.app.ui.kit.ChartPoint
 import com.voltikhealth.app.ui.kit.Chip
 import com.voltikhealth.app.ui.kit.ChipKind
@@ -56,16 +70,21 @@ import com.voltikhealth.app.ui.kit.Field
 import com.voltikhealth.app.ui.kit.FieldError
 import com.voltikhealth.app.ui.kit.IconCircle
 import com.voltikhealth.app.ui.kit.Kpis
+import com.voltikhealth.app.ui.kit.LIST_REFRESH_MS
 import com.voltikhealth.app.ui.kit.LeadIcon
 import com.voltikhealth.app.ui.kit.Li
 import com.voltikhealth.app.ui.kit.ListEmpty
+import com.voltikhealth.app.ui.kit.Load
+import com.voltikhealth.app.ui.kit.Loadable
 import com.voltikhealth.app.ui.kit.Loaded
 import com.voltikhealth.app.ui.kit.LocalToaster
 import com.voltikhealth.app.ui.kit.Muted
+import com.voltikhealth.app.ui.kit.NotUpdated
 import com.voltikhealth.app.ui.kit.Note
 import com.voltikhealth.app.ui.kit.Page
 import com.voltikhealth.app.ui.kit.PickChips
 import com.voltikhealth.app.ui.kit.RadioRow
+import com.voltikhealth.app.ui.kit.RefreshEvery
 import com.voltikhealth.app.ui.kit.ScrollBody
 import com.voltikhealth.app.ui.kit.SearchBox
 import com.voltikhealth.app.ui.kit.Sect
@@ -79,25 +98,31 @@ import com.voltikhealth.app.ui.kit.VButton
 import com.voltikhealth.app.ui.kit.VCard
 import com.voltikhealth.app.ui.kit.VList
 import com.voltikhealth.app.ui.kit.VSwitch
+import com.voltikhealth.app.ui.kit.ago
 import com.voltikhealth.app.ui.kit.glucoseText
 import com.voltikhealth.app.ui.kit.inUnits
 import com.voltikhealth.app.ui.kit.longDate
 import com.voltikhealth.app.ui.kit.num
+import com.voltikhealth.app.ui.kit.rememberClock
 import com.voltikhealth.app.ui.kit.rememberLoad
 import com.voltikhealth.app.ui.kit.s
 import com.voltikhealth.app.ui.kit.shortDate
+import com.voltikhealth.app.ui.kit.statusIcon
 import com.voltikhealth.app.ui.kit.timeOf
 import com.voltikhealth.app.ui.patient.BandChip
 import com.voltikhealth.app.ui.patient.Dates
 import com.voltikhealth.app.ui.patient.DayPages
 import com.voltikhealth.app.ui.patient.DayPicker
+import com.voltikhealth.app.ui.patient.OfflineStripIfNeeded
 import com.voltikhealth.app.ui.patient.PickSlot
 import com.voltikhealth.app.ui.patient.Toggle
+import com.voltikhealth.app.ui.patient.bandWord
 import com.voltikhealth.app.ui.patient.mealName
 import com.voltikhealth.app.ui.patient.rememberLeave
 import com.voltikhealth.app.ui.patient.rememberWorkDays
 import com.voltikhealth.app.ui.root.AppEnv
 import com.voltikhealth.app.ui.root.AvailabilityRoute
+import com.voltikhealth.app.ui.root.JoinRoute
 import com.voltikhealth.app.ui.root.LocalEnv
 import com.voltikhealth.app.ui.root.MoveVisitRoute
 import com.voltikhealth.app.ui.root.NewReportRoute
@@ -107,16 +132,19 @@ import com.voltikhealth.app.ui.root.ThreadRoute
 import com.voltikhealth.app.ui.root.personFor
 import java.time.DayOfWeek
 import java.time.Duration
+import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
-import java.time.temporal.ChronoUnit
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 private enum class Order { First, Lows, Range, Name }
 
-/** "Doentes": who needs attention comes first, with the reason written. Filters and order for who follows many. */
+/**
+ * "Doentes": who needs attention comes first, with the reason written. Filters and order for
+ * who follows many. What is out of date is told by its age, so an open list asks again.
+ */
 @Composable
 fun PatientsScreen() {
     val env = LocalEnv.current
@@ -124,39 +152,48 @@ fun PatientsScreen() {
     var filter by rememberSaveable { mutableIntStateOf(0) }
     var order by rememberSaveable { mutableStateOf(Order.First) }
     var ordering by remember { mutableStateOf(false) }
-    val load = rememberLoad(env.requests.version) { env.repos.professional.patients() }
+    val load = rememberLoad(env.requests.version, keepLast = env.clock) { env.repos.professional.patients() }
+    RefreshEvery(LIST_REFRESH_MS, env.online) { load.refresh() }
+    val now = rememberClock(env.clock, TICK_MS)
     val names = mapOf(
         Order.First to s(R.string.order_first), Order.Lows to s(R.string.order_lows),
         Order.Range to s(R.string.order_range), Order.Name to s(R.string.order_name),
     )
     Column(Modifier.fillMaxSize()) {
         TopBar(s(R.string.tab_patients), load.value?.let { s(R.string.pro_count, it.size) }) { Avatar(personFor(env.ready).initials, navy = true, onClick = { env.tab(SimpleProfileRoute) }, label = s(R.string.a11y_profile)) }
+        OfflineStripIfNeeded()
         ScrollBody {
-            Loaded(load, soon = s(R.string.pro_soon)) { patients ->
+            Loaded(load) { patients ->
+                NotUpdated(load.since, now, Modifier.padding(bottom = 14.dp))
+                if (patients.isEmpty()) {
+                    VCard { EmptyState(s(R.string.pro_empty), s(R.string.pro_empty_sub), icon = VoltikIcons.Users) { VButton(s(R.string.pro_join), { env.go(JoinRoute()) }, icon = VoltikIcons.Plus) } }
+                    return@Loaded
+                }
                 val tests: List<Pair<String, (PatientSummary) -> Boolean>> = listOf(
                     s(R.string.pro_all) to { _ -> true },
-                    s(R.string.pro_with_alerts) to { p -> p.weekAlerts > 0 },
-                    s(R.string.pro_out_of_range) to { p -> p.outOfRange() },
-                    s(R.string.pro_out_now) to { p -> p.status !in setOf(GlucoseStatus.InRange, GlucoseStatus.Stale) },
-                    s(R.string.pro_silent) to { p -> p.status == GlucoseStatus.Stale },
+                    s(R.string.pro_with_alerts) to { p -> p.pending > 0 },
+                    s(R.string.pro_out_of_range) to { p -> p.timeInRangePct != null && p.timeInRangePct < TIME_IN_RANGE_GOAL_PCT },
+                    s(R.string.pro_out_now) to { p -> p.statusAt(now) !in setOf(GlucoseStatus.InRange, GlucoseStatus.Stale) },
+                    s(R.string.pro_silent) to { p -> p.statusAt(now) == GlucoseStatus.Stale },
                 )
                 SearchBox(query, { query = it }, s(R.string.pro_search), Modifier.padding(bottom = 12.dp))
                 PickChips(tests.map { (n, ok) -> "$n (${patients.count(ok)})" }, filter, Modifier.padding(bottom = 12.dp)) { filter = it }
-                val found = patients.filter { it.name.contains(query.trim(), ignoreCase = true) && tests[filter].second(it) }
+                val typed = forSearch(query.trim())
+                val found = patients.filter { typed in forSearch(it.name) && tests[filter].second(it) }
                 val list = when (order) {
-                    Order.First -> found.sortedWith(compareByDescending<PatientSummary> { it.reason != null }.thenByDescending { it.veryLowPct }.thenByDescending { it.lows })
-                    Order.Lows -> found.sortedByDescending { it.lows }
-                    Order.Range -> found.sortedBy { it.timeInRangePct }
+                    Order.First -> found.sortedWith(compareBy<PatientSummary> { it.lookFirst(now)?.ordinal ?: Int.MAX_VALUE }.thenByDescending { it.belowPct ?: 0 }.thenBy { it.name })
+                    Order.Lows -> found.sortedByDescending { it.belowPct ?: -1 }
+                    Order.Range -> found.sortedBy { it.timeInRangePct ?: 101 }
                     Order.Name -> found.sortedBy { it.name }
                 }
-                Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Muted(s(R.string.last_14), Modifier.weight(1f))
-                    VButton(names.getValue(order), { ordering = true }, variant = BtnVariant.Ghost, small = true, icon = VoltikIcons.ArrowDown)
+                Beside({ VButton(names.getValue(order), { ordering = true }, variant = BtnVariant.Ghost, small = true, icon = VoltikIcons.ArrowDown) }, Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
+                    Muted(s(R.string.last_14))
                 }
                 if (list.isEmpty()) VCard { EmptyState(s(R.string.pro_none), s(R.string.pro_none_sub), icon = VoltikIcons.Search) }
-                val (first, others) = if (order == Order.First) list.partition { it.reason != null } else emptyList<PatientSummary>() to list
-                if (first.isNotEmpty()) { Sect(s(R.string.see_first), top = 0.dp); PatientList(first) }
-                if (others.isNotEmpty()) { if (first.isNotEmpty()) Sect(s(R.string.other_patients), top = 20.dp); PatientList(others) }
+                val (first, others) = if (order == Order.First) list.partition { it.reason != null || it.lookFirst(now) != null } else emptyList<PatientSummary>() to list
+                if (first.isNotEmpty()) { Sect(s(R.string.see_first), top = 0.dp); PatientList(first, now) }
+                if (others.isNotEmpty()) { if (first.isNotEmpty()) Sect(s(R.string.other_patients), top = 20.dp); PatientList(others, now) }
+                VButton(s(R.string.pro_join), { env.go(JoinRoute()) }, Modifier.padding(top = 16.dp), variant = BtnVariant.Soft, full = true, icon = VoltikIcons.Plus)
             }
         }
     }
@@ -165,52 +202,84 @@ fun PatientsScreen() {
     }
 }
 
-/** Under the 70 % of the consensus in the last 14 days. */
-private fun PatientSummary.outOfRange() = timeInRangePct < 70
+/** The goal of the international consensus: over 70 % of the time between 70 and 180 mg/dL. */
+private const val TIME_IN_RANGE_GOAL_PCT = 70
 
-/** Red is kept for what is dangerous: readings under 54 or a low now. A 186 is amber. */
-private fun PatientSummary.atRisk() = veryLowPct > 0 || status == GlucoseStatus.Low || status == GlucoseStatus.CriticalLow
+/** Red is kept for what is dangerous now: a low. A 186 is amber. */
+private fun PatientSummary.isLow(now: Instant) = statusAt(now).let { it == GlucoseStatus.Low || it == GlucoseStatus.CriticalLow }
+
+/** Why this patient comes first, always a fact of their own numbers. */
+@Composable
+private fun whyFirst(p: PatientSummary, now: Instant): String? = p.reason?.let { inUnits(it) } ?: when (p.lookFirst(now)) {
+    LookFirst.LowNow -> s(R.string.look_low_now)
+    LookFirst.VeryHighNow -> s(R.string.look_very_high_now)
+    LookFirst.PendingAlerts -> pluralStringResource(R.plurals.alerts_to_see, p.pending, p.pending)
+    LookFirst.CriticalWeek -> pluralStringResource(R.plurals.critical_week, p.criticalWeek, p.criticalWeek)
+    LookFirst.TimeBelow -> s(R.string.look_time_below, p.belowPct ?: 0, glucoseText(Clinical.DEFAULT_TARGET_MIN))
+    null -> null
+}
+
+/** "tipo 1", for the middle of a sentence. LADA and MODY keep their capitals. */
+@Composable
+fun diabetesInSentence(type: DiabetesType): String =
+    diabetesLabel(type).let { if (type == DiabetesType.Lada || type == DiabetesType.Mody) it else it.replaceFirstChar { c -> c.lowercase() } }
+
+/** "58 anos, tipo 1, há 2 min": what is not known is left out. */
+@Composable
+private fun aboutLine(p: PatientSummary, now: Instant): String =
+    listOfNotNull(s(R.string.pro_age, p.age), p.diabetesType?.let { diabetesInSentence(it) }, p.latest?.let { ago(it.measuredAt, now) }).joinToString(", ")
 
 @Composable
-private fun PatientList(list: List<PatientSummary>) {
+private fun PatientList(list: List<PatientSummary>, now: Instant) {
     val env = LocalEnv.current
     VList {
         list.forEach { p ->
             row {
-                Row(
-                    Modifier.fillMaxWidth().clickable(role = Role.Button) { env.go(PatientFileRoute(p.index)) }.padding(horizontal = 16.dp, vertical = 14.dp).semantics(mergeDescendants = true) { },
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    Avatar(p.initials, 46.dp, navy = true)
-                    Column(Modifier.weight(1f)) {
-                        Body(p.name, size = 18, bold = true)
-                        Muted(s(R.string.pro_row, p.age, p.diabetesLabel, p.syncedAgo), size = 14)
-                        Body(inUnits(p.reason ?: p.note), Modifier.padding(top = 4.dp), size = 15)
-                        ChipRow(Modifier.padding(top = 8.dp)) {
-                            val value = glucoseText(p.glucose)
-                            when (p.status) {
-                                GlucoseStatus.Stale -> Chip(s(R.string.pro_last_value, value), ChipKind.Plain, compact = true)
-                                GlucoseStatus.InRange -> Chip(value, ChipKind.Ok, compact = true)
-                                GlucoseStatus.High, GlucoseStatus.CriticalHigh -> Chip(value, ChipKind.Warn, compact = true)
-                                else -> Chip(value, ChipKind.Risk, compact = true)
-                            }
-                            if (p.weekAlerts > 0) Chip(if (p.weekAlerts == 1) s(R.string.pro_one_alert) else s(R.string.pro_alerts, p.weekAlerts), if (p.atRisk()) ChipKind.Risk else ChipKind.Warn, compact = true)
+                val status = p.statusAt(now)
+                Column(Modifier.fillMaxWidth().clickable(role = Role.Button) { env.go(PatientFileRoute(p.id)) }.padding(horizontal = 16.dp, vertical = 14.dp).semantics(mergeDescendants = true) { }) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Avatar(p.initials, 46.dp, navy = true)
+                        Beside(
+                            side = { Column(horizontalAlignment = Alignment.End) { Display(p.timeInRangePct?.let { "$it%" } ?: "—", 20); Muted(s(R.string.fact_in), size = 13) } },
+                            Modifier.weight(1f), align = Alignment.Top,
+                        ) {
+                            Body(p.name, size = 18, bold = true)
+                            Muted(aboutLine(p, now), size = 14)
+                            // The chips below say how many alerts there are: it is not said twice.
+                            val why = whyFirst(p, now).takeIf { p.reason != null || p.lookFirst(now) !in COUNTED } ?: inUnits(p.note)
+                            if (why.isNotEmpty()) Body(why, Modifier.padding(top = 4.dp), size = 15)
                         }
                     }
-                    Column(horizontalAlignment = Alignment.End) { Display("${p.timeInRangePct}%", 20); Muted(s(R.string.fact_in), size = 13) }
+                    // Under the name and over the whole width, so that short ones fit side by side.
+                    ChipRow(Modifier.padding(start = 58.dp, top = 8.dp)) {
+                        val value = p.latest?.let { glucoseText(it.valueMgDl) }
+                        when {
+                            value == null -> Chip(s(R.string.pro_silent), ChipKind.Plain, compact = true)
+                            status == GlucoseStatus.Stale -> Chip(s(R.string.pro_last_value, value), ChipKind.Plain, compact = true)
+                            // The colour alone does not say whether it is high or in range (accessibility.md §1).
+                            else -> Chip(
+                                "$value, ${bandWord(status)}", if (p.isLow(now)) ChipKind.Risk else if (status == GlucoseStatus.InRange) ChipKind.Ok else ChipKind.Warn,
+                                icon = statusIcon(status), compact = true,
+                            )
+                        }
+                        if (p.pending > 0) ToSee(p.pending, p.isLow(now), compact = true)
+                        if (p.criticalWeek > 0) Chip(pluralStringResource(R.plurals.critical_week, p.criticalWeek, p.criticalWeek), ChipKind.Risk, compact = true)
+                    }
                 }
             }
         }
     }
 }
 
+/** The reasons that the chips of the row already give. */
+private val COUNTED = setOf(LookFirst.PendingAlerts, LookFirst.CriticalWeek)
+
 private val FILE_DAYS = listOf(7, 14, 30)
 
 /** A patient's page: what to do now, then the days the doctor chose in the shape of the clinical reports. */
 @Composable
-fun PatientFileScreen(index: Int) {
+fun PatientFileScreen(id: String) {
     val env = LocalEnv.current
-    val zone = env.clock.zone
     val me = personFor(env.ready).initials
     var mode by rememberSaveable { mutableIntStateOf(1) }
     var fromDay by rememberSaveable { mutableLongStateOf(env.today.minusDays(14).toEpochDay()) }
@@ -218,30 +287,36 @@ fun PatientFileScreen(index: Int) {
     // Whole days: today is not over yet and would weigh as if it were.
     val from = if (mode < FILE_DAYS.size) env.today.minusDays(FILE_DAYS[mode].toLong()) else LocalDate.ofEpochDay(fromDay)
     val to = if (mode < FILE_DAYS.size) env.today.minusDays(1) else LocalDate.ofEpochDay(toDay)
-    val who = rememberLoad(env.requests.version) { env.repos.professional.patients().map { it[index] } }
+    // Who is no longer in the list no longer shares their data.
+    val who = rememberLoad(env.requests.version, keepLast = env.clock) { env.repos.professional.patients().mapCatching { list -> list.firstOrNull { it.id == id } ?: throw AppError.NoAccess } }
+    val day = rememberLoad(env.requests.version, keepLast = env.clock) { env.repos.professional.lastDay(id) }
+    val alerts = rememberLoad(env.requests.version, keepLast = env.clock) { env.repos.professional.alerts(id) }
+    RefreshEvery(LIST_REFRESH_MS, env.online) { who.refresh(); day.refresh(); alerts.refresh() }
+    val now = rememberClock(env.clock, TICK_MS)
     val p = who.value
-    Page(p?.name ?: "", { env.back() }, subtitle = p?.let { s(R.string.pro_row, it.age, it.diabetesLabel, it.syncedAgo) }) {
+    Page(p?.name ?: "", { env.back() }, subtitle = p?.let { aboutLine(it, now) }) {
         Loaded(who) { patient ->
             Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                patient.reason?.let { Note(VoltikIcons.Warn, inUnits(it), risk = patient.atRisk()) }
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    VButton(s(R.string.pro_call), { env.call(patient.name, me) }, Modifier.weight(1f), small = true, icon = VoltikIcons.Video)
-                    VButton(s(R.string.pro_message), { env.writeTo(patient) }, Modifier.weight(1f), variant = BtnVariant.Soft, small = true, icon = VoltikIcons.Msg)
+                NotUpdated(listOfNotNull(who.since, day.since, alerts.since).minOrNull(), now, offline = !env.online)
+                whyFirst(patient, now)?.let { Note(VoltikIcons.Warn, it, risk = patient.isLow(now)) }
+                // Video calls and messages come with the teleconsultations (DVT-89).
+                if (env.isDemo) ButtonRow {
+                    VButton(s(R.string.pro_call), { env.call(patient.name, me) }, small = true, icon = VoltikIcons.Video)
+                    VButton(s(R.string.pro_message), { env.writeTo(patient) }, variant = BtnVariant.Soft, small = true, icon = VoltikIcons.Msg)
                 }
-                NowCard(patient)
+                NowCard(patient, day, now)
                 Column {
                     Seg(FILE_DAYS.map { s(R.string.days_count, it) } + s(R.string.period_custom), mode, { mode = it }, Modifier.padding(bottom = 14.dp))
                     if (mode == FILE_DAYS.size) Dates(from, to) { a, b -> fromDay = a.toEpochDay(); toDay = b.toEpochDay() }
-                    Figures(patient, from, to)
+                    Figures(id, from, to)
                 }
-                VButton(s(R.string.pro_report), { env.go(NewReportRoute(from.toEpochDay(), to.toEpochDay(), index)) }, full = true, icon = VoltikIcons.Doc)
-                PatientDiary(patient)
+                ReportsOf(id, s(R.string.history_reports), technical = true, top = 6.dp) { LeadIcon(VoltikIcons.Doc) }
+                PatientDiary(id)
                 Column {
                     Sect(s(R.string.recent_alerts), top = 6.dp)
-                    val alerts = rememberLoad(index, env.requests.version) { env.repos.professional.alerts(patient) }
                     var all by rememberSaveable { mutableStateOf(false) }
                     Loaded(alerts) { list ->
-                        AlertRows(if (all) list else list.sortedByDescending { it.at }.take(3))
+                        AlertRows(if (all) list else list.sortedByDescending { it.at }.take(3), empty = s(if (alerts.upToDate(now)) R.string.alerts_empty else R.string.alerts_empty_until))
                         if (!all && list.size > 3) VButton(s(R.string.pro_all_alerts, list.size), { all = true }, variant = BtnVariant.Ghost, full = true, small = true)
                     }
                 }
@@ -250,58 +325,66 @@ fun PatientFileScreen(index: Int) {
     }
 }
 
-private fun AppEnv.writeTo(p: PatientSummary) = scope.launch { repos.professional.threadFor(p).onSuccess { go(ThreadRoute(it)) } }
+private fun AppEnv.writeTo(p: PatientSummary) = scope.launch { repos.professional.threadFor(p.id).onSuccess { go(ThreadRoute(it)) } }
 
-/** The value now and the last 24 hours. */
+/** The value now and the last 24 hours, against the patient's own limits. */
 @Composable
-private fun NowCard(p: PatientSummary) {
-    val env = LocalEnv.current
-    val now = env.clock.instant()
-    val load = rememberLoad(p.index, env.requests.version) { env.repos.professional.readings(p, now.minus(Duration.ofHours(24)), now) }
+private fun NowCard(p: PatientSummary, load: Loadable<DayChart>, now: Instant) {
+    val latest = p.latest
+    val status = p.statusAt(now)
     VCard(padding = 16.dp) {
-        Row(Modifier.padding(bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Muted(if (p.status == GlucoseStatus.Stale) s(R.string.pro_last_reading, p.syncedAgo) else s(R.string.pro_now, p.syncedAgo))
-                Display(glucoseText(p.glucose), 26)
+        Beside({ if (latest != null) { if (status == GlucoseStatus.Stale) StatusChip(status) else BandChip(status) } }, Modifier.padding(bottom = 10.dp)) {
+            if (latest == null) Body(s(R.string.state_none), bold = true)
+            else {
+                val age = ago(latest.measuredAt, now)
+                Muted(if (status == GlucoseStatus.Stale) s(R.string.pro_last_reading, age) else if (latest.minutesAt(now) < 1) age.replaceFirstChar { it.uppercase() } else s(R.string.pro_now, age))
+                Display(glucoseText(latest.valueMgDl), 26)
             }
-            if (p.status == GlucoseStatus.Stale) StatusChip(p.status) else BandChip(p.status)
         }
-        Loaded(load) { list ->
+        Loaded(load) { day ->
             val start = now.minus(Duration.ofHours(24))
-            if (list.size > 1) TimeChart(
-                list.map { ChartPoint((Duration.between(start, it.measuredAt).seconds / 86_400f).coerceIn(0f, 1f), it.valueMgDl) }, s(R.string.pro_day_chart), height = 130.dp,
-                xLabels = listOf(s(R.string.hours_ago_24), s(R.string.hours_ago_12), s(R.string.now)), maxGap = 0.03f,
+            val points = timedValues(day.points, latest, day.thresholds).filter { !it.at.isBefore(start) }
+            val joined = points.any { !it.loose }
+            if (points.size > 1) TimeChart(
+                points.map { ChartPoint((Duration.between(start, it.at).seconds / 86_400f).coerceIn(0f, 1f), it.mgDl) }, s(R.string.pro_day_chart), height = 130.dp,
+                xLabels = listOf(s(R.string.hours_ago_24), s(R.string.hours_ago_12), s(R.string.now)), low = day.thresholds.targetMin, high = day.thresholds.targetMax,
+                maxGap = if (joined) 1 / 24f else 1f, loose = if (joined) points.indices.filter { points[it].loose }.toSet() else emptySet(),
             )
         }
     }
 }
 
+/** Time in range, below and above, and the rest of the numbers of the chosen days, which a report can keep. */
 @Composable
-private fun Figures(p: PatientSummary, from: LocalDate, to: LocalDate) {
+private fun Figures(id: String, from: LocalDate, to: LocalDate) {
     val env = LocalEnv.current
-    val load = rememberLoad(p.index, from, to, env.requests.version) { env.repos.professional.file(p, from, to) }
+    val load = rememberLoad(from, to, env.requests.version) { env.repos.professional.file(id, from, to) }
     Loaded(load) { f ->
         Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            if (f.coveragePct == 0) { VCard { Body(s(R.string.pro_no_data)) }; return@Column }
-            Muted(s(R.string.file_intro, shortDate(f.from), shortDate(f.to), f.coveragePct), size = 16)
-            if (f.coveragePct < 70) Note(VoltikIcons.Info, s(R.string.file_low_coverage))
-            Kpis(f.stats)
-            VCard {
-                Display(s(R.string.file_ranges), 18, Modifier.padding(bottom = 12.dp))
-                FiveRanges(f.stats)
-                val gmi = if (java.time.temporal.ChronoUnit.DAYS.between(from, to) + 1 >= GMI_DAYS) s(R.string.file_gmi, num(f.gmi)) + ", " else ""
-                Muted(gmi + s(R.string.file_cv, f.cvPct), Modifier.padding(top = 12.dp))
+            val stats = f.stats
+            if (stats == null) VCard { Body(s(R.string.pro_no_data)) }
+            else {
+                Muted(s(R.string.file_intro, shortDate(f.from), shortDate(f.to), f.coveragePct), size = 16)
+                if (f.coveragePct < 70) Note(VoltikIcons.Info, s(R.string.file_low_coverage))
+                Kpis(stats)
+                VCard {
+                    Display(s(R.string.file_ranges), 18, Modifier.padding(bottom = 12.dp))
+                    FiveRanges(stats)
+                    val more = listOfNotNull(f.gmi?.let { s(R.string.file_gmi, num(it)) }, f.cvPct?.let { s(R.string.file_cv, it) }).joinToString(", ")
+                    if (more.isNotEmpty()) Muted(more.replaceFirstChar { it.uppercase() }, Modifier.padding(top = 12.dp))
+                }
+                if (f.typicalDay.isNotEmpty()) TypicalDayCard(f.typicalDay)
+                f.pattern?.let { (title, body) -> VCard { Body(title, bold = true); Body(body, Modifier.padding(top = 4.dp)) } }
             }
-            if (f.typicalDay.isNotEmpty()) TypicalDayCard(f.typicalDay)
-            f.pattern?.let { (title, body) -> VCard { Body(title, bold = true); Body(body, Modifier.padding(top = 4.dp)) } }
-            VList { row { Li(s(R.string.file_treatment), f.treatment, lead = { LeadIcon(VoltikIcons.Syringe) }) } }
+            f.therapy?.let { VList { row { Li(s(R.string.file_treatment), therapyLabel(it), lead = { LeadIcon(VoltikIcons.Syringe) }) } } }
+            if (stats != null) VButton(s(R.string.pro_report), { env.go(NewReportRoute(from.toEpochDay(), to.toEpochDay(), id)) }, full = true, icon = VoltikIcons.Doc)
         }
     }
 }
 
 /** What the patient logged, one day at a time. */
 @Composable
-private fun PatientDiary(p: PatientSummary) {
+private fun PatientDiary(id: String) {
     val env = LocalEnv.current
     var back by rememberSaveable { mutableIntStateOf(0) }
     val day = env.today.minusDays(back.toLong())
@@ -311,7 +394,7 @@ private fun PatientDiary(p: PatientSummary) {
             IconCircle(VoltikIcons.Back, s(R.string.day_before), { back++ })
             if (back > 0) IconCircle(VoltikIcons.Chev, s(R.string.day_after), { back-- })
         }
-        val load = rememberLoad(p.index, day, env.requests.version) { env.repos.professional.diary(p, day) }
+        val load = rememberLoad(day, env.requests.version) { env.repos.professional.diary(id, day) }
         Loaded(load) { d ->
             VList(empty = { ListEmpty(s(R.string.pro_diary_none)) }) {
                 MealSlot.entries.forEach { slot ->
@@ -338,12 +421,12 @@ fun AgendaScreen() {
     val now by produceState(LocalTime.now(env.clock)) { while (true) { delay(30_000); value = LocalTime.now(env.clock) } }
     Column(Modifier.fillMaxSize()) {
         TopBar(s(R.string.tab_agenda), load.value?.let { if (it.size == 1) s(R.string.agenda_one) else s(R.string.agenda_many, it.size) }) {
-            VButton(s(R.string.pro_availability_title), { env.go(AvailabilityRoute) }, variant = BtnVariant.Soft, small = true, icon = VoltikIcons.Cal)
+            if (env.isDemo) VButton(s(R.string.pro_availability_title), { env.go(AvailabilityRoute) }, variant = BtnVariant.Soft, small = true, icon = VoltikIcons.Cal)
         }
         ScrollBody {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                DayPages(days, day) { day = it }
-                Loaded(load, soon = s(R.string.pro_soon)) { entries ->
+                if (load.state !is Load.Failed) DayPages(days, day) { day = it }
+                Loaded(load, soon = s(R.string.agenda_soon)) { entries ->
                     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         if (entries.isEmpty()) VCard { EmptyState(s(R.string.pro_no_visits), s(R.string.pro_no_visits_sub), icon = VoltikIcons.Cal) }
                         val next = entries.firstOrNull { !it.done }
@@ -371,13 +454,13 @@ private fun VisitCard(e: AgendaEntry, now: LocalTime, today: Boolean, next: Bool
             Avatar(e.patient.initials, navy = true)
             Column(Modifier.weight(1f)) {
                 Display("${hour(e.time)}, ${e.patient.name}", 18)
-                Muted(listOf(s(R.string.teleconsult), e.patient.diabetesLabel).joinToString(", "))
+                Muted(listOfNotNull(s(R.string.teleconsult), e.patient.diabetesType?.let { diabetesInSentence(it) }).joinToString(", "))
                 if (e.reason.isNotEmpty()) Body(e.reason, Modifier.padding(top = 2.dp), size = 16)
             }
         }
         Row(Modifier.padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             if (today && !e.done) VButton(if (open) s(R.string.pro_start) else s(R.string.pro_call_now), { env.call(e.patient.name, me) }, Modifier.weight(1f), variant = if (next) BtnVariant.Primary else BtnVariant.Soft, small = true, icon = VoltikIcons.Video)
-            VButton(s(R.string.pro_see_file), { env.go(PatientFileRoute(e.patient.index)) }, Modifier.weight(1f), variant = BtnVariant.Soft, small = true, icon = VoltikIcons.User)
+            VButton(s(R.string.pro_see_file), { env.go(PatientFileRoute(e.patient.id)) }, Modifier.weight(1f), variant = BtnVariant.Soft, small = true, icon = VoltikIcons.User)
         }
         ChipRow(Modifier.padding(top = 6.dp)) {
             VButton(s(R.string.pro_message), { env.writeTo(e.patient) }, variant = BtnVariant.Ghost, small = true)
@@ -443,7 +526,7 @@ fun AvailabilityScreen() {
     val env = LocalEnv.current
     val load = rememberLoad(Unit) { env.repos.professional.availability() }
     val value = load.value
-    if (value == null) Page(s(R.string.pro_availability_title), { env.back() }) { Loaded(load, soon = s(R.string.pro_soon)) { } }
+    if (value == null) Page(s(R.string.pro_availability_title), { env.back() }) { Loaded(load, soon = s(R.string.agenda_soon)) { } }
     else EditAvailability(value)
 }
 

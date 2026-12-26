@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -303,12 +304,15 @@ fun rememberLeave(dirty: Boolean, busy: Boolean = false, leave: () -> Unit): () 
     return { if (!busy) { if (dirty) asking = true else leave() } }
 }
 
+/** What Android gives a dialog on a phone. Without a limit of its own, a text field in one is measured at two widths and the screen tests never settle. */
+private val DIALOG_WIDTH = 320.dp
+
 /** A question with large buttons, one under the other. */
 @Composable
 fun AskDialog(title: String, body: String, onDismiss: () -> Unit, buttons: @Composable ColumnScope.() -> Unit) {
     androidx.compose.ui.window.Dialog(onDismiss) {
         Column(
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(VoltikTheme.colors.surface).verticalScroll(rememberScrollState()).padding(22.dp),
+            Modifier.widthIn(max = DIALOG_WIDTH).fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(VoltikTheme.colors.surface).verticalScroll(rememberScrollState()).padding(22.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Display(title, 22, Modifier.semantics { heading() })
@@ -340,7 +344,7 @@ private fun genderLabel(g: Gender): String = when (g) {
 }
 
 @Composable
-private fun problemText(p: FieldProblem): String = when (p) {
+internal fun problemText(p: FieldProblem): String = when (p) {
     FieldProblem.NameEmpty -> s(R.string.err_name)
     FieldProblem.PhoneShort -> s(R.string.err_phone_short)
     FieldProblem.PhoneLong -> s(R.string.err_phone_long)
@@ -370,7 +374,7 @@ private fun yearsOld(birth: LocalDate, today: LocalDate): Int = java.time.Period
 
 /** "2 de março de 1968" / "March 2, 1968". */
 @Composable
-private fun fullDate(date: LocalDate): String {
+internal fun fullDate(date: LocalDate): String {
     val locale = currentLocale()
     return java.time.format.DateTimeFormatter.ofPattern(android.text.format.DateFormat.getBestDateTimePattern(com.voltikhealth.app.ui.kit.dateLocale(locale), "dMMMMyyyy"), locale).format(date)
 }

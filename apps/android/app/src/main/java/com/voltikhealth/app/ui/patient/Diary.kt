@@ -138,7 +138,7 @@ import kotlinx.coroutines.launch
 private const val PLAN_DAYS = 60L
 
 /** Above this text size, what sits side by side goes one under the other. */
-private const val LARGE_TEXT = 1.3f
+const val LARGE_TEXT = 1.3f
 
 /** What happened at one moment of the day, ready to show. */
 private data class Entry(val at: Instant, val icon: ImageVector, val title: String, val sub: String, val value: String, val route: Any)

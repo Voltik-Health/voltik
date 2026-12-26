@@ -79,7 +79,7 @@ import com.voltikhealth.app.domain.WeightUnit
 import com.voltikhealth.app.domain.number
 import com.voltikhealth.app.domain.text
 import com.voltikhealth.app.push.Notifications
-import com.voltikhealth.app.ui.auth.diabetesLabel
+import com.voltikhealth.app.ui.auth.roleIcon
 import com.voltikhealth.app.ui.icons.IrisMark
 import com.voltikhealth.app.ui.icons.VoltikIcons
 import com.voltikhealth.app.ui.kit.Avatar
@@ -110,6 +110,7 @@ import com.voltikhealth.app.ui.kit.VCard
 import com.voltikhealth.app.ui.kit.VList
 import com.voltikhealth.app.ui.kit.VListScope
 import com.voltikhealth.app.ui.kit.alertWhen
+import com.voltikhealth.app.ui.kit.ago
 import com.voltikhealth.app.ui.kit.dial
 import com.voltikhealth.app.ui.kit.glucoseText
 import com.voltikhealth.app.ui.kit.inUnits
@@ -121,6 +122,7 @@ import com.voltikhealth.app.ui.kit.weekdayShort
 import com.voltikhealth.app.ui.patient.AskDialog
 import com.voltikhealth.app.ui.patient.ProfileCard
 import com.voltikhealth.app.ui.patient.personalRow
+import com.voltikhealth.app.ui.pro.diabetesInSentence
 import com.voltikhealth.app.ui.root.AppEnv
 import com.voltikhealth.app.ui.root.LanguageRoute
 import com.voltikhealth.app.ui.root.LocalEnv
@@ -231,7 +233,13 @@ fun ThreadScreen(id: String) {
     Column(Modifier.fillMaxSize().imePadding()) {
         BackHeader(shown?.with ?: "", shown?.subtitle, trailing = shown?.phone?.let { number -> { IconCircle(VoltikIcons.Phone, s(R.string.call), { dial(context, number) }) } }) { env.back() }
         if (patient != null) VList(Modifier.padding(horizontal = 16.dp)) {
-            row { Li("${glucoseText(patient.glucose)}, ${patient.syncedAgo}", s(R.string.thread_patient, patient.diabetesLabel, patient.timeInRangePct), lead = { Avatar(patient.initials, 44.dp) }, onClick = { env.go(PatientFileRoute(patient.index)) }) }
+            row {
+                Li(
+                    patient.latest?.let { "${glucoseText(it.valueMgDl)}, ${ago(it.measuredAt, env.clock.instant())}" } ?: s(R.string.state_none),
+                    listOfNotNull(patient.diabetesType?.let { diabetesInSentence(it) }, patient.timeInRangePct?.let { s(R.string.thread_tir, it) }).joinToString(", ").replaceFirstChar { it.uppercase() },
+                    lead = { Avatar(patient.initials, 44.dp) }, onClick = { env.go(PatientFileRoute(patient.id)) },
+                )
+            }
         }
         Box(Modifier.weight(1f).fillMaxWidth()) {
             Loaded(load) { t ->
@@ -540,10 +548,14 @@ fun SimpleProfileScreen() {
                 if (followed.size > 1) s(R.string.cares_for, followed.size) else if (followed.size == 1) s(R.string.cares_for_one) else p.subtitle,
                 navy = env.role == UserRole.Professional,
             )
-            VList(Modifier.padding(top = 14.dp)) { personalRow(env) }
+            VList(Modifier.padding(top = 14.dp)) {
+                personalRow(env)
+                switchRow(env)
+                if (!env.isDemo && env.patient == null) row { Li(s(R.string.also_patient), s(R.string.also_patient_sub), lead = { LeadIcon(VoltikIcons.Drop) }, onClick = { env.root.startPatientProfile() }) }
+            }
             if (followed.isNotEmpty()) {
                 com.voltikhealth.app.ui.kit.Sect(s(R.string.warnings_per_person))
-                VList { followed.forEachIndexed { i, f -> row { Li(f.shortName, lead = { Avatar(f.initials, 40.dp) }, onClick = { env.go(PersonWarningsRoute(i)) }) } } }
+                VList { followed.forEach { f -> row { Li(f.shortName, lead = { Avatar(f.initials, 40.dp) }, onClick = { env.go(PersonWarningsRoute(f.id)) }) } } }
             }
             com.voltikhealth.app.ui.kit.Sect(s(R.string.profile_app))
             VList { lookRows(env) }
@@ -551,6 +563,30 @@ fun SimpleProfileScreen() {
         }
     }
 }
+
+/** "Mudar de perfil", for who has more than one: the person's own values, whoever they follow, or their patients (UC007). */
+fun VListScope.switchRow(env: AppEnv) {
+    if (env.ready.roles.size < 2) return
+    row {
+        var choosing by remember { mutableStateOf(false) }
+        Li(s(R.string.switch_profile), s(R.string.switch_now, roleOpens(env.role)), lead = { LeadIcon(VoltikIcons.Refresh) }, onClick = { choosing = true })
+        if (choosing) Sheet({ choosing = false }, s(R.string.switch_profile)) {
+            VList(Modifier.padding(top = 6.dp, bottom = 12.dp)) {
+                env.ready.roles.forEach { r -> row { RadioRow(roleOpens(r), selected = r == env.role, icon = roleIcon(r)) { choosing = false; if (r != env.role) env.root.switchRole(r) } } }
+            }
+        }
+    }
+}
+
+/** What a profile shows, said by who has it: "Os meus valores". */
+@Composable
+fun roleOpens(r: UserRole): String = s(
+    when (r) {
+        UserRole.Patient -> R.string.opens_patient
+        UserRole.Caregiver -> R.string.opens_caregiver
+        UserRole.Professional -> R.string.opens_professional
+    },
+)
 
 /** A horizontally scrolling row of suggestion chips (Iris). */
 @Composable

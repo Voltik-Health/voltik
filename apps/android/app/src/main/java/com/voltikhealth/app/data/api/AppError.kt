@@ -17,6 +17,8 @@ sealed class AppError(message: String? = null) : Exception(message) {
     data object SignedOut : AppError("signed out")
     /** The server does not have this yet (an older API) or the item is gone. */
     data object NotFound : AppError("not found")
+    /** The person does not share this with us, or no longer does. The API never says which. */
+    data object NoAccess : AppError("no access")
     /** The API answered 4xx with a code from the contract, e.g. `email_in_use`. */
     data class Rejected(val status: Int, val code: String, val fields: Map<String, String> = emptyMap()) : AppError(code)
     /** 5xx or a body we could not read. */
@@ -40,6 +42,12 @@ suspend fun <T> apiCall(block: suspend () -> T): Result<T> = try {
     Result.failure(AppError.Server)
 }
 
+/** The API says the same of a code that is wrong and of one already used, maybe by this phone in a try whose answer got lost. */
+val Throwable.codeNotFound: Boolean get() = this is AppError.Rejected && code == "invite_not_found"
+
+/** The 404s that answer a code the person typed, and not "the server does not have this". */
+private val WRONG_CODES = setOf("invite_not_found", "code_not_found")
+
 internal fun httpError(status: Int, body: String?): AppError {
     if (status == 401) return AppError.SignedOut
     if (status == 404 && body.isNullOrBlank()) return AppError.NotFound
@@ -47,7 +55,7 @@ internal fun httpError(status: Int, body: String?): AppError {
     return when {
         status >= 500 -> AppError.Server
         parsed == null -> if (status == 404) AppError.NotFound else AppError.Server
-        status == 404 -> AppError.NotFound
+        status == 404 && parsed.code !in WRONG_CODES -> AppError.NotFound
         else -> AppError.Rejected(status, parsed.code, parsed.details.associate { it.field to it.issue })
     }
 }

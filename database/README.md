@@ -9,8 +9,8 @@ PostgreSQL 17 in Docker. The schema is managed with **migrations** using
 |---|---|
 | `migrations/` | Schema changes, in order. `<version>_<name>.up.sql` applies, `.down.sql` reverts. |
 | `init/` | Runs once, on first start: creates the `voltik` database and the three roles. |
-| `local/` | Local only: creates `voltik_test`, the database of the backend integration tests (`backend/README.md`). |
-| `seeds/` | **Fictitious** data for development and staging. |
+| `local/` | Local only: creates `voltik_test`, the database of the backend integration tests (`backend/README.md`), and marks `voltik` as local. |
+| `seeds/` | **Fictitious** data for development and staging, and `make_clinician.sql` (see [A health professional's account](#a-health-professionals-account)). |
 
 ## Roles (database users)
 
@@ -85,6 +85,30 @@ docker compose down -v
   These ports are never opened on Oracle: they only exist inside the server.
 - **Local (optional):** host `localhost`, port `5432`, database `voltik`, user `voltik_readonly`.
 - In production, **always** use `voltik_readonly`. Never change production data by hand.
+
+## A health professional's account
+
+Professionals do not register themselves (SRS UC039), and the administration portal comes in a
+later phase. Until then, `seeds/make_clinician.sql` does it on **staging** and on a local database.
+It looks for the mark of the database first, and without one it changes nothing. Production has no
+mark, and must never get one.
+
+Once per database, with its owner (`voltik_migrations`):
+
+```sql
+COMMENT ON DATABASE voltik IS 'staging';  -- 'local' on the Mac; a new local volume already has it
+```
+
+Then, for each professional:
+
+1. The person signs in to the app once, with an account made for testing: the account of a
+   professional can be closed, but is never erased (see [Deletion rules](#deletion-rules)).
+2. Change the four values at the top of the file and run all of it in DBeaver with a user that
+   writes (`voltik_api`); `voltik_readonly` only reads. Do not commit the values.
+3. In the app, they tap "Verificar se já está ativo" or sign in again.
+
+When something is wrong (no mark, no such account, already a professional, licence in use, unknown
+specialty) it says what, and changes nothing.
 
 ## Schema conventions
 

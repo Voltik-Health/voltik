@@ -9,12 +9,16 @@ import com.voltikhealth.app.domain.Alert
 import com.voltikhealth.app.domain.AlertItem
 import com.voltikhealth.app.domain.Appointment
 import com.voltikhealth.app.domain.CarePermission
-import com.voltikhealth.app.domain.Caregiver
+import com.voltikhealth.app.domain.CareInvite
+import com.voltikhealth.app.domain.CareTeam
+import com.voltikhealth.app.domain.DayChart
 import com.voltikhealth.app.domain.DayParts
 import com.voltikhealth.app.domain.Device
 import com.voltikhealth.app.domain.DiaryDay
 import com.voltikhealth.app.domain.DiaryItem
 import com.voltikhealth.app.domain.EmergencyContact
+import com.voltikhealth.app.domain.FollowedAlert
+import com.voltikhealth.app.domain.FollowedDay
 import com.voltikhealth.app.domain.FollowedPerson
 import com.voltikhealth.app.domain.Food
 import com.voltikhealth.app.domain.FoundMeter
@@ -23,7 +27,8 @@ import com.voltikhealth.app.domain.HeartRate
 import com.voltikhealth.app.domain.InsulinDose
 import com.voltikhealth.app.domain.InsulinKind
 import com.voltikhealth.app.domain.Intensity
-import com.voltikhealth.app.domain.InviteCode
+import com.voltikhealth.app.domain.InviteKind
+import com.voltikhealth.app.domain.JoinedPatient
 import com.voltikhealth.app.domain.MealSlot
 import com.voltikhealth.app.domain.MeterReadResult
 import com.voltikhealth.app.domain.MeterReadiness
@@ -65,6 +70,10 @@ interface AccountRepository {
     suspend fun completeOnboarding(patient: NewPatient): Result<Patient>
     /** PATCH /v1/me/patient with the new target range. */
     suspend fun updateThresholds(thresholds: Thresholds): Result<Patient>
+    /** A code from a patient: from then on this account follows them, and has a new profile for it. */
+    suspend fun acceptInvite(code: String): Result<JoinedPatient>
+    /** The terms, for who uses the app without being a patient; a patient accepts them with the first questions. */
+    suspend fun acceptTerms(): Result<Unit>
     /** PATCH /v1/me and /v1/me/patient, only with what changed since [user] and [patient]. */
     suspend fun updateProfile(user: User, patient: Patient?, edit: ProfileEdit): Result<Pair<User, Patient?>>
     /** Starts the GDPR erasure: the account is deactivated now and erased after 30 days. */
@@ -157,6 +166,11 @@ interface ReportRepository {
     suspend fun share(report: Report, to: Professional): Result<String>
     /** A temporary link to the report's PDF; null in the example data (nothing to download). */
     suspend fun pdfLink(id: String): Result<String?>
+    /** The reports of a patient, for a caregiver who sees everything or for their health professional. Newest first. */
+    suspend fun reportsOf(patientId: String): Result<List<Report>>
+    suspend fun reportOf(patientId: String, id: String): Result<Report>
+    /** Made by the health professional; it stays with the patient's reports. */
+    suspend fun createFor(patientId: String, from: LocalDate, to: LocalDate): Result<Report>
 }
 
 /** Teleconsultations and messages with the Voltik clinical team. */
@@ -183,34 +197,51 @@ interface IrisRepository {
     suspend fun ask(question: String): Result<String>
 }
 
-/** The people around the patient: emergency contacts, caregivers, subscription. */
+/** The people around the patient: emergency contacts, who sees their data, and the plan. */
 interface CircleRepository {
     suspend fun personalData(): Result<PersonalData>
+    /** By the order they are told of an alert nobody answers. */
     suspend fun emergencyContacts(): Result<List<EmergencyContact>>
-    suspend fun addEmergencyContact(contact: EmergencyContact): Result<Unit>
-    suspend fun removeEmergencyContact(index: Int): Result<Unit>
-    suspend fun moveEmergencyContactUp(index: Int): Result<Unit>
-    suspend fun caregivers(): Result<List<Caregiver>>
-    suspend fun revokeCaregiver(index: Int): Result<Unit>
-    suspend fun setPermission(index: Int, permission: CarePermission): Result<Unit>
-    suspend fun inviteCaregiver(permission: CarePermission): Result<InviteCode>
+    /** The contact gets a text saying that they are one. */
+    suspend fun addContact(contact: EmergencyContact): Result<EmergencyContact>
+    suspend fun updateContact(before: EmergencyContact, after: EmergencyContact): Result<EmergencyContact>
+    suspend fun removeContact(id: String): Result<Unit>
+    /** [ids]: every contact, in the new order. */
+    suspend fun orderContacts(ids: List<String>): Result<List<EmergencyContact>>
+    /** Who sees the patient's data now. */
+    suspend fun team(): Result<CareTeam>
+    suspend fun setPermission(caregiverId: String, permission: CarePermission): Result<Unit>
+    suspend fun revokeCaregiver(caregiverId: String, reason: String? = null): Result<Unit>
+    suspend fun endFollowUp(clinicianId: String): Result<Unit>
+    /** The codes nobody used yet. */
+    suspend fun invites(): Result<List<CareInvite>>
+    /** [permission] and [relation] are only for a caregiver. */
+    suspend fun invite(kind: InviteKind, permission: CarePermission?, relation: String): Result<CareInvite>
+    suspend fun cancelInvite(id: String): Result<Unit>
     suspend fun subscription(): Result<Subscription>
+    suspend fun redeemCompanyCode(code: String): Result<Subscription>
 }
 
 interface CaregiverRepository {
     suspend fun followed(): Result<List<FollowedPerson>>
-    suspend fun alertsFor(person: FollowedPerson): Result<List<AlertItem>>
+    /** The last 24 hours of one person, with what they share. */
+    suspend fun day(personId: String): Result<FollowedDay>
+    /** The alerts of everyone followed, newest first: the ones of the last days, and every one still to see. */
+    suspend fun alerts(): Result<List<FollowedAlert>>
+    /** What nobody confirmed yet about one person, however old, newest first. */
+    suspend fun pendingOf(personId: String): Result<List<Alert>>
+    /** Stops following. Only a new invite undoes it. */
+    suspend fun leave(person: FollowedPerson): Result<Unit>
     suspend fun threads(): Result<List<Thread>>
-    /** Starts to follow the person who sent [code]. */
-    suspend fun join(code: String): Result<Unit>
 }
 
 interface ProfessionalRepository {
     suspend fun patients(): Result<List<PatientSummary>>
-    suspend fun file(patient: PatientSummary, from: LocalDate, to: LocalDate): Result<PatientFile>
-    suspend fun readings(patient: PatientSummary, from: Instant, to: Instant): Result<List<GlucoseReading>>
-    suspend fun diary(patient: PatientSummary, date: LocalDate): Result<DiaryDay>
-    suspend fun alerts(patient: PatientSummary): Result<List<AlertItem>>
+    suspend fun file(patientId: String, from: LocalDate, to: LocalDate): Result<PatientFile>
+    /** The last 24 hours. */
+    suspend fun lastDay(patientId: String): Result<DayChart>
+    suspend fun diary(patientId: String, date: LocalDate): Result<DiaryDay>
+    suspend fun alerts(patientId: String): Result<List<AlertItem>>
     /** The appointments of one day, by hour. */
     suspend fun agenda(date: LocalDate): Result<List<AgendaEntry>>
     /** The patient is told in the conversation, in both cases. */
@@ -222,7 +253,7 @@ interface ProfessionalRepository {
     suspend fun setAvailability(availability: Availability): Result<Unit>
     suspend fun threads(): Result<List<Thread>>
     /** The conversation with one patient, for "Mensagem" on the patient's page. */
-    suspend fun threadFor(patient: PatientSummary): Result<String>
+    suspend fun threadFor(patientId: String): Result<String>
 }
 
 interface PushRepository {

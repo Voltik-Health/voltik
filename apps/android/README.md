@@ -7,9 +7,9 @@ Kotlin + Jetpack Compose (Material 3).
 
 | Profile | Bottom bar | Inner screens |
 |---|---|---|
-| Patient | Início · Diário · Histórico · Médico · Iris | Perfil (dados pessoais, intervalo alvo, contactos de emergência, cuidadores, dispositivos, subscrição), adicionar refeição, insulina, atividade, relatório, marcar consulta, mensagens, teleconsulta, alerta de risco |
-| Caregiver | Acompanhados · Alertas · Mensagens · Perfil | Ficha de cada pessoa acompanhada |
-| Health professional | Pacientes · Consultas · Mensagens · Perfil | Ficha do paciente (período, relatório técnico da Iris, diário, alertas), teleconsulta |
+| Patient | Início · Diário · Histórico · Médico · Iris | Perfil (dados pessoais, intervalo alvo, contactos de emergência, quem vê os meus dados, dispositivos, subscrição), adicionar refeição, insulina, atividade, relatório, marcar consulta, mensagens, teleconsulta, alerta de risco |
+| Caregiver | Família · Alertas · Perfil (and Mensagens in the example data) | Página de cada pessoa acompanhada, alertas por pessoa, acompanhar alguém com um código |
+| Health professional | Doentes · Consultas · Mensagens · Perfil | Ficha do doente (período, relatório técnico da Iris, diário, alertas), juntar doente com um código, teleconsulta |
 
 The app is for patients, caregivers and health professionals. Company managers and
 administrators use the web portal (`apps/web`), not the app.
@@ -22,8 +22,9 @@ is more than 10 minutes old. The chip under it says the same in words. Under the
 forecast, **Últimas 3 h / Últimas 24 h** switches the chart between the prototype's
 3-hour view (with the 30-minute forecast) and the whole day.
 
-Sign-in and "Criar conta" use the same profiles, codes, professional details and texts
-as the website's `/entrar` and `/registar` (`apps/web/src/pages/AuthPage.tsx`).
+Sign-in and "Criar conta" use the same profiles and codes as the website's `/entrar` and
+`/registar` (`apps/web/src/pages/AuthPage.tsx`). A health professional's licence is the
+exception: the app does not ask for it, it goes to the team by email (see "Profiles").
 
 ## Requirements
 
@@ -77,21 +78,64 @@ as in the prototype. The production app does not have this option
 
 ## What comes from the API
 
-Signed in with Google, the patient screens use the API (`api/openapi.yaml`, with the
-DVT-79 health data endpoints): account and patient profile (and `PATCH` of the target
-range), readings, stats, alerts and acknowledgement, devices, meals and food search,
-insulin, activities, reports and their PDF, and the 30-minute forecast (DVT-81,
-`GET /v1/me/predictions/latest`). What the API does not have yet shows
-**Disponível em breve** instead of made-up data: the Iris chat, teleconsultations and messages, emergency contacts, caregivers, subscription,
-and the caregiver and professional profiles (the app says they come later).
+Signed in, the app uses the API (`api/openapi.yaml`):
+
+- **Patient:** account and patient profile, readings, stats, alerts and acknowledgement,
+  devices, meals and food search, insulin, activities, reports and their PDF, the 30-minute
+  forecast, who sees their data (invite, change, take away), emergency contacts, and the plan
+  and company code.
+- **Caregiver:** the people they follow, the page of each one as far as the level allows
+  (`alerts_only`, `alerts_and_values`, `full_access`), and the alerts of all of them.
+- **Health professional:** their patients with filters and search, and each one's clinical
+  record: the last 24 hours, the days they choose (14 by default), diary, alerts and reports.
+
+What the API does not have yet shows **Disponível em breve** instead of made-up data: the
+Iris chat, teleconsultations, messages and the professional's agenda.
 
 The screens do not call the API themselves. Each one asks a repository
 (`data/repo/Repositories.kt`), and `RemoteRepositories.kt` decides where the data comes
 from. Where an endpoint does not exist yet, the remote repository answers "not found"
 (`notYet()`) and the screen shows **Disponível em breve**. When the endpoint arrives
-(DVT-84 Iris, DVT-87 assignments and invite codes, DVT-88 caregivers,
-DVT-89 teleconsultations and messages), only that repository function changes: the
-screens and the example data stay as they are.
+(DVT-84 Iris, DVT-89 teleconsultations and messages), only that repository function
+changes: the screens and the example data stay as they are. About someone else, a 404 means
+there is no access (any more): their data leaves the screen.
+
+## Profiles
+
+`GET /v1/me` says which profiles the account has. They come from the data, not from a choice:
+`patient` once there is a patient profile, `caregiver` while the account follows someone, and
+`health_professional` once the Voltik team activated it.
+
+- **One profile** opens by itself. **Several** are asked for at sign-in (SRS UC007), and the
+  answer is kept on the phone; Perfil → "Mudar de perfil" changes it. A profile that is gone
+  gives way to the next one.
+- **None** (a new account): the person says how they will use the app. Their own values create
+  the patient profile; following someone asks for the code; a health professional is told to
+  send their licence by email, and "Verificar se já está ativo" asks the API again. To make one
+  on staging, see [`database/README.md`](../../database/README.md#a-health-professionals-account).
+- **A code** typed in "Criar conta" is used once, after signing in: the invitation
+  (`POST /v1/care-invites/accept`) or the company's (`POST /v1/me/license`). An invitation
+  whose answer got lost answers `invite_not_found` to the next try, so before saying that a
+  code is wrong the app asks `GET /v1/me` whether it brought a profile.
+- **An alert** opens the person it is about, whatever profile was open (`patient_id` in the
+  push), also when a code used on another phone brought that profile: the app asks
+  `GET /v1/me` again before giving up. The person's own alerts show over every profile, and
+  over someone else's values they say "Este alerta é sobre si".
+- **Whose alerts this phone gets:** its push token goes to the API as soon as `GET /v1/me`
+  answers, also without a profile. Until then the alerts of the account before still arrive.
+- **Refreshing:** the lists and the professional's page of a patient every 5 minutes, the
+  caregiver's page of one person every minute (that person only, never everyone), only while
+  in front; and all of them after a push.
+- **When a request fails:** without network or server the last answer stays, with the hour it
+  came, and the screen no longer says that there are no alerts; it does not say it from an
+  answer older than 10 minutes either. When the access ends, the data goes away and does not
+  come back, whatever fails next (`rememberLoad(keepLast = …)` in `ui/kit/States.kt`).
+- **Alerts still to confirm** are asked for apart (`ack_status=pending`), all of them however
+  old, because the API counts them all.
+- **A PDF of someone else's report** comes only from the API, which checks the access and
+  writes down the export. The person's own can also be made on the phone.
+- **Emergency contacts** typed before they were kept in the account stay on the phone until the
+  person sends them, because the API texts each new contact.
 
 ## Google sign-in
 
@@ -152,9 +196,12 @@ avisos**. Health details are hidden on the lock screen.
   incomodar" lets through by default. The profile explains why and opens the
   system screen to grant Do Not Disturb access; once granted, the critical
   channel also bypasses stricter Do Not Disturb settings.
-- Every alert notification has **Confirmar**: it acknowledges the alert
+- Every alert notification has **Já vi**: it acknowledges the alert
   (`POST /v1/me/alerts/{id}/acknowledge`) through WorkManager, which waits for a
   network, so the SMS escalation to caregivers stops without opening the app.
+- A caregiver gets the alerts of the people they follow, and tapping one opens that person.
+  In Perfil they choose, for each person, whether the app warns about the risk of a low; a very
+  low or very high glucose always rings.
 - On **sign-out** and **account deletion** the app tells the API to drop the
   push token and deletes the FCM token, and pushes that still arrive with no one
   signed in are dropped. When a session only **expires**, alerts keep arriving:
@@ -223,12 +270,15 @@ person reads it again with "Ler medições"; nothing connects in the background.
 - If the meter's own app also writes to Health Connect and "Glicemia" is on there, the same
   reading arrives twice, with two different keys.
 
-## Differences from the SRS and the DVT-82 ticket
+## Differences from the SRS and the tickets
 
 | In the SRS or the ticket | In the app |
 |---|---|
+| UC055 and UC059: the invitation also has a QR code to read | Not done: the code is shown, shared as text and typed |
+| DVT-88: the clinician's page of a patient has what the caregiver's has | No forecast and no heart rate: the API's clinical record has neither |
+| The prototype: a button to call the person | Only in the example data: the API gives no phone number |
 | UC089 (A1): an activity that overlaps another gives a warning and a question | Not done: both are kept |
-| The caregiver sees the heart rate, and the activity shows on the web portal ("Done when") | Waits for DVT-88 and DVT-83 |
+| DVT-82: the activity shows on the web portal ("Done when") | Waits for DVT-83 |
 | The meter's readings belong to a `glucometer` device | The meter is registered, but its readings go without `device_id`: the contract only takes it for `cgm_sensor` |
 | UC090: the Health Connect session is the key of the activity | Done, but a session edited or deleted in Health Connect does not change in Voltik |
 | UC087: the heart rate comes from the watch | An app that does not say which device it used counts too, registered as a watch |
@@ -255,7 +305,7 @@ app/src/main/java/com/voltikhealth/app/
     │                and LoadViewModel: every screen loads through a ViewModel, so the
     │                data survives rotation and the load is cancelled when the screen goes
     ├── root/        RootViewModel (session → screen), AppShell (bottom bar per profile, routes)
-    ├── auth/        splash, sign-in, create account, onboarding with consents
+    ├── auth/        splash, sign-in, create account, choice of profile, onboarding with consents
     ├── patient/     Início, Diário, Histórico, Médico, Iris, Perfil and their inner screens
     ├── caregiver/ pro/   the caregiver and health professional profiles
     └── common/      alert sheet, teleconsultation, conversations, profile card
@@ -276,9 +326,9 @@ app/src/main/java/com/voltikhealth/app/
 ## Not done yet
 
 - The API parts listed in "What comes from the API" as coming soon.
-- Sign-in with Microsoft, Apple and Facebook: the buttons are there (as on the website) and
-  say they are not available yet; Google works. The company code, the caregiver's invite
-  code and the professional's licence details of "Criar conta" are not sent yet (DVT-87).
+- Sign-in with Apple and Facebook: the buttons are there (as on the website) and say they are
+  not available yet; Google and Microsoft work.
+- An account that has no profile yet can sign out but not delete itself: that is in Perfil.
 - The glucose meter was tested with a simulated one, not yet with a physical meter.
 - Health Connect in production needs Google Play's health apps declaration and a public
   privacy policy that covers this data.

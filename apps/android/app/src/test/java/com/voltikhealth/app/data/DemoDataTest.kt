@@ -120,13 +120,14 @@ class DemoDataTest {
     @Test fun `every number of a patient comes from the same readings`() {
         val from = today.minusDays(14); val to = today.minusDays(1)
         data.patients.forEach { p ->
-            val f = data.file(p, from, to)
-            val r = data.patientRange(p.index, data.start(from), data.start(today))
-            assertEquals(p.name, 100, f.below + f.within + f.above)
-            assertEquals(p.name, r.count { it.valueMgDl in 70..180 } * 100.0 / r.size, f.within.toDouble(), 1.0)
-            assertEquals("${p.name}, the list says the same as the file", f.stats.timeInRangePct, p.timeInRangePct)
-            assertEquals(p.name, f.stats.lowEpisodes, p.lows)
-            assertTrue(p.name, f.stats.veryLowPct!! <= f.below && f.stats.veryHighPct!! <= f.above)
+            val f = data.file(data.indexOf(p.id), from, to)
+            val s = f.stats!!
+            val r = data.patientRange(data.indexOf(p.id), data.start(from), data.start(today))
+            assertEquals(p.name, 100, s.belowPct!! + s.timeInRangePct + s.abovePct!!)
+            assertEquals(p.name, r.count { it.valueMgDl in 70..180 } * 100.0 / r.size, s.timeInRangePct.toDouble(), 1.0)
+            assertEquals("${p.name}, the list says the same as the file", s.timeInRangePct, p.timeInRangePct)
+            assertEquals(p.name, s.lowEpisodes, p.lows)
+            assertTrue(p.name, s.veryLowPct!! <= s.belowPct!! && s.veryHighPct!! <= s.abovePct!!)
             assertEquals(p.name, 25, f.typicalDay.size)
         }
     }
@@ -189,11 +190,21 @@ class DemoDataTest {
 
     @Test fun `emergency contacts and caregivers can change`() = runTest {
         val repos = demoRepositories(data)
-        repos.circle.addEmergencyContact(EmergencyContact("Rita", "Vizinho/a", "+351 910 000 000"))
-        repos.circle.moveEmergencyContactUp(2)
+        val (ines, pedro) = repos.circle.emergencyContacts().getOrThrow()
+        val rita = repos.circle.addContact(EmergencyContact("Rita", "Vizinho/a", "+351910000000")).getOrThrow()
+        repos.circle.orderContacts(listOf(ines, rita, pedro).map { it.id!! }).getOrThrow()
         assertEquals("Rita", repos.circle.emergencyContacts().getOrThrow()[1].name)
-        repos.circle.revokeCaregiver(1)
-        assertEquals(listOf("Inês Sousa"), repos.circle.caregivers().getOrThrow().map { it.name })
+        repos.circle.revokeCaregiver("l2").getOrThrow()
+        assertEquals(listOf("Inês Sousa"), repos.circle.team().getOrThrow().caregivers.map { it.name })
+    }
+
+    /** Seven months after July is February, which has no 30th. */
+    @Test fun `the company plan has a last day in every month`() {
+        (1..12).forEach { month ->
+            val day = LocalDate.of(2026, month, 15)
+            val ends = DemoData(java.time.Clock.fixed(day.atTime(12, 0).toInstant(java.time.ZoneOffset.UTC), java.time.ZoneId.of("Europe/Lisbon"))).subscription.endsOn!!
+            assertEquals("$day", java.time.YearMonth.from(day).plusMonths(7).atEndOfMonth(), ends)
+        }
     }
 
     @Test fun `reports have plain and clinical words`() {
