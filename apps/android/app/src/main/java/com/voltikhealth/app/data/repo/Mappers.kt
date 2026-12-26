@@ -314,6 +314,6 @@ internal fun ClinicalReportDto.toReport(own: Boolean = true): Report {
         ),
         lowCoverage = lowCoverage,
         from = LocalDate.parse(startDate), to = LocalDate.parse(endDate),
-        irisMissing = irisSummary == null,
+        irisMissing = own && irisSummary == null, // only the patient can ask for it
     )
 }

@@ -52,6 +52,10 @@ type History struct {
 // calls the AI model.
 const MaxSummariesPerHour = 20
 
+// summaryTimeout is under the 20 seconds that the apps wait: a clinician whose
+// app gave up would create the same report again.
+const summaryTimeout = 18 * time.Second
+
 func NewHistory(store HistoryStore, ai AI, notifier Notifier, files *Files, log *slog.Logger) *History {
 	return &History{store: store, ai: ai, notifier: notifier, files: files,
 		limiter: NewHourlyLimiter(MaxSummariesPerHour), log: log, now: time.Now}
@@ -187,9 +191,7 @@ func (h *History) SummarizeReport(ctx context.Context, a domain.Account, id uuid
 	if s.ReadingsCount == 0 {
 		return domain.Report{}, domain.ErrNoReadings
 	}
-	short, cancel := context.WithTimeout(ctx, 18*time.Second) // the apps wait 20 seconds
-	defer cancel()
-	summary, impact := h.summary(short, s, domain.Profile(points, card.Thresholds), r.EndDate.Sub(r.StartDate)/(24*time.Hour)+1)
+	summary, impact := h.summary(ctx, s, domain.Profile(points, card.Thresholds), r.EndDate.Sub(r.StartDate)/(24*time.Hour)+1)
 	if summary == nil {
 		return domain.Report{}, domain.ErrServiceUnavailable
 	}
@@ -248,7 +250,7 @@ func (h *History) summary(ctx context.Context, s domain.Stats, profile []domain.
 		fmt.Fprintf(&b, "- %s: média nos dias úteis %s, no fim de semana %s; tempo no alvo nos dias úteis %s\n",
 			p.Block, mgdl(p.WeekdayMean), mgdl(p.WeekendMean), percent(p.WeekdayTIR))
 	}
-	ctx, cancel := context.WithTimeout(ctx, 25*time.Second)
+	ctx, cancel := context.WithTimeout(ctx, summaryTimeout)
 	defer cancel()
 	var out struct {
 		Summary    string `json:"summary"`
