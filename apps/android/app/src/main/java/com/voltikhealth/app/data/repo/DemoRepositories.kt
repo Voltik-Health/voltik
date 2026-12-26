@@ -16,6 +16,7 @@ import com.voltikhealth.app.domain.SeriesPoint
 import com.voltikhealth.app.domain.relationName
 import com.voltikhealth.app.domain.heldPrick
 import com.voltikhealth.app.domain.classify
+import com.voltikhealth.app.domain.forSearch
 import com.voltikhealth.app.domain.dayPartsOf
 import com.voltikhealth.app.domain.gmi
 import com.voltikhealth.app.domain.variationPct
@@ -664,7 +665,7 @@ class DemoData(val clock: Clock = Clock.systemDefaultZone()) {
     }
     fun cancelInvite(id: String) = inviteList.removeAll { it.id == id }
 
-    val subscription: Subscription get() = Subscription(tr("Plano da empresa", "Company plan"), "Metalúrgica do Vale", true, PlanSource.Company, today.plusMonths(7).withDayOfMonth(30))
+    val subscription: Subscription get() = Subscription(tr("Plano da empresa", "Company plan"), "Metalúrgica do Vale", true, PlanSource.Company, today.plusMonths(7).with(TemporalAdjusters.lastDayOfMonth()))
 
     val shared = mutableListOf(
         ShareToggle(ShareKind.HeartRate, true),
@@ -808,6 +809,8 @@ class DemoData(val clock: Clock = Clock.systemDefaultZone()) {
             val type = when (a.level) { AlertLevel.Risk -> "critical_low"; AlertLevel.Warn -> "predicted_low"; AlertLevel.Plain -> "sensor_disconnected" }
             Alert("${p.id}-$i", type, if (a.level == AlertLevel.Risk) AlertSeverity.Critical else AlertSeverity.Warning, a.title, a.detail, null, a.at!!, pending = false)
         }
+
+    fun pendingOf(id: String): List<Alert> = followed.filter { it.id == id }.flatMap { alertsOf(it) }.filter { it.pending }
 
     fun everyAlert(): List<FollowedAlert> = followed.flatMap { p -> alertsOf(p).map { FollowedAlert(p.id, p.shortName, it) } }.sortedByDescending { it.alert.triggeredAt }
 
@@ -1194,6 +1197,7 @@ fun demoRepositories(data: DemoData = DemoData()): Repositories {
             override suspend fun followed() = Result.success(data.followed)
             override suspend fun day(personId: String): Result<FollowedDay> = data.followedDay(personId)?.let { Result.success(it) } ?: Result.failure(AppError.NoAccess)
             override suspend fun alerts() = Result.success(data.everyAlert())
+            override suspend fun pendingOf(personId: String) = Result.success(data.pendingOf(personId))
             override suspend fun leave(person: FollowedPerson) = Result.success(data.leave(person.id))
             override suspend fun threads() = Result.success(listOf(data.thread("avo"), data.thread("pai"), data.thread("eqavo")))
         },
@@ -1221,7 +1225,7 @@ fun demoRepositories(data: DemoData = DemoData()): Repositories {
 
 /** Every word of [query] starts a word of [name], without minding accents or the plural. */
 internal fun matches(name: String, query: String): Boolean {
-    fun words(s: String) = java.text.Normalizer.normalize(s.lowercase(), java.text.Normalizer.Form.NFD).replace(Regex("\\p{M}"), "").split(Regex("[^a-z0-9]+")).filter { it.isNotEmpty() }
+    fun words(s: String) = forSearch(s).split(Regex("[^a-z0-9]+")).filter { it.isNotEmpty() }
     val own = words(name)
     return words(query).all { q -> own.any { it.startsWith(if (q.length > 3) q.removeSuffix("s") else q) } }
 }

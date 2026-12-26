@@ -275,20 +275,27 @@ fun Chip(text: String?, kind: ChipKind, modifier: Modifier = Modifier, icon: Ima
     }
 }
 
+/** What tells a status apart without its colour. */
+fun statusIcon(status: GlucoseStatus): ImageVector = when (status) {
+    GlucoseStatus.InRange -> VoltikIcons.Check
+    GlucoseStatus.High -> VoltikIcons.ArrowUp
+    GlucoseStatus.Low -> VoltikIcons.ArrowDown
+    GlucoseStatus.CriticalHigh, GlucoseStatus.CriticalLow -> VoltikIcons.Warn
+    GlucoseStatus.Stale -> VoltikIcons.Wifioff
+}
+
 /** The status of a glucose value, always with colour, icon and words (accessibility.md). */
 @Composable
 fun StatusChip(status: GlucoseStatus, modifier: Modifier = Modifier, minutesAgo: Long? = null) {
-    when (status) {
-        GlucoseStatus.InRange -> Chip(stringResource(R.string.status_ok), ChipKind.Ok, modifier, icon = VoltikIcons.Check)
-        GlucoseStatus.High -> Chip(stringResource(R.string.status_high), ChipKind.Warn, modifier, icon = VoltikIcons.ArrowUp)
-        GlucoseStatus.CriticalHigh -> Chip(stringResource(R.string.status_very_high), ChipKind.Risk, modifier, icon = VoltikIcons.Warn)
-        GlucoseStatus.Low -> Chip(stringResource(R.string.status_low), ChipKind.Risk, modifier, icon = VoltikIcons.ArrowDown)
-        GlucoseStatus.CriticalLow -> Chip(stringResource(R.string.status_very_low), ChipKind.Risk, modifier, icon = VoltikIcons.Warn)
-        GlucoseStatus.Stale -> Chip(
-            if (minutesAgo != null) stringResource(R.string.status_stale_ago, minutesAgo.toInt()) else stringResource(R.string.status_stale),
-            ChipKind.Plain, modifier, icon = VoltikIcons.Wifioff,
-        )
+    val (text, kind) = when (status) {
+        GlucoseStatus.InRange -> stringResource(R.string.status_ok) to ChipKind.Ok
+        GlucoseStatus.High -> stringResource(R.string.status_high) to ChipKind.Warn
+        GlucoseStatus.CriticalHigh -> stringResource(R.string.status_very_high) to ChipKind.Risk
+        GlucoseStatus.Low -> stringResource(R.string.status_low) to ChipKind.Risk
+        GlucoseStatus.CriticalLow -> stringResource(R.string.status_very_low) to ChipKind.Risk
+        GlucoseStatus.Stale -> (if (minutesAgo != null) stringResource(R.string.status_stale_ago, minutesAgo.toInt()) else stringResource(R.string.status_stale)) to ChipKind.Plain
     }
+    Chip(text, kind, modifier, icon = statusIcon(status))
 }
 
 /** .tag: "Planeado", "Ativo". */

@@ -51,8 +51,13 @@ fun spacedCode(code: String): String = if (code.any { !it.isLetterOrDigit() }) c
 /** Where the plan comes from. */
 enum class PlanSource { Free, Company, Subscription }
 
-/** [sponsor]: the company whose code was used. [endsOn]: when the company's contract or the subscription ends. */
-data class Subscription(val planName: String, val sponsor: String?, val active: Boolean, val source: PlanSource = PlanSource.Company, val endsOn: LocalDate? = null)
+/**
+ * The plan in force. [sponsor]: the company whose code was used, and [sponsorActive]: whether its
+ * licence counts now, also when the plan is another one. [endsOn]: when the contract or the subscription ends.
+ */
+data class Subscription(
+    val planName: String, val sponsor: String?, val active: Boolean, val source: PlanSource = PlanSource.Company, val endsOn: LocalDate? = null, val sponsorActive: Boolean = false,
+)
 
 // ---------- values of someone else ----------
 

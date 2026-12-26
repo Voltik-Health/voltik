@@ -42,6 +42,9 @@ suspend fun <T> apiCall(block: suspend () -> T): Result<T> = try {
     Result.failure(AppError.Server)
 }
 
+/** The API says the same of a code that is wrong and of one already used, maybe by this phone in a try whose answer got lost. */
+val Throwable.codeNotFound: Boolean get() = this is AppError.Rejected && code == "invite_not_found"
+
 /** The 404s that answer a code the person typed, and not "the server does not have this". */
 private val WRONG_CODES = setOf("invite_not_found", "code_not_found")
 

@@ -198,6 +198,15 @@ class DemoDataTest {
         assertEquals(listOf("Inês Sousa"), repos.circle.team().getOrThrow().caregivers.map { it.name })
     }
 
+    /** Seven months after July is February, which has no 30th. */
+    @Test fun `the company plan has a last day in every month`() {
+        (1..12).forEach { month ->
+            val day = LocalDate.of(2026, month, 15)
+            val ends = DemoData(java.time.Clock.fixed(day.atTime(12, 0).toInstant(java.time.ZoneOffset.UTC), java.time.ZoneId.of("Europe/Lisbon"))).subscription.endsOn!!
+            assertEquals("$day", java.time.YearMonth.from(day).plusMonths(7).atEndOfMonth(), ends)
+        }
+    }
+
     @Test fun `reports have plain and clinical words`() {
         val r = data.reports.first()
         assertTrue(r.title.startsWith("Semana de"))

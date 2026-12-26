@@ -4,6 +4,7 @@ import android.app.Application
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.layout.Box
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -13,6 +14,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -49,6 +51,8 @@ import com.voltikhealth.app.ui.root.RootActions
 import com.voltikhealth.app.ui.root.SignupChoice
 import com.voltikhealth.app.ui.root.SimpleProfileRoute
 import com.voltikhealth.app.ui.theme.ThemeMode
+import com.voltikhealth.app.ui.theme.VoltikTheme
+import kotlinx.coroutines.CompletableDeferred
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -80,16 +84,22 @@ class ProfilesTest : PeopleShots() {
 
     // ---------- the first choice ----------
 
+    private val wrong = Result.failure<JoinedPatient>(AppError.Rejected(404, "invite_not_found"))
+
     private fun choose(
         user: User = newcomer, start: SignupChoice? = null, lost: Boolean = false, fontScale: Float = 1f, theme: ThemeMode = ThemeMode.Light,
         code: suspend (String) -> Result<JoinedPatient> = { Result.success(maria) }, check: suspend () -> Result<Boolean> = { Result.success(false) },
     ) {
-        set(theme, fontScale) {
-            ToastHost(remember { Toaster() }, 32.dp) {
-                ChooseProfileScreen(user, start, lost, { sent += "patient" }, { sent += "code $it"; code(it) }, { sent += "check"; check() }, { sent += "sign out" })
-            }
-        }
+        set(theme, fontScale) { Choose(user, start, lost, code, check) }
         compose.waitForIdle()
+    }
+
+    @Composable
+    private fun Choose(
+        user: User = newcomer, start: SignupChoice? = null, lost: Boolean = false,
+        code: suspend (String) -> Result<JoinedPatient>, check: suspend () -> Result<Boolean> = { Result.success(false) },
+    ) = ToastHost(remember { Toaster() }, 32.dp) {
+        ChooseProfileScreen(user, start, lost, { sent += "patient" }, { sent += "code $it"; code(it) }, { sent += "check"; check() }, { sent += "sign out" })
     }
 
     @Test fun `an account with nothing yet says what it is for`() {
@@ -105,7 +115,7 @@ class ProfilesTest : PeopleShots() {
     }
 
     @Test fun `a caregiver types the code, and going on accepts the terms`() {
-        val answers = ArrayDeque(listOf(Result.failure(AppError.Rejected(404, "invite_not_found")), Result.failure(AppError.Offline), Result.success(maria)))
+        val answers = ArrayDeque(listOf(wrong, Result.failure(AppError.Offline), Result.success(maria)))
         choose(code = { answers.removeFirst() })
         tap("Cuido de alguém")
         shows("Ao continuar, aceita os termos e a política de privacidade:", "Termos", "Política de privacidade")
@@ -119,18 +129,60 @@ class ProfilesTest : PeopleShots() {
         waitFor("Sem internet.")
         tap("Continuar")
         waitFor("Já está a acompanhar Maria Sousa")
-        assertEquals(List(3) { "code K7MQ2XRP" }, sent)
+        assertEquals("only a code that is not found may have worked before", listOf("code K7MQ2XRP", "check", "code K7MQ2XRP", "code K7MQ2XRP"), sent)
     }
 
     @Test fun `a code typed in Criar conta is used by itself, once`() {
-        choose(start = SignupChoice(Role.Caregiver, "K7MQ 2XRP"), code = { Result.failure(AppError.Rejected(404, "invite_not_found")) })
+        choose(start = SignupChoice(Role.Caregiver, "K7MQ 2XRP"), code = { wrong })
         waitFor("Este código não funciona.")
-        assertEquals(listOf("code K7MQ 2XRP"), sent)
+        assertEquals(listOf("code K7MQ 2XRP", "check"), sent)
         // Trying again is for the person to do, also after a look at the other answers.
         tap("Tenho diabetes")
         tap("Cuido de alguém")
-        assertEquals(1, sent.size)
+        assertEquals(2, sent.size)
         compose.onNodeWithText("Continuar").assertIsEnabled()
+    }
+
+    /** The API accepted it and the answer got lost: the next try says that there is no such code. */
+    @Test fun `a code that had already worked is never called wrong`() {
+        val checks = ArrayDeque(listOf(Result.failure(AppError.Offline), Result.success(true)))
+        choose(start = SignupChoice(Role.Caregiver), code = { wrong }, check = { checks.removeFirst() })
+        type("Escreva o código que a pessoa lhe enviou", "k7mq2xrp")
+        tap("Continuar")
+        waitFor("Sem internet.")
+        hides("Este código não funciona.")
+        tap("Continuar")
+        compose.waitUntil(5_000) { sent.size == 4 }
+        compose.waitForIdle()
+        assertEquals("then the profile it brought opens", listOf("code K7MQ2XRP", "check", "code K7MQ2XRP", "check"), sent)
+        hides("Este código não funciona.", "Sem internet.")
+    }
+
+    @Test fun `turning the phone while the code is on its way does not lose the answer`() {
+        val answer = CompletableDeferred<Result<JoinedPatient>>()
+        val tester = StateRestorationTester(compose)
+        tester.setContent { VoltikTheme(ThemeMode.Light) { Choose(start = SignupChoice(Role.Caregiver, "K7MQ 2XRP"), code = { answer.await() }) } }
+        compose.waitForIdle()
+        tester.emulateSavedInstanceStateRestore()
+        compose.waitForIdle()
+        answer.complete(Result.success(maria))
+        waitFor("Já está a acompanhar Maria Sousa")
+        assertEquals("a code works once, so it is sent once", listOf("code K7MQ 2XRP"), sent)
+        hides("Este código não funciona.")
+    }
+
+    @Test fun `what went wrong is not there when they come back to this page later`() {
+        var here by mutableStateOf(true)
+        set { if (here) Choose(start = SignupChoice(Role.Caregiver), code = { wrong }) }
+        type("Escreva o código que a pessoa lhe enviou", "k7mq2xrp")
+        tap("Continuar")
+        waitFor("Este código não funciona.")
+        here = false
+        compose.waitForIdle()
+        here = true
+        compose.waitForIdle()
+        shows("Escreva o código que a pessoa lhe enviou")
+        hides("Este código não funciona.")
     }
 
     @Test fun `a health professional writes to the team, and asks whether it is active`() {

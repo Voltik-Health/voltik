@@ -67,6 +67,7 @@ import com.voltikhealth.app.domain.heldPrick
 import com.voltikhealth.app.domain.initialsOf
 import com.voltikhealth.app.domain.mostUrgent
 import com.voltikhealth.app.domain.statusOf
+import com.voltikhealth.app.ui.common.ForecastLine
 import com.voltikhealth.app.ui.common.LastHoursCard
 import com.voltikhealth.app.ui.common.NotificationsOffNote
 import com.voltikhealth.app.ui.common.firstName
@@ -562,10 +563,7 @@ private fun RecentCard(recent: List<GlucoseReading>, diary: DiaryDay?, yesterday
         action = { VButton(s(R.string.home_see_day), { env.requests.historyDay = env.today; env.tab(HistoryRoute) }, variant = BtnVariant.Ghost, small = true) },
     ) { wholeDay ->
         Muted(s(R.string.home_range, glucoseNumber(t.targetMin), glucoseText(t.targetMax)), Modifier.padding(top = 8.dp))
-        if (prediction != null && showForecast && !wholeDay) {
-            val target = prediction.targetAt ?: now.plus(Duration.ofMinutes(prediction.minutesAhead.toLong()))
-            Muted(s(R.string.home_forecast_line, glucoseNumber(prediction.valueMgDl), timeOf(target)), Modifier.padding(top = 4.dp))
-        }
+        if (prediction != null && showForecast && !wholeDay) ForecastLine(prediction, now, Modifier.padding(top = 4.dp))
     }
 }
 

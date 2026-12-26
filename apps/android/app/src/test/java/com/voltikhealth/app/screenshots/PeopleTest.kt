@@ -1,11 +1,24 @@
 package com.voltikhealth.app.screenshots
 
+import android.app.Application
+import android.content.Intent
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.Surface
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasAnyDescendant
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isRoot
+import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onLast
@@ -13,9 +26,12 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.test.performTouchInput
+import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.github.takahirom.roborazzi.captureRoboImage
 import com.voltikhealth.app.FIXED_CLOCK
+import com.voltikhealth.app.LISBON
 import com.voltikhealth.app.NOW
 import com.voltikhealth.app.data.api.AppError
 import com.voltikhealth.app.data.repo.AccountRepository
@@ -29,6 +45,8 @@ import com.voltikhealth.app.data.repo.Repositories
 import com.voltikhealth.app.data.repo.demoRepositories
 import com.voltikhealth.app.data.session.SessionMode
 import com.voltikhealth.app.domain.Alert
+import com.voltikhealth.app.domain.AlertItem
+import com.voltikhealth.app.domain.AlertLevel
 import com.voltikhealth.app.domain.AlertSeverity
 import com.voltikhealth.app.domain.CarePermission
 import com.voltikhealth.app.domain.EmergencyContact
@@ -41,7 +59,9 @@ import com.voltikhealth.app.domain.JoinedPatient
 import com.voltikhealth.app.domain.LastValue
 import com.voltikhealth.app.domain.PatientSummary
 import com.voltikhealth.app.domain.PlanSource
+import com.voltikhealth.app.domain.Prediction
 import com.voltikhealth.app.domain.ProfileType
+import com.voltikhealth.app.domain.Report
 import com.voltikhealth.app.domain.Role
 import com.voltikhealth.app.domain.SavedContact
 import com.voltikhealth.app.domain.Subscription
@@ -55,16 +75,24 @@ import com.voltikhealth.app.ui.root.FollowedPersonRoute
 import com.voltikhealth.app.ui.root.JoinRoute
 import com.voltikhealth.app.ui.root.NewReportRoute
 import com.voltikhealth.app.ui.root.PatientFileRoute
+import com.voltikhealth.app.ui.root.ReportRoute
 import com.voltikhealth.app.ui.root.RootActions
 import com.voltikhealth.app.ui.root.RootState
 import com.voltikhealth.app.ui.root.SubscriptionRoute
 import com.voltikhealth.app.ui.theme.ThemeMode
+import com.voltikhealth.app.ui.theme.VoltikTheme
+import java.time.Clock
 import java.time.Duration
+import java.time.Instant
 import java.time.LocalDate
+import java.time.ZoneId
+import kotlinx.coroutines.CompletableDeferred
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
@@ -82,12 +110,26 @@ abstract class PeopleShots : ShotsBase() {
     /** The app as [role]. [also]: the other profiles of the account; with the patient's, their own values and alerts are there too. */
     protected fun open(
         role: Role, start: Any?, online: Boolean = true, fontScale: Float = 1f, theme: ThemeMode = ThemeMode.Light,
-        also: Set<Role> = emptySet(), root: RootActions = NoRoot, alerts: Boolean = false, change: (Repositories) -> Repositories = { it },
+        also: Set<Role> = emptySet(), root: RootActions = NoRoot, alerts: Boolean = false, clock: Clock = FIXED_CLOCK, change: (Repositories) -> Repositories = { it },
     ) {
         val ready = ready(role, also, change)
-        set(theme, fontScale) { AppShell(ready, root, FIXED_CLOCK, online, theme, start, alerts, prefs = prefs, onPrefs = { prefs = it(prefs) }) }
+        set(theme, fontScale) { AppShell(ready, root, clock, online, theme, start, alerts, prefs = prefs, onPrefs = { prefs = it(prefs) }) }
         compose.waitForIdle()
     }
+
+    /** The same, on a phone that the test can [turn]. */
+    protected fun openToTurn(role: Role, start: Any?, root: RootActions = NoRoot, change: (Repositories) -> Repositories = { it }): StateRestorationTester {
+        val ready = ready(role, change = change)
+        val phone = StateRestorationTester(compose)
+        phone.setContent {
+            VoltikTheme(ThemeMode.Light) { Surface(Modifier.fillMaxSize()) { AppShell(ready, root, FIXED_CLOCK, true, ThemeMode.Light, start, false, prefs = prefs, onPrefs = { prefs = it(prefs) }) } }
+        }
+        compose.waitForIdle()
+        return phone
+    }
+
+    /** Android builds the screen again, as when the phone turns: only what was saved comes back. */
+    protected fun StateRestorationTester.turn() { emulateSavedInstanceStateRestore(); compose.waitForIdle() }
 
     protected fun ready(role: Role, also: Set<Role> = emptySet(), change: (Repositories) -> Repositories = { it }): RootState.Ready {
         val roles = also + role
@@ -102,6 +144,8 @@ abstract class PeopleShots : ShotsBase() {
     protected fun shows(vararg texts: String) = texts.forEach { compose.onAllNodesWithText(it, substring = true).onFirst().assertExists() }
     protected fun hides(vararg texts: String) = texts.forEach { compose.onAllNodesWithText(it, substring = true).assertCountEquals(0) }
     protected fun waitFor(text: String) = compose.waitUntil(5_000) { compose.onAllNodesWithText(text, substring = true).fetchSemanticsNodes().isNotEmpty() }
+    /** The page stays open for so long, and asks again when it is time to. */
+    protected fun later(seconds: Long) { compose.mainClock.advanceTimeBy(seconds * 1000); compose.waitForIdle() }
     /** Also with a sheet or a dialog on top, which are windows of their own. */
     protected fun shotTop(name: String) {
         compose.waitForIdle()
@@ -136,6 +180,12 @@ class CareTeamTest : PeopleShots() {
         shows("Filho/a, Só alertas", "Válido até")
         shot("people_team")
         tap("Cancelar")
+        shows("Cancelar este convite?", "deixa de funcionar. Para convidar outra vez, precisa de um novo.")
+        shotTop("people_invite_cancel")
+        press("Agora não")
+        assertEquals("a touch by mistake cancels nothing", 1, data.invites().size)
+        tap("Cancelar")
+        press("Sim, cancelar o convite")
         waitFor("Convite cancelado. O código já não funciona.")
         hides("Convites por usar")
         assertTrue(data.invites().isEmpty())
@@ -164,19 +214,35 @@ class CareTeamTest : PeopleShots() {
             } }
         }
         tap("Cancelar")
+        press("Sim, cancelar o convite")
         waitFor("Este código já foi usado.")
     }
 
+    private val notingRevokes: (Repositories) -> Repositories = { r ->
+        r.circle { c -> object : CircleRepository by c {
+            override suspend fun revokeCaregiver(caregiverId: String, reason: String?) = c.revokeCaregiver(caregiverId, reason).also { sent += "$caregiverId '$reason'" }
+        } }
+    }
+
+    @Test fun `a second tap in the same place does not take the access away`() {
+        open(Role.Patient, CaregiversRoute, change = notingRevokes)
+        tap("Mudar")
+        val sheet = compose.onAllNodes(isRoot()).fetchSemanticsNodes().size - 1
+        val button = compose.onAllNodesWithText("Tirar o acesso").onLast().fetchSemanticsNode().boundsInRoot.center
+        fun touch() { compose.onAllNodes(isRoot())[sheet].performTouchInput { click(button) }; compose.waitForIdle() }
+        touch()
+        shows("Tirar o acesso a Inês Sousa?")
+        touch()
+        assertTrue("$sent", sent.isEmpty())
+        shows("Tirar o acesso a Inês Sousa?")
+    }
+
     @Test fun `taking the access away asks first, and the reason is optional`() {
-        open(Role.Patient, CaregiversRoute) { r ->
-            r.circle { c -> object : CircleRepository by c {
-                override suspend fun revokeCaregiver(caregiverId: String, reason: String?) = c.revokeCaregiver(caregiverId, reason).also { sent += "$caregiverId '$reason'" }
-            } }
-        }
+        open(Role.Patient, CaregiversRoute, change = notingRevokes)
         tap("Mudar")
         press("Tirar o acesso")
         assertTrue(sent.isEmpty())
-        shows("Motivo (opcional)", "A pessoa não vê o que escrever aqui.")
+        shows("Tirar o acesso a Inês Sousa?", "Deixa de ver os seus dados e de receber os seus alertas.", "Motivo (opcional)", "A pessoa não vê o que escrever aqui.")
         type("Motivo (opcional)", "Mudou de casa")
         shotTop("people_revoke")
         press("Sim, tirar o acesso")
@@ -275,6 +341,29 @@ class CareTeamTest : PeopleShots() {
         assertEquals(listOf("c1 Inês S. Filha +351912345678"), sent)
     }
 
+    @Test fun `turning the phone keeps the contact that was being changed, and never mixes two`() {
+        val phone = openToTurn(Role.Patient, EmergencyRoute) { r ->
+            r.circle { c -> object : CircleRepository by c {
+                override suspend fun updateContact(before: EmergencyContact, after: EmergencyContact) = c.updateContact(before, after).also { sent += "${before.name} -> ${after.id} ${after.name} ${after.phone}" }
+            } }
+        }
+        compose.onAllNodesWithText("Mudar")[0].performClick()
+        type("Nome", "Inês S.")
+        phone.turn()
+        waitFor("Guardar contacto")
+        compose.onNodeWithContentDescription("Nome").assertTextContains("Inês S.")
+        compose.onNodeWithContentDescription("Telefone").assertTextContains("912 345 678")
+        press("Guardar contacto")
+        waitFor("Alterações guardadas")
+        assertEquals(listOf("Inês Sousa -> c1 Inês S. +351912345678"), sent)
+
+        compose.onAllNodesWithText("Mudar")[1].performClick()
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription("Nome").assertTextContains("Pedro Sousa")
+        phone.turn()
+        compose.onNodeWithContentDescription("Nome").assertTextContains("Pedro Sousa")
+    }
+
     @Test fun `removing a contact asks first`() {
         open(Role.Patient, EmergencyRoute)
         tap("Tirar")
@@ -327,6 +416,17 @@ class CareTeamTest : PeopleShots() {
         shows("Plano gratuito", "A licença de Metalúrgica do Vale não está ativa agora.")
         hides("Oferecido por", "Até 31", "Tem um código da empresa?")
     }
+
+    @Test fun `a company licence beside a plan of their own is not said to be off`() {
+        open(Role.Patient, SubscriptionRoute()) { r ->
+            r.circle { c -> object : CircleRepository by c {
+                override suspend fun subscription() = Result.success(Subscription("Premium Familiar", "Metalúrgica do Vale", true, PlanSource.Subscription, sponsorActive = true))
+            } }
+        }
+        shows("Premium Familiar", "A licença de Metalúrgica do Vale também está ativa.")
+        hides("não está ativa", "Tem um código da empresa?")
+        shot("people_plan_two")
+    }
 }
 
 /** Following someone, as the API gives it: no phone number, no messages, and only what each level lets see. */
@@ -340,13 +440,23 @@ class FollowingTest : PeopleShots() {
     private fun alert(id: String, hoursAgo: Long, type: String = "critical_low", pending: Boolean = true) =
         Alert(id, type, AlertSeverity.Critical, "Glicemia muito baixa", "Valor de 52 mg/dL.", "Tome 15 g de açúcar e meça outra vez.", NOW.minus(Duration.ofHours(hoursAgo)), pending)
 
+    /** The last 24 hours of Ana, who shares everything; the values are the example's. */
+    private fun day(alerts: List<Alert> = emptyList(), forecast: Prediction? = null) = data.followedDay("manuel")!!.copy(name = "Ana Sousa", alerts = alerts, prediction = forecast)
+    private fun asked(what: String) = sent.count { it == what }
+
     /** The people, the page of each one and their alerts, as a test wants them. */
     private inner class Family(var people: List<FollowedPerson>, var days: Map<String, Result<FollowedDay>> = emptyMap(), var alerts: List<FollowedAlert> = emptyList()) {
+        /** Why nothing is answered, and why only the alerts still to see are not. */
+        var down: AppError? = null
+        var pendingDown: AppError? = null
+        private fun <T> answer(what: String, error: AppError? = down, value: () -> Result<T>): Result<T> { sent += what; return if (error != null) Result.failure(error) else value() }
+
         val change: (Repositories) -> Repositories = { r ->
             r.caregiver { c -> object : CaregiverRepository by c {
-                override suspend fun followed() = Result.success(people)
-                override suspend fun day(personId: String) = (days[personId] ?: Result.failure(AppError.NoAccess)).also { sent += "day $personId" }
-                override suspend fun alerts() = Result.success(alerts).also { sent += "alerts" }
+                override suspend fun followed() = answer("followed") { Result.success(people) }
+                override suspend fun day(personId: String) = answer("day $personId") { days[personId] ?: Result.failure(AppError.NoAccess) }
+                override suspend fun alerts() = answer("alerts") { Result.success(alerts) }
+                override suspend fun pendingOf(personId: String) = answer("pending $personId", down ?: pendingDown) { Result.success(alerts.filter { it.personId == personId && it.alert.pending }.map { it.alert }) }
                 override suspend fun leave(person: FollowedPerson): Result<Unit> { sent += "leave ${person.linkId}"; people = people - person; return Result.success(Unit) }
             } }.let { all -> all.copy(alerts = object : AlertRepository by all.alerts {
                 override suspend fun acknowledge(id: String): Result<Alert> {
@@ -364,7 +474,7 @@ class FollowingTest : PeopleShots() {
         open(Role.Caregiver, null, change = Family(listOf(
             person("a", "Ana"), person("b", "Bento", CarePermission.AlertsOnly, latest = null, pending = 2, critical = 1), person("c", "Carla", latest = value(98, 70)),
         )).change)
-        shows("Precisa de atenção: Bento.", "2 alertas por ver", "Só recebe alertas", "118", "Atualizado há 3 min", "Dentro do intervalo")
+        shows("Precisa de atenção: Bento.", "2 alertas por ver", "Só recebe alertas", "118", "Medido há 3 min", "Dentro do intervalo")
         hides("Ligar", "Mensagem", "Mensagens")
         shot("people_family")
     }
@@ -376,8 +486,7 @@ class FollowingTest : PeopleShots() {
     }
 
     @Test fun `an old alert nobody confirmed is on the page, and confirming says what it stops`() {
-        val day = data.followedDay("manuel")!!.copy(name = "Ana Sousa", alerts = emptyList(), prediction = null)
-        val family = Family(listOf(person("a", "Ana", pending = 1, critical = 1)), mapOf("a" to Result.success(day)), listOf(FollowedAlert("a", "Ana Sousa", alert("x1", 30)), FollowedAlert("b", "Bento Sousa", alert("x2", 1))))
+        val family = Family(listOf(person("a", "Ana", pending = 1, critical = 1)), mapOf("a" to Result.success(day())), listOf(FollowedAlert("a", "Ana Sousa", alert("x1", 30)), FollowedAlert("b", "Bento Sousa", alert("x2", 1))))
         open(Role.Caregiver, FollowedPersonRoute("a"), change = family.change)
         waitFor("Glicemia muito baixa")
         shows("Há 1 dia", "Para Ana: Tome 15 g de açúcar", "a Voltik deixa de avisar as outras pessoas", "Não houve alertas nas últimas 24 horas.")
@@ -389,12 +498,55 @@ class FollowingTest : PeopleShots() {
         compose.waitUntil(5_000) { compose.onAllNodesWithText("Já vi").fetchSemanticsNodes().isEmpty() }
     }
 
-    @Test fun `the alerts of everyone are not asked for when the page has them all`() {
-        val open = alert("x1", 2)
-        val day = data.followedDay("manuel")!!.copy(name = "Ana Sousa", alerts = listOf(open), prediction = null)
-        open(Role.Caregiver, FollowedPersonRoute("a"), change = Family(listOf(person("a", "Ana", pending = 1, critical = 1)), mapOf("a" to Result.success(day))).change)
+    @Test fun `the page of one person leaves the data of the others alone`() {
+        val family = Family(listOf(person("a", "Ana", pending = 1, critical = 1), person("b", "Bento")), mapOf("a" to Result.success(day(listOf(alert("x1", 2))))))
+        open(Role.Caregiver, FollowedPersonRoute("a"), change = family.change)
         waitFor("Glicemia muito baixa")
-        assertTrue("the other people's data is left alone", "alerts" !in sent)
+        val people = asked("followed")
+        repeat(3) { later(61) }
+        assertTrue("$sent", asked("day a") >= 4 && asked("pending a") >= 4)
+        assertEquals("the list has everyone: once is enough for the name", people, asked("followed"))
+        assertEquals(0, asked("alerts"))
+    }
+
+    @Test fun `an alert from longer ago than the lists go still has to be confirmed, and is asked for until it comes`() {
+        val family = Family(listOf(person("a", "Ana", pending = 1, critical = 1)), mapOf("a" to Result.success(day())), listOf(FollowedAlert("a", "Ana Sousa", alert("x1", 24 * 40))))
+        family.pendingDown = AppError.Server
+        open(Role.Caregiver, FollowedPersonRoute("a"), change = family.change)
+        waitFor("Não foi possível mostrar os alertas mais antigos por ver.")
+        shows("Últimas 3 horas") // the rest of the page is there
+        shot("people_person_older_failed")
+        val tries = asked("pending a")
+        tap("Tentar novamente")
+        assertEquals(tries + 1, asked("pending a"))
+        shows("Não foi possível mostrar os alertas mais antigos por ver.")
+
+        family.pendingDown = null
+        later(61)
+        waitFor("Há 40 dias")
+        hides("Não foi possível mostrar os alertas mais antigos por ver.")
+        tap("Já vi")
+        assertTrue("seen x1" in sent)
+    }
+
+    @Test fun `what is dangerous interrupts the screen reader, and a warning waits for its turn`() {
+        val family = Family(listOf(person("a", "Ana", pending = 2, critical = 1)), mapOf("a" to Result.success(day(listOf(alert("x1", 1), alert("x2", 2, type = "critical_high").copy(severity = AlertSeverity.Warning, title = "Glicemia alta"))))))
+        open(Role.Caregiver, FollowedPersonRoute("a"), change = family.change)
+        waitFor("Glicemia muito baixa")
+        fun card(text: String, how: LiveRegionMode) =
+            compose.onAllNodes(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, how) and hasAnyDescendant(hasText(text)), useUnmergedTree = true).assertCountEquals(1)
+        card("Glicemia muito baixa", LiveRegionMode.Assertive)
+        card("Glicemia alta", LiveRegionMode.Polite)
+    }
+
+    @Test fun `a calm forecast is one line under the last hours`() {
+        val calm = Prediction(121, 30, listOf(114, 118, 121), ciLowMgDl = 104, ciHighMgDl = 138, basedOnAt = NOW.minusSeconds(60), createdAt = NOW)
+        open(Role.Caregiver, FollowedPersonRoute("a"), change = Family(listOf(person("a", "Ana")), mapOf("a" to Result.success(day(forecast = calm)))).change)
+        waitFor("Previsão experimental: 121 às 14:34. Não a use para decidir doses.")
+        hides("Cerca de", "pode baixar", "pode subir")
+        shot("people_person_calm")
+        tap("24 horas") // which go up to now
+        hides("Previsão experimental")
     }
 
     @Test fun `who sees only alerts gets no gauge, no chart and no diary`() {
@@ -402,34 +554,94 @@ class FollowingTest : PeopleShots() {
         open(Role.Caregiver, FollowedPersonRoute("b"), change = Family(listOf(person("b", "Bento", CarePermission.AlertsOnly, latest = null)), mapOf("b" to Result.success(day))).change)
         waitFor("Alertas recentes")
         shows("Só recebe alertas desta pessoa.", "Escolher alertas", "Deixar de acompanhar")
-        hides("mg/dL", "Últimas 3 horas", "Esta noite", "Registos das últimas 24 horas", "Relatórios da Iris", "Última sincronização")
+        hides("mg/dL", "Últimas 3 horas", "Esta noite", "Registos das últimas 24 horas", "Relatórios da Iris", "Última leitura")
         shot("people_person_alerts_only")
     }
 
-    @Test fun `when the access ends the data goes away at the next refresh`() {
-        val family = Family(listOf(person("a", "Ana")), mapOf("a" to Result.success(data.followedDay("manuel")!!.copy(name = "Ana Sousa"))))
+    @Test fun `when the access ends the data goes away at the next refresh, and nothing brings it back`() {
+        val family = Family(listOf(person("a", "Ana")), mapOf("a" to Result.success(day())))
         open(Role.Caregiver, FollowedPersonRoute("a"), change = family.change)
         waitFor("Últimas 3 horas")
+        shows("Vê tudo")
         family.days = emptyMap()
         family.people = emptyList()
-        compose.mainClock.advanceTimeBy(61_000)
+        later(61)
         waitFor("Não é possível ver estes dados")
-        hides("Últimas 3 horas", "Tentar novamente", "112")
+        hides("Últimas 3 horas", "Tentar novamente", "112", "Vê tudo")
         shot("people_person_no_access")
+        // The data they no longer share is not there either when the next request fails.
+        listOf(AppError.Offline, AppError.Server).forEach { error ->
+            family.down = error
+            later(61)
+            hides("Últimas 3 horas", "112", "Vê tudo", "Registos das últimas 24 horas")
+        }
     }
 
     @Test fun `without internet the last values stay, with their age`() {
-        val family = Family(listOf(person("a", "Ana")), mapOf("a" to Result.success(data.followedDay("manuel")!!.copy(name = "Ana Sousa"))))
+        val family = Family(listOf(person("a", "Ana")), mapOf("a" to Result.success(day())))
         open(Role.Caregiver, FollowedPersonRoute("a"), online = false, change = family.change)
         waitFor("Últimas 3 horas")
         family.days = mapOf("a" to Result.failure(AppError.Server))
-        compose.mainClock.advanceTimeBy(61_000)
-        compose.waitForIdle()
-        shows("Últimas 3 horas", "Sem internet. Os valores podem estar desatualizados.", "Última sincronização")
+        later(61)
+        shows("Últimas 3 horas", "Sem internet. Os valores podem estar desatualizados. Não foi possível atualizar desde as 14:05.", "Última leitura")
+        shot("people_person_offline")
+    }
+
+    @Test fun `with the server down nothing says that there are no alerts`() {
+        val family = Family(listOf(person("b", "Bento", CarePermission.AlertsOnly, latest = null)), mapOf("b" to Result.success(FollowedDay("Bento Sousa", CarePermission.AlertsOnly))))
+        open(Role.Caregiver, null, change = family.change)
+        waitFor("Sem alertas por ver.")
+        family.down = AppError.Server
+        later(301)
+        shows("Não foi possível atualizar desde as 14:05.", "Bento", "Só recebe alertas")
+        hides("Sem alertas por ver")
+        shot("people_family_server_down")
+        family.down = null
+        later(301)
+        shows("Sem alertas por ver.")
+        hides("Não foi possível atualizar")
+
+        tap("Bento")
+        waitFor("Não houve alertas nas últimas 24 horas.")
+        family.down = AppError.Server
+        later(61)
+        shows("Não foi possível atualizar desde as 14:05.", "Sem alertas até à última atualização.")
+        hides("Não houve alertas")
+    }
+
+    @Test fun `with the server down the page of alerts does not say that there were none`() {
+        val family = Family(listOf(person("a", "Ana")))
+        open(Role.Caregiver, CaregiverAlertsRoute, change = family.change)
+        waitFor("Não houve alertas nos últimos dias.")
+        family.down = AppError.Server
+        later(301)
+        shows("Não foi possível atualizar desde as 14:05.", "Sem alertas até à última atualização.")
+        hides("Não houve alertas")
+    }
+
+    /** The screen is drawn before the answer comes: in that moment what it says would be of an hour ago. */
+    @Test fun `a phone that slept does not say that there are no alerts until it has an answer`() {
+        val clock = MovingClock()
+        open(Role.Caregiver, null, clock = clock, change = Family(listOf(person("b", "Bento", CarePermission.AlertsOnly, latest = null))).change)
+        waitFor("Sem alertas por ver.")
+        val answers = asked("followed")
+        clock.now = NOW.plus(Duration.ofHours(1))
+        later(31)
+        assertEquals("it did not ask again yet", answers, asked("followed"))
+        hides("Sem alertas por ver")
+        shows("Bento")
+        later(301)
+        shows("Sem alertas por ver.")
+    }
+
+    private class MovingClock(var now: Instant = NOW) : Clock() {
+        override fun instant() = now
+        override fun getZone(): ZoneId = LISBON
+        override fun withZone(zone: ZoneId) = this
     }
 
     @Test fun `to stop following asks first`() {
-        val family = Family(listOf(person("a", "Ana"), person("b", "Bento")), mapOf("a" to Result.success(data.followedDay("manuel")!!.copy(name = "Ana Sousa"))))
+        val family = Family(listOf(person("a", "Ana"), person("b", "Bento")), mapOf("a" to Result.success(day())))
         open(Role.Caregiver, FollowedPersonRoute("a"), change = family.change)
         waitFor("Deixar de acompanhar")
         tap("Deixar de acompanhar")
@@ -439,7 +651,6 @@ class FollowingTest : PeopleShots() {
         press("Sim, deixar de acompanhar")
         waitFor("Já não acompanha Ana")
         assertTrue("leave k-a" in sent)
-        hides("Atualizado há 3 min\nAna")
         compose.onAllNodesWithText("Ana").assertCountEquals(0)
     }
 
@@ -456,9 +667,20 @@ class FollowingTest : PeopleShots() {
 
     // ---------- the code ----------
 
-    private fun join(role: Role, answer: (String) -> Result<JoinedPatient>) = open(role, JoinRoute()) { r ->
-        r.copy(account = object : AccountRepository by r.account { override suspend fun acceptInvite(code: String) = answer(code).also { sent += code } })
+    private val maria = JoinedPatient("p2", "Maria Sousa", InviteKind.Caregiver, CarePermission.AlertsAndValues)
+    private val wrong = Result.failure<JoinedPatient>(AppError.Rejected(404, "invite_not_found"))
+
+    /** What the page asks of the root: whether the account has a profile that is not on this phone ([newProfile]), and to open who is followed from now on. */
+    private inner class Root(var newProfile: Result<Boolean> = Result.success(false)) : RootActions by NoRoot {
+        override suspend fun openNewProfile() = newProfile.also { sent += "new profile?" }
+        override fun joined(who: JoinedPatient) { sent += "joined ${who.patientId}" }
     }
+
+    private fun accepting(answer: suspend (String) -> Result<JoinedPatient>): (Repositories) -> Repositories = { r ->
+        r.copy(account = object : AccountRepository by r.account { override suspend fun acceptInvite(code: String): Result<JoinedPatient> { sent += code; return answer(code) } })
+    }
+
+    private fun join(role: Role, root: RootActions = NoRoot, answer: suspend (String) -> Result<JoinedPatient>) = open(role, JoinRoute(), root = root, change = accepting(answer))
 
     @Test fun `a code says why it does not work`() {
         val answers = ArrayDeque(listOf(AppError.Rejected(404, "invite_not_found"), AppError.Rejected(422, "self_link"), AppError.Rejected(429, "rate_limited"), AppError.Offline))
@@ -470,6 +692,55 @@ class FollowingTest : PeopleShots() {
         listOf("Este código não funciona.", "Este código é seu.", "Tentou demasiados códigos.", "Sem internet.").forEach { press("Continuar"); waitFor(it) }
         assertEquals(List(4) { "K7MQ 2XRP" }, sent)
         shot("people_join_wrong")
+    }
+
+    /** The API accepted the code and the answer got lost: to the next try it says that there is no such code. */
+    @Test fun `a code whose answer got lost is not called wrong`() {
+        val answers = ArrayDeque(listOf(Result.failure(AppError.Offline), wrong, wrong))
+        join(Role.Caregiver, Root()) { answers.removeFirst() }
+        type("Escreva o código que a pessoa lhe enviou", "k7mq 2xrp")
+        press("Continuar")
+        waitFor("Sem internet.")
+        press("Continuar")
+        waitFor("Este código já foi usado. Veja se a pessoa já está na sua lista.")
+        hides("Este código não funciona.")
+        shot("people_join_used")
+        // Another one, that never went before, is just wrong.
+        type("Escreva o código que a pessoa lhe enviou", "aaaa bbbb")
+        hides("Este código já foi usado.")
+        press("Continuar")
+        waitFor("Este código não funciona.")
+        assertEquals(listOf("K7MQ 2XRP", "K7MQ 2XRP", "new profile?", "AAAA BBBB", "new profile?"), sent)
+    }
+
+    @Test fun `before calling a code wrong the account is asked whether it brought a profile`() {
+        val root = Root(newProfile = Result.failure(AppError.Offline))
+        join(Role.Patient, root) { wrong }
+        type("Escreva o código que a pessoa lhe enviou", "k7mq 2xrp")
+        press("Continuar")
+        waitFor("Sem internet.")
+        hides("Este código não funciona.")
+        root.newProfile = Result.success(true) // the root opens it
+        press("Continuar")
+        compose.waitUntil(5_000) { sent.size == 4 }
+        compose.waitForIdle()
+        hides("Este código não funciona.", "Este código já foi usado.", "Sem internet.")
+    }
+
+    @Test fun `turning the phone while a code is on its way does not lose who it brought`() {
+        val answer = CompletableDeferred<Result<JoinedPatient>>()
+        val phone = openToTurn(Role.Caregiver, JoinRoute(), Root(), accepting { answer.await() })
+        type("Escreva o código que a pessoa lhe enviou", "k7mq 2xrp")
+        press("Continuar")
+        phone.turn()
+        compose.onNodeWithContentDescription("Voltar").performClick()
+        compose.waitForIdle()
+        shows("Escreva o código que a pessoa lhe enviou") // leaving now would leave in doubt whether it worked
+        assertEquals(listOf("K7MQ 2XRP"), sent)
+        answer.complete(Result.success(maria))
+        waitFor("Já está a acompanhar Maria Sousa")
+        assertEquals("a code works once, so it is sent once", listOf("K7MQ 2XRP", "joined p2"), sent)
+        hides("Escreva o código que a pessoa lhe enviou", "Este código não funciona.")
     }
 
     @Test fun `a health professional joins a patient the same way`() {
@@ -486,13 +757,13 @@ class FollowingTest : PeopleShots() {
 
     @Test fun `the value is beside the name, and the buttons beside each other`() {
         open(Role.Caregiver, null)
-        assertTrue(at("112").top < at("Atualizado há 1 min").top)
+        assertTrue(at("112").top < at("Medido há 1 min").top)
         assertEquals(at("Ligar").top, at("Mensagem").top)
     }
 
     @Test fun `with large letters the value goes under the name, and the buttons under each other`() {
         open(Role.Caregiver, null, fontScale = 2f)
-        assertTrue(at("112").top >= at("Atualizado há 1 min").bottom)
+        assertTrue(at("112").top >= at("Medido há 1 min").bottom)
         assertTrue(at("Mensagem").top > at("Ligar").bottom)
         shot("people_family_200")
     }
@@ -531,9 +802,85 @@ class FollowingTest : PeopleShots() {
         open(Role.Professional, null, change = patients(
             patient("a", "Ana Sousa", value(61, 2, GlucoseStatus.Low), 72, 6, pending = 1, week = 2), patient("b", "Bento Lima", null, null, null),
             patient("c", "Carla Reis", value(120, 4), 90, 1), patient("d", "Duarte Melo", value(130, 1), 81, 9),
+            patient("e", "Elsa Dias", value(212, 3, GlucoseStatus.High), 71, 2, pending = 1), patient("f", "Filipe Sá", value(291, 5, GlucoseStatus.CriticalHigh), 74, 0),
         ))
-        shows("Todos (4)", "Com alertas (1)", "Menos de 70% (0)", "Fora agora (1)", "Sem leituras (1)", "Valor baixo agora", "9% do tempo abaixo de", "2 alertas críticos esta semana", "—")
+        shows("Todos (6)", "Com alertas (2)", "Menos de 70% (0)", "Fora agora (3)", "Sem leituras (1)", "Valor baixo agora", "9% do tempo abaixo de", "2 alertas críticos esta semana", "—")
+        // In words too: the colour alone does not tell them apart.
+        shows("61\u00A0mg/dL, baixo", "120\u00A0mg/dL, no intervalo", "212\u00A0mg/dL, alto", "291\u00A0mg/dL, muito alto")
         shot("people_pro_patients")
+    }
+
+    @Test fun `the search finds a name typed without its accents`() {
+        open(Role.Professional, null, change = patients(
+            PatientSummary("a", "José Gonçalves", 40, null, value(120, 1), 80, 1, 0, 0), PatientSummary("b", "Ana Sousa", 40, null, value(110, 1), 80, 1, 0, 0),
+        ))
+        type("Procurar doente", "jose goncalves")
+        shows("José Gonçalves")
+        hides("Ana Sousa")
+        type("Procurar doente", "GONÇ")
+        shows("José Gonçalves")
+    }
+
+    @Test fun `the alerts of a patient are asked for again with the rest of the page`() {
+        var list = emptyList<AlertItem>()
+        open(Role.Professional, PatientFileRoute("sofia")) { r ->
+            r.copy(professional = object : ProfessionalRepository by r.professional { override suspend fun alerts(patientId: String) = Result.success(list) })
+        }
+        waitFor("Não houve alertas nos últimos dias.")
+        list = listOf(AlertItem(null, "Glicemia muito baixa", "Valor de 52 mg/dL.", AlertLevel.Risk, NOW))
+        later(301)
+        waitFor("Glicemia muito baixa")
+        hides("Não houve alertas")
+    }
+
+    // ---------- reports of someone else ----------
+
+    @Test fun `reports that could not be loaded are not taken for none`() {
+        var down = true
+        val reports: (Repositories) -> Repositories = { r ->
+            r.copy(reports = object : ReportRepository by r.reports {
+                override suspend fun reportsOf(patientId: String) = if (down) Result.failure(AppError.Server) else r.reports.reportsOf("manuel")
+            })
+        }
+        var role by mutableStateOf(Role.Caregiver)
+        val ready = Role.entries.associateWith { ready(it, change = reports) }
+        set { androidx.compose.runtime.key(role) { AppShell(ready.getValue(role), NoRoot, FIXED_CLOCK, true, ThemeMode.Light, if (role == Role.Caregiver) FollowedPersonRoute("manuel") else PatientFileRoute("manuel"), false, prefs = prefs) } }
+        listOf(Role.Caregiver, Role.Professional).forEach { who ->
+            down = true
+            role = who
+            waitFor("Não foi possível mostrar os relatórios.")
+            shot("people_reports_failed_$who")
+            down = false
+            tap("Tentar novamente")
+            waitFor(data.reports.first().title)
+            hides("Não foi possível mostrar os relatórios.")
+        }
+    }
+
+    private fun savingPdf(role: Role, page: ReportRoute, answer: () -> Result<String?>) = open(role, page) { r ->
+        r.copy(reports = object : ReportRepository by r.reports { override suspend fun pdfLink(id: String) = answer().also { sent += "pdf $id" } })
+    }
+    private fun startedApp(): Intent? = shadowOf(ApplicationProvider.getApplicationContext<Application>()).nextStartedActivity
+
+    @Test fun `the PDF of someone else's report comes from the server or not at all`() {
+        var error: AppError = AppError.NotFound
+        savingPdf(Role.Caregiver, ReportRoute("r1", patient = "manuel")) { Result.failure(error) }
+        waitFor("Guardar PDF")
+        // The access ended, no internet, the server is down: each one says it, and the phone writes no PDF of its own.
+        listOf(AppError.NotFound to "Não é possível ver estes dados", AppError.Offline to "Sem ligação à internet", AppError.Server to "Não foi possível guardar o PDF.").forEach { (e, text) ->
+            error = e
+            press("Guardar PDF")
+            waitFor(text)
+        }
+        assertEquals(List(3) { "pdf r1" }, sent)
+        assertNull(startedApp())
+    }
+
+    @Test fun `their own report is still written on the phone when the server does not have the PDF`() {
+        savingPdf(Role.Patient, ReportRoute("r1")) { Result.failure(AppError.Offline) }
+        waitFor("Guardar PDF")
+        press("Guardar PDF")
+        assertEquals(Intent.ACTION_CREATE_DOCUMENT, startedApp()?.action)
     }
 
     @Test fun `the page of a patient without readings says so and shows no zeros`() {
@@ -552,7 +899,7 @@ class FollowingTest : PeopleShots() {
         val answers = ArrayDeque(listOf(AppError.Rejected(409, "no_readings"), AppError.Rejected(429, "rate_limited")))
         val day = LocalDate.now(FIXED_CLOCK).toEpochDay()
         open(Role.Professional, NewReportRoute(day - 13, day, "sofia")) { r ->
-            r.copy(reports = object : ReportRepository by r.reports { override suspend fun createFor(patientId: String, from: LocalDate, to: LocalDate) = Result.failure<com.voltikhealth.app.domain.Report>(answers.removeFirst()) })
+            r.copy(reports = object : ReportRepository by r.reports { override suspend fun createFor(patientId: String, from: LocalDate, to: LocalDate) = Result.failure<Report>(answers.removeFirst()) })
         }
         waitFor("Criar relatório de 14 dias")
         press("Criar relatório de 14 dias"); waitFor("não há nada para o relatório")

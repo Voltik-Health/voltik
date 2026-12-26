@@ -166,6 +166,7 @@ internal fun LicenseDto.toSubscription(zone: ZoneId): Subscription {
     return Subscription(
         planName = named(if (from == PlanSource.Subscription) subscription?.planCode else source, planLabel),
         sponsor = company?.companyName,
+        sponsorActive = company?.active == true,
         // The plan in force; a company licence that no longer counts is told apart by its own date.
         active = from != PlanSource.Subscription || subscription?.status == "active",
         source = from,

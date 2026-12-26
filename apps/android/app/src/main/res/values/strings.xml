@@ -62,6 +62,8 @@
     <string name="error_busy_body">Espere alguns minutos e tente novamente.</string>
     <string name="no_access_title">Não é possível ver estes dados</string>
     <string name="no_access_body">O acesso pode ter terminado. Se precisar, peça um novo convite.</string>
+    <string name="not_updated_since">Não foi possível atualizar desde as %1$s.</string>
+    <string name="not_updated_since_day">Não foi possível atualizar desde %1$s.</string>
     <string name="action_failed">Não foi possível. Tente novamente.</string>
     <string name="error_rejected_title">Não foi possível guardar</string>
     <string name="error_rejected_body">Verifique os dados e tente novamente.</string>
@@ -204,6 +206,8 @@
     <string name="alert_ack_toast">Visto. Volte a medir daqui a 15 minutos.</string>
     <string name="alert_ack_toast_short">Alerta visto.</string>
     <string name="alerts_empty">Não houve alertas nos últimos dias.</string>
+    <string name="alerts_empty_until">Sem alertas até à última atualização.</string>
+    <string name="older_alerts_failed">Não foi possível mostrar os alertas mais antigos por ver.</string>
     <string name="alerts_empty_24h">Não houve alertas nas últimas 24 horas.</string>
     <plurals name="alerts_to_see">
         <item quantity="one">%1$d alerta por ver</item>
@@ -347,6 +351,9 @@
     <string name="invite_until">Válido até %1$s</string>
     <string name="invite_until_once">Só funciona uma vez, até %1$s.</string>
     <string name="invite_cancelled">Convite cancelado. O código já não funciona.</string>
+    <string name="invite_cancel_ask">Cancelar este convite?</string>
+    <string name="invite_cancel_body">O código %1$s deixa de funcionar. Para convidar outra vez, precisa de um novo.</string>
+    <string name="invite_cancel_yes">Sim, cancelar o convite</string>
     <string name="invite_used">Este código já foi usado.</string>
     <string name="invite_limit">Já tem 10 convites por usar. Cancele um para criar outro.</string>
     <string name="device_watch">Relógio</string>
@@ -359,6 +366,7 @@
     <string name="sub_note">A sua empresa nunca vê os seus valores. Se sair da empresa, passa para o plano individual e mantém todo o histórico.</string>
     <string name="sub_until">Até %1$s</string>
     <string name="sub_company_off">A licença de %1$s não está ativa agora.</string>
+    <string name="sub_company_on">A licença de %1$s também está ativa.</string>
     <string name="sub_code_title">Tem um código da empresa?</string>
     <string name="sub_code_why">É a empresa que lho dá, se tiver o plano empresarial da Voltik.</string>
     <string name="sub_code">Código da empresa</string>
@@ -368,7 +376,7 @@
     <string name="sub_code_unavailable">Este código já não está disponível. Pode ter sido usado, ou o contrato da empresa terminou. Fale com a sua empresa.</string>
     <string name="sub_code_already">Já usou um código de empresa. Só é possível usar um.</string>
     <string name="sub_soon">A subscrição aparece aqui em breve.</string>
-    <string name="followed_synced">Atualizado %1$s</string>
+    <string name="followed_synced">Medido %1$s</string>
     <string name="pro_search">Procurar doente</string>
     <string name="pro_none">Nenhum doente nesta lista</string>
     <string name="pro_message">Mensagem</string>
@@ -469,6 +477,7 @@
     <string name="join_with_code">Com o código que a pessoa lhe enviou</string>
     <string name="join_code">Escreva o código que a pessoa lhe enviou</string>
     <string name="join_wrong">Este código não funciona. Confirme-o ou peça outro: cada código só serve uma vez, durante 72 horas.</string>
+    <string name="join_used">Este código já foi usado. Veja se a pessoa já está na sua lista.</string>
     <string name="join_own">Este código é seu. Envie-o à pessoa que vai acompanhar os seus valores.</string>
     <string name="join_many">Tentou demasiados códigos. Espere uma hora e tente outra vez.</string>
     <string name="join_offline">Sem internet. Tente novamente quando houver rede.</string>
@@ -759,6 +768,7 @@
     <string name="clinician_end_ask">Terminar o acompanhamento com %1$s?</string>
     <string name="clinician_end_body">Esta pessoa deixa de ver os seus dados e as consultas marcadas ficam canceladas. Para voltar, precisa de um novo convite.</string>
     <string name="clinician_end_yes">Sim, terminar</string>
+    <string name="revoke_title">Tirar o acesso a %1$s?</string>
     <string name="revoke_ask">Deixa de ver os seus dados e de receber os seus alertas.</string>
     <string name="revoke_yes">Sim, tirar o acesso</string>
     <string name="revoke_reason">Motivo (opcional)</string>
@@ -1228,7 +1238,7 @@
     <string name="avail_booked_one">Já tem 1 consulta marcada: reagende-a em Consultas.</string>
     <string name="avail_booked">Já tem %1$d consultas marcadas: reagende-as em Consultas.</string>
     <string name="avail_add_day">Juntar um dia</string>
-    <string name="followed_last_sync">Última sincronização %1$s</string>
+    <string name="followed_last_reading">Última leitura %1$s</string>
     <string name="followed_sync_note">Atualiza sozinho quando há internet.</string>
     <string name="person_offline">Sem internet. Os valores podem estar desatualizados.</string>
     <string name="person_range">Intervalo desta pessoa: %1$s a %2$s</string>
@@ -1290,6 +1300,7 @@
     <string name="planned_lower">planeado</string>
     <string name="reports_own">Criados por si</string>
     <string name="reports_auto">Automáticos</string>
+    <string name="reports_failed">Não foi possível mostrar os relatórios.</string>
     <string name="history_no_reports">Ainda não há relatórios automáticos.</string>
     <string name="hours_ago_24">há 24 h</string>
     <string name="hours_ago_12">há 12 h</string>

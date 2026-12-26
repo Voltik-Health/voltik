@@ -30,6 +30,7 @@ import com.voltikhealth.app.ui.kit.Seg
 import com.voltikhealth.app.ui.kit.TimeChart
 import com.voltikhealth.app.ui.kit.VCard
 import com.voltikhealth.app.ui.kit.ago
+import com.voltikhealth.app.ui.kit.glucoseNumber
 import com.voltikhealth.app.ui.kit.s
 import com.voltikhealth.app.ui.kit.timeOf
 import com.voltikhealth.app.ui.root.LocalEnv
@@ -58,6 +59,13 @@ fun StateChip(status: GlucoseStatus, advice: ForecastAdvice?, measuredAt: Instan
 @Composable
 fun ToSee(count: Int, critical: Boolean, compact: Boolean = false) =
     Chip(pluralStringResource(R.plurals.alerts_to_see, count, count), if (critical) ChipKind.Risk else ChipKind.Warn, icon = if (compact) null else VoltikIcons.Bell, compact = compact)
+
+/** A forecast that asks for nothing: one line, with the hour it is for. */
+@Composable
+fun ForecastLine(p: Prediction, now: Instant, modifier: Modifier = Modifier) {
+    val target = p.targetAt ?: now.plus(Duration.ofMinutes(p.minutesAhead.toLong()))
+    Muted(s(R.string.home_forecast_line, glucoseNumber(p.valueMgDl), timeOf(target)), modifier)
+}
 
 /** A value of the chart; [loose] is a finger-prick among a sensor's readings: a dot of its own, off the line. */
 data class TimedValue(val at: Instant, val mgDl: Int, val loose: Boolean = false)

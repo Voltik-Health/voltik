@@ -143,6 +143,18 @@ class AlertNotificationsTest {
         assertNotNull(push("predicted_low", "warning", prefs = mine.copy(followedOff = setOf("p1:low", "p2:low"))))
     }
 
+    /** Until the app is opened after the update, the phone does not know which patient its owner is. */
+    @Test fun `what they turned off stays off before the app is opened after the update`() {
+        val before = UserPrefs(warnFalling = false, warnSensor = false)
+        assertNull(push("predicted_low", "warning", body = "A glicemia pode baixar para 66 mg/dL.", prefs = before))
+        assertNull(push("sensor_disconnected", "warning", body = "O sensor não envia leituras há 30 minutos.", prefs = before))
+        assertNull("their own alert names no one, and opens their own values", push("critical_low", prefs = before)?.personId)
+        // About someone they follow the API always writes the name first.
+        val other = push("predicted_low", "warning", patient = "p2", body = "Maria Santos: A glicemia pode baixar para 66 mg/dL.", prefs = before)
+        assertEquals("p2", other?.personId)
+        assertNull("and that one can be off too", push("predicted_low", "warning", patient = "p2", body = "Maria Santos: A glicemia pode baixar.", prefs = before.copy(followedOff = setOf("p2:low"))))
+    }
+
     @Test fun `a predicted low rings like a critical alert, and the others do not`() {
         assertTrue(push("predicted_low", "warning")!!.loud)
         assertTrue(push("predicted_low", "warning", patient = "p2")!!.loud)

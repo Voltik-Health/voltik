@@ -29,8 +29,10 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import java.time.Instant
 import java.time.Clock
+import java.time.Duration
+import java.time.Instant
+import java.time.ZoneId
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.Lifecycle
@@ -79,13 +81,20 @@ import kotlinx.coroutines.delay
 
 sealed interface Load<out T> {
     data object Loading : Load<Nothing>
-    data class Ok<T>(val value: T) : Load<T>
+    /** [at]: when it came (only with `keepLast`). [late]: it could not be updated since. */
+    data class Ok<out T>(val value: T, val at: Instant? = null, val late: Boolean = false) : Load<T>
     data class Failed(val error: Throwable) : Load<Nothing>
 }
 
-class Loadable<T>(state: State<Load<T>>, val reload: () -> Unit) {
+/** [reload] is for the person who asks again; [refresh] is for the page that asks by itself. */
+class Loadable<T>(state: State<Load<T>>, val reload: () -> Unit, val refresh: () -> Unit) {
     val state: Load<T> by state
-    val value: T? get() = (state as? Load.Ok<T>)?.value
+    private val ok: Load.Ok<T>? get() = state as? Load.Ok<T>
+    val value: T? get() = ok?.value
+    /** When what is on screen came, if it could not be updated since (only with `keepLast`). */
+    val since: Instant? get() = ok?.takeIf { it.late }?.at
+    /** Whether "there are no alerts" can be said of [now]: not after a failure nor, until there is an answer, on a phone that slept for an hour. */
+    fun upToDate(now: Instant): Boolean = ok?.let { !it.late && (it.at == null || Duration.between(it.at, now) <= FRESH) } == true
 }
 
 /**
@@ -99,10 +108,12 @@ class LoadViewModel : ViewModel() {
     private var job: Job? = null
     private var loadedFor: List<Any?>? = null
     private var last: (suspend () -> Result<Any?>)? = null
+    private var keepLast: Clock? = null
 
-    /** Loads for [keys] unless it already did; a new set of keys loads again. */
-    fun start(keys: List<Any?>, block: suspend () -> Result<Any?>) {
+    /** Loads for [keys] unless it already did; a new set of keys loads again. [keepLast]: see [rememberLoad]. */
+    fun start(keys: List<Any?>, keepLast: Clock? = null, block: suspend () -> Result<Any?>) {
         last = block
+        this.keepLast = keepLast
         if (keys == loadedFor) return
         loadedFor = keys
         run(block)
@@ -110,20 +121,29 @@ class LoadViewModel : ViewModel() {
 
     /** Loads again with the latest request; the current value stays on screen meanwhile. */
     fun reload() {
-        last?.let(::run)
+        last?.let { run(it) }
     }
 
-    private fun run(block: suspend () -> Result<Any?>) {
+    /** The same, without a sign of it on screen: an error stays too until there is an answer. A first request still on its way is left alone. */
+    fun refresh() {
+        if (_state.value !is Load.Loading) last?.let { run(it, quiet = true) }
+    }
+
+    private fun run(block: suspend () -> Result<Any?>, quiet: Boolean = false) {
         job?.cancel()
         job = viewModelScope.launch {
             val previous = _state.value
-            if (previous !is Load.Ok) _state.value = Load.Loading
+            if (previous !is Load.Ok && !quiet) _state.value = Load.Loading
             val result = block()
             ensureActive() // a newer load took over: what this one got, maybe just its own cancellation, does not count
             _state.value = result.fold(
-                onSuccess = { Load.Ok(it) },
-                // Keep the last known reading/data on screen when a background refresh fails offline (accessibility.md §2.4).
-                onFailure = { err -> if (previous is Load.Ok && err is AppError.Offline) previous else Load.Failed(err) },
+                onSuccess = { Load.Ok(it, keepLast?.instant()) },
+                onFailure = { err ->
+                    // Keep the last known reading/data on screen when a background refresh fails offline (accessibility.md §2.4).
+                    // What an error took away does not come back: an access that ended stays ended when the network fails next.
+                    val stays = err is AppError.Offline || (keepLast != null && err is AppError.Server)
+                    if (previous is Load.Ok && stays) previous.copy(late = true) else Load.Failed(err)
+                },
             )
         }
     }
@@ -133,37 +153,33 @@ class LoadViewModel : ViewModel() {
  * The data of a screen, through its [LoadViewModel]: loaded when the screen opens and
  * again when [keys] change or [Loadable.reload] is called. The last value stays on screen
  * while a reload runs, so lists do not flash.
+ *
+ * [keepLast], for the health data of other people: the last answer also stays when the server
+ * fails, and [Loadable.since] says when it came, for [NotUpdated]. After any other failure it
+ * goes away: who lost the access to someone's data must not go on seeing it.
  */
 @Composable
-fun <T> rememberLoad(vararg keys: Any?, block: suspend () -> Result<T>): Loadable<T> {
+fun <T> rememberLoad(vararg keys: Any?, keepLast: Clock? = null, block: suspend () -> Result<T>): Loadable<T> {
     // Two calls in one composable share the composite key hash, so the call site
     // (the class of its lambda) is part of the key too.
     val vm: LoadViewModel = viewModel(key = "load-$currentCompositeKeyHash-${block.javaClass.name}")
     val latest by rememberUpdatedState(block)
     // The language is part of the key: changing it loads the texts again in the new one.
     val keyList = keys.toList() + AppLanguage.english
-    LaunchedEffect(vm, keyList) { vm.start(keyList) { latest() } }
+    LaunchedEffect(vm, keyList) { vm.start(keyList, keepLast) { latest() } }
     @Suppress("UNCHECKED_CAST")
     val state = vm.state.collectAsStateWithLifecycle() as State<Load<T>>
-    return remember(vm, state) { Loadable(state) { vm.reload() } }
+    return remember(vm, state) { Loadable(state, { vm.reload() }, { vm.refresh() }) }
 }
 
 /** The last answer that worked, for when the next one does not. */
 class Kept<T>(var value: T? = null)
 
-/**
- * The last answer again when the network or the server fail: its age is always on screen. Any
- * other failure goes through: who lost the access to someone's data must not go on seeing it.
- */
-fun <T> Result<T>.orLast(kept: Kept<T>): Result<T> {
-    onSuccess { kept.value = it }
-    val error = exceptionOrNull()
-    val last = kept.value
-    return if (last != null && (error is AppError.Offline || error is AppError.Server)) Result.success(last) else this
-}
-
 /** How often a list with the values of other people asks again, only while it is in front: a sensor sends one every 5 minutes (ADR 0011). */
 const val LIST_REFRESH_MS = 5 * 60_000L
+
+/** For how long an answer speaks of now: one refresh may be on its way, not two. */
+private val FRESH: Duration = Duration.ofMillis(2 * LIST_REFRESH_MS)
 
 /**
  * The time now, for "há 2 min" and for what becomes old. It moves only while the screen is
@@ -210,6 +226,27 @@ fun <T> Loaded(load: Loadable<T>, modifier: Modifier = Modifier, soon: String? =
         is Load.Ok -> content(s.value)
     }
 }
+
+/** What is on screen is not of now: the hour of the last answer ([since]), and why when the phone is [offline]. Nothing when all is up to date. */
+@Composable
+fun NotUpdated(since: Instant?, now: Instant, modifier: Modifier = Modifier, offline: Boolean = false) {
+    if (since == null && !offline) return
+    val zone = ZoneId.systemDefault()
+    val last = since?.let {
+        if (it.atZone(zone).toLocalDate() == now.atZone(zone).toLocalDate()) stringResource(R.string.not_updated_since, timeOf(it))
+        else stringResource(R.string.not_updated_since_day, dayAndTime(it))
+    }
+    val text = listOfNotNull(if (offline) stringResource(R.string.person_offline) else null, last).joinToString(" ")
+    Note(VoltikIcons.Wifioff, text, modifier.semantics { liveRegion = LiveRegionMode.Polite })
+}
+
+/** One part of a page could not be shown: [text] says which, so it is not taken for nothing. The rest stays. */
+@Composable
+fun PartFailed(text: String, onRetry: () -> Unit, modifier: Modifier = Modifier) =
+    Note(VoltikIcons.Warn, modifier.semantics { liveRegion = LiveRegionMode.Polite }) {
+        NoteText(richText(text))
+        VButton(stringResource(R.string.action_retry), onRetry, Modifier.padding(top = 10.dp), variant = BtnVariant.Soft, small = true, icon = VoltikIcons.Refresh)
+    }
 
 /** The design system's EmptyState: a calm badge, a title and one sentence. */
 @Composable

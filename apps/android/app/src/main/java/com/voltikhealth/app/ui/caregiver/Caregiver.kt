@@ -1,5 +1,6 @@
 package com.voltikhealth.app.ui.caregiver
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -13,10 +14,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -30,8 +31,12 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import androidx.lifecycle.viewmodel.compose.viewModel
 import com.voltikhealth.app.R
 import com.voltikhealth.app.data.api.AppError
+import com.voltikhealth.app.data.api.codeNotFound
 import com.voltikhealth.app.data.repo.toAlertItem
 import com.voltikhealth.app.domain.Alert
 import com.voltikhealth.app.domain.AlertSeverity
@@ -39,6 +44,7 @@ import com.voltikhealth.app.domain.FollowedAlert
 import com.voltikhealth.app.domain.FollowedPerson
 import com.voltikhealth.app.domain.ForecastAdvice
 import com.voltikhealth.app.domain.GlucoseStatus
+import com.voltikhealth.app.domain.JoinedPatient
 import com.voltikhealth.app.domain.Role as UserRole
 import com.voltikhealth.app.domain.firstWhoNeeds
 import com.voltikhealth.app.ui.common.AlertRow
@@ -58,15 +64,14 @@ import com.voltikhealth.app.ui.kit.ChipKind
 import com.voltikhealth.app.ui.kit.ChipRow
 import com.voltikhealth.app.ui.kit.Display
 import com.voltikhealth.app.ui.kit.Field
-import com.voltikhealth.app.ui.kit.Kept
 import com.voltikhealth.app.ui.kit.LIST_REFRESH_MS
 import com.voltikhealth.app.ui.kit.LeadIcon
 import com.voltikhealth.app.ui.kit.Li
 import com.voltikhealth.app.ui.kit.ListEmpty
-import com.voltikhealth.app.ui.kit.Load
 import com.voltikhealth.app.ui.kit.Loaded
 import com.voltikhealth.app.ui.kit.LocalToaster
 import com.voltikhealth.app.ui.kit.Muted
+import com.voltikhealth.app.ui.kit.NotUpdated
 import com.voltikhealth.app.ui.kit.OnOpen
 import com.voltikhealth.app.ui.kit.Page
 import com.voltikhealth.app.ui.kit.RefreshEvery
@@ -80,7 +85,6 @@ import com.voltikhealth.app.ui.kit.VList
 import com.voltikhealth.app.ui.kit.ago
 import com.voltikhealth.app.ui.kit.dial
 import com.voltikhealth.app.ui.kit.glucoseNumber
-import com.voltikhealth.app.ui.kit.orLast
 import com.voltikhealth.app.ui.kit.rememberClock
 import com.voltikhealth.app.ui.kit.rememberLoad
 import com.voltikhealth.app.ui.kit.s
@@ -108,9 +112,8 @@ internal const val TICK_MS = 30_000L
 @Composable
 fun FollowedScreen() {
     val env = LocalEnv.current
-    val kept = remember { Kept<List<FollowedPerson>>() }
-    val load = rememberLoad(env.requests.version) { env.repos.caregiver.followed().orLast(kept) }
-    RefreshEvery(LIST_REFRESH_MS, env.online) { if (load.state !is Load.Loading) load.reload() }
+    val load = rememberLoad(env.requests.version, keepLast = env.clock) { env.repos.caregiver.followed() }
+    RefreshEvery(LIST_REFRESH_MS, env.online) { load.refresh() }
     val now = rememberClock(env.clock, TICK_MS)
     val me = personFor(env.ready)
     Column(Modifier.fillMaxSize()) {
@@ -119,9 +122,11 @@ fun FollowedScreen() {
         ScrollBody {
             NotificationsOffNote(Modifier.padding(bottom = 14.dp))
             Loaded(load) { people ->
-                Display(headline(people, now), 24, Modifier.padding(bottom = 14.dp).semantics { heading(); liveRegion = LiveRegionMode.Polite })
+                val upToDate = load.upToDate(now)
+                NotUpdated(load.since, now, Modifier.padding(bottom = 14.dp))
+                headline(people, now, upToDate)?.let { Display(it, 24, Modifier.padding(bottom = 14.dp).semantics { heading(); liveRegion = LiveRegionMode.Polite }) }
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    people.firstWhoNeeds(now).forEach { p -> key(p.id) { PersonCard(p, now) } }
+                    people.firstWhoNeeds(now).forEach { p -> key(p.id) { PersonCard(p, now, upToDate) } }
                     VButton(if (people.isEmpty()) s(R.string.join_title) else s(R.string.follow_more), { env.go(JoinRoute()) }, variant = BtnVariant.Soft, full = true, icon = VoltikIcons.Plus)
                 }
             }
@@ -129,9 +134,12 @@ fun FollowedScreen() {
     }
 }
 
-/** "Está tudo bem" only when it is known: not without recent values, nor for who shares only the alerts. */
+/**
+ * "Está tudo bem" only when it is known: not without recent values, nor for who shares only the
+ * alerts. Null when the list is not [upToDate]: that nothing is wrong was only true back then.
+ */
 @Composable
-private fun headline(people: List<FollowedPerson>, now: Instant): String {
+private fun headline(people: List<FollowedPerson>, now: Instant, upToDate: Boolean): String? {
     val look = people.filter { it.needsLook(now) }
     val silent = people.filter { it.isSilent(now) }
     fun names(list: List<FollowedPerson>) = list.joinToString(", ") { it.shortName }
@@ -139,6 +147,7 @@ private fun headline(people: List<FollowedPerson>, now: Instant): String {
         people.isEmpty() -> s(R.string.family_none)
         look.isNotEmpty() -> s(R.string.family_look, names(look))
         silent.isNotEmpty() -> s(R.string.family_silent, names(silent))
+        !upToDate -> null
         people.any { !it.seesValues } -> s(R.string.family_no_alerts)
         people.size == 1 -> s(R.string.family_ok_one)
         people.size == 2 -> s(R.string.family_ok_two)
@@ -147,7 +156,7 @@ private fun headline(people: List<FollowedPerson>, now: Instant): String {
 }
 
 @Composable
-private fun PersonCard(p: FollowedPerson, now: Instant) {
+private fun PersonCard(p: FollowedPerson, now: Instant, upToDate: Boolean) {
     val env = LocalEnv.current
     val c = VoltikTheme.colors
     val context = LocalContext.current
@@ -179,7 +188,7 @@ private fun PersonCard(p: FollowedPerson, now: Instant) {
                     else if (!p.seesValues) Muted(s(R.string.can_alerts), size = 14)
                 }
             }
-            ChipRow(Modifier.padding(top = 10.dp)) {
+            if (p.seesValues || p.pending > 0 || upToDate) ChipRow(Modifier.padding(top = 10.dp)) {
                 if (p.seesValues) StateChip(status ?: GlucoseStatus.Stale, if (p.atRisk) ForecastAdvice.MayDrop else null, latest?.measuredAt, now)
                 if (p.pending > 0) ToSee(p.pending, p.pendingCritical > 0)
                 else if (!p.seesValues) Chip(s(R.string.alerts_to_see_none), ChipKind.Plain, icon = VoltikIcons.Check)
@@ -217,21 +226,22 @@ private const val ALERTS_EACH = 5
 @Composable
 fun CaregiverAlertsScreen() {
     val env = LocalEnv.current
-    val kept = remember { Kept<FamilyAlerts>() }
-    val load = rememberLoad(env.requests.version) {
+    val load = rememberLoad(env.requests.version, keepLast = env.clock) {
         coroutineScope {
             val people = async { env.repos.caregiver.followed() }
             val alerts = async { env.repos.caregiver.alerts() }
             runCatching { FamilyAlerts(people.await().getOrThrow(), alerts.await().getOrThrow()) }
-        }.orLast(kept)
+        }
     }
-    RefreshEvery(LIST_REFRESH_MS, env.online) { if (load.state !is Load.Loading) load.reload() }
+    RefreshEvery(LIST_REFRESH_MS, env.online) { load.refresh() }
+    val now = rememberClock(env.clock, TICK_MS)
     Column(Modifier.fillMaxSize()) {
         TopBar(s(R.string.alerts_title))
         OfflineStripIfNeeded()
         ScrollBody {
             NotificationsOffNote(Modifier.padding(bottom = 14.dp))
             Loaded(load) { (people, alerts) ->
+                NotUpdated(load.since, now, Modifier.padding(bottom = 14.dp))
                 if (people.isEmpty()) {
                     Display(s(R.string.family_none), 24, Modifier.padding(bottom = 14.dp).semantics { heading() })
                     VButton(s(R.string.join_title), { env.go(JoinRoute()) }, variant = BtnVariant.Soft, full = true, icon = VoltikIcons.Plus)
@@ -249,7 +259,7 @@ fun CaregiverAlertsScreen() {
                             Display(p.shortName, 20, Modifier.weight(1f).semantics { heading() })
                             Icon(VoltikIcons.Chev, null, Modifier.size(20.dp), tint = VoltikTheme.colors.textMuted)
                         }
-                        VList(empty = { ListEmpty(s(R.string.alerts_empty)) }) {
+                        VList(empty = { ListEmpty(s(if (load.upToDate(now)) R.string.alerts_empty else R.string.alerts_empty_until)) }) {
                             (if (all) list else list.take(ALERTS_EACH)).forEach { a ->
                                 val tag: (@Composable RowScope.() -> Unit)? =
                                     if (a.pending) ({ Chip(s(R.string.alerts_open), if (a.severity == AlertSeverity.Critical) ChipKind.Risk else ChipKind.Warn, compact = true) }) else null
@@ -263,6 +273,44 @@ fun CaregiverAlertsScreen() {
             }
         }
     }
+}
+
+/**
+ * A code on its way to the API. It lives in a ViewModel, not in the screen, so that turning the
+ * phone does not lose the answer: a code works once, and the next try would say that it is wrong.
+ */
+class JoinViewModel : ViewModel() {
+    var busy by mutableStateOf(false)
+        private set
+    var problem by mutableStateOf<Throwable?>(null)
+        private set
+    /** Who is followed from now on, until the screen says it. */
+    var joined by mutableStateOf<JoinedPatient?>(null)
+        private set
+    /** The code did not work, but an earlier try with it had no answer: the API may have accepted it then. */
+    var maybeUsed by mutableStateOf(false)
+        private set
+    private var unanswered: String? = null
+
+    /**
+     * [accept]s the code. Before saying that it is wrong, [newProfile] asks whether the account has
+     * a profile that was not here, and opens it (true): the code had worked already.
+     */
+    fun join(code: String, accept: suspend (String) -> Result<JoinedPatient>, newProfile: suspend () -> Result<Boolean>) {
+        if (busy) return
+        clear()
+        busy = true
+        viewModelScope.launch {
+            accept(code).onSuccess { joined = it }.onFailure { e ->
+                if (e is AppError.Offline || e is AppError.Server) unanswered = code
+                if (!e.codeNotFound) problem = e
+                else newProfile().onSuccess { opened -> if (!opened) { maybeUsed = code == unanswered; problem = e } }.onFailure { problem = it }
+            }
+            busy = false
+        }
+    }
+
+    fun clear() { problem = null; joined = null; maybeUsed = false }
 }
 
 /** What to do about a code that did not work. The API never says whether it is wrong, used or out of date. */
@@ -293,24 +341,26 @@ fun JoinScreen(first: String? = null) {
     val toaster = LocalToaster.current
     val res = LocalResources.current
     val pro = env.role == UserRole.Professional
+    val use = viewModel<JoinViewModel>()
     var code by rememberSaveable { mutableStateOf(first.orEmpty()) }
-    var problem by remember { mutableStateOf<Throwable?>(null) }
-    var busy by remember { mutableStateOf(false) }
-    fun join() {
-        busy = true
-        problem = null
-        env.scope.launch {
-            env.repos.account.acceptInvite(code)
-                .onSuccess { who -> toaster.show(res.getString(R.string.join_done_name, who.name)); env.changed(); env.back(); env.root.joined(who) }
-                .onFailure { problem = it }
-            busy = false
-        }
-    }
+    fun join() = use.join(code, env.repos.account::acceptInvite, env.root::openNewProfile)
     OnOpen(!first.isNullOrBlank()) { join() }
-    Page(if (pro) s(R.string.pro_join) else s(R.string.join_title), { env.back() }, foot = {
-        VButton(s(R.string.action_continue), { join() }, enabled = code.count { it.isLetterOrDigit() } >= INVITE_LENGTH, loading = busy, full = true)
+    LaunchedEffect(use.joined) {
+        val who = use.joined ?: return@LaunchedEffect
+        use.clear()
+        toaster.show(res.getString(R.string.join_done_name, who.name))
+        env.changed()
+        env.back()
+        env.root.joined(who)
+    }
+    // Then the person is on the list by now.
+    LaunchedEffect(use.maybeUsed) { if (use.maybeUsed) env.changed() }
+    // Whether the code worked is known in a moment: leaving now would leave it in doubt.
+    BackHandler(use.busy) { }
+    Page(if (pro) s(R.string.pro_join) else s(R.string.join_title), { if (!use.busy) env.back() }, foot = {
+        VButton(s(R.string.action_continue), { join() }, enabled = code.count { it.isLetterOrDigit() } >= INVITE_LENGTH, loading = use.busy, full = true)
     }) {
-        Field(s(R.string.join_code), code, { code = typedCode(it, INVITE_MAX); problem = null }, placeholder = "K7MQ 2XRP", error = problem?.let { codeProblem(it) })
+        Field(s(R.string.join_code), code, { code = typedCode(it, INVITE_MAX); use.clear() }, placeholder = "K7MQ 2XRP", error = use.problem?.let { if (use.maybeUsed) s(R.string.join_used) else codeProblem(it) })
         VCard {
             Display(s(R.string.join_nocode), 18, Modifier.padding(bottom = 6.dp))
             Body(s(if (pro) R.string.join_nocode_pro else R.string.join_nocode_body))

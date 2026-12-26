@@ -91,6 +91,8 @@ interface RootActions {
     fun joined(who: JoinedPatient)
     /** Asks which profiles the account has now: they change with who follows whom. */
     fun refreshAccount()
+    /** The same, and opens the profile that was not here before, if there is one (true). Fails without an answer. */
+    suspend fun openNewProfile(): Result<Boolean>
     /** What [RootState.Ready.open] asked for is on screen. */
     fun opened()
 }
@@ -167,6 +169,8 @@ class RootViewModel(private val container: AppContainer) : ViewModel(), RootActi
         val mode = session.mode
         val repos = container.repositories(mode)
         val user = repos.account.me().getOrElse { return fail(it) }
+        // Also for who has no profile yet: until the API knows, the alerts of the account before still come to this phone.
+        if (mode == SessionMode.Api) viewModelScope.launch { push.sync() }
         // The choices on this phone belong to one account: someone else starts without them.
         val before = container.session.prefs.first().owner
         if (before != null && before != user.id) tapped = null
@@ -217,16 +221,21 @@ class RootViewModel(private val container: AppContainer) : ViewModel(), RootActi
         else -> null
     }
 
+    /** The account behind a state, for who has none yet. */
+    private fun RootState.choosing(): RootState.ChooseProfile? = when (this) {
+        is RootState.ChooseProfile -> this
+        is RootState.Onboarding -> back.choosing()
+        else -> null
+    }
+
     /** What the phone has to know with the app closed: whose alert a push is about, and what to open next time ([role]; null leaves it). */
     private suspend fun keep(account: RootState.Ready, role: Role?) = container.session.updatePrefs { p ->
         if (p.owner == account.user.id) p.copy(role = role ?: p.role, patientId = account.patient?.id?.ifEmpty { null }) else p
     }
 
-    /** What goes on behind the screens. The watch, the meter and who to call are only for the person's own diabetes. */
+    /** What goes on behind the screens, for the person's own diabetes: the watch, the meter and who to call. */
     private suspend fun startWork(account: RootState.Ready) {
-        if (account.mode != SessionMode.Api) return
-        push.sync() // first: the alerts must not wait for the watch
-        if (account.patient == null) return
+        if (account.mode != SessionMode.Api || account.patient == null) return
         syncDevices()
         // Calling someone in a low must not need the internet.
         account.repos.circle.emergencyContacts().onSuccess { list ->
@@ -272,6 +281,7 @@ class RootViewModel(private val container: AppContainer) : ViewModel(), RootActi
     }
 
     fun retry() {
+        _state.value = RootState.Loading
         viewModelScope.launch { onSession(container.session.session.first()) }
     }
 
@@ -332,23 +342,32 @@ class RootViewModel(private val container: AppContainer) : ViewModel(), RootActi
         val account = current.repos.account
         account.acceptTerms().onFailure { return Result.failure(it) }
         return account.acceptInvite(code).onSuccess { who ->
-            open(RootState.Ready(current.user.following(who), null, who.role, SessionMode.Api, current.repos, who.page))
+            // They may have signed out while the answer was on its way.
+            if (_state.value.choosing()?.user?.id == current.user.id) {
+                open(RootState.Ready(current.user.following(who), null, who.role, SessionMode.Api, current.repos, who.page))
+            }
         }
     }
 
-    /** From [RootState.ChooseProfile]: whether the Voltik team already activated the professional profile. False: not yet. */
-    suspend fun checkActivated(): Result<Boolean> {
+    /**
+     * From [RootState.ChooseProfile]: whether the account has a profile by now, and then it opens. The
+     * Voltik team activated the professional one, or a code had worked and only its answer got lost.
+     */
+    suspend fun checkProfile(): Result<Boolean> {
         val current = _state.value as? RootState.ChooseProfile ?: return Result.failure(IllegalStateException())
         current.repos.account.acceptTerms().onFailure { return Result.failure(it) }
-        return current.repos.account.me().map { user -> user.roles.isNotEmpty().also { if (it) retry() } }
+        return openNewProfile()
     }
 
     /** The first profile of an account, just made. */
-    private suspend fun open(ready: RootState.Ready) {
-        keep(ready, ready.role)
+    private fun open(ready: RootState.Ready) {
         _state.value = ready
         // Not in the caller's scope: the screen that asked goes away with the line above.
-        viewModelScope.launch { startWork(ready) }
+        viewModelScope.launch {
+            keep(ready, ready.role)
+            push.sync() // again: this account has alerts from now on, and at sign-in it may have failed
+            startWork(ready)
+        }
     }
 
     override fun startPatientProfile() {
@@ -375,20 +394,40 @@ class RootViewModel(private val container: AppContainer) : ViewModel(), RootActi
 
     private val JoinedPatient.page: Any get() = if (role == Role.Professional) PatientFileRoute(patientId) else FollowedPersonRoute(patientId)
 
-    /** Following no one any more takes that profile away; the first one of the account opens (UC007 A1). */
     override fun refreshAccount() {
-        viewModelScope.launch {
-            val asked = _state.value.ready()?.takeIf { it.mode == SessionMode.Api } ?: return@launch
-            val user = asked.repos.account.me().getOrNull() ?: return@launch // nothing says that it changed
+        viewModelScope.launch { askAccount() }
+    }
+
+    /**
+     * Fails without an answer, which leaves everything as it was. Following no one any more takes
+     * that profile away; the first one of the account opens (UC007 A1).
+     */
+    private suspend fun askAccount(): Result<Unit> {
+        val asked = _state.value.ready()?.takeIf { it.mode == SessionMode.Api } ?: return Result.success(Unit)
+        return asked.repos.account.me().map { user ->
             val s = _state.value
             // The person may have changed the screen meanwhile, or the account.
-            val ready = (if (s is RootState.PickRole) s.ready else s as? RootState.Ready)?.takeIf { it.user.id == user.id }?.copy(user = user) ?: return@launch
+            val ready = (if (s is RootState.PickRole) s.ready else s as? RootState.Ready)?.takeIf { it.user.id == user.id }?.copy(user = user) ?: return@map
             when {
                 ready.roles.isEmpty() -> _state.value = RootState.ChooseProfile(user, ready.repos, lost = ready.role == Role.Caregiver)
                 s is RootState.PickRole && ready.roles.size > 1 -> _state.value = RootState.PickRole(ready.copy(role = ready.roles.first()))
                 s is RootState.Ready && ready.role in ready.roles -> _state.value = ready
                 else -> switchTo(ready, ready.roles.first())
             }
+        }
+    }
+
+    override suspend fun openNewProfile(): Result<Boolean> {
+        val before = _state.value
+        val none = before.choosing()
+        if (none != null) return none.repos.account.me().map { user ->
+            (_state.value == before && user.roles.any { it !in none.user.roles }).also { if (it) retry() }
+        }
+        return askAccount().map {
+            val now = _state.value as? RootState.Ready ?: return@map false
+            val new = now.roles.firstOrNull { it !in before.ready()?.roles.orEmpty() } ?: return@map false
+            _state.value = now.copy(role = new, open = null)
+            true
         }
     }
 
@@ -404,25 +443,38 @@ class RootViewModel(private val container: AppContainer) : ViewModel(), RootActi
     /** A notification was tapped. The account may still be loading, or signed out. */
     fun openAlert(alert: OpenAlert) {
         tapped = alert
-        _state.value = opening(_state.value)
+        _state.value = opening(_state.value, last = false)
+        if (tapped == null || !_state.value.known) return
+        // The profile it belongs to is not here. The account may have it by now: a code used on another phone.
+        viewModelScope.launch {
+            val asked = openNewProfile()
+            // Only expired: it opens once they sign in again.
+            if (asked.exceptionOrNull() !is AppError.SignedOut) _state.value = opening(_state.value)
+        }
     }
+
+    /** Whether the account behind the state is known: an alert can open, or not be for it. */
+    private val RootState.known: Boolean get() = ready() != null || choosing() != null
 
     /**
      * [state] with the tapped alert open, in the profile it belongs to: the person's own values, or
-     * whoever they follow. What the app opens as the next time does not change.
+     * whoever they follow. What the app opens as the next time does not change. An alert for none of
+     * the profiles waits until the account was asked for them again, and with [last] it is forgotten.
      */
-    private fun opening(state: RootState): RootState {
+    private fun opening(state: RootState, last: Boolean = true): RootState {
         val alert = tapped ?: return state
-        if (state is RootState.Loading || state is RootState.SignedOut || state is RootState.LoadFailed) return state
-        tapped = null
-        val ready = state.ready() ?: return state
-        val mine = alert.personId == null || alert.personId == ready.patient?.id
-        return when {
-            mine && Role.Patient in ready.roles -> ready.copy(role = Role.Patient, open = if (alert.alertId == Notifications.RECHECK_ID) RecheckRoute else AlertsRoute)
-            Role.Caregiver !in ready.roles -> state
-            alert.personId == null -> ready.copy(role = Role.Caregiver, open = CaregiverAlertsRoute)
-            else -> ready.copy(role = Role.Caregiver, open = FollowedPersonRoute(alert.personId))
+        if (!state.known) return state
+        val ready = state.ready()
+        val roles = ready?.roles.orEmpty()
+        val mine = alert.personId == null || alert.personId == ready?.patient?.id
+        val opened = when {
+            mine && Role.Patient in roles -> ready?.copy(role = Role.Patient, open = if (alert.alertId == Notifications.RECHECK_ID) RecheckRoute else AlertsRoute)
+            Role.Caregiver !in roles -> null
+            alert.personId == null -> ready?.copy(role = Role.Caregiver, open = CaregiverAlertsRoute)
+            else -> ready?.copy(role = Role.Caregiver, open = FollowedPersonRoute(alert.personId))
         }
+        if (opened != null || last) tapped = null
+        return opened ?: state
     }
 
     /** The target range changed in the profile: the home screen and charts follow it. */

@@ -95,6 +95,7 @@ internal object NoRoot : RootActions {
     override fun startPatientProfile() = Unit
     override fun joined(who: com.voltikhealth.app.domain.JoinedPatient) = Unit
     override fun refreshAccount() = Unit
+    override suspend fun openNewProfile() = Result.success(false)
     override fun opened() = Unit
 }
 
@@ -322,7 +323,7 @@ class Screenshots : ShotsBase() {
     }
     @Test fun followedPerson() {
         app(Role.Caregiver, FollowedPersonRoute("manuel"))
-        compose.onNodeWithText("Última sincronização há 1 min").assertExists()
+        compose.onNodeWithText("Última leitura há 1 min").assertExists()
         compose.onNodeWithText("Últimas 3 horas").assertExists()
         // Everything the family could do here before is still here.
         listOf("Agora está no intervalo, mas pode baixar. Ligue-lhe e peça que faça uma picada.", "Atualiza sozinho quando há internet.", "Alertas recentes", "Esta noite", "Relatórios da Iris")

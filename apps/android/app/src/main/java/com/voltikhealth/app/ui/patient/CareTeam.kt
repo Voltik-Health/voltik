@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -122,12 +123,12 @@ fun CaregiversScreen() {
                     }
                 }
                 if (waiting.isNotEmpty()) Sect(s(R.string.team_invites), top = 10.dp)
-                waiting.forEach { InviteCard(it) }
+                waiting.forEach { key(it.id) { InviteCard(it) } }
                 if (invites.state is Load.Failed) Note(VoltikIcons.Info, s(R.string.team_invites_failed))
             }
         }
     }
-    changing?.let { id -> load.value?.caregivers?.firstOrNull { it.id == id } }?.let { ChangeAccess(it) { changing = null } }
+    changing?.let { id -> load.value?.caregivers?.firstOrNull { it.id == id } }?.let { key(it.id) { ChangeAccess(it) { changing = null } } }
     ending?.let { EndFollowUp(it) { ending = null } }
 }
 
@@ -139,6 +140,7 @@ private fun InviteCard(i: CareInvite) {
     val toaster = LocalToaster.current
     val res = LocalResources.current
     val text = inviteText(i)
+    var asking by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     VCard {
         Display(spacedCode(i.code), 24)
@@ -147,18 +149,24 @@ private fun InviteCard(i: CareInvite) {
         Muted(s(R.string.invite_until, dayAndTime(i.expiresAt)))
         Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             VButton(s(R.string.invite_share), { send(context, text) }, Modifier.weight(1.6f), variant = BtnVariant.Soft, small = true, icon = VoltikIcons.Send)
-            VButton(s(R.string.action_cancel), {
-                busy = true
-                env.scope.launch {
-                    env.repos.circle.cancelInvite(i.id)
-                        .onSuccess { toaster.show(res.getString(R.string.invite_cancelled)) }
-                        // Someone used it a moment ago: the list says who.
-                        .onFailure { toaster.show(res.getString(if (it is AppError.Rejected) R.string.invite_used else failure(it))) }
-                    env.changed()
-                    busy = false
-                }
-            }, Modifier.weight(1f), variant = BtnVariant.Ghost, small = true, loading = busy)
+            VButton(s(R.string.action_cancel), { asking = true }, Modifier.weight(1f), variant = BtnVariant.Ghost, small = true, loading = busy)
         }
+    }
+    // The person may be about to type it: only a new invitation undoes this.
+    if (asking) AskDialog(s(R.string.invite_cancel_ask), s(R.string.invite_cancel_body, spacedCode(i.code)), { asking = false }) {
+        VButton(s(R.string.invite_cancel_yes), {
+            asking = false
+            busy = true
+            env.scope.launch {
+                env.repos.circle.cancelInvite(i.id)
+                    .onSuccess { toaster.show(res.getString(R.string.invite_cancelled)) }
+                    // Someone used it a moment ago: the list says who.
+                    .onFailure { toaster.show(res.getString(if (it is AppError.Rejected) R.string.invite_used else failure(it))) }
+                env.changed()
+                busy = false
+            }
+        }, variant = BtnVariant.Danger, full = true)
+        VButton(s(R.string.not_now), { asking = false }, variant = BtnVariant.Soft, full = true)
     }
 }
 
@@ -174,18 +182,21 @@ private fun ChangeAccess(c: Caregiver, onDone: () -> Unit) {
         env.changed()
     }
     Sheet(onDone, c.name) {
-        // Taking the access away also stops the alerts that person gets: ask once.
-        if (asking) {
-            Body(s(R.string.revoke_ask), Modifier.padding(bottom = 14.dp))
-            Field(s(R.string.revoke_reason), reason, { reason = it.take(255) }, hint = s(R.string.revoke_reason_hint), lines = 3)
-        } else VList(Modifier.padding(top = 6.dp, bottom = 14.dp)) {
+        VList(Modifier.padding(top = 6.dp, bottom = 14.dp)) {
             CarePermission.entries.forEach { p ->
                 row { RadioRow(permissionName(p), permissionInvite(p), p == c.permission) { if (p != c.permission) env.scope.launch { tell(env.repos.circle.setPermission(c.id, p), res.getString(R.string.changes_saved)) }; onDone() } }
             }
         }
-        VButton(if (asking) s(R.string.revoke_yes) else s(R.string.caregiver_revoke), {
-            if (!asking) asking = true else { env.scope.launch { tell(env.repos.circle.revokeCaregiver(c.id, reason), res.getString(R.string.caregiver_revoked, c.name)) }; onDone() }
+        VButton(s(R.string.caregiver_revoke), { asking = true }, variant = BtnVariant.Danger, full = true)
+    }
+    // Taking the access away also stops the alerts that person gets. The question is in another place, so that a second tap does not answer it.
+    if (asking) AskDialog(s(R.string.revoke_title, c.name), s(R.string.revoke_ask), { asking = false }) {
+        Field(s(R.string.revoke_reason), reason, { reason = it.take(255) }, hint = s(R.string.revoke_reason_hint), lines = 3)
+        VButton(s(R.string.revoke_yes), {
+            env.scope.launch { tell(env.repos.circle.revokeCaregiver(c.id, reason), res.getString(R.string.caregiver_revoked, c.name)) }
+            onDone()
         }, variant = BtnVariant.Danger, full = true)
+        VButton(s(R.string.not_now), { asking = false }, variant = BtnVariant.Soft, full = true)
     }
 }
 

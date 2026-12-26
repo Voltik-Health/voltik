@@ -114,13 +114,26 @@ there is no access (any more): their data leaves the screen.
   send their licence by email, and "Verificar se já está ativo" asks the API again. To make one
   on staging, see [`database/README.md`](../../database/README.md#a-health-professionals-account).
 - **A code** typed in "Criar conta" is used once, after signing in: the invitation
-  (`POST /v1/care-invites/accept`) or the company's (`POST /v1/me/license`).
+  (`POST /v1/care-invites/accept`) or the company's (`POST /v1/me/license`). An invitation
+  whose answer got lost answers `invite_not_found` to the next try, so before saying that a
+  code is wrong the app asks `GET /v1/me` whether it brought a profile.
 - **An alert** opens the person it is about, whatever profile was open (`patient_id` in the
-  push). The person's own alerts show over every profile, and over someone else's values they
-  say "Este alerta é sobre si".
+  push), also when a code used on another phone brought that profile: the app asks
+  `GET /v1/me` again before giving up. The person's own alerts show over every profile, and
+  over someone else's values they say "Este alerta é sobre si".
+- **Whose alerts this phone gets:** its push token goes to the API as soon as `GET /v1/me`
+  answers, also without a profile. Until then the alerts of the account before still arrive.
 - **Refreshing:** the lists and the professional's page of a patient every 5 minutes, the
-  caregiver's page of one person every minute, only while in front; and all of them after a
-  push. When the access ends, the data goes away at the next refresh.
+  caregiver's page of one person every minute (that person only, never everyone), only while
+  in front; and all of them after a push.
+- **When a request fails:** without network or server the last answer stays, with the hour it
+  came, and the screen no longer says that there are no alerts; it does not say it from an
+  answer older than 10 minutes either. When the access ends, the data goes away and does not
+  come back, whatever fails next (`rememberLoad(keepLast = …)` in `ui/kit/States.kt`).
+- **Alerts still to confirm** are asked for apart (`ack_status=pending`), all of them however
+  old, because the API counts them all.
+- **A PDF of someone else's report** comes only from the API, which checks the access and
+  writes down the export. The person's own can also be made on the phone.
 - **Emergency contacts** typed before they were kept in the account stay on the phone until the
   person sends them, because the API texts each new contact.
 

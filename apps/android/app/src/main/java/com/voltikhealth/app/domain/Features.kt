@@ -1,5 +1,6 @@
 package com.voltikhealth.app.domain
 
+import java.text.Normalizer
 import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
@@ -29,6 +30,11 @@ fun initialsOf(name: String): String =
             else -> "${parts.first().first()}${parts.last().first()}"
         }
     }
+
+/** [text] as it is compared in a search: "jose" finds "José". */
+fun forSearch(text: String): String = Normalizer.normalize(text.lowercase(), Normalizer.Form.NFD).replace(ACCENTS, "")
+
+private val ACCENTS = Regex("\\p{M}")
 
 // ---------- home ----------
 

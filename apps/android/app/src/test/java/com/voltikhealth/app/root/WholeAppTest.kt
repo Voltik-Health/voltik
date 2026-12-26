@@ -76,6 +76,7 @@ class WholeAppTest : PhoneTest() {
             "limits":{"target_min_mg_dl":70,"target_max_mg_dl":180,"critical_low_mg_dl":55,"critical_high_mg_dl":250},"alerts":[$alerts],"latest_glucose":$latest,
             "glucose_series":{"resolution":"15m","items":[]},"latest_heart_rate":null,"latest_prediction":null,"meals":null,"insulin_logs":null,"activities":null}"""
         answers["GET /v1/caregiving/alerts"] = 200 to """{"items":[],"next_cursor":null}"""
+        answers["GET /v1/patients/$P2/alerts"] = 200 to """{"items":[$alerts],"next_cursor":null}"""
     }
 
     @Test fun `with the code someone sent, that person is on screen until they take the access away`() {

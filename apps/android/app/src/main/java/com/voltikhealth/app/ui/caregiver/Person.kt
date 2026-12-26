@@ -50,7 +50,9 @@ import com.voltikhealth.app.domain.forecastAdvice
 import com.voltikhealth.app.domain.forecastAt
 import com.voltikhealth.app.domain.lastNight
 import com.voltikhealth.app.ui.common.AlertRows
+import com.voltikhealth.app.ui.common.ForecastLine
 import com.voltikhealth.app.ui.common.LastHoursCard
+import com.voltikhealth.app.ui.common.ReportsOf
 import com.voltikhealth.app.ui.common.StateChip
 import com.voltikhealth.app.ui.common.firstName
 import com.voltikhealth.app.ui.common.timedValues
@@ -63,16 +65,18 @@ import com.voltikhealth.app.ui.kit.CardHeader
 import com.voltikhealth.app.ui.kit.ChartPoint
 import com.voltikhealth.app.ui.kit.Display
 import com.voltikhealth.app.ui.kit.GlucoseGauge
-import com.voltikhealth.app.ui.kit.Kept
 import com.voltikhealth.app.ui.kit.LeadIcon
 import com.voltikhealth.app.ui.kit.Li
 import com.voltikhealth.app.ui.kit.ListEmpty
 import com.voltikhealth.app.ui.kit.Load
+import com.voltikhealth.app.ui.kit.Loadable
 import com.voltikhealth.app.ui.kit.Loaded
 import com.voltikhealth.app.ui.kit.LocalToaster
 import com.voltikhealth.app.ui.kit.Muted
+import com.voltikhealth.app.ui.kit.NotUpdated
 import com.voltikhealth.app.ui.kit.Note
 import com.voltikhealth.app.ui.kit.Page
+import com.voltikhealth.app.ui.kit.PartFailed
 import com.voltikhealth.app.ui.kit.QuickActions
 import com.voltikhealth.app.ui.kit.RefreshEvery
 import com.voltikhealth.app.ui.kit.Sect
@@ -87,7 +91,6 @@ import com.voltikhealth.app.ui.kit.glucoseNumber
 import com.voltikhealth.app.ui.kit.glucoseText
 import com.voltikhealth.app.ui.kit.inUnits
 import com.voltikhealth.app.ui.kit.num
-import com.voltikhealth.app.ui.kit.orLast
 import com.voltikhealth.app.ui.kit.rememberClock
 import com.voltikhealth.app.ui.kit.rememberLoad
 import com.voltikhealth.app.ui.kit.s
@@ -101,7 +104,6 @@ import com.voltikhealth.app.ui.patient.mealName
 import com.voltikhealth.app.ui.root.CaregiverAlertsRoute
 import com.voltikhealth.app.ui.root.LocalEnv
 import com.voltikhealth.app.ui.root.PersonWarningsRoute
-import com.voltikhealth.app.ui.root.ReportRoute
 import com.voltikhealth.app.ui.root.ThreadRoute
 import com.voltikhealth.app.ui.theme.VoltikTheme
 import java.time.Duration
@@ -123,26 +125,30 @@ private fun permissionText(p: CarePermission): String = when (p) {
 @Composable
 fun FollowedPersonScreen(id: String) {
     val env = LocalEnv.current
-    val keptPeople = remember { Kept<List<FollowedPerson>>() }
-    val keptDay = remember { Kept<FollowedDay>() }
-    val people = rememberLoad(env.requests.version) { env.repos.caregiver.followed().orLast(keptPeople) }
-    val load = rememberLoad(env.requests.version) { env.repos.caregiver.day(id).orLast(keptDay) }
-    RefreshEvery(REFRESH_MS, env.online) { if (load.state !is Load.Loading) { people.reload(); load.reload() } }
+    val load = rememberLoad(env.requests.version, keepLast = env.clock) { env.repos.caregiver.day(id) }
+    // The page brings the alerts of 24 hours. An older one that nobody confirmed still counts in the list, so it is here too.
+    val pending = rememberLoad(env.requests.version, keepLast = env.clock) { env.repos.caregiver.pendingOf(id) }
+    // Everyone is in the list: it is asked for once, for the name and to stop following, and not every minute with the rest (ADR 0011).
+    val people = rememberLoad(env.requests.version, keepLast = env.clock) { env.repos.caregiver.followed() }
+    RefreshEvery(REFRESH_MS, env.online) {
+        load.refresh()
+        pending.refresh()
+        if (people.value == null) people.refresh()
+    }
     val now = rememberClock(env.clock, TICK_MS)
     val person = people.value?.firstOrNull { it.id == id }
-    val permission = load.value?.permission ?: person?.permission
-    // The page brings the alerts of 24 hours. An older one that nobody confirmed still counts in the list, so it is here too.
-    val missing = person != null && load.value?.let { day -> person.pending > day.alerts.count { it.pending } } == true
-    val older = rememberLoad(env.requests.version, missing) { if (missing) env.repos.caregiver.alerts() else Result.success(emptyList()) }
-        .value.orEmpty().filter { it.personId == id && it.alert.pending }.map { it.alert }
+    // The list may still be from before the access ended: then what they can see is not said.
+    val permission = load.value?.permission ?: person?.permission?.takeIf { load.state is Load.Loading }
     Page(person?.shortName ?: load.value?.name?.let { firstName(it) }.orEmpty(), { env.back() }, subtitle = permission?.let { permissionText(it) }, trailing = person?.let { p -> { Avatar(p.initials) } }) {
-        Loaded(load) { day -> PersonDay(id, person, day, older, now) }
+        Loaded(load) { day -> PersonDay(id, person, day, pending, now, since = listOfNotNull(load.since, pending.since).minOrNull(), upToDate = load.upToDate(now)) }
     }
 }
 
+/** [pending]: what nobody confirmed yet, however old. [since]: see [NotUpdated]. */
 @Composable
-private fun PersonDay(id: String, person: FollowedPerson?, day: FollowedDay, older: List<Alert>, now: Instant) {
+private fun PersonDay(id: String, person: FollowedPerson?, day: FollowedDay, pending: Loadable<List<Alert>>, now: Instant, since: Instant?, upToDate: Boolean) {
     val env = LocalEnv.current
+    val older = pending.value.orEmpty().filter { o -> day.alerts.none { it.id == o.id } }
     val name = person?.shortName ?: firstName(day.name)
     val limits = day.thresholds ?: Thresholds()
     val values = day.permission != CarePermission.AlertsOnly
@@ -150,24 +156,28 @@ private fun PersonDay(id: String, person: FollowedPerson?, day: FollowedDay, old
     val forecast = day.forecastAt(now)
     val advice = forecast?.let { forecastAdvice(it, status, limits) }
     val worrying = advice == ForecastAdvice.MayDrop || advice == ForecastAdvice.MayRise
-    val open = (day.alerts.filter { it.pending } + older.filter { o -> day.alerts.none { it.id == o.id } }).sortedWith(compareByDescending<Alert> { it.severity }.thenByDescending { it.triggeredAt })
+    val open = (day.alerts.filter { it.pending } + older).sortedWith(compareByDescending<Alert> { it.severity }.thenByDescending { it.triggeredAt })
     // The alert of a low that may come is said once, with the forecast itself.
     val foreseen = if (advice == ForecastAdvice.MayDrop) open.firstOrNull { it.type == "predicted_low" } else null
     var allOpen by rememberSaveable { mutableStateOf(false) }
 
     if (values) ValueNow(day, status, advice, now)
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        if (!env.online) Note(VoltikIcons.Wifioff, s(R.string.person_offline))
+        NotUpdated(since, now, offline = !env.online)
         val cards = open.filter { it != foreseen }
         (if (allOpen) cards else cards.take(OPEN_FIRST)).forEach { a -> key(a.id) { OpenAlert(a, name, now) } }
         if (!allOpen && cards.size > OPEN_FIRST) VButton(s(R.string.pro_all_alerts, cards.size), { allOpen = true }, variant = BtnVariant.Ghost, full = true, small = true)
+        if (pending.state is Load.Failed) PartFailed(s(R.string.older_alerts_failed), pending.reload)
         if (forecast != null && worrying) ForecastCard(forecast, status, advice == ForecastAdvice.MayDrop, foreseen, now)
         if (values) {
             Actions(id, person)
             val points = timedValues(day.series, day.latest, limits)
             if (points.size > 1) {
                 val marks = day.records.orEmpty().map { it.at to it.icon() }.distinct()
-                LastHoursCard(points, marks, limits, forecast, now) { Muted(s(R.string.person_range, glucoseNumber(limits.targetMin), glucoseText(limits.targetMax)), Modifier.padding(top = 8.dp)) }
+                LastHoursCard(points, marks, limits, forecast, now) { wholeDay ->
+                    Muted(s(R.string.person_range, glucoseNumber(limits.targetMin), glucoseText(limits.targetMax)), Modifier.padding(top = 8.dp))
+                    if (forecast != null && !worrying && !wholeDay) ForecastLine(forecast, now, Modifier.padding(top = 4.dp))
+                }
             }
             day.heartRate?.takeIf { Duration.between(it.measuredAt, now).toHours() < HEART_RATE_HOURS }?.let { h ->
                 VList { row { Li(s(R.string.home_heart), ago(h.measuredAt, now).replaceFirstChar { it.uppercase() }, lead = { LeadIcon(VoltikIcons.Heart) }, value = s(R.string.home_bpm, h.bpm)) } }
@@ -175,14 +185,14 @@ private fun PersonDay(id: String, person: FollowedPerson?, day: FollowedDay, old
         }
         Column {
             Sect(s(R.string.recent_alerts), top = 10.dp)
-            AlertRows(day.alerts.take(3).map { it.toAlertItem() }, empty = s(R.string.alerts_empty_24h))
+            AlertRows(day.alerts.take(3).map { it.toAlertItem() }, empty = s(if (upToDate) R.string.alerts_empty_24h else R.string.alerts_empty_until))
             VButton(s(R.string.alerts_all_link), { env.tab(CaregiverAlertsRoute) }, Modifier.padding(top = 8.dp), variant = BtnVariant.Ghost, full = true, small = true)
         }
         if (!values) Actions(id, person)
         if (values) lastNight(day.series, limits, now, env.clock.zone)?.let { Night(it, limits) }
         if (day.permission == CarePermission.Full) {
             day.records?.let { Records(it) }
-            Reports(id)
+            ReportsOf(id, s(R.string.iris_reports), technical = false, top = 10.dp) { IrisMark(size = 40.dp) }
         }
         Note(
             VoltikIcons.Shield,
@@ -205,22 +215,22 @@ private fun ValueNow(day: FollowedDay, status: GlucoseStatus, advice: ForecastAd
         GlucoseGauge(latest?.valueMgDl, status, latest?.trend?.takeIf { status != GlucoseStatus.Stale } ?: Trend.Unknown, Modifier.padding(bottom = 10.dp), baseSize = 236.dp)
         StateChip(status, advice, latest?.measuredAt, now)
         if (latest != null) Row(Modifier.padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Icon(VoltikIcons.Wifi, null, Modifier.size(18.dp), tint = c.textSecondary)
+            Icon(VoltikIcons.Clock, null, Modifier.size(18.dp), tint = c.textSecondary)
             // With large text the age goes to the next line whole.
             val age = ago(latest.measuredAt, now).let { if (LocalDensity.current.fontScale > 1.2f) it.replace(' ', '\u00A0') else it }
-            Body(s(R.string.followed_last_sync, age), size = 16, color = c.textSecondary)
+            Body(s(R.string.followed_last_reading, age), size = 16, color = c.textSecondary)
         }
         Body(s(R.string.followed_sync_note), size = 15, color = c.textMuted, align = TextAlign.Center)
     }
 }
 
-/** A card that asks for attention: red for what is dangerous now, amber for the rest. */
+/** A card that asks for attention: red for what is dangerous now, amber for the rest. TalkBack stops what it is saying for the red one (accessibility.md). */
 @Composable
 private fun Attention(risk: Boolean, content: @Composable ColumnScope.() -> Unit) {
     val tone = VoltikTheme.colors.run { if (risk) low else high }
     val shape = RoundedCornerShape(22.dp)
     Column(
-        Modifier.fillMaxWidth().clip(shape).background(tone.bg).border(1.dp, tone.border, shape).padding(16.dp).semantics { liveRegion = LiveRegionMode.Polite },
+        Modifier.fillMaxWidth().clip(shape).background(tone.bg).border(1.dp, tone.border, shape).padding(16.dp).semantics { liveRegion = if (risk) LiveRegionMode.Assertive else LiveRegionMode.Polite },
         verticalArrangement = Arrangement.spacedBy(8.dp), content = content,
     )
 }
@@ -341,17 +351,6 @@ private fun Records(records: List<DayRecord>) {
             }
         }
         if (!all && records.size > RECORDS_FIRST) VButton(s(R.string.person_records_all, records.size), { all = true }, Modifier.padding(top = 8.dp), variant = BtnVariant.Ghost, full = true, small = true)
-    }
-}
-
-@Composable
-private fun Reports(id: String) {
-    val env = LocalEnv.current
-    val reports = rememberLoad(env.requests.version) { env.repos.reports.reportsOf(id) }.value.orEmpty()
-    if (reports.isEmpty()) return
-    Column {
-        Sect(s(R.string.iris_reports), top = 10.dp)
-        VList { reports.take(3).forEach { r -> row { Li(r.title, s(R.string.report_row, r.stats.timeInRangePct), lead = { IrisMark(size = 40.dp) }, onClick = { env.go(ReportRoute(r.id, patient = id)) }) } } }
     }
 }
 

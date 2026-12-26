@@ -62,6 +62,8 @@
     <string name="error_busy_body">Wait a few minutes and try again.</string>
     <string name="no_access_title">This data cannot be shown</string>
     <string name="no_access_body">Access may have ended. If you need it, ask for a new invitation.</string>
+    <string name="not_updated_since">Not updated since %1$s.</string>
+    <string name="not_updated_since_day">Not updated since %1$s.</string>
     <string name="action_failed">That did not work. Try again.</string>
     <string name="error_rejected_title">Could not save</string>
     <string name="error_rejected_body">Check the details and try again.</string>
@@ -203,6 +205,8 @@
     <string name="alert_ack_toast">Got it. Check again in 15 minutes.</string>
     <string name="alert_ack_toast_short">Alert seen.</string>
     <string name="alerts_empty">There were no alerts in the last few days.</string>
+    <string name="alerts_empty_until">No alerts up to the last update.</string>
+    <string name="older_alerts_failed">Could not show the older alerts you have not seen yet.</string>
     <string name="alerts_empty_24h">There were no alerts in the last 24 hours.</string>
     <plurals name="alerts_to_see">
         <item quantity="one">%1$d alert not seen yet</item>
@@ -345,6 +349,9 @@
     <string name="invite_until">Valid until %1$s</string>
     <string name="invite_until_once">Works only once, until %1$s.</string>
     <string name="invite_cancelled">Invitation cancelled. The code no longer works.</string>
+    <string name="invite_cancel_ask">Cancel this invitation?</string>
+    <string name="invite_cancel_body">The code %1$s will stop working. To invite again, you need a new one.</string>
+    <string name="invite_cancel_yes">Yes, cancel the invitation</string>
     <string name="invite_used">This code has already been used.</string>
     <string name="invite_limit">You already have 10 unused invitations. Cancel one to create another.</string>
     <string name="device_watch">Watch</string>
@@ -357,6 +364,7 @@
     <string name="sub_note">Your company never sees your values. If you leave the company, you move to the individual plan and keep all your history.</string>
     <string name="sub_until">Until %1$s</string>
     <string name="sub_company_off">The licence from %1$s is not active right now.</string>
+    <string name="sub_company_on">Your licence from %1$s is active too.</string>
     <string name="sub_code_title">Do you have a company code?</string>
     <string name="sub_code_why">Your company gives it to you, if it has a Voltik business plan.</string>
     <string name="sub_code">Company code</string>
@@ -366,7 +374,7 @@
     <string name="sub_code_unavailable">This code is no longer available. It may have been used, or the company\'s contract has ended. Talk to your company.</string>
     <string name="sub_code_already">You have already used a company code. Only one can be used.</string>
     <string name="sub_soon">Your subscription will appear here soon.</string>
-    <string name="followed_synced">Updated %1$s</string>
+    <string name="followed_synced">Measured %1$s</string>
     <string name="pro_search">Search patient</string>
     <string name="pro_none">No patients in this list</string>
     <string name="pro_message">Message</string>
@@ -466,6 +474,7 @@
     <string name="join_with_code">With the code the person sent you</string>
     <string name="join_code">Enter the code they sent you</string>
     <string name="join_wrong">This code does not work. Check it or ask for another: each code works only once, for 72 hours.</string>
+    <string name="join_used">This code has already been used. Check whether the person is already on your list.</string>
     <string name="join_own">This code is yours. Send it to the person who will follow your readings.</string>
     <string name="join_many">Too many codes tried. Wait an hour and try again.</string>
     <string name="join_offline">No internet. Try again when you are online.</string>
@@ -756,6 +765,7 @@
     <string name="clinician_end_ask">End the follow-up with %1$s?</string>
     <string name="clinician_end_body">They will stop seeing your data, and booked appointments are cancelled. To come back, they need a new invitation.</string>
     <string name="clinician_end_yes">Yes, end it</string>
+    <string name="revoke_title">Remove access for %1$s?</string>
     <string name="revoke_ask">They will stop seeing your data and getting your alerts.</string>
     <string name="revoke_yes">Yes, remove access</string>
     <string name="revoke_reason">Reason (optional)</string>
@@ -1214,7 +1224,7 @@
     <string name="avail_booked_one">1 appointment already booked: reschedule it in Appointments.</string>
     <string name="avail_booked">%1$d appointments already booked: reschedule them in Appointments.</string>
     <string name="avail_add_day">Add a day</string>
-    <string name="followed_last_sync">Last sync %1$s</string>
+    <string name="followed_last_reading">Last reading %1$s</string>
     <string name="followed_sync_note">Updates by itself when there is internet.</string>
     <string name="person_offline">No internet. Readings may be out of date.</string>
     <string name="person_range">This person\'s range: %1$s to %2$s</string>
@@ -1276,6 +1286,7 @@
     <string name="planned_lower">planned</string>
     <string name="reports_own">Created by you</string>
     <string name="reports_auto">Automatic</string>
+    <string name="reports_failed">Could not show the reports.</string>
     <string name="history_no_reports">No automatic reports yet.</string>
     <string name="hours_ago_24">24 h ago</string>
     <string name="hours_ago_12">12 h ago</string>

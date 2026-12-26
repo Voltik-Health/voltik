@@ -211,7 +211,7 @@ fun SubscriptionScreen(code: String? = null) {
                     if (sub.source != PlanSource.Free) sub.endsOn?.let { Muted(s(R.string.sub_until, fullDate(it)), size = 16) }
                 }
                 // Before the contract starts, after it ends or while it is suspended, the licence is there and does not count.
-                if (sub.source != PlanSource.Company && sub.sponsor != null) Note(VoltikIcons.Info, s(R.string.sub_company_off, sub.sponsor))
+                if (sub.source != PlanSource.Company && sub.sponsor != null) Note(VoltikIcons.Info, s(if (sub.sponsorActive) R.string.sub_company_on else R.string.sub_company_off, sub.sponsor))
                 if (sub.sponsor == null) CompanyCode(code)
                 Note(VoltikIcons.Shield, s(R.string.sub_note))
             }

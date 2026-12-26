@@ -13,6 +13,7 @@ import com.voltikhealth.app.AppContainer
 import com.voltikhealth.app.data.session.TokenCipher
 import com.voltikhealth.app.domain.Role
 import com.voltikhealth.app.domain.UserPrefs
+import com.voltikhealth.app.push.PushTokens
 import com.voltikhealth.app.ui.root.RootState
 import com.voltikhealth.app.ui.root.RootViewModel
 import com.voltikhealth.app.ui.root.SignupChoice
@@ -49,6 +50,8 @@ abstract class PhoneTest {
     /** What changes on the server when it is asked for something. */
     protected val changes = ConcurrentHashMap<String, () -> Unit>()
     protected val asked = CopyOnWriteArrayList<String>()
+    /** Where pushes reach this phone; none, as Firebase does not run here, until a test gives it one. */
+    @Volatile protected var pushToken: String? = null
     private val files = CoroutineScope(Dispatchers.IO + SupervisorJob())
     private val main = CoroutineScope(Dispatchers.Main + SupervisorJob())
     private val models = ViewModelStore()
@@ -71,6 +74,9 @@ abstract class PhoneTest {
         container = AppContainer(app, server.url("/").toString(), store("voltik"), store("devices"), object : TokenCipher {
             override fun encrypt(plain: String) = plain
             override fun decrypt(stored: String) = stored
+        }, object : PushTokens {
+            override suspend fun current() = pushToken
+            override suspend fun delete() { pushToken = null }
         })
         answers["GET /v1/me/patient"] = 200 to PATIENT
         answers["GET /v1/me/emergency-contacts"] = 200 to """{"items":[]}"""

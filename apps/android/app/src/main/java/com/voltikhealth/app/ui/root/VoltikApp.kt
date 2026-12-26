@@ -55,7 +55,7 @@ fun VoltikApp(root: RootViewModel, container: AppContainer) {
                     ErrorState(s.error, root::retry)
                 }
                 is RootState.ChooseProfile -> ToastHost(toaster, bottom = 32.dp) {
-                    ChooseProfileScreen(s.user, s.start, s.lost, onPatient = root::startOnboarding, onCode = root::joinFirst, onCheck = root::checkActivated, onSignOut = root::signOut)
+                    ChooseProfileScreen(s.user, s.start, s.lost, onPatient = root::startOnboarding, onCode = root::joinFirst, onCheck = root::checkProfile, onSignOut = root::signOut)
                 }
                 is RootState.Onboarding -> OnboardingScreen(firstName = s.user.firstName, onSubmit = root::completeOnboarding, onBack = root::leaveOnboarding,
                     onPlan = { plan -> scope.launch { container.session.updatePrefs { it.copy(planLow = plan) } } })

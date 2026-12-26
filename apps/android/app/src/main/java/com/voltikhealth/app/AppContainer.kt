@@ -39,6 +39,8 @@ import com.voltikhealth.app.devices.HealthSyncWorker
 import com.voltikhealth.app.devices.MeterStore
 import com.voltikhealth.app.devices.MeterSync
 import com.voltikhealth.app.devices.MeterUploadWorker
+import com.voltikhealth.app.push.FirebaseTokens
+import com.voltikhealth.app.push.PushTokens
 import com.voltikhealth.app.push.Pushed
 import com.voltikhealth.app.system.ConnectivityMonitor
 import kotlinx.coroutines.CoroutineScope
@@ -71,6 +73,7 @@ class AppContainer(
     store: DataStore<Preferences> = context.voltikStore,
     deviceStore: DataStore<Preferences> = context.deviceSyncStore,
     cipher: TokenCipher = KeystoreTokenCipher(),
+    val pushTokens: PushTokens = FirebaseTokens(context.applicationContext),
 ) {
     val appContext: Context = context.applicationContext
     val clock: Clock = Clock.systemDefaultZone()

@@ -226,8 +226,10 @@ interface CaregiverRepository {
     suspend fun followed(): Result<List<FollowedPerson>>
     /** The last 24 hours of one person, with what they share. */
     suspend fun day(personId: String): Result<FollowedDay>
-    /** The alerts of everyone followed in the last days, newest first. */
+    /** The alerts of everyone followed, newest first: the ones of the last days, and every one still to see. */
     suspend fun alerts(): Result<List<FollowedAlert>>
+    /** What nobody confirmed yet about one person, however old, newest first. */
+    suspend fun pendingOf(personId: String): Result<List<Alert>>
     /** Stops following. Only a new invite undoes it. */
     suspend fun leave(person: FollowedPerson): Result<Unit>
     suspend fun threads(): Result<List<Thread>>

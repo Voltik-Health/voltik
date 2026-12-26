@@ -25,16 +25,20 @@ enum class Pushed { Alerts, CareTeam }
 /** What an alert push shows on this phone. [personId]: whose it is, when it is someone the person follows. */
 internal data class PushedAlert(val title: String, val body: String, val loud: Boolean, val personId: String?)
 
+/** What follows the name of the person an alert is about. No message of the API has it otherwise. */
+private const val NAMED = ": "
+
 /** The alert in [data], in the app's language; null when the person turned that kind off. The critical ones cannot be turned off. */
 internal fun pushedAlert(data: Map<String, String>, prefs: UserPrefs, title: String, body: String): PushedAlert? {
     val type = data["alert_type"].orEmpty()
-    // An older server does not say whose alert it is: then it is the person's own.
-    val about = data["patient_id"]?.takeIf { it.isNotBlank() && it != prefs.patientId }
+    // An older server does not say whose alert it is: then it is the person's own. After an update, and until the app is
+    // opened, the phone does not know their own id: only the alerts about someone else start with a name.
+    val about = data["patient_id"]?.takeIf { it.isNotBlank() && it != prefs.patientId && (prefs.patientId != null || NAMED in body) }
     val off = if (about != null) type == "predicted_low" && "$about:low" in prefs.followedOff
     else type == "predicted_low" && !prefs.warnFalling || type == "sensor_disconnected" && !prefs.warnSensor
     if (off) return null
     // About someone else the API puts the name first ("Maria Santos: A glicemia está em 52 mg/dL."): it stays, in both languages.
-    val name = if (about == null) "" else body.substringBefore(": ", "").let { if (it.isEmpty()) it else "$it: " }
+    val name = if (about == null) "" else body.substringBefore(NAMED, "").let { if (it.isEmpty()) it else it + NAMED }
     return PushedAlert(
         alertTitle(type, title), name + alertMessage(type, body.removePrefix(name), own = about == null),
         // A predicted low comes before the low, often at night: it rings like a critical alert.

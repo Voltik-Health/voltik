@@ -2,11 +2,8 @@ package com.voltikhealth.app.domain
 
 import com.voltikhealth.app.LISBON
 import com.voltikhealth.app.NOW
-import com.voltikhealth.app.data.api.AppError
 import com.voltikhealth.app.ui.caregiver.typedCode
 import com.voltikhealth.app.ui.common.timedValues
-import com.voltikhealth.app.ui.kit.Kept
-import com.voltikhealth.app.ui.kit.orLast
 import com.voltikhealth.app.ui.patient.withContacts
 import java.time.Duration
 import java.time.Instant
@@ -124,16 +121,7 @@ class FollowedTest {
         assertEquals("AN", initialsOf("Ana"))
     }
 
-    // ---------- what stays on screen and on the phone ----------
-
-    @Test fun `the last answer stays when the network fails, never when the access ended`() {
-        val kept = Kept<String>()
-        assertEquals(AppError.Offline, Result.failure<String>(AppError.Offline).orLast(kept).exceptionOrNull())
-        assertEquals("a", Result.success("a").orLast(kept).getOrNull())
-        assertEquals("a", Result.failure<String>(AppError.Offline).orLast(kept).getOrNull())
-        assertEquals("a", Result.failure<String>(AppError.Server).orLast(kept).getOrNull())
-        assertEquals(AppError.NoAccess, Result.failure<String>(AppError.NoAccess).orLast(kept).exceptionOrNull())
-    }
+    // ---------- what stays on the phone ----------
 
     @Test fun `the phone keeps the account's contacts and the ones it still does not have`() {
         val prefs = UserPrefs(contacts = listOf(SavedContact("Velha", "", "+351911111111", id = "c0"), SavedContact("Rita", "", "910 000 000"), SavedContact("Zé", "", "912 345 678")))
@@ -142,6 +130,12 @@ class FollowedTest {
     }
 
     // ---------- the professional's list ----------
+
+    @Test fun `a search does not mind capitals nor accents`() {
+        assertEquals("jose goncalves", forSearch("José Gonçalves"))
+        assertTrue(forSearch("goncal") in forSearch("José GONÇALVES"))
+        assertTrue(forSearch("João") in forSearch("Maria Joao"))
+    }
 
     private fun patient(latest: LastValue? = value(110, 2), pending: Int = 0, week: Int = 0, below: Int? = 1) = PatientSummary("p", "Ana", 40, null, latest, 80, below, pending, week)
 

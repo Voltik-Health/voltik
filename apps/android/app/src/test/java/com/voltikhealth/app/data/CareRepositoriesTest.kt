@@ -10,6 +10,7 @@ import com.voltikhealth.app.data.repo.RemoteCaregiverRepository
 import com.voltikhealth.app.data.repo.RemoteCircleRepository
 import com.voltikhealth.app.data.repo.RemoteProfessionalRepository
 import com.voltikhealth.app.data.repo.RemoteReportRepository
+import com.voltikhealth.app.data.repo.wholeDays
 import com.voltikhealth.app.data.session.SessionStore
 import com.voltikhealth.app.data.session.TokenCipher
 import com.voltikhealth.app.domain.AppLanguage
@@ -32,6 +33,7 @@ import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -193,6 +195,13 @@ class CareRepositoriesTest {
         assertEquals(PlanSource.Free, ended.source)
         assertEquals("still theirs, so there is no field for another code", "Transportes Atlântico, S.A.", ended.sponsor)
 
+        // Who also pays for a plan of their own: the licence of the company still says whether it counts.
+        val family = """"subscription":{"plan_code":"premium_family","status":"active","end_at":null}"""
+        answer(200, """{"source":"subscription","plan_label":"Plano Premium Familiar",${company.format("true")},$family}""")
+        assertTrue(circle.subscription().getOrThrow().sponsorActive)
+        answer(200, """{"source":"subscription","plan_label":"Plano Premium Familiar",${company.format("false")},$family}""")
+        assertFalse(circle.subscription().getOrThrow().sponsorActive)
+
         answer(200, """{"source":"subscription","plan_label":"Plano Plus","company":null,"subscription":{"status":"active","end_at":"2026-12-31T23:30:00Z"}}""")
         val own = circle.subscription().getOrThrow()
         assertNull(own.sponsor)
@@ -236,15 +245,56 @@ class CareRepositoriesTest {
         assertNull(people[2].latest)
     }
 
-    @Test fun `alerts of the family come with whose they are, and speak of someone else`() = runTest {
-        answer(200, """{"items":[{"patient_id":"p1","patient_full_name":"Manuel Sousa","alert":{"id":"a1","alert_type":"critical_low","severity":"critical","title":"Glicemia muito baixa","message":"Às 17:42 a glicemia estava em 52 mg/dL.","iris_suggested_action":null,"triggered_at":"2026-10-15T16:42:00Z","ack_status":"pending"}}],"next_cursor":null}""")
-        val a = caregiver.alerts().getOrThrow().single()
-        val asked = server.takeRequest().url
-        assertEquals("/v1/caregiving/alerts", asked.encodedPath)
-        assertEquals("30 days", "2026-09-16T12:00:00Z", asked.queryParameter("from"))
-        assertEquals("200", asked.queryParameter("limit"))
-        assertEquals("p1" to "Manuel Sousa", a.personId to a.personName)
-        assertTrue(a.alert.pending)
+    private fun alert(id: String, at: String, status: String = "pending") =
+        """{"id":"$id","alert_type":"critical_low","severity":"critical","title":"Glicemia muito baixa","message":"Às 17:42 a glicemia estava em 52 mg/dL.","iris_suggested_action":null,"triggered_at":"$at","ack_status":"$status"}"""
+    private fun ofManuel(alert: String) = """{"patient_id":"p1","patient_full_name":"Manuel Sousa","alert":$alert}"""
+    private fun page(vararg items: String, next: String? = null) = """{"items":[${items.joinToString()}],"next_cursor":${next?.let { "\"$it\"" }}}"""
+
+    /** Two requests go at the same time: each answer goes by what was asked, and [asked] keeps the questions. */
+    private fun alertsOnServer(path: String, answers: (ackStatus: String?, cursor: String?) -> String): List<okhttp3.HttpUrl> {
+        val asked = java.util.concurrent.CopyOnWriteArrayList<okhttp3.HttpUrl>()
+        server.dispatcher = object : mockwebserver3.Dispatcher() {
+            override fun dispatch(request: mockwebserver3.RecordedRequest): MockResponse {
+                asked += request.url
+                assertEquals(path, request.url.encodedPath)
+                return MockResponse.Builder().code(200).addHeader("Content-Type", "application/json").body(answers(request.url.queryParameter("ack_status"), request.url.queryParameter("cursor"))).build()
+            }
+        }
+        return asked
+    }
+
+    @Test fun `alerts of the family come with whose they are, every one still to see among them`() = runTest {
+        val low = ofManuel(alert("a1", "2026-10-15T16:42:00Z")); val old = ofManuel(alert("a0", "2026-08-01T16:42:00Z")); val seen = ofManuel(alert("a2", "2026-10-14T16:42:00Z", "acknowledged"))
+        val asked = alertsOnServer("/v1/caregiving/alerts") { ackStatus, cursor ->
+            if (ackStatus == null) (if (cursor == null) page(low, next = "c2") else page(seen)) else page(low, old)
+        }
+        val alerts = caregiver.alerts().getOrThrow()
+        assertEquals("newest first, each one once, also the one of two months ago", listOf("a1", "a2", "a0"), alerts.map { it.alert.id })
+        assertEquals("p1" to "Manuel Sousa", alerts.first().personId to alerts.first().personName)
+        assertEquals(listOf(true, false, true), alerts.map { it.alert.pending })
+        val (recent, pending) = asked.partition { it.queryParameter("ack_status") == null }
+        assertEquals("30 days, to the last page", listOf(null, "c2"), recent.map { it.queryParameter("cursor") })
+        assertEquals(setOf("2026-09-16T12:00:00Z"), recent.map { it.queryParameter("from") }.toSet())
+        assertNull("the API counts the ones to see however old they are", pending.single().queryParameter("from"))
+        assertEquals("pending", pending.single().queryParameter("ack_status"))
+        assertTrue(asked.all { it.queryParameter("limit") == "200" })
+    }
+
+    @Test fun `what is still to see about one person has no limit of days nor of pages`() = runTest {
+        val asked = alertsOnServer("/v1/patients/p1/alerts") { _, cursor -> if (cursor == null) page(alert("a1", "2026-10-15T16:42:00Z"), next = "c2") else page(alert("a0", "2026-08-01T16:42:00Z")) }
+        assertEquals(listOf("a1", "a0"), caregiver.pendingOf("p1").getOrThrow().map { it.id })
+        assertTrue(asked.all { it.queryParameter("ack_status") == "pending" && it.queryParameter("from") == null })
+        assertEquals(listOf(null, "c2"), asked.map { it.queryParameter("cursor") })
+    }
+
+    @Test fun `a page that fails is never shown as the whole list`() = runTest {
+        server.dispatcher = object : mockwebserver3.Dispatcher() {
+            override fun dispatch(request: mockwebserver3.RecordedRequest): MockResponse =
+                if (request.url.queryParameter("ack_status") == null) MockResponse.Builder().code(200).addHeader("Content-Type", "application/json").body(page()).build() else MockResponse.Builder().code(500).build()
+        }
+        assertEquals(AppError.Server, caregiver.alerts().exceptionOrNull())
+        assertEquals(AppError.Server, caregiver.pendingOf("p1").exceptionOrNull())
+        assertEquals(AppError.Server, professional.alerts("p1").exceptionOrNull())
     }
 
     private fun dashboard(level: String, rest: String) =
@@ -290,12 +340,32 @@ class CareRepositoriesTest {
         refuse(404, "not_found")
         assertEquals(AppError.NoAccess, caregiver.day("p1").exceptionOrNull())
         refuse(404, "not_found")
+        assertEquals(AppError.NoAccess, caregiver.pendingOf("p1").exceptionOrNull())
+        refuse(404, "not_found")
         assertTrue("already not following", caregiver.leave(FollowedPerson("p1", "l1", "Ana", "Ana Sousa", CarePermission.Full)).isSuccess)
-        server.takeRequest()
+        server.takeRequest(); server.takeRequest()
         assertEquals("DELETE /v1/caregiving/l1", asked())
     }
 
     // ---------- health professional ----------
+
+    @Test fun `the clinician sees the alerts the list counts, also the old ones`() = runTest {
+        val asked = alertsOnServer("/v1/patients/p1/alerts") { ackStatus, _ -> if (ackStatus == null) page(alert("a1", "2026-10-15T16:42:00Z", "acknowledged")) else page(alert("a0", "2026-08-01T16:42:00Z")) }
+        val alerts = professional.alerts("p1").getOrThrow()
+        assertEquals(listOf("2026-10-15T16:42:00Z", "2026-08-01T16:42:00Z").map(Instant::parse), alerts.map { it.at })
+        assertEquals(2, asked.size)
+    }
+
+    /** The API counts hours, and 90 days with the change to winter time have one more. */
+    @Test fun `ninety days over a change of the clocks fit the limit of the server`() {
+        val clock = Clock.fixed(Instant.parse("2026-12-25T12:00:00Z"), FIXED_CLOCK.zone)
+        val limit = java.time.Duration.ofDays(90)
+        fun length(from: String, to: String) = wholeDays(LocalDate.parse(from), LocalDate.parse(to), clock).let { (a, b) -> java.time.Duration.between(a, b) }
+        assertEquals("the hour too many", limit, length("2026-09-26", "2026-12-24"))
+        assertEquals("nothing is lost over the change to summer time", limit.minusHours(1), length("2026-02-01", "2026-05-01"))
+        assertEquals(limit, length("2026-05-01", "2026-07-29"))
+        assertEquals("fewer days keep all their hours", java.time.Duration.ofDays(30).plusHours(1), length("2026-10-01", "2026-10-30"))
+    }
 
     @Test fun `a patient without readings has no share, which is not zero`() = runTest {
         answer(200, """{"items":[{"assignment_id":"f1","patient_id":"p1","full_name":"Manuel Sousa","age":58,"diabetes_type":"type_2","start_date":"2026-10-16","latest_glucose":{"value_mg_dl":142,"trend":"stable","measured_at":"2026-10-16T11:55:00Z","range_status":"in_range"},"time_in_range_percent":72.4,"time_below_range_percent":3.1,"critical_alerts_7d":1,"pending_alerts":0,"next_consultation_at":null},

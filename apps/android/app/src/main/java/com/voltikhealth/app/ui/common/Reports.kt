@@ -21,9 +21,11 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.voltikhealth.app.R
 import com.voltikhealth.app.data.api.AppError
+import com.voltikhealth.app.data.repo.wholeDays
 import com.voltikhealth.app.devices.share
 import com.voltikhealth.app.domain.GlucoseStats
 import com.voltikhealth.app.domain.Period
@@ -46,12 +48,14 @@ import com.voltikhealth.app.ui.kit.Display
 import com.voltikhealth.app.ui.kit.Kpis
 import com.voltikhealth.app.ui.kit.LeadIcon
 import com.voltikhealth.app.ui.kit.Li
+import com.voltikhealth.app.ui.kit.Load
 import com.voltikhealth.app.ui.kit.Loaded
 import com.voltikhealth.app.ui.kit.LocalToaster
 import com.voltikhealth.app.ui.kit.LocalUnits
 import com.voltikhealth.app.ui.kit.Muted
 import com.voltikhealth.app.ui.kit.Note
 import com.voltikhealth.app.ui.kit.Page
+import com.voltikhealth.app.ui.kit.PartFailed
 import com.voltikhealth.app.ui.kit.PickChips
 import com.voltikhealth.app.ui.kit.RadioRow
 import com.voltikhealth.app.ui.kit.RangeBar
@@ -108,8 +112,7 @@ private suspend fun loadReport(env: AppEnv, id: String, patient: String?): Resul
     val (from, to) = id.removePrefix(OWN).split(':').map { LocalDate.ofEpochDay(it.toLong()) }
     val zone = env.clock.zone
     val days = ChronoUnit.DAYS.between(from, to) + 1
-    val start = from.atStartOfDay(zone).toInstant()
-    val end = minOf(to.plusDays(1).atStartOfDay(zone).toInstant(), env.clock.instant())
+    val (start, end) = wholeDays(from, to, env.clock)
     return runCatching {
         coroutineScope {
             val glucose = env.repos.glucose
@@ -201,6 +204,21 @@ fun NewReportScreen(fromDay: Long?, toDay: Long?, patient: String?) {
     }
 }
 
+/** The last reports of a [patient], on the page of who follows them. Nothing without any; that they could not be loaded is said. */
+@Composable
+fun ReportsOf(patient: String, title: String, technical: Boolean, top: Dp, lead: @Composable () -> Unit) {
+    val env = LocalEnv.current
+    val load = rememberLoad(env.requests.version) { env.repos.reports.reportsOf(patient) }
+    val reports = load.value.orEmpty()
+    val failed = load.state is Load.Failed
+    if (reports.isEmpty() && !failed) return
+    Column {
+        Sect(title, top = top)
+        if (failed) PartFailed(s(R.string.reports_failed), load.reload)
+        else VList { reports.take(3).forEach { r -> row { Li(r.title, s(R.string.report_row, r.stats.timeInRangePct), lead = lead, onClick = { env.go(ReportRoute(r.id, technical, patient)) }) } } }
+    }
+}
+
 /** The five ranges of the clinical reports: what is dangerous (under 54, over 250) stands apart. */
 @Composable
 fun FiveRanges(s: PeriodStats, modifier: Modifier = Modifier) {
@@ -271,7 +289,15 @@ fun ReportScreen(id: String, technical: Boolean, patient: String? = null) {
     fun pdf(r: Report) {
         env.scope.launch {
             // The server has its own PDF of its reports; the others are written here.
-            val link = if (id.startsWith(OWN)) null else env.repos.reports.pdfLink(id).getOrNull()
+            val link = if (id.startsWith(OWN)) null else env.repos.reports.pdfLink(id).getOrElse { e ->
+                // Someone else's only comes from the server, which knows who may take it and writes down who did.
+                if (patient != null) return@launch toaster.show(res.getString(when (e) {
+                    is AppError.Offline -> R.string.error_offline_title
+                    is AppError.NotFound, is AppError.NoAccess -> R.string.no_access_title
+                    else -> R.string.pdf_failed
+                }))
+                null
+            }
             if (link != null) uri.openUri(link)
             else runCatching { savePdf.launch(listOfNotNull("Voltik", about, r.title).joinToString(" ", postfix = ".pdf").replace('/', '-')) }.onFailure { toaster.show(soon) }
         }

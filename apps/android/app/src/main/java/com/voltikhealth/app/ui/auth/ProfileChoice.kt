@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -33,6 +34,7 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
+import androidx.lifecycle.viewmodel.compose.viewModel
 import com.voltikhealth.app.R
 import com.voltikhealth.app.data.api.AppError
 import com.voltikhealth.app.domain.JoinedPatient
@@ -40,6 +42,7 @@ import com.voltikhealth.app.domain.Role
 import com.voltikhealth.app.domain.User
 import com.voltikhealth.app.ui.caregiver.INVITE_LENGTH
 import com.voltikhealth.app.ui.caregiver.INVITE_MAX
+import com.voltikhealth.app.ui.caregiver.JoinViewModel
 import com.voltikhealth.app.ui.caregiver.codeProblem
 import com.voltikhealth.app.ui.caregiver.typedCode
 import com.voltikhealth.app.ui.common.roleOpens
@@ -97,7 +100,7 @@ fun ChooseProfileScreen(
             answers.SaveableStateProvider(r.name) {
                 when (r) {
                     Role.Patient -> VButton(s(R.string.action_continue), onPatient, full = true)
-                    Role.Caregiver -> FirstCode(start?.takeIf { it.role == Role.Caregiver }?.code.orEmpty(), onCode)
+                    Role.Caregiver -> FirstCode(user.id, start?.takeIf { it.role == Role.Caregiver }?.code.orEmpty(), onCode, onCheck)
                     Role.Professional -> Activation(user, onCheck)
                 }
             }
@@ -108,24 +111,17 @@ fun ChooseProfileScreen(
 
 /** The code of the person to follow. [first] was typed at sign-up: it is used once, as soon as this opens. */
 @Composable
-private fun FirstCode(first: String, onCode: suspend (String) -> Result<JoinedPatient>) {
+private fun FirstCode(account: String, first: String, onCode: suspend (String) -> Result<JoinedPatient>, onCheck: suspend () -> Result<Boolean>) {
     val toaster = LocalToaster.current
     val res = LocalResources.current
-    val scope = rememberCoroutineScope()
+    // The activity keeps it after this page is gone, so each account has its own, and starts it again.
+    val use = viewModel<JoinViewModel>(key = "join-$account")
     var code by rememberSaveable { mutableStateOf(first) }
-    var problem by remember { mutableStateOf<Throwable?>(null) }
-    var busy by remember { mutableStateOf(false) }
-    fun join() {
-        busy = true
-        problem = null
-        scope.launch {
-            onCode(code).onSuccess { toaster.show(res.getString(R.string.join_done_name, it.name)) }.onFailure { problem = it }
-            busy = false
-        }
-    }
-    OnOpen(first.isNotBlank()) { join() }
-    Field(s(R.string.join_code), code, { code = typedCode(it, INVITE_MAX); problem = null }, placeholder = "K7MQ 2XRP", hint = s(R.string.join_nocode_body), error = problem?.let { codeProblem(it) })
-    VButton(s(R.string.action_continue), { join() }, enabled = code.count { it.isLetterOrDigit() } >= INVITE_LENGTH, loading = busy, full = true)
+    fun join() = use.join(code, onCode, onCheck)
+    OnOpen(true) { if (first.isNotBlank()) join() else use.clear() }
+    LaunchedEffect(use.joined) { use.joined?.let { use.clear(); toaster.show(res.getString(R.string.join_done_name, it.name)) } }
+    Field(s(R.string.join_code), code, { code = typedCode(it, INVITE_MAX); use.clear() }, placeholder = "K7MQ 2XRP", hint = s(R.string.join_nocode_body), error = use.problem?.let { codeProblem(it) })
+    VButton(s(R.string.action_continue), { join() }, enabled = code.count { it.isLetterOrDigit() } >= INVITE_LENGTH, loading = use.busy, full = true)
     Legal(s(R.string.choose_legal))
 }
 

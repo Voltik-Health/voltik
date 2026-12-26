@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -78,6 +79,9 @@ private fun contactFailure(e: Throwable): Int = when {
 
 private val PHONE_ONLY = { c: SavedContact -> c.id == null }
 
+/** Tells one contact from the others, also those that only this phone has. */
+private fun whichOne(c: EmergencyContact): String = c.id ?: "${c.phone} ${c.name}"
+
 /**
  * "Contactos de emergência": who gets a text when an alert is not answered, in order, and one
  * tap away to call. The list is the account's. A contact that an earlier version kept only on
@@ -92,8 +96,9 @@ fun EmergencyScreen() {
     // Calling never waits for the network: until the account answers, the copy of the phone is here.
     val list = load.value ?: env.prefs.contacts.filterNot(PHONE_ONLY).map { it.toContact() }
     val local = if (env.isDemo) emptyList() else env.prefs.contacts.filter(PHONE_ONLY)
-    var editing by remember { mutableStateOf<EmergencyContact?>(null) }
-    var adding by remember { mutableStateOf(false) }
+    // Which one is open stays when the phone turns: what was typed about one person must never open on another.
+    var editing by rememberSaveable { mutableStateOf<String?>(null) }
+    var adding by rememberSaveable { mutableStateOf(false) }
     var removing by remember { mutableStateOf<EmergencyContact?>(null) }
     var sending by remember { mutableStateOf(false) }
     fun first(c: EmergencyContact) = env.scope.launch {
@@ -111,7 +116,7 @@ fun EmergencyScreen() {
                         ContactRow(c, i + 1) {
                             if (load.value != null) {
                                 if (i > 0) VButton(s(R.string.sos_up), { first(c) }, variant = BtnVariant.Ghost, small = true)
-                                VButton(s(R.string.change), { editing = c }, variant = BtnVariant.Ghost, small = true)
+                                VButton(s(R.string.change), { editing = whichOne(c) }, variant = BtnVariant.Ghost, small = true)
                                 VButton(s(R.string.action_remove), { removing = c }, variant = BtnVariant.Ghost, small = true)
                             }
                         }
@@ -126,7 +131,7 @@ fun EmergencyScreen() {
                     local.forEach { c ->
                         row {
                             ContactRow(c.toContact(), null) {
-                                VButton(s(R.string.change), { editing = c.toContact() }, variant = BtnVariant.Ghost, small = true)
+                                VButton(s(R.string.change), { editing = whichOne(c.toContact()) }, variant = BtnVariant.Ghost, small = true)
                                 VButton(s(R.string.action_remove), { env.updatePrefs { p -> p.copy(contacts = p.contacts - c) } }, variant = BtnVariant.Ghost, small = true)
                             }
                         }
@@ -138,11 +143,13 @@ fun EmergencyScreen() {
         }
     }
     if (adding) ContactSheet(null, { adding = false }) { c -> env.repos.circle.addContact(c) }
-    editing?.let { old ->
-        ContactSheet(old, { editing = null }) { c ->
-            // One that was only on the phone goes to the account, and the copy of the phone goes with it.
-            if (old.id == null) env.repos.circle.addContact(c).onSuccess { env.updatePrefs { p -> p.copy(contacts = p.contacts.filterNot { it.id == null && it.phone == old.phone && it.name == old.name }) } }
-            else env.repos.circle.updateContact(old, c)
+    (list + local.map { it.toContact() }).firstOrNull { whichOne(it) == editing }?.let { old ->
+        key(editing) {
+            ContactSheet(old, { editing = null }) { c ->
+                // One that was only on the phone goes to the account, and the copy of the phone goes with it.
+                if (old.id == null) env.repos.circle.addContact(c).onSuccess { env.updatePrefs { p -> p.copy(contacts = p.contacts.filterNot { it.id == null && it.phone == old.phone && it.name == old.name }) } }
+                else env.repos.circle.updateContact(old, c)
+            }
         }
     }
     removing?.let { c ->

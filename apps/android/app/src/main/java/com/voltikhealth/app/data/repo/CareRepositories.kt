@@ -11,6 +11,7 @@ import com.voltikhealth.app.data.api.EmergencyContactCreateDto
 import com.voltikhealth.app.data.api.VoltikApi
 import com.voltikhealth.app.data.api.apiCall
 import com.voltikhealth.app.domain.AgendaEntry
+import com.voltikhealth.app.domain.Alert
 import com.voltikhealth.app.domain.AlertItem
 import com.voltikhealth.app.domain.Availability
 import com.voltikhealth.app.domain.CareInvite
@@ -53,6 +54,28 @@ private suspend fun gone(block: suspend () -> Unit): Result<Unit> =
 
 /** How far back the lists of alerts go. */
 private val ALERT_DAYS: Duration = Duration.ofDays(30)
+
+/** An alert nobody confirmed yet. */
+private const val PENDING = "pending"
+
+/** A whole list, one page after the other: [page] gives the items after a cursor, and the next cursor. */
+private suspend fun <T> everyPage(page: suspend (cursor: String?) -> Pair<List<T>, String?>): List<T> {
+    val all = mutableListOf<T>()
+    var cursor: String? = null
+    do {
+        val (items, next) = page(cursor)
+        all += items
+        cursor = next
+    } while (cursor != null)
+    return all
+}
+
+/** The alerts of the last days and every one still to see: the API counts those however old they are, so none may be missing. One can come twice. */
+private suspend fun <T> recentAndPending(clock: Clock, page: suspend (ackStatus: String?, from: String?, cursor: String?) -> Pair<List<T>, String?>): List<T> = coroutineScope {
+    val recent = async { everyPage { page(null, clock.instant().minus(ALERT_DAYS).toString(), it) } }
+    val pending = async { everyPage { page(PENDING, null, it) } }
+    recent.await() + pending.await()
+}
 
 class RemoteCircleRepository(private val api: VoltikApi, private val account: AccountRepository, private val clock: Clock) : CircleRepository {
     override suspend fun personalData(): Result<PersonalData> = coroutineScope {
@@ -124,8 +147,14 @@ class RemoteCaregiverRepository(private val api: VoltikApi, private val clock: C
 
     override suspend fun day(personId: String): Result<FollowedDay> = patientCall { api.patientDashboard(personId, EVERY_15_MINUTES).toDay(clock.zone) }
 
-    override suspend fun alerts(): Result<List<FollowedAlert>> =
-        apiCall { api.followedAlerts(clock.instant().minus(ALERT_DAYS).toString()).items.map { it.toFollowedAlert() } }
+    override suspend fun alerts(): Result<List<FollowedAlert>> = apiCall {
+        recentAndPending(clock) { ackStatus, from, next -> api.followedAlerts(ackStatus, from, next).let { it.items to it.nextCursor } }
+            .map { it.toFollowedAlert() }.distinctBy { it.alert.id }.sortedByDescending { it.alert.triggeredAt }
+    }
+
+    override suspend fun pendingOf(personId: String): Result<List<Alert>> = patientCall {
+        everyPage { next -> api.patientAlerts(personId, ackStatus = PENDING, cursor = next).let { it.items to it.nextCursor } }.map { it.toAlert(own = false) }
+    }
 
     override suspend fun leave(person: FollowedPerson): Result<Unit> = gone { api.stopFollowing(person.linkId).orThrow() }
 
@@ -156,7 +185,8 @@ class RemoteProfessionalRepository(private val api: VoltikApi, private val clock
     }
 
     override suspend fun alerts(patientId: String): Result<List<AlertItem>> = patientCall {
-        api.patientAlerts(patientId, clock.instant().minus(ALERT_DAYS).toString()).items.map { it.toAlert(own = false).toAlertItem() }
+        recentAndPending(clock) { ackStatus, from, next -> api.patientAlerts(patientId, ackStatus, from, next).let { it.items to it.nextCursor } }
+            .map { it.toAlert(own = false) }.distinctBy { it.id }.sortedByDescending { it.triggeredAt }.map { it.toAlertItem() }
     }
 
     override suspend fun agenda(date: LocalDate): Result<List<AgendaEntry>> = notYet()
@@ -169,12 +199,16 @@ class RemoteProfessionalRepository(private val api: VoltikApi, private val clock
     override suspend fun threadFor(patientId: String): Result<String> = notYet()
 }
 
+/** The most the API gives at once. */
+private const val MAX_DAYS = 90L
+
 /** From the start of [from] to the end of [to], or to now; at most the 90 days the API gives at once. */
 internal fun wholeDays(from: LocalDate, to: LocalDate, clock: Clock): Pair<Instant, Instant> {
     val zone = clock.zone
-    val first = minOf(from, to)
     val last = maxOf(from, to)
-    val start = (if (ChronoUnit.DAYS.between(first, last) > 89) last.minusDays(89) else first).atStartOfDay(zone).toInstant()
+    val first = maxOf(minOf(from, to), last.minusDays(MAX_DAYS - 1))
     val end = minOf(last.plusDays(1).atStartOfDay(zone).toInstant(), clock.instant())
+    // The API counts hours: 90 days with the change to winter time have one too many, which is left out at the start.
+    val start = maxOf(first.atStartOfDay(zone).toInstant(), end.minus(Duration.ofDays(MAX_DAYS)))
     return start to if (end.isAfter(start)) end else start.plusSeconds(1)
 }

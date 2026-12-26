@@ -219,7 +219,12 @@ interface VoltikApi {
     suspend fun followedPatients(): FollowedPatientListDto
 
     @GET("v1/caregiving/alerts")
-    suspend fun followedAlerts(@Query("from") from: String, @Query("limit") limit: Int = 200): CaregivingAlertPageDto
+    suspend fun followedAlerts(
+        @Query("ack_status") ackStatus: String? = null,
+        @Query("from") from: String? = null,
+        @Query("cursor") cursor: String? = null,
+        @Query("limit") limit: Int = 200,
+    ): CaregivingAlertPageDto
 
     /** The caregiver stops following. */
     @DELETE("v1/caregiving/{id}")
@@ -230,7 +235,13 @@ interface VoltikApi {
     suspend fun patientDashboard(@Path("id") patientId: String, @Query("resolution") resolution: String): PatientDashboardDto
 
     @GET("v1/patients/{id}/alerts")
-    suspend fun patientAlerts(@Path("id") patientId: String, @Query("from") from: String, @Query("limit") limit: Int = 200): AlertPageDto
+    suspend fun patientAlerts(
+        @Path("id") patientId: String,
+        @Query("ack_status") ackStatus: String? = null,
+        @Query("from") from: String? = null,
+        @Query("cursor") cursor: String? = null,
+        @Query("limit") limit: Int = 200,
+    ): AlertPageDto
 
     @GET("v1/patients/{id}/reports")
     suspend fun patientReports(@Path("id") patientId: String, @Query("limit") limit: Int = 20, @Query("cursor") cursor: String? = null): ReportPageDto
