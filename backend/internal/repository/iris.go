@@ -19,6 +19,9 @@ func (s *Store) KnownNames(ctx context.Context, patientID uuid.UUID) ([]string, 
 		SELECT full_name FROM emergency_contacts WHERE patient_id = $1
 		UNION SELECT u.full_name FROM caregiver_links cl JOIN users u ON u.id = cl.caregiver_user_id
 		       WHERE cl.patient_id = $1
+		UNION SELECT u.full_name FROM patients me JOIN caregiver_links cl ON cl.caregiver_user_id = me.user_id
+		        JOIN patients p ON p.id = cl.patient_id JOIN users u ON u.id = p.user_id
+		       WHERE me.id = $1
 		UNION SELECT u.full_name FROM patient_professional_assignments ppa
 		        JOIN health_professionals hp ON hp.id = ppa.professional_id JOIN users u ON u.id = hp.user_id
 		       WHERE ppa.patient_id = $1`, patientID)

@@ -8,7 +8,6 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -16,6 +15,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/voltik/voltik/backend/internal/domain"
+	"github.com/voltik/voltik/backend/internal/guardrail"
 	"github.com/voltik/voltik/backend/internal/reportpdf"
 )
 
@@ -227,9 +227,6 @@ var summarySchema = map[string]any{
 	"required": []string{"summary", "work_impact"},
 }
 
-// forbidden catches answers that talk about doses or medication (RNF07).
-var forbidden = regexp.MustCompile(`(?i)\b(dose|doses|unidades|insulina rápida|aument\w* a insulina|diminu\w* a insulina|medicaç|diagnóstic)`)
-
 func (h *History) summary(ctx context.Context, s domain.Stats, profile []domain.HourProfile, days time.Duration) (*string, *string) {
 	var b strings.Builder
 	b.WriteString(summaryPrompt)
@@ -256,13 +253,18 @@ func (h *History) summary(ctx context.Context, s domain.Stats, profile []domain.
 		Summary    string `json:"summary"`
 		WorkImpact string `json:"work_impact"`
 	}
-	if _, err := h.ai.GenerateJSON(ctx, b.String(), nil, summarySchema, &out); err != nil {
+	model, err := h.ai.GenerateJSON(ctx, b.String(), nil, summarySchema, &out)
+	if err != nil {
 		h.log.Warn("report summary: Iris did not answer", "error", err)
 		return nil, nil
 	}
 	clean := func(text string) *string {
 		text = strings.TrimSpace(text)
-		if text == "" || forbidden.MatchString(text) || len([]rune(text)) > 1200 {
+		if text == "" || len([]rune(text)) > 1200 {
+			return nil
+		}
+		if guardrail.Breaks(text) {
+			h.log.Warn("report summary: a text broke the clinical rules and was left out", "model", model)
 			return nil
 		}
 		return &text

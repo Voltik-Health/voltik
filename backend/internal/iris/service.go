@@ -2,7 +2,8 @@
 // questions and writes the tip of the day with an external AI model.
 //
 // The model never learns who the patient is: context.go picks what it gets and
-// redact.go cleans the question. safety.go has the clinical rules.
+// redact.go cleans the question. safety.go has the
+// clinical rules, and package guardrail checks them.
 package iris
 
 import (
@@ -18,6 +19,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/voltik/voltik/backend/internal/domain"
+	"github.com/voltik/voltik/backend/internal/guardrail"
 	"github.com/voltik/voltik/backend/internal/service"
 )
 
@@ -136,7 +138,7 @@ func (s *Service) Ask(ctx context.Context, a domain.Account, question, language 
 	if failure != nil {
 		s.log.Warn("Iris did not answer", "error", failure)
 		m.ModelVersion = "none"
-	} else if breaksRules(answer) {
+	} else if guardrail.Breaks(answer) {
 		s.log.Warn("Iris: an answer broke the clinical rules and was replaced", "model", model)
 		m.Answer, m.GuardrailTriggered = refusals[language], true
 	}
@@ -189,7 +191,7 @@ func (s *Service) Insight(ctx context.Context, a domain.Account, language string
 	if err != nil {
 		return today, "", err
 	}
-	data, err := s.buildData(ctx, pid, card.Thresholds, now)
+	data, _, err := s.weekData(ctx, pid, card.Thresholds, now)
 	if err != nil {
 		return today, "", err
 	}
@@ -201,7 +203,7 @@ func (s *Service) Insight(ctx context.Context, a domain.Account, language string
 		return today, "", err
 	}
 	text, _, err := s.generate(ctx, fmt.Sprintf(insightPrompt, languages[language]), snapshot)
-	if err == nil && breaksRules(text) {
+	if err == nil && guardrail.Breaks(text) {
 		err = errors.New("the tip broke the clinical rules")
 	}
 	if err != nil {

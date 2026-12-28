@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 	"unicode"
+	"unicode/utf8"
 
 	"golang.org/x/text/unicode/norm"
 )
@@ -21,10 +22,22 @@ var (
 	wordPattern   = regexp.MustCompile(`[\p{L}\p{M}]+`)
 	// In every sentence, and they identify nobody.
 	particles = map[string]bool{"da": true, "de": true, "do": true, "das": true, "dos": true}
+	// Surnames that are also everyday words: "Como foram os últimos dias?" of António Dias.
+	common = func() map[string]bool {
+		m := map[string]bool{}
+		for _, w := range strings.Fields(`dias passos leite branco baixo alto alta forte fortes grande magro gordo novo novos velho bom boa certo
+			claro doce salgado seco pimenta farinha batata vinho mel sal luz paz mar rio fonte fontes monte campos campo ramos rocha serra vale
+			reis santos cruz porto ponte costa neves guerra leal bravo alegre feio nobre valente franco ventura ferro prata calado amado
+			coelho carneiro cordeiro lobo gato pinto day days may young long low rice brown white black green best good price`) {
+			m[w] = true
+		}
+		return m
+	}()
 )
 
 // redact takes the identifiers out of a question: emails, ids, long numbers,
-// the birth date and the words of the names given. A name that Voltik does not
+// the birth date and the words of the names given (an everyday word like "dias"
+// only when it is written as a name). A name that Voltik does not
 // know cannot be told from any other word: docs/adr/0012 explains this limit.
 func redact(question string, names []string, birthDate time.Time) string {
 	q := emailPattern.ReplaceAllString(norm.NFC.String(question), removed)
@@ -40,12 +53,30 @@ func redact(question string, names []string, birthDate time.Time) string {
 			}
 		}
 	}
-	return wordPattern.ReplaceAllStringFunc(q, func(w string) string {
-		if known[fold(w)] {
-			return removed
+	at := wordPattern.FindAllStringIndex(q, -1)
+	// next is the closest word that is not a particle, before (-1) or after (1).
+	next := func(i, step int) string {
+		for i += step; i >= 0 && i < len(at); i += step {
+			if w := fold(q[at[i][0]:at[i][1]]); !particles[w] {
+				return w
+			}
 		}
-		return w
-	})
+		return ""
+	}
+	name := func(w string) bool { return known[w] && !common[w] }
+	var b strings.Builder
+	end := 0
+	for i, p := range at {
+		w := q[p[0]:p[1]]
+		f := fold(w)
+		first, _ := utf8.DecodeRuneInString(w)
+		// An everyday word is only a name with a capital or beside another part of the name.
+		if name(f) || known[f] && (unicode.IsUpper(first) || name(next(i, -1)) || name(next(i, 1))) {
+			b.WriteString(q[end:p[0]] + removed)
+			end = p[1]
+		}
+	}
+	return b.String() + q[end:]
 }
 
 var months = [...]string{"janeiro|january", "fevereiro|february", "março|marco|march", "abril|april", "maio|may", "junho|june",

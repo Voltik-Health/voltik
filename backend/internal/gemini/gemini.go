@@ -22,7 +22,7 @@ import (
 var ErrNotConfigured = errors.New("gemini: no API key configured")
 
 // DefaultModel is used when GEMINI_MODEL is not set.
-// Google shut gemini-2.5-flash down on 1 December 2026.
+// Since 1 December 2026 Google answers gemini-2.5-flash with gemini-3.5-flash-lite.
 const DefaultModel = "gemini-3.8-flash"
 
 // Client calls generateContent of one model.

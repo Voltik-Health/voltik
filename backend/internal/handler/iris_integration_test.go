@@ -86,6 +86,15 @@ func TestIrisChat(t *testing.T) {
 		t.Fatal("question 21 reached the model")
 	}
 
+	// Rosa follows Manuel: Voltik knows that name too.
+	accept(f.rosa, f.manuel, `{"invite_type":"caregiver","permission_level":"alerts_only"}`)
+	f.api.ai.text = "Olá."
+	m = f.rosa.must(201, "POST", path, `{"question":"O Manuel está bem?"}`)
+	if n := dbtest.Count(t, `SELECT count(*) FROM iris_chat_interactions
+		 WHERE id = $1 AND clinical_context_snapshot->>'question' = 'O [removido] está bem?'`, id(m)); n != 1 {
+		t.Fatal("the name of someone the patient follows was sent")
+	}
+
 	// Revoking the consent stops everything again.
 	f.rosa.must(204, "DELETE", "/v1/me/consents/external_ai_processing", "")
 	expectCode(t, f.rosa, 403, "consent_required", "POST", path, ask)

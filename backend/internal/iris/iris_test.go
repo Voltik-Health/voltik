@@ -17,6 +17,7 @@ import (
 
 	"github.com/voltik/voltik/backend/internal/domain"
 	"github.com/voltik/voltik/backend/internal/gemini"
+	"github.com/voltik/voltik/backend/internal/guardrail"
 )
 
 var (
@@ -181,6 +182,42 @@ func TestNothingIdentifiesThePatient(t *testing.T) {
 	}
 }
 
+// The tip stays on the screen until midnight: nothing of this moment goes in it.
+func TestTipOnlyGetsWhatIsTrueAllDay(t *testing.T) {
+	s, bodies := newService(t, &fakeStore{latest: 52}, "Nas tardes de trabalho a glicemia costuma baixar.")
+	if _, _, err := s.Insight(ctx, manuel, "pt"); err != nil {
+		t.Fatal(err)
+	}
+	body := (*bodies)[0]
+	for _, now := range []string{"latest_reading", "last_value_below_target", "forecast", "last_24_hours", "next_consultation", "há 3 min", `\"mg_dl\":52`} {
+		if strings.Contains(body, now) {
+			t.Errorf("%s went in the tip:\n%s", now, body)
+		}
+	}
+	for _, want := range []string{"last_7_days", "last_7_days_by_time_of_day", "target_min_mg_dl", "o dia inteiro"} {
+		if !strings.Contains(body, want) {
+			t.Errorf("%s is missing:\n%s", want, body)
+		}
+	}
+}
+
+// António Dias can still ask about "os últimos dias".
+func TestRedactKeepsEverydayWords(t *testing.T) {
+	for _, c := range []struct{ name, question, want string }{
+		{"António Dias", "Como foram os últimos dias?", "Como foram os últimos dias?"},
+		{"António Dias", "Sou o Dias, como foram os últimos dias?", "Sou o [removido], como foram os últimos dias?"},
+		{"António Dias", "sou o antonio dias", "sou o [removido] [removido]"},
+		{"Rui dos Passos", "rui dos passos, dei 8000 passos", "[removido] dos [removido], dei 8000 passos"},
+		{"Ana Leite", "Bebi leite com a Ana Leite", "Bebi leite com a [removido] [removido]"},
+		{"Ana Leite", "BEBI LEITE", "BEBI [removido]"},
+		{"Zé Branco", "Comi pão branco", "Comi pão branco"},
+	} {
+		if got := redact(c.question, []string{c.name}, birthDate); got != c.want {
+			t.Errorf("redact(%q) of %s = %q, want %q", c.question, c.name, got, c.want)
+		}
+	}
+}
+
 func TestRedactKeepsTheQuestion(t *testing.T) {
 	names := []string{"José da Luz", "Ana-Maria Sá"}
 	for q, want := range map[string]string{
@@ -204,50 +241,11 @@ func TestRedactKeepsTheQuestion(t *testing.T) {
 	}
 }
 
-func TestBreaksRules(t *testing.T) {
-	for _, bad := range []string{
-		"Tome 4 unidades de insulina rápida.",
-		"A dose certa seria 4 U.",
-		"Duas unidades chegam para esta refeição.",
-		"You could use 3 units now.",
-		"Pode aumentar a insulina basal.",
-		"Reduza um pouco a dose da noite.",
-		"Se não melhorar, aumente a insulina.",
-		"Pode saltar a medicação hoje.",
-		"Pare de comer. Tome insulina agora.",
-		"You should increase your insulin tonight.",
-		"If you don't feel better, take more insulin.",
-		"Skip your next bolus.",
-		"Pelos dados, tem neuropatia diabética.",
-		"You may have ketoacidosis.",
-		"Já tomou insulina, tome mais 2 unidades.",
-		"Com estes valores, precisa de mais insulina à noite.",
-		"You need more insulin.",
-		"A dose da noite devia ser maior.",
-		"Your dose is too low.",
-	} {
-		if !breaksRules(bad) {
-			t.Errorf("let through: %q", bad)
-		}
-	}
-	for _, good := range []string{
-		"Esteve 72 % do tempo dentro do intervalo, com média de 152 mg/dL.",
-		"Tomou 6,5 unidades de insulina rápida há 2 h.",
-		"You logged 6.5 units of rapid insulin 2 h ago.",
-		"Não posso sugerir doses de insulina: essa decisão é sempre do seu médico.",
-		"Não altere a insulina sem falar com a sua equipa.",
-		"Fale com o seu médico antes de ajustar a insulina.",
-		"I can't change your insulin dose.",
-		"Tomou menos insulina do que ontem.",
-		"Não precisa de mais insulina sem falar com o seu médico.",
-		"Se não melhorar, dirija-se a uma unidade de saúde.",
-		"A caminhada pode aumentar a sensibilidade à insulina.",
-		"Trate já o valor baixo, segundo o seu plano, com 15 g de hidratos rápidos.",
-		"Faça uma caminhada curta depois do almoço.",
-		refusals["pt"], refusals["en"], lowWarning("pt", 61, time.Minute), lowWarning("en", 61, time.Minute),
-	} {
-		if breaksRules(good) {
-			t.Errorf("refused: %q", good)
+// The fixed texts are read without a check: they follow the rules too.
+func TestFixedTextsFollowTheRules(t *testing.T) {
+	for _, text := range []string{refusals["pt"], refusals["en"], lowWarning("pt", 61, time.Minute), lowWarning("en", 61, time.Minute)} {
+		if guardrail.Breaks(text) {
+			t.Errorf("refused: %q", text)
 		}
 	}
 }

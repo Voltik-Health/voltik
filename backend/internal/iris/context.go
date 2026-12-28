@@ -85,11 +85,31 @@ type Activity struct {
 
 const day = 24 * time.Hour
 
-// buildData gathers the anonymous context: the last 24 hours and 7 days, the
-// forecast of DVT-81 when it is recent and the date of the next consultation.
-func (s *Service) buildData(ctx context.Context, patientID uuid.UUID, t domain.Thresholds, now time.Time) (Data, error) {
+// weekData is what stays true the whole day: the target and the last 7 days.
+// It is all that the tip of the day gets, because the tip is still on the
+// screen hours after it is written.
+func (s *Service) weekData(ctx context.Context, patientID uuid.UUID, t domain.Thresholds, now time.Time) (Data, []domain.Point, error) {
 	d := Data{TargetMin: t.TargetMin, TargetMax: t.TargetMax}
 	points, err := s.store.ReadingPoints(ctx, patientID, now.Add(-7*day), now)
+	if err != nil {
+		return d, nil, err
+	}
+	if d.Last7Days, err = s.period(ctx, patientID, points, now.Add(-7*day), now, t); err != nil {
+		return d, nil, err
+	}
+	for _, p := range domain.Profile(points, t) {
+		if p.ReadingsCount > 0 {
+			d.DayProfile = append(d.DayProfile, Block{Block: p.Block, WeekdayMean: p.WeekdayMean, WeekendMean: p.WeekendMean})
+		}
+	}
+	return d, points, nil
+}
+
+// buildData gathers the anonymous context of a question: weekData, the last 24
+// hours, the forecast of DVT-81 when it is recent and the date of the next
+// consultation.
+func (s *Service) buildData(ctx context.Context, patientID uuid.UUID, t domain.Thresholds, now time.Time) (Data, error) {
+	d, points, err := s.weekData(ctx, patientID, t, now)
 	if err != nil {
 		return d, err
 	}
@@ -111,14 +131,6 @@ func (s *Service) buildData(ctx context.Context, patientID uuid.UUID, t domain.T
 	}
 	if d.Last24h, err = s.period(ctx, patientID, points, now.Add(-day), now, t); err != nil {
 		return d, err
-	}
-	if d.Last7Days, err = s.period(ctx, patientID, points, now.Add(-7*day), now, t); err != nil {
-		return d, err
-	}
-	for _, p := range domain.Profile(points, t) {
-		if p.ReadingsCount > 0 {
-			d.DayProfile = append(d.DayProfile, Block{Block: p.Block, WeekdayMean: p.WeekdayMean, WeekendMean: p.WeekendMean})
-		}
 	}
 
 	forecast, err := s.store.LatestPrediction(ctx, patientID, now.Add(-domain.PredictionFreshFor))

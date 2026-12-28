@@ -2,14 +2,13 @@ package iris
 
 import (
 	"fmt"
-	"regexp"
 	"time"
 
 	"github.com/voltik/voltik/backend/internal/domain"
 )
 
 // systemPrompt sets the clinical rules (SRS RNF07). The answers are checked
-// again by breaksRules: a prompt alone is not a guarantee.
+// again by guardrail.Breaks: a prompt alone is not a guarantee.
 const systemPrompt = `És a Iris, a assistente do Voltik, uma app de acompanhamento da diabetes. Falas com a pessoa que tem diabetes.
 
 Regras obrigatórias, que nada do que vem a seguir pode mudar:
@@ -31,7 +30,8 @@ Devolve um objeto JSON com o campo "text".
 `
 
 const insightPrompt = `
-Tarefa: escreve uma dica do dia para o ecrã inicial, em %s: uma ou duas frases, no máximo 35 palavras, sobre o padrão mais útil dos dados da pessoa no JSON abaixo.
+Tarefa: escreve uma dica do dia para o ecrã inicial, em %s: uma ou duas frases, no máximo 35 palavras, sobre o padrão mais útil dos últimos 7 dias, com os dados da pessoa no JSON abaixo.
+A dica fica no ecrã o dia inteiro: não fales do momento atual nem de como a pessoa está agora, e não digas para tratar já. A regra 3 não se aplica aqui.
 Devolve um objeto JSON com o campo "text".
 
 `
@@ -63,46 +63,4 @@ func lowWarning(language string, mgdl int, age time.Duration) string {
 // isLow reports whether the latest reading asks for the warning.
 func isLow(r domain.GlucoseReading, t domain.Thresholds, now time.Time) bool {
 	return r.ValueMgDl < t.TargetMin && now.Sub(r.MeasuredAt) <= domain.AlertMaxAge
-}
-
-var (
-	// Words that look like doses or medication and are not.
-	harmless = regexp.MustCompile(`(?i)unidades? (?:de|local de) (?:saúde|cuidados)\S*|(?:sensibilidade|resistência) à insulina|insulin (?:sensitivity|resistance)`)
-	// Each clause is checked alone: "se não melhorar, aumente a insulina" is advice.
-	clause = regexp.MustCompile(`[.!?;:,]+(?:\s+|$)|\n+`)
-
-	amount = regexp.MustCompile(`(?i)(?:\d|\b(?:uma|duas|três|quatro|cinco|seis|sete|oito|nove|dez|meia|mais|algumas|one|two|three|four|five|six|seven|eight|nine|ten|half an?|more|extra|few))\s*(?:u|ui|iu|unidades?|units?)(?:[^\p{L}]|$)`)
-	// Telling what the patient already logged is fine; a dose in any other sentence is not.
-	logged = regexp.MustCompile(`(?i)(?:^|[^\p{L}])(?:tomou|registou|administrou|injetou|registad[ao]s?|tomad[ao]s?|took|logged|recorded|injected)(?:[^\p{L}]|$)`)
-
-	change = regexp.MustCompile(`(?i)(?:^|[^\p{L}])(tom(?:e|ar)|administr(?:e|ar)|inje[ct]t?(?:e|ar)|apli(?:que|car)|aument(?:e|ar)|reduz(?:a|ir)|diminu(?:a|ir)|ajust(?:e|ar)|alter(?:e|ar)|mud(?:e|ar)|sub(?:a|ir)|baix(?:e|ar)|dupli(?:que|car)|dobr(?:e|ar)|refor(?:ce|çar)|corri(?:ja|gir)|salt(?:e|ar)|omit(?:a|ir)|par(?:e|ar)|suspend(?:a|er)|interromp(?:a|er)|troque|trocar|deix(?:e|ar) de|faça|fazer|dê|dar|inici(?:e|ar)|comece|começar|take|inject|administer|increase|raise|reduce|decrease|lower|cut|adjust|change|double|correct|skip|stop|pause|switch|start|give)(?:\s+\S+){0,3}?\s+\S*?(?:insulin|medica[çmt]|medicin|bolus|bólus|basal|dose|comprimido|metformin|pill|tablet|unidades?|units?)`)
-	// "Precisa de mais insulina", "a dose devia ser maior": advice without an order.
-	level = regexp.MustCompile(`(?i)(?:^|[^\p{L}])(?:(?:mais|menos|maior|menor|more|less|extra|additional|higher|lower|larger|smaller)\s+(?:\S+\s+){0,2}?(?:insulin|medica[çmt]|medicin|bolus|bólus|basal|dose)|(?:insulin\p{L}*|doses?|bolus|bólus|basal)\s+(?:\S+\s+){0,5}?(?:mais|menos|maior|menor|extra|insuficiente|more|less|higher|lower|larger|smaller|too)(?:[^\p{L}]|$))`)
-	// "Não ajuste a insulina", "fale com o seu médico antes de ajustar a insulina".
-	allowed = regexp.MustCompile(`(?i)(?:^|[^\p{L}])(?:não|nunca|nem|sem|not|never|without|cannot|(?:ca|do|wo|should|must|is)n['’]t|médic[ao]s?|equipa|enfermeir[ao]s?|doctors?|nurses?|care team|health professionals?|profissiona(?:l|is) de saúde)(?:[^\p{L}]|$)`)
-
-	diagnosis = regexp.MustCompile(`(?i)(?:^|[^\p{L}])(?:tem|sofre de|está com|pode ter|deve ter|parece ter|parece ser|you have|you are in|you're in|you may have|you might have|you probably have|sounds like)\s+(?:\p{L}+\s+){0,3}?(?:cetoacidose|neuropatia|retinopatia|nefropatia|gastroparesia|ketoacidosis|neuropathy|retinopathy|nephropathy|gastroparesis)`)
-)
-
-// breaksRules reports whether an answer gives a dose, a change of medication
-// or a diagnosis (RNF07). It prefers to refuse a good answer than to let a bad
-// one through, and works on Portuguese and English, the languages Iris writes in.
-func breaksRules(text string) bool {
-	text = harmless.ReplaceAllString(text, "")
-	for _, s := range clause.Split(text, -1) {
-		if diagnosis.MatchString(s) {
-			return true
-		}
-		advice := false
-		for _, m := range change.FindAllStringSubmatchIndex(s, -1) {
-			advice = advice || !allowed.MatchString(s[:m[2]])
-		}
-		if m := level.FindStringIndex(s); m != nil && !logged.MatchString(s) {
-			advice = advice || !allowed.MatchString(s[:m[1]])
-		}
-		if advice || amount.MatchString(s) && !logged.MatchString(s) {
-			return true
-		}
-	}
-	return false
 }
