@@ -37,6 +37,7 @@ describe('IrisChat', () => {
     const user = userEvent.setup();
     const { api, request } = fakeApi();
     const { container } = render(<IrisChat request={request} />);
+    expect(await screen.findByText(/ficam guardadas na sua conta/)).toBeInTheDocument();
     await user.click(await screen.findByRole('button', { name: 'Autorizo e quero começar' }));
     expect(api.calls).toEqual([
       'GET /v1/me/consents',
@@ -71,6 +72,39 @@ describe('IrisChat', () => {
     api.consent = false;
     await user.click(button('Enviar'));
     await screen.findByText('Antes de falar com a Iris');
+  });
+
+  it('shows the 112 at once when the person is unwell, without asking Gemini', async () => {
+    const user = userEvent.setup();
+    const { api, request } = fakeApi(true);
+    const { container } = render(<IrisChat request={request} />);
+    const field = await screen.findByLabelText('Escrever à Iris');
+    const before = api.calls.length;
+    await user.type(field, 'Estou a desmaiar{Enter}');
+    expect(screen.getByRole('link', { name: 'Ligar 112' })).toHaveAttribute('href', 'tel:112');
+    expect(screen.getByText(/Meça já com uma picada/)).toBeInTheDocument();
+    expect(screen.queryByText('Esta resposta ajudou?')).toBeNull();
+    expect(api.calls).toHaveLength(before);
+    expect(await axeViolations(container)).toEqual([]);
+  });
+
+  it('does not write over a new question when the last one fails', async () => {
+    const user = userEvent.setup();
+    const { request } = fakeApi(true);
+    let fail = () => {};
+    render(
+      <IrisChat
+        request={(path, init) =>
+          path.endsWith('/messages') ? new Promise((_, reject) => (fail = () => reject(new TypeError('offline')))) : request(path, init)
+        }
+      />,
+    );
+    const field = await screen.findByLabelText('Escrever à Iris');
+    await user.type(field, 'E ontem?{Enter}');
+    await user.type(field, 'E hoje?');
+    act(() => fail());
+    await screen.findByRole('alert');
+    expect(field).toHaveValue('E hoje?');
   });
 
   it('can try again when the API does not answer', async () => {

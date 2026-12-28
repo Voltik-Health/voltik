@@ -282,6 +282,7 @@
     <string name="iris_consent_title">Antes de falar com a Iris</string>
     <string name="iris_consent_what">Para responder, a Iris lê os seus valores de glicemia, os hidratos das refeições, a insulina, a atividade e a data da próxima consulta.</string>
     <string name="iris_consent_who">As respostas são escritas pelo Google Gemini, uma inteligência artificial fora da Voltik. Recebe só números e a sua pergunta, sem o seu nome, email, data de nascimento ou notas.</string>
+    <string name="iris_consent_kept">As perguntas, tal como as escreve, e as respostas ficam guardadas na sua conta da Voltik, mesmo que retire a autorização. Ainda não é possível apagá-las aqui.</string>
     <string name="iris_consent_names">Não escreva nomes ou contactos de outras pessoas nas perguntas.</string>
     <string name="iris_consent_back">A mesma autorização serve para analisar as fotos das refeições e resumir os relatórios. Pode retirá-la quando quiser, no escudo no topo deste ecrã.</string>
     <string name="iris_consent_accept">Autorizo e quero começar</string>

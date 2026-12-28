@@ -66,6 +66,7 @@ class IrisTest : ShotsBase() {
     @Test fun `asks for the consent, answers, is rated and lets go`() {
         open(IrisRoute)
         waitFor("Google Gemini")
+        assertEquals("it says that the conversation is kept", 1, count("ficam guardadas na sua conta"))
         assertEquals("no chat before the consent", 0, count("Como correu a semana?"))
         shot("51_iris_consent")
         compose.onAllNodesWithText("Autorizo e quero começar").onFirst().performScrollTo().performClick()

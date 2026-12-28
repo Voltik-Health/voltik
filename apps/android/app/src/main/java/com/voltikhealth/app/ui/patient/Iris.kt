@@ -42,6 +42,7 @@ fun IrisConsent(onAccepted: () -> Unit) {
             Display(s(R.string.iris_consent_title), 22, Modifier.semantics { heading() })
             Body(s(R.string.iris_consent_what))
             Body(s(R.string.iris_consent_who))
+            Body(s(R.string.iris_consent_kept))
             Note(VoltikIcons.Info, s(R.string.iris_consent_names))
             Muted(s(R.string.iris_consent_back))
             VButton(s(R.string.iris_consent_accept), {
@@ -62,7 +63,7 @@ fun IrisPrivacyDialog(onDismiss: () -> Unit, onWithdrawn: () -> Unit) {
     val toaster = LocalToaster.current
     val failed = s(R.string.iris_consent_failed)
     var sending by remember { mutableStateOf(false) }
-    AskDialog(s(R.string.iris_privacy_title), s(R.string.iris_consent_what) + "\n\n" + s(R.string.iris_withdraw_body), onDismiss) {
+    AskDialog(s(R.string.iris_privacy_title), listOf(s(R.string.iris_consent_what), s(R.string.iris_consent_kept), s(R.string.iris_withdraw_body)).joinToString("\n\n"), onDismiss) {
         VButton(s(R.string.iris_withdraw), {
             sending = true
             env.scope.launch {

@@ -37,6 +37,20 @@
   color: var(--v-action-primary-fg);
 }
 
+.iris__urgent {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.iris__urgent a {
+  justify-self: start;
+  padding: 0.75rem 1.25rem;
+  border-radius: 999px;
+  background: var(--v-action-primary-bg);
+  color: var(--v-action-primary-fg);
+  font-weight: 700;
+}
+
 .iris button {
   min-height: var(--v-button-height-compact);
   padding: 0 1rem;
