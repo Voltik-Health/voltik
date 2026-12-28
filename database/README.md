@@ -65,6 +65,7 @@ docker compose down -v
 | `000005_review_fixes` | Review of PR #12. Idempotency keys unique per patient (per device for heart rate); barcodes unique among shared foods and per author among custom ones; the consensus bands of the reports (`time_below_54_percent`, `time_above_250_percent`, `time_in_target_percent`); hides the household servings until a nutrition review; `alerts.patient_id`, copied from the alert's source by a trigger, for the alert history. |
 | `000006_prediction_service` | DVT-81. `glucose_predictions.based_on_measured_at` (the sensor reading a forecast starts from), an index on `created_at` for the weekly pruning, and drops the duplicate index on `patient_id`. |
 | `000007_care_team` | DVT-87. Notice texts to new emergency contacts through `sms_messages` (`purpose`, `patient_id`); one emergency contact per number; the caregiver's relationship label on invites and links; `failed_code_attempts`, which limits wrong invite and company codes; company codes unique whatever their case; indexes for a patient's pending alerts and for the last read of the same person in the audit log. |
+| `000008_iris_insights` | DVT-84. `iris_daily_insights`: the tip of the day, one row per patient, replaced each day. The chat uses the tables of `000002`. |
 
 ## Creating a new migration
 

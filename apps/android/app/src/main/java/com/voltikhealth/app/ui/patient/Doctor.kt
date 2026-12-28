@@ -50,6 +50,9 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.voltikhealth.app.R
+import com.voltikhealth.app.data.api.AppError
+import com.voltikhealth.app.data.repo.needsConsent
+import com.voltikhealth.app.data.session.SessionMode
 import com.voltikhealth.app.domain.Appointment
 import com.voltikhealth.app.domain.ChatLink
 import com.voltikhealth.app.domain.ChatMessage
@@ -361,6 +364,8 @@ fun IrisScreen() {
     val greeting = rememberLoad { env.repos.iris.greeting() }
     val listState = rememberLazyListState()
     val failed = s(R.string.iris_failed)
+    val tooMany = s(R.string.iris_too_many)
+    var privacy by remember { mutableStateOf(false) }
     val urgent = s(R.string.iris_urgent)
     val week = s(R.string.iris_q_week)
     val lowQ = s(R.string.iris_q_low)
@@ -385,35 +390,45 @@ fun IrisScreen() {
         env.requests.irisTyping = true
         env.scope.launch {
             env.repos.iris.ask(q).onSuccess { answer ->
-                val parts = answer.split("\n\n")
+                val parts = answer.text.split("\n\n")
                 val link = when (q) { week -> ChatLink.Week; lowQ -> ChatLink.Alerts; visitQ -> ChatLink.Visits; else -> null }
                 parts.forEachIndexed { i, p ->
-                    chat.add(ChatMessage(false, p, link = link.takeIf { i == parts.lastIndex }))
+                    chat.add(ChatMessage(false, p, link = link.takeIf { i == parts.lastIndex }, irisId = answer.id.takeIf { i == parts.lastIndex }))
                     if (i < parts.lastIndex) delay(700)
                 }
-            }.onFailure { chat.add(ChatMessage(false, failed)) }
+            }.onFailure {
+                if (it.needsConsent) { chat.clear(); greeting.reload() }
+                else chat.add(ChatMessage(false, if ((it as? AppError.Rejected)?.status == 429) tooMany else failed))
+            }
             env.requests.irisTyping = false
         }
     }
     Column(Modifier.fillMaxSize().imePadding()) {
-        PatientTopBar("Iris", s(R.string.iris_subtitle))
+        // Only the API asks for the consent: the example data sends nothing anywhere.
+        val asked = env.ready.mode == SessionMode.Api && greeting.state is Load.Ok
+        PatientTopBar("Iris", s(R.string.iris_subtitle), if (asked) ({ IconCircle(VoltikIcons.Shield, s(R.string.iris_privacy_title), { privacy = true }) }) else null)
         OfflineStripIfNeeded()
-        if (greeting.state is Load.Failed) {
-            ScrollBody { ComingSoon(s(R.string.iris_soon)) }
+        (greeting.state as? Load.Failed)?.let {
+            ScrollBody { if (it.error.needsConsent) IrisConsent(greeting.reload) else Loaded(greeting, soon = s(R.string.iris_soon)) { } }
             return@Column
         }
+        if (privacy) IrisPrivacyDialog({ privacy = false }) { privacy = false; chat.clear(); greeting.reload() }
         LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = listState, contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            itemsIndexed(chat) { _, m ->
+            itemsIndexed(chat) { i, m ->
                 Appear { Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Bubble(m, iris = true)
                     m.link?.let { LinkButton(it) }
+                    m.irisId?.let { id -> IrisRate(m.rating) { r ->
+                        chat[i] = m.copy(rating = r)
+                        env.scope.launch { env.repos.iris.rate(id, r).onFailure { if (chat.getOrNull(i)?.irisId == id) chat[i] = m } }
+                    } }
                     if (m.urgent) UrgentHelp()
                 } }
             }
             if (env.requests.irisTyping) item { Typing() }
         }
         Composer(
-            text, { text = it }, s(R.string.iris_placeholder),
+            text, { text = it.take(500) }, s(R.string.iris_placeholder), // the longest question the API takes
             onSend = { val q = text; text = ""; ask(q) },
             top = { Suggestions(listOf(unwell, week, lowQ, visitQ), urgent = 0) { ask(it) } },
         )

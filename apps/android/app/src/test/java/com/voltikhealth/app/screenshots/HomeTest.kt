@@ -26,11 +26,13 @@ import com.voltikhealth.app.domain.Device
 import com.voltikhealth.app.domain.DeviceKind
 import com.voltikhealth.app.domain.DeviceStatus
 import com.voltikhealth.app.domain.GlucoseReading
+import com.voltikhealth.app.domain.GlucoseUnit
 import com.voltikhealth.app.domain.HeartRate
 import com.voltikhealth.app.domain.Prediction
 import com.voltikhealth.app.domain.ReadingSource
 import com.voltikhealth.app.domain.Role
 import com.voltikhealth.app.domain.Trend
+import com.voltikhealth.app.domain.Units
 import com.voltikhealth.app.domain.UserPrefs
 import com.voltikhealth.app.ui.patient.SensorState
 import com.voltikhealth.app.ui.patient.sensorInfo
@@ -215,6 +217,15 @@ class HomeTest : HomeShots() {
         compose.onNodeWithText("Falar com a Iris").performScrollTo().performClick()
         compose.waitForIdle()
         shows("Assistente da Voltik") // the subtitle of Iris; its first message also says "Olá, Manuel"
+    }
+    @Test fun `the sentence of Iris goes away when there is none any more`() {
+        var tip: String? = "A sua média foi 180 mg/dL."
+        home(insight = { Result.success(tip) }, prefs = UserPrefs(units = Units(glucose = GlucoseUnit.MmolL)))
+        shows("10,0 mmol/L"); hides("180 mg/dL")
+        tip = null
+        compose.mainClock.advanceTimeBy(61_000)
+        compose.waitForIdle()
+        hides("A sua média foi")
     }
     @Test fun `without a sentence there is no Iris card`() { home(); hides("Falar com a Iris") }
 

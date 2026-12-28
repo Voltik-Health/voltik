@@ -42,6 +42,18 @@ a compile error, and `i18n.test.tsx` renders every route in English and fails if
 Portuguese is left or if the two versions differ in structure. To change a text, change
 it in both objects.
 
+## Iris (DVT-84), waiting for the portal
+
+`src/features/iris/` has the chat and the plain or technical view of a report, tested
+but on no route: they need a signed-in patient, and the session comes with DVT-83.
+There, the portal has to:
+
+- pass `request`, a `fetch` that adds the session token (keep the same function between
+  renders: `IrisChat` reads the consent again when it changes);
+- show `<IrisChat request={request} />` on the Iris page;
+- wrap the clinical content of a report in
+  `<ReportSummary request={request} reportId={id} irisSummary={report.iris_summary}>`.
+
 ## Team photos
 
 `public/team/*.jpg`, portraits cropped to 4:5 (800x1000 px), referenced from `team` in

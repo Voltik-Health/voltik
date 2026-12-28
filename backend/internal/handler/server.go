@@ -12,6 +12,7 @@ import (
 	"github.com/voltik/voltik/backend/internal/api"
 	"github.com/voltik/voltik/backend/internal/auth"
 	"github.com/voltik/voltik/backend/internal/domain"
+	"github.com/voltik/voltik/backend/internal/iris"
 	"github.com/voltik/voltik/backend/internal/service"
 )
 
@@ -73,6 +74,9 @@ type Deps struct {
 
 	// Care team (DVT-87)
 	Care *service.Care
+
+	// The Iris assistant (DVT-84)
+	Iris *iris.Service
 }
 
 // Server implements api.StrictServerInterface.
@@ -98,6 +102,7 @@ type Server struct {
 	twilioAuthToken string
 
 	care *service.Care
+	iris *iris.Service
 }
 
 var _ api.StrictServerInterface = (*Server)(nil)
@@ -128,6 +133,7 @@ func NewRouter(d Deps) http.Handler {
 		twilioAuthToken: d.TwilioAuthToken,
 
 		care: d.Care,
+		iris: d.Iris,
 	}
 	badRequestHandler := func(w http.ResponseWriter, r *http.Request, err error) {
 		s.writeError(w, r, &badRequest{message: "The request is not valid: " + err.Error()})

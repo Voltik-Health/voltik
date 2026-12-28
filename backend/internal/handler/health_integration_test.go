@@ -15,6 +15,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -34,13 +35,17 @@ type quiet struct{}
 func (quiet) Wake()                                                  {}
 func (quiet) Notify(context.Context, []uuid.UUID, map[string]string) {}
 
-// cannedAI answers every photo with a francesinha.
-type cannedAI struct{}
+// cannedAI answers every photo with a francesinha, and what Iris is asked with text.
+type cannedAI struct {
+	text  string // empty: Iris does not answer
+	calls atomic.Int32
+}
 
 func (*cannedAI) Configured() bool { return true }
-func (*cannedAI) GenerateJSON(_ context.Context, _ string, _ *gemini.Image, _ map[string]any, out any) (string, error) {
-	return "test-model", json.Unmarshal([]byte(`{"items":[{"name":"Pão de trigo","weight_g":100,"carbs_g":57,"calories_kcal":270}],
-		"confidence_percent":72}`), out)
+func (c *cannedAI) GenerateJSON(_ context.Context, _ string, _ *gemini.Image, _ map[string]any, out any) (string, error) {
+	c.calls.Add(1)
+	return "test-model", json.Unmarshal([]byte(fmt.Sprintf(`{"items":[{"name":"Pão de trigo","weight_g":100,"carbs_g":57,"calories_kcal":270}],
+		"confidence_percent":72,"text":%[1]q,"summary":%[1]q}`, c.text)), out)
 }
 
 type fakeProducts struct{}

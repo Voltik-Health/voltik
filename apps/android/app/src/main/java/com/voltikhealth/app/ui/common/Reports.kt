@@ -25,6 +25,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.voltikhealth.app.R
 import com.voltikhealth.app.data.api.AppError
+import com.voltikhealth.app.data.repo.needsConsent
 import com.voltikhealth.app.data.repo.wholeDays
 import com.voltikhealth.app.devices.share
 import com.voltikhealth.app.domain.GlucoseStats
@@ -79,6 +80,7 @@ import com.voltikhealth.app.ui.patient.Dates
 import com.voltikhealth.app.ui.patient.GrowBar
 import com.voltikhealth.app.ui.patient.rangeName
 import com.voltikhealth.app.ui.root.AppEnv
+import com.voltikhealth.app.ui.root.IrisRoute
 import com.voltikhealth.app.ui.root.LocalEnv
 import com.voltikhealth.app.ui.root.NewReportRoute
 import com.voltikhealth.app.ui.root.ReportRoute
@@ -345,6 +347,7 @@ fun ReportScreen(id: String, technical: Boolean, patient: String? = null) {
                         }
                     }
                     (if (doctor) rep.technical else rep.simple).forEachIndexed { i, p -> Body(richText(inUnits(p)), Modifier.padding(top = if (i == 0) 0.dp else 10.dp), lineHeight = 1.5) }
+                    if (!doctor && rep.irisMissing && env.role == UserRole.Patient) ExplainButton(id, load.reload)
                 }
                 Note(VoltikIcons.Info, if (pro) s(R.string.report_note_pro) else s(R.string.report_note))
                 if (id.startsWith(OWN)) VButton(s(R.string.report_delete), { deleting = true }, variant = BtnVariant.Danger, full = true, small = true, icon = VoltikIcons.Trash)
@@ -382,6 +385,23 @@ fun ReportScreen(id: String, technical: Boolean, patient: String? = null) {
             VButton(s(R.string.not_now), { asking = false }, variant = BtnVariant.Soft, full = true)
         }
     }
+}
+
+/** A report made before Iris could read the records has no summary yet: the person asks for it. */
+@Composable
+private fun ExplainButton(id: String, onDone: () -> Unit) {
+    val env = LocalEnv.current
+    val toaster = LocalToaster.current
+    val failed = s(R.string.iris_failed)
+    var asking by remember { mutableStateOf(false) }
+    VButton(s(R.string.report_explain), {
+        asking = true
+        env.scope.launch {
+            // Without the consent, the Iris tab is where it is asked for.
+            env.repos.reports.explain(id).onSuccess { onDone() }.onFailure { if (it.needsConsent) env.tab(IrisRoute) else toaster.show(failed) }
+            asking = false
+        }
+    }, Modifier.padding(top = 12.dp), variant = BtnVariant.Soft, full = true, loading = asking)
 }
 
 /** The ambulatory glucose profile, with what its line and bands are. */

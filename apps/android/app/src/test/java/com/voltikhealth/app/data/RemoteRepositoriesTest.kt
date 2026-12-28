@@ -9,11 +9,15 @@ import com.voltikhealth.app.data.api.VoltikApi
 import com.voltikhealth.app.data.ble.AndroidMeterSource
 import com.voltikhealth.app.data.healthconnect.AndroidHealthConnectSource
 import com.voltikhealth.app.data.repo.HealthUploads
+import com.voltikhealth.app.data.repo.IrisAnswer
 import com.voltikhealth.app.data.repo.RemoteAccountRepository
+import com.voltikhealth.app.data.repo.RemoteCareRepository
 import com.voltikhealth.app.data.repo.RemoteDeviceRepository
 import com.voltikhealth.app.data.repo.RemoteDiaryRepository
 import com.voltikhealth.app.data.repo.RemoteGlucoseRepository
 import com.voltikhealth.app.data.repo.RemoteIrisRepository
+import com.voltikhealth.app.data.repo.RemoteReportRepository
+import com.voltikhealth.app.data.repo.needsConsent
 import com.voltikhealth.app.data.session.SessionStore
 import com.voltikhealth.app.data.session.TokenCipher
 import com.voltikhealth.app.devices.DeviceSyncStore
@@ -26,6 +30,7 @@ import com.voltikhealth.app.domain.DeviceKind
 import com.voltikhealth.app.domain.DeviceStatus
 import com.voltikhealth.app.domain.Food
 import com.voltikhealth.app.domain.HeartRate
+import com.voltikhealth.app.domain.IrisRating
 import com.voltikhealth.app.domain.MealSlot
 import com.voltikhealth.app.domain.Period
 import com.voltikhealth.app.domain.ShareKind
@@ -236,7 +241,65 @@ class RemoteRepositoriesTest {
     }
 
     @Test fun `what the API does not have yet says so`() = runTest {
-        assertEquals(AppError.NotFound, RemoteIrisRepository.greeting().exceptionOrNull())
+        assertEquals(AppError.NotFound, RemoteCareRepository.threads().exceptionOrNull())
+    }
+
+    @Test fun `Iris asks for the consent first and takes it back`() = runTest {
+        val iris = RemoteIrisRepository(api)
+        val terms = """{"consent_type":"terms_of_service","document_version":"1.0","created_at":"2026-11-01T10:00:00Z","revoked_at":null}"""
+        fun ai(revoked: String) = """{"consent_type":"external_ai_processing","document_version":"1.0","created_at":"2026-11-01T10:00:00Z","revoked_at":$revoked}"""
+        server.enqueue(json(200, """{"items":[$terms]}"""))
+        assertTrue(iris.greeting().exceptionOrNull()!!.needsConsent)
+        server.enqueue(json(200, """{"items":[${ai("\"2026-11-02T10:00:00Z\"")},$terms]}"""))
+        assertTrue(iris.greeting().exceptionOrNull()!!.needsConsent)
+        server.enqueue(json(200, """{"items":[${ai("null")},$terms]}"""))
+        assertTrue(iris.greeting().getOrThrow().startsWith("Olá"))
+        repeat(3) { server.takeRequest() }
+
+        server.enqueue(json(201, ai("null")))
+        iris.setConsent(true).getOrThrow()
+        with(server.takeRequest()) {
+            assertEquals("POST /v1/me/consents", "$method ${url.encodedPath}")
+            assertEquals("""{"consent_type":"external_ai_processing","document_version":"1.0"}""", body!!.utf8())
+        }
+        server.enqueue(json(204))
+        iris.setConsent(false).getOrThrow()
+        with(server.takeRequest()) { assertEquals("DELETE /v1/me/consents/external_ai_processing", "$method ${url.encodedPath}") }
+    }
+
+    @Test fun `Iris answers, is rated and gives the tip of the day`() = runTest {
+        val iris = RemoteIrisRepository(api)
+        server.enqueue(json(201, """{"id":"m1","question":"Como correu a semana?","answer":"Correu bem.","rating":null,"created_at":"2026-11-27T13:03:00Z"}"""))
+        assertEquals(IrisAnswer("m1", "Correu bem."), iris.ask("Como correu a semana?").getOrThrow())
+        assertEquals("""{"question":"Como correu a semana?","language":"pt"}""", server.takeRequest().body!!.utf8())
+        server.enqueue(json(204))
+        iris.rate("m1", IrisRating.NotHelpful).getOrThrow()
+        with(server.takeRequest()) {
+            assertEquals("PUT /v1/me/iris/messages/m1/rating", "$method ${url.encodedPath}")
+            assertEquals("""{"rating":"not_helpful"}""", body!!.utf8())
+        }
+        server.enqueue(json(200, """{"date":"2026-11-27","text":"Uma dica."}"""))
+        assertEquals("Uma dica.", iris.insight().getOrThrow())
+        server.enqueue(json(204))
+        assertNull(iris.insight().getOrThrow())
+        // Without the consent there is no tip, and that is not an error on the home screen.
+        server.enqueue(json(403, """{"code":"consent_required","message":"m","details":[]}"""))
+        assertNull(iris.insight().getOrThrow())
+        server.enqueue(json(503, """{"code":"service_unavailable","message":"m","details":[]}"""))
+        assertEquals(AppError.Server, iris.insight().exceptionOrNull())
+    }
+
+    @Test fun `a report without the summary of Iris can ask for it`() = runTest {
+        fun report(summary: String) = """{"id":"r1","period_type":"week","start_date":"2026-11-16","end_date":"2026-11-22","time_in_range_percent":72.0,
+            "time_below_range_percent":4.0,"time_above_range_percent":24.0,"mean_glucose_mg_dl":150,"iris_summary":$summary}"""
+        val reports = RemoteReportRepository(api)
+        server.enqueue(json(200, report("null"))); server.enqueue(json(200, report("\"Correu bem.\"")))
+        assertTrue(reports.report("r1").getOrThrow().irisMissing)
+        val explained = reports.explain("r1").getOrThrow()
+        assertEquals(listOf("Correu bem."), explained.simple)
+        assertFalse(explained.irisMissing)
+        server.takeRequest()
+        with(server.takeRequest()) { assertEquals("POST /v1/me/reports/r1/iris-summary", "$method ${url.encodedPath}") }
     }
 
     @Test fun `a planned meal of another day keeps the hour it was planned for`() = runTest {
