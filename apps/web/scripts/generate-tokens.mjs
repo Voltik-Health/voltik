@@ -9,6 +9,8 @@ import { fileURLToPath } from 'node:url';
 const here = dirname(fileURLToPath(import.meta.url));
 const source = resolve(here, '../../../docs/design/tokens.json');
 const target = resolve(here, '../src/styles/tokens.css');
+// The presentation page is served as it is, without a build, so it has its own copy.
+const presentation = resolve(here, '../public/apresentacao/tokens.css');
 
 const kebab = (s) => s.replace(/([a-z0-9])([A-Z])/g, '$1-$2').toLowerCase();
 
@@ -84,6 +86,6 @@ if (isCli && !existsSync(source)) {
   console.log('tokens.json not found (Docker build?); using the committed tokens.css');
 } else if (isCli) {
   const tokens = JSON.parse(readFileSync(source, 'utf8'));
-  writeFileSync(target, buildCss(tokens));
+  for (const file of [target, presentation]) writeFileSync(file, buildCss(tokens));
   console.log(`tokens.css generated from ${source}`);
 }

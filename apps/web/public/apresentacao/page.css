@@ -1,0 +1,900 @@
+/* The look of the presentation page, written by hand: no framework. Phone first:
+   the rules outside @media are for a narrow screen, and @media (min-width) adds
+   columns when there is room. The colours, the spaces and the sizes are the
+   variables of the whole site (tokens.css), light and dark. */
+@import 'tokens.css';
+
+@font-face {
+  font-family: Manrope;
+  font-weight: 700;
+  font-display: swap;
+  src: url('fonts/manrope-700.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: Manrope;
+  font-weight: 800;
+  font-display: swap;
+  src: url('fonts/manrope-800.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'Atkinson Hyperlegible';
+  font-weight: 400;
+  font-display: swap;
+  src: url('fonts/atkinson-400.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'Atkinson Hyperlegible';
+  font-weight: 700;
+  font-display: swap;
+  src: url('fonts/atkinson-700.woff2') format('woff2');
+}
+
+:root {
+  --page: 72rem;
+  --gutter: clamp(1rem, 4vw, 2rem);
+  --glass: color-mix(in srgb, var(--v-surface) 72%, transparent);
+  --shadow: 0 14px 38px rgb(11 37 69 / 0.1);
+  --ease: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* ---------- Base ---------- */
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  scroll-padding-top: 6rem; /* a section lands below the header */
+}
+
+body {
+  margin: 0;
+  background:
+    radial-gradient(60rem 36rem at 12% -8%, rgb(79 207 176 / 0.2), transparent 70%) no-repeat,
+    radial-gradient(56rem 34rem at 92% 4%, rgb(125 185 236 / 0.22), transparent 70%) no-repeat,
+    var(--v-background);
+  color: var(--v-text-primary);
+  font: 1.0625rem / 1.6 var(--v-font-body);
+}
+
+h1,
+h2,
+h3,
+p,
+ul,
+ol,
+dl,
+dd,
+figure,
+fieldset {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+ul,
+ol {
+  list-style: none;
+}
+
+h1,
+h2,
+h3 {
+  font-family: var(--v-font-display);
+  font-weight: 800;
+  line-height: 1.1;
+  letter-spacing: -0.03em;
+  text-wrap: balance;
+}
+
+h1 {
+  font-size: clamp(2.375rem, 1.5rem + 4vw, 4.25rem);
+}
+
+h2 {
+  font-size: clamp(1.75rem, 1.25rem + 2.2vw, 2.75rem);
+}
+
+h3 {
+  font-size: 1.1875rem;
+  line-height: 1.3;
+  letter-spacing: -0.01em;
+}
+
+a {
+  color: var(--v-interactive);
+  text-underline-offset: 0.18em;
+}
+
+a:hover {
+  color: var(--v-interactive-hover);
+}
+
+img,
+svg,
+video {
+  display: block;
+  max-width: 100%;
+}
+
+:focus-visible {
+  outline: 3px solid var(--v-focus-ring);
+  outline-offset: 2px;
+}
+
+main:focus {
+  outline: none;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+/* ---------- Pieces used in more than one place ---------- */
+.wrap {
+  width: min(100% - 2 * var(--gutter), var(--page));
+  margin-inline: auto;
+}
+
+.section {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--v-space-4);
+  padding-top: clamp(4.5rem, 11vw, 8rem);
+}
+
+.lede {
+  max-width: 38rem;
+  color: var(--v-text-secondary);
+  font-size: 1.1875rem;
+}
+
+.small {
+  max-width: 42rem;
+  color: var(--v-text-muted);
+  font-size: 0.9375rem;
+}
+
+.icon {
+  width: 1.5rem;
+  height: 1.5rem;
+  fill: none;
+  stroke: currentcolor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 3.5rem;
+  padding: 0 1.75rem;
+  border: 1.5px solid transparent;
+  border-radius: var(--v-radius-pill);
+  background: var(--v-action-primary-bg);
+  color: var(--v-action-primary-fg);
+  font: 700 1.0625rem var(--v-font-display);
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.button:hover {
+  background: var(--v-action-primary-hover-bg);
+  color: var(--v-action-primary-fg);
+}
+
+.button--small {
+  min-height: var(--v-touch-min);
+  padding: 0 1.25rem;
+  font-size: 1rem;
+}
+
+.button--soft,
+.button--soft:hover {
+  border-color: var(--v-border);
+  background: var(--v-surface);
+  color: var(--v-text-primary);
+}
+
+.button--soft:hover {
+  border-color: var(--v-border-strong);
+}
+
+.icon-button {
+  display: grid;
+  place-items: center;
+  width: var(--v-touch-min);
+  height: var(--v-touch-min);
+  border: 1px solid var(--v-border);
+  border-radius: 50%;
+  background: var(--v-surface);
+  color: inherit;
+  cursor: pointer;
+}
+
+/* The one raised surface of the page. */
+.sheet {
+  border-radius: var(--v-radius-hero);
+  background: var(--v-surface);
+  box-shadow: var(--shadow);
+}
+
+/* ---------- Top ---------- */
+.skip {
+  position: absolute;
+  top: -10rem;
+  left: var(--gutter);
+  z-index: 3;
+  padding: 0.75rem 1rem;
+  border-radius: var(--v-radius-sm);
+  background: var(--v-action-primary-bg);
+  color: var(--v-action-primary-fg);
+}
+
+.skip:focus {
+  top: 0.75rem;
+  color: var(--v-action-primary-fg);
+}
+
+.notice {
+  padding: 0.5rem var(--gutter);
+  background: var(--v-brand-gradient-primary);
+  color: var(--v-brand-navy-deep);
+  font-size: 0.875rem;
+  text-align: center;
+}
+
+.top__bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.5rem;
+  padding-block: 0.75rem;
+}
+
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.625rem;
+  min-height: var(--v-touch-min);
+  margin-right: auto; /* what comes after goes to the other side */
+  color: inherit;
+  font: 800 1.375rem var(--v-font-display);
+  letter-spacing: -0.02em;
+  text-decoration: none;
+}
+
+.top__nav {
+  order: 1; /* on a phone, a line of its own under the logo and the buttons */
+  flex-basis: 100%;
+}
+
+.top__nav ul {
+  display: flex;
+  flex-wrap: wrap;
+  margin-inline: -0.625rem;
+}
+
+.top__nav a {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--v-touch-min);
+  padding-inline: 0.625rem;
+  border-radius: var(--v-radius-sm);
+  color: inherit;
+  font: 700 0.9375rem var(--v-font-display);
+  text-decoration: none;
+}
+
+.top__nav a:hover {
+  background: var(--glass);
+}
+
+/* theme.js writes in the button which theme comes next, and only that drawing shows. */
+#tema[data-next='dark'] .sun,
+#tema[data-next='light'] .moon {
+  display: none;
+}
+
+/* ---------- First screen ---------- */
+.hero {
+  display: grid;
+  gap: 3rem;
+  padding-top: clamp(1.5rem, 6vw, 5rem);
+}
+
+.hero__text {
+  display: grid;
+  gap: 1.5rem;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+
+.views {
+  display: grid;
+  gap: 2rem;
+  justify-items: center;
+}
+
+.views li {
+  padding-block: 0.875rem;
+  border-top: 1px solid var(--v-border);
+  color: var(--v-text-secondary);
+}
+
+.views b {
+  color: var(--v-text-primary);
+}
+
+.views figcaption {
+  justify-self: start;
+  color: var(--v-text-muted);
+  font-size: 0.9375rem;
+}
+
+/* The ring of the app: its colour says the state, and the words beside it say the same. */
+.ring {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: clamp(14rem, 60vw, 20rem);
+  aspect-ratio: 1;
+  isolation: isolate;
+}
+
+.ring::before {
+  content: '';
+  position: absolute;
+  inset: -20%;
+  z-index: -1;
+  border-radius: 50%;
+  background:
+    radial-gradient(closest-side at 38% 40%, rgb(79 207 176 / 0.34), transparent),
+    radial-gradient(closest-side at 64% 60%, rgb(125 185 236 / 0.36), transparent);
+}
+
+.ring svg {
+  position: absolute;
+  inset: 0;
+  overflow: visible;
+  rotate: -66deg; /* the opening stays at the top, to the right */
+}
+
+.ring circle {
+  fill: none;
+  stroke-width: 13;
+}
+
+.ring__track {
+  stroke: var(--glass);
+}
+
+/* The circle measures 2 x 3.14 x 90 = 566: the line is 486 of it, and the rest is the opening. */
+.ring__arc {
+  stroke: var(--state, transparent);
+  stroke-dasharray: 486px 566px;
+  stroke-linecap: round;
+  transition: stroke 0.3s;
+}
+
+.hero .ring__arc {
+  stroke: url('#brand');
+}
+
+.ring__aqua {
+  stop-color: var(--v-brand-aqua);
+}
+
+.ring__sky {
+  stop-color: var(--v-brand-sky);
+}
+
+.ring[data-state='in-range'] {
+  --state: var(--v-glucose-in-range-dot);
+}
+
+.ring[data-state='high'],
+.ring[data-state='very-high'] {
+  --state: var(--v-glucose-high-dot);
+}
+
+.ring[data-state='low'],
+.ring[data-state='very-low'] {
+  --state: var(--v-glucose-low-dot);
+}
+
+.ring > :last-child {
+  display: grid;
+  justify-items: center;
+  color: var(--v-text-secondary);
+  font: 700 1.125rem / 1.2 var(--v-font-display);
+}
+
+.ring strong {
+  color: var(--v-text-primary);
+  font-size: clamp(4.5rem, 19vw, 6rem);
+  font-weight: 800;
+  line-height: 1.05;
+  letter-spacing: -0.04em;
+}
+
+/* ---------- Video ---------- */
+.film {
+  display: grid;
+  gap: 0.875rem;
+  margin-top: 1rem;
+}
+
+.film video {
+  width: 100%;
+  height: auto;
+  border-radius: clamp(0.75rem, 2vw, var(--v-radius-hero));
+  background: var(--v-brand-navy);
+  box-shadow: var(--shadow);
+}
+
+/* The captions, in the letters and the colours of the site. */
+.film video::cue {
+  background: rgb(8 36 58 / 0.92);
+  color: #fff;
+  font-family: var(--v-font-body);
+}
+
+.film figcaption {
+  color: var(--v-text-muted);
+  font-size: 0.9375rem;
+}
+
+.transcript summary {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--v-touch-min);
+  color: var(--v-interactive);
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 0.18em;
+  cursor: pointer;
+}
+
+.transcript li {
+  display: grid;
+  grid-template-columns: 4.5rem 1fr;
+  align-items: baseline;
+  max-width: 46rem;
+}
+
+.transcript button {
+  min-height: var(--v-touch-min);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--v-interactive);
+  font: 700 1rem var(--v-font-body);
+  font-variant-numeric: tabular-nums;
+  text-align: left;
+  text-decoration: underline;
+  text-underline-offset: 0.18em;
+  cursor: pointer;
+}
+
+/* ---------- Filter and list ---------- */
+legend,
+.field label {
+  margin-bottom: 0.5rem;
+  padding: 0;
+  font-weight: 700;
+}
+
+.field {
+  display: grid;
+}
+
+.field input {
+  width: 100%;
+  min-height: 3.5rem;
+  padding: 0 1rem;
+  border: 1.5px solid var(--v-border-strong);
+  border-radius: var(--v-radius-md);
+  background: var(--v-surface);
+  color: inherit;
+  font: inherit;
+}
+
+.field input[aria-invalid='true'] {
+  border-color: var(--v-glucose-low-fg);
+}
+
+.field__error {
+  color: var(--v-glucose-low-fg);
+  font-weight: 700;
+}
+
+.field__error:not(:empty) {
+  margin-top: 0.5rem;
+}
+
+/* The options stay real radio buttons, so the arrow keys work: the label is what shows the choice. */
+fieldset {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+fieldset label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: var(--v-touch-min);
+  padding-inline: 0.875rem 1.125rem;
+  border: 1.5px solid var(--v-border-strong);
+  border-radius: var(--v-radius-pill);
+  background: var(--v-surface);
+  font: 700 1rem var(--v-font-display);
+  cursor: pointer;
+}
+
+fieldset label:has(:checked) {
+  border-color: var(--v-action-primary-bg);
+  background: var(--v-action-primary-bg);
+  color: var(--v-action-primary-fg);
+}
+
+fieldset label:has(:focus-visible) {
+  outline: 3px solid var(--v-focus-ring);
+  outline-offset: 2px;
+}
+
+fieldset input {
+  width: 1.125rem;
+  height: 1.125rem;
+  margin: 0;
+  outline: none; /* the label has the ring */
+  accent-color: var(--v-action-primary-fg);
+}
+
+.filter {
+  display: grid;
+  gap: 1.25rem;
+  margin-top: 0.75rem;
+}
+
+.filter .field input {
+  min-height: var(--v-touch-min); /* as tall as the options beside it */
+}
+
+.filter output {
+  color: var(--v-text-secondary);
+  font-weight: 700;
+}
+
+.features {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 18rem), 1fr));
+  column-gap: 2.5rem;
+}
+
+.features li {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-content: start;
+  gap: 0.25rem 1rem;
+  padding-block: 1.5rem;
+  border-top: 1px solid var(--v-border);
+}
+
+.features .icon {
+  grid-row: span 2;
+  width: 3rem;
+  height: 3rem;
+  padding: 0.75rem;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--v-brand-sky) 24%, var(--v-surface));
+  color: var(--v-interactive);
+}
+
+.features p {
+  color: var(--v-text-secondary);
+}
+
+/* ---------- Table ---------- */
+/* On a narrow screen it scrolls to the side. The shadow at the right says that there is
+   more to see: the first layer moves with the table and covers it at the end. */
+.sheet:has(table) {
+  margin-top: 1rem;
+  padding: 1.25rem;
+  overflow-x: auto;
+  background:
+    linear-gradient(to left, var(--v-surface) 40%, transparent) right / 4rem 100% no-repeat local,
+    linear-gradient(to left, rgb(11 37 69 / 0.18), transparent) right / 1.25rem 100% no-repeat scroll,
+    var(--v-surface);
+}
+
+table {
+  width: 100%;
+  min-width: 34rem;
+  border-collapse: collapse;
+  text-align: left;
+}
+
+caption {
+  padding-bottom: 1rem;
+  color: var(--v-text-secondary);
+  text-align: left;
+}
+
+th,
+td {
+  padding: 0.875rem 0.75rem;
+  border-top: 1px solid var(--v-border);
+  vertical-align: top;
+}
+
+thead th {
+  vertical-align: bottom;
+  font-family: var(--v-font-display);
+}
+
+thead tr:first-child > * {
+  border-top: 0;
+}
+
+/* 'Sim' with a mark and 'Não' in a softer ink: the word is always there. */
+tbody td::before {
+  content: '✓' / '';
+  margin-right: 0.375rem;
+  color: var(--v-interactive);
+  font-weight: 700;
+}
+
+tbody .no {
+  color: var(--v-text-muted);
+}
+
+tbody .no::before {
+  content: '–' / '';
+  color: inherit;
+}
+
+/* ---------- Form ---------- */
+.reading {
+  display: grid;
+  gap: 3rem;
+  margin-block: 1rem;
+}
+
+.value-form {
+  display: grid;
+  gap: 1.5rem;
+  justify-items: start;
+}
+
+.value-form .field {
+  width: min(100%, 22rem);
+}
+
+.reading__result {
+  display: grid;
+  gap: 1.5rem;
+  justify-items: center;
+}
+
+.reading__words {
+  display: grid;
+  gap: 0.25rem;
+  text-align: center;
+}
+
+.reading__words strong {
+  font: 800 clamp(1.75rem, 1.25rem + 2.2vw, 2.75rem) / 1.1 var(--v-font-display);
+  letter-spacing: -0.03em;
+}
+
+.reading__words span {
+  color: var(--v-text-secondary);
+}
+
+/* ---------- How it works, how it was made ---------- */
+.steps {
+  counter-reset: step;
+  display: grid;
+  gap: 2rem;
+  margin-top: 1rem;
+}
+
+.steps li {
+  counter-increment: step;
+}
+
+.steps li::before {
+  content: counter(step);
+  display: grid;
+  place-items: center;
+  width: 3rem;
+  height: 3rem;
+  margin-bottom: 1rem;
+  border-radius: 50%;
+  background: var(--v-brand-gradient-primary);
+  color: var(--v-brand-navy-deep);
+  font: 800 1.25rem var(--v-font-display);
+}
+
+.steps p,
+.facts dd {
+  color: var(--v-text-secondary);
+}
+
+.steps p {
+  margin-top: 0.25rem;
+}
+
+.built {
+  margin-top: 3rem;
+  font-size: 1.5rem;
+  letter-spacing: -0.02em;
+}
+
+.facts > div {
+  display: grid;
+  gap: 0.25rem 2rem;
+  padding-block: 1.125rem;
+  border-top: 1px solid var(--v-border);
+}
+
+.facts dt {
+  font: 700 1.0625rem / 1.6 var(--v-font-display);
+}
+
+code {
+  padding: 0.125rem 0.375rem;
+  border-radius: var(--v-radius-xs);
+  background: var(--v-background-subtle);
+  font-size: 0.9375em;
+}
+
+.team {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1.5rem 3rem;
+}
+
+.team li {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  font: 700 1.125rem var(--v-font-display);
+}
+
+.team img {
+  width: 4.5rem;
+  height: 4.5rem;
+  border-radius: 50%;
+  object-fit: cover;
+  object-position: top;
+}
+
+/* ---------- Bottom ---------- */
+.bottom {
+  margin-top: clamp(4.5rem, 11vw, 8rem);
+  padding-block: 2.5rem;
+  border-top: 1px solid var(--v-border);
+  background: var(--glass);
+}
+
+.bottom .wrap {
+  display: grid;
+  gap: 1rem;
+}
+
+.bottom p {
+  max-width: 46rem;
+}
+
+.bottom ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 1.5rem;
+}
+
+.bottom a {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--v-touch-min);
+}
+
+address {
+  font-style: normal;
+}
+
+/* ---------- A tablet ---------- */
+@media (min-width: 45rem) {
+  .steps {
+    grid-template-columns: repeat(3, 1fr);
+  }
+
+  .facts > div {
+    grid-template-columns: 11rem 1fr;
+  }
+
+  .filter {
+    grid-template-columns: 1fr 18rem;
+    align-items: end;
+  }
+
+  .filter output {
+    grid-column: 1 / -1;
+  }
+
+  .sheet:has(table) {
+    padding: 2rem;
+  }
+}
+
+/* ---------- A computer ---------- */
+@media (min-width: 60rem) {
+  .top {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    border-bottom: 1px solid var(--v-border);
+    background: color-mix(in srgb, var(--v-background) 88%, transparent);
+    backdrop-filter: blur(16px);
+  }
+
+  .top__nav {
+    order: 0;
+    flex-basis: auto;
+    margin-right: 1rem;
+  }
+
+  .hero {
+    grid-template-columns: 1.15fr 1fr;
+    align-items: center;
+    gap: 5rem;
+  }
+
+  .reading {
+    grid-template-columns: 1fr 1.3fr;
+    align-items: center;
+  }
+
+  .reading__result {
+    grid-template-columns: auto 1fr;
+    align-items: center;
+    gap: 2.5rem;
+  }
+
+  .reading__result .ring {
+    width: 16rem;
+  }
+
+  .reading__words {
+    text-align: left;
+  }
+}
+
+/* ---------- Movement, only for who has not asked for less ---------- */
+@media (prefers-reduced-motion: no-preference) {
+  html {
+    scroll-behavior: smooth;
+  }
+
+  .hero .ring__arc {
+    animation: draw 1.1s var(--ease);
+  }
+}
+
+@keyframes draw {
+  from {
+    stroke-dasharray: 0 566px;
+  }
+}

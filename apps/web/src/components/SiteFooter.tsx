@@ -6,6 +6,9 @@ import { StartLink } from './StartLink';
 
 export const CONTACT_EMAIL = 'voltik.startup@gmail.com';
 
+/** A page without React (public/apresentacao): the browser has to ask the server for it. */
+const PRESENTATION = '/apresentacao/';
+
 type FooterLink = { label: string; href: string; internal?: boolean };
 
 const pt = {
@@ -20,6 +23,7 @@ const pt = {
         { label: 'Porque avisar antes', href: '/#porque' },
         { label: 'Iris, a assistente', href: '/#iris' },
         { label: 'Perguntas frequentes', href: '/#perguntas' },
+        { label: 'O portal em vídeo', href: PRESENTATION },
       ],
     },
     {
@@ -66,6 +70,7 @@ const en: typeof pt = {
         { label: 'Why warn early', href: '/#porque' },
         { label: 'Iris, the assistant', href: '/#iris' },
         { label: 'FAQ', href: '/#perguntas' },
+        { label: 'The portal on video (in Portuguese)', href: PRESENTATION },
       ],
     },
     {
@@ -126,7 +131,13 @@ export function SiteFooter() {
               <ul>
                 {col.links.map((l) => (
                   <li key={l.href}>
-                    {l.href.startsWith('/') ? <Link to={l.href}>{l.label}</Link> : <a href={l.href}>{l.label}</a>}
+                    {l.href.startsWith('/') ? (
+                      <Link to={l.href} reloadDocument={l.href === PRESENTATION}>
+                        {l.label}
+                      </Link>
+                    ) : (
+                      <a href={l.href}>{l.label}</a>
+                    )}
                   </li>
                 ))}
               </ul>

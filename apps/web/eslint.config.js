@@ -18,8 +18,18 @@ export default tseslint.config(
     },
   },
   {
+    // The presentation page: JavaScript without TypeScript or React.
+    files: ['public/apresentacao/**/*.js'],
+    extends: [js.configs.recommended],
+    languageOptions: { ecmaVersion: 2022, globals: globals.browser },
+  },
+  {
     files: ['scripts/**/*.mjs'],
     extends: [js.configs.recommended],
     languageOptions: { ecmaVersion: 2022, globals: globals.node },
+  },
+  {
+    files: ['scripts/**/*.test.mjs'],
+    languageOptions: { globals: globals.browser }, // the tests run in jsdom
   },
 );

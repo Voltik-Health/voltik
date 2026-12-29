@@ -4,25 +4,28 @@ import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 // The Content-Security-Policy of the web container (security-headers.conf)
-// allows the one inline script of index.html by its hash. If the script
-// changes and the hash does not, browsers refuse to run it and the saved
-// theme and language stop applying before the first paint.
+// allows the inline script of index.html, and the one of the presentation page,
+// by their hashes. If a script changes and its hash does not, browsers refuse to
+// run it and the saved theme stops applying before the first paint.
 
 const web = resolve(import.meta.dirname, '..');
-const html = readFileSync(resolve(web, 'index.html'), 'utf8');
+const pages = ['index.html', 'public/apresentacao/index.html'];
 const headers = readFileSync(resolve(web, 'security-headers.conf'), 'utf8');
 const nginx = readFileSync(resolve(web, 'nginx.conf'), 'utf8');
 
-const inlineScripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1]);
+const inlineScripts = (page) => [...readFileSync(resolve(web, page), 'utf8').matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1]);
 const csp = headers.match(/Content-Security-Policy "([^"]+)"/)?.[1] ?? '';
 
 describe('Content-Security-Policy', () => {
-  it('allows each inline script of index.html by its sha256 hash', () => {
-    expect(inlineScripts.length).toBeGreaterThan(0);
-    for (const script of inlineScripts) {
-      const hash = createHash('sha256').update(script, 'utf8').digest('base64');
-      expect(csp).toContain(`'sha256-${hash}'`);
-    }
+  it.each(pages)('allows the inline script of %s by its sha256 hash', (page) => {
+    const scripts = inlineScripts(page);
+    expect(scripts).toHaveLength(1);
+    const hash = createHash('sha256').update(scripts[0], 'utf8').digest('base64');
+    expect(csp).toContain(`'sha256-${hash}'`);
+  });
+
+  it('allows no inline script that is gone', () => {
+    expect(csp.match(/'sha256-/g)).toHaveLength(pages.length);
   });
 
   it('only allows the site itself, and no framing or posting elsewhere', () => {

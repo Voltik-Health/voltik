@@ -1,7 +1,7 @@
 /// <reference types="vitest/config" />
 import react from '@vitejs/plugin-react';
 import { msw } from 'msw/vite';
-import { defineConfig } from 'vite';
+import { defineConfig, type Connect, type Plugin } from 'vite';
 
 // Where `/v1` goes during development: the API on this machine (README, "With the
 // real API"). VOLTIK_API_PROXY points it at staging, or at the mock server of the
@@ -10,9 +10,22 @@ import { defineConfig } from 'vite';
 // at build time.
 const apiTarget = process.env.VOLTIK_API_PROXY ?? 'http://localhost:8080';
 
+// The presentation page (public/apresentacao) is not part of the React app. Without
+// this, Vite would answer its address with index.html, as it does for the pages of
+// React Router. nginx.conf does the same on our server.
+const openPresentation: Connect.NextHandleFunction = (request, _response, next) => {
+  if (/^\/apresentacao\/?$/.test(request.url ?? '')) request.url = '/apresentacao/index.html';
+  next();
+};
+const presentation: Plugin = {
+  name: 'presentation-page',
+  configureServer: (server) => void server.middlewares.use(openPresentation),
+  configurePreviewServer: (server) => void server.middlewares.use(openPresentation),
+};
+
 export default defineConfig(({ mode }) => ({
   // The demo answers `/v1` inside the browser (src/demo). Its worker only exists in that mode.
-  plugins: [react(), mode === 'demo' && msw({ mode: 'worker-only' })],
+  plugins: [react(), presentation, mode === 'demo' && msw({ mode: 'worker-only' })],
   server: {
     port: 5173,
     proxy: {
