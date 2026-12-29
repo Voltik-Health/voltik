@@ -1,0 +1,207 @@
+.day-picker {
+  display: flex;
+  align-items: center;
+  gap: var(--v-space-2);
+}
+
+.day-picker input {
+  min-height: var(--v-touch-min);
+  padding: 0 var(--v-space-4);
+  border: 1px solid var(--v-border);
+  border-radius: var(--v-radius-pill);
+  background: var(--v-surface);
+  color: var(--v-text-primary);
+  font: 700 1rem var(--v-font-display);
+}
+
+.diary__day {
+  flex: 1 0 100%;
+}
+
+@container page (min-width: 40rem) {
+  .diary__day {
+    order: 1; /* under the title, with the day picker beside it */
+    margin-top: calc(-1 * var(--v-space-3));
+  }
+}
+
+.diary__day::first-letter {
+  text-transform: uppercase;
+}
+
+/* What can be logged: four large targets, two by two on a phone. */
+.log-tiles {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--v-space-3);
+}
+
+.log-tiles a {
+  display: grid;
+  align-content: start;
+  gap: 2px;
+  padding: var(--v-space-4) var(--v-space-5);
+  border: 1px solid var(--v-border);
+  border-radius: 28px;
+  background: var(--glass);
+  color: var(--v-text-primary);
+  text-decoration: none;
+}
+
+.log-tiles a:hover {
+  border-color: var(--v-border-strong);
+  color: var(--v-text-primary);
+}
+
+.log-tiles svg {
+  margin-bottom: var(--v-space-2);
+  color: var(--v-interactive);
+}
+
+.log-tiles b {
+  font: 800 1.125rem/1.3 var(--v-font-display);
+}
+
+.log-tiles small {
+  color: var(--v-text-muted);
+  font-size: 1rem;
+  line-height: 1.35;
+}
+
+@container page (min-width: 48rem) {
+  .log-tiles {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+/* ---------- One line of the day ---------- */
+.entry {
+  align-items: start;
+}
+
+.entry__clock {
+  flex: 0 0 3.25rem;
+  padding-top: 11px;
+  color: var(--v-text-secondary);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.entry .row__text {
+  padding-top: 11px;
+}
+
+.entry__value {
+  padding-top: 9px;
+  font: 800 1.25rem/1.4 var(--v-font-display);
+  white-space: nowrap;
+}
+
+/* On a phone the hour goes above the name, and the details use all the width under them. */
+@container page (max-width: 39.99rem) {
+  .entry {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto auto;
+    column-gap: var(--v-space-3);
+    row-gap: 0;
+  }
+
+  .entry .row__text {
+    display: contents;
+  }
+
+  .entry .badge {
+    grid-area: 1 / 1 / span 2;
+  }
+
+  .entry :is(.entry__clock, .row__text strong) {
+    grid-column: 2;
+    padding: 0;
+  }
+
+  .entry .row__text > span {
+    grid-column: 2 / -1;
+  }
+
+  .entry__value {
+    grid-area: 1 / 3 / span 2;
+  }
+
+  .entry .round {
+    grid-area: 1 / 4 / span 2;
+    margin-right: -12px;
+  }
+
+  .entry > .button {
+    grid-column: 2 / -1;
+    justify-self: start;
+    margin-top: var(--v-space-2);
+  }
+}
+
+/* ---------- A meal being put together ---------- */
+.food {
+  width: 100%;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.food:hover strong {
+  text-decoration: underline;
+  text-underline-offset: 0.18em;
+}
+
+.stepper {
+  display: flex;
+  align-items: center;
+  gap: var(--v-space-2);
+}
+
+.stepper input {
+  width: 4.25rem;
+  min-height: var(--v-touch-min);
+  border: 1.5px solid var(--v-border-strong);
+  border-radius: var(--v-radius-md);
+  background: var(--v-surface);
+  color: var(--v-text-primary);
+  font: 800 1.125rem var(--v-font-display);
+  text-align: center;
+}
+
+.plate-row .row__text {
+  flex-basis: 100%;
+}
+
+.plate-row > .round {
+  margin-left: auto;
+}
+
+.total {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--v-space-4);
+  padding: var(--v-space-4) 0;
+  border-block: 1px solid var(--v-border);
+}
+
+.total span {
+  font-weight: 700;
+}
+
+.total small {
+  display: block;
+  color: var(--v-text-muted);
+  font-size: 1rem;
+  font-weight: 400;
+}
+
+.total strong {
+  font: 800 2rem/1.2 var(--v-font-display);
+  letter-spacing: -0.02em;
+  white-space: nowrap;
+}

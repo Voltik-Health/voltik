@@ -1,5 +1,4 @@
 import type { ReactNode } from 'react';
-import type { UseQueryResult } from '@tanstack/react-query';
 
 import { NetworkError } from '../../api/client';
 import { useCopy } from '../../features/i18n/useLocale';
@@ -66,7 +65,8 @@ export function ErrorState({ error, onRetry, busy }: { error: unknown; onRetry: 
 }
 
 type Props<T> = {
-  query: UseQueryResult<T>;
+  /** What `useGet` gives, or several of them with `together` (features/portal/data.ts). */
+  query: { data: T | undefined; isError: boolean; error: unknown; isFetching: boolean; refetch: () => unknown };
   tall?: boolean;
   isEmpty?: (data: T) => boolean;
   /** What to show when the answer has nothing in it. */

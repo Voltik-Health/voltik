@@ -26,7 +26,11 @@ export const portalRoute: RouteObject = {
     {
       path: 'paciente',
       lazy: area('paciente'),
-      children: [{ index: true, lazy: page(() => import('../home/HomePage'), (m) => m.HomePage) }],
+      children: [
+        { index: true, lazy: page(() => import('../home/HomePage'), (m) => m.HomePage) },
+        { path: 'diario', lazy: page(() => import('../diary/DiaryPage'), (m) => m.DiaryPage) },
+        { path: 'diario/refeicao', lazy: page(() => import('../diary/MealPage'), (m) => m.MealPage) },
+      ],
     },
   ],
 };

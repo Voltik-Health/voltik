@@ -25,7 +25,8 @@ export function Dialog({ title, onClose, children }: Props) {
   // only then can the browser give the focus back.
   useLayoutEffect(() => {
     const dialog = ref.current;
-    dialog?.showModal();
+    dialog?.showModal(); // the focus goes to the close button
+    dialog?.querySelector<HTMLElement>('input, select, textarea')?.focus(); // a form is ready to be typed in
     return () => dialog?.close();
   }, []);
 
