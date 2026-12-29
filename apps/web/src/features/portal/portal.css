@@ -102,7 +102,7 @@
 /* With the keyboard, the page scrolls until what has the focus is clear of the sections
    at the bottom (and of the button of the demo, above them). */
 html:has(.portal) {
-  scroll-padding: 0 0 min(9rem, 60vh);
+  scroll-padding: 1rem 0 min(9rem, 60vh);
 }
 
 .portal__nav li {
@@ -200,7 +200,7 @@ html:has(.portal) {
   }
 
   .portal__main :is(a, button, input, select, textarea, summary) {
-    scroll-margin-bottom: 5rem;
+    scroll-margin-block: 1rem 5rem;
   }
 
   .portal__frame--side {
