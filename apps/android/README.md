@@ -341,7 +341,14 @@ app/src/main/java/com/voltikhealth/app/
 ## Continuous integration
 
 `.github/workflows/android.yml` runs on every push or pull request that touches
-`apps/android/`: unit, API and screenshot tests, lint, then the `stagingDebug` and
-`mockDebug` APKs, which are kept for 14 days as the run's artifact. It runs on GitHub
-Actions and not on Jenkins because the Oracle server is ARM and the Android build tools do
-not run well there (DVT-80). Jenkins' `deploy_config.json` keeps the Android module off.
+`apps/android/`: unit, API and screenshot tests, lint, then the `productionDebug`,
+`stagingDebug` and `mockDebug` APKs, which are kept for 14 days as the run's artifact. It
+runs on GitHub Actions and not on Jenkins because the Oracle server is ARM and the Android
+build tools do not run well there (DVT-80). Jenkins' `deploy_config.json` keeps the Android
+module off.
+
+**To put Voltik on a phone**, use the APK of the last run of `main` (Actions → Android →
+the run → Artifacts; the file `app-production-debug.apk` is the real app). Every run signs
+with the same key, so Google and Microsoft need it registered only once, the next version
+installs over the one before, and push notifications work. An APK built on your computer has
+your own key and, without `google-services.json`, no notifications.

@@ -67,10 +67,10 @@ jobs:
             echo "::warning::VOLTIK_DEBUG_KEYSTORE_BASE64 is not set: Google sign-in does not work in this APK"
           fi
 
-      - name: Debug APKs (staging and mock)
+      - name: Debug APKs (production, staging and mock)
         env:
           GOOGLE_WEB_CLIENT_ID: ${{ secrets.VOLTIK_GOOGLE_WEB_CLIENT_ID }}
-        run: ./gradlew --no-daemon assembleStagingDebug assembleMockDebug -PvoltikGoogleWebClientId="$GOOGLE_WEB_CLIENT_ID"
+        run: ./gradlew --no-daemon assembleProductionDebug assembleStagingDebug assembleMockDebug -PvoltikGoogleWebClientId="$GOOGLE_WEB_CLIENT_ID"
 
       - name: Upload APKs
         uses: actions/upload-artifact@v4
