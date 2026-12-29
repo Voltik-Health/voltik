@@ -366,6 +366,18 @@ a.round:hover {
   }
 }
 
+/* A long form in parts, each with its heading. */
+.form__part {
+  display: grid;
+  gap: var(--v-space-5);
+}
+
+.form__part + .form__part {
+  margin-top: var(--v-space-3);
+  padding-top: var(--v-space-8);
+  border-top: 1px solid var(--v-border);
+}
+
 .field,
 .choice {
   display: grid;
@@ -501,6 +513,10 @@ a.round:hover {
 
 .choice--inline {
   grid-template-columns: repeat(auto-fit, minmax(8.5rem, 1fr));
+}
+
+.choice--inline > .choice__option {
+  padding-inline: var(--v-space-3);
 }
 
 .choice--inline > :is(.field__error, .field__hint) {

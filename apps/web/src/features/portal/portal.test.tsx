@@ -19,7 +19,8 @@ describe('where someone goes after coming in', () => {
 
   test('to the start, while there is no profile', () => {
     expect(firstPage(me(), {}, null)).toBe('/portal/comecar');
-    expect(firstPage(me('caregiver'), { role: 'paciente' }, null)).toBe('/portal/comecar');
+    expect(firstPage(me('caregiver'), { role: 'paciente' }, null)).toBe('/portal/comecar/paciente');
+    expect(firstPage(me(), { role: 'profissional' }, null)).toBe('/portal/comecar/profissional');
   });
 
   test('to the invitation, with a code or with nobody to follow yet', () => {

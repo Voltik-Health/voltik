@@ -44,6 +44,18 @@
   padding: var(--v-space-4) var(--v-gutter) calc(var(--v-space-12) + env(safe-area-inset-bottom));
 }
 
+/* The first steps have no menu: a bar on top on every screen, and the page in the middle. */
+.portal__frame:not(.portal__frame--side) .page {
+  width: 100%;
+  margin-inline: auto;
+}
+
+@media (max-width: 27rem) {
+  .portal__frame:not(.portal__frame--side) .brand__name {
+    display: none; /* the logo is enough, and the buttons need the room */
+  }
+}
+
 /* ---------- Phone first: a bar on top, the menu at the bottom ---------- */
 .portal__bar {
   display: flex;
@@ -62,7 +74,7 @@
   order: 1;
 }
 
-.portal__tools > .lang-menu {
+.portal__frame--side .portal__tools > .lang-menu {
   display: none; /* on a phone it is in the profile */
 }
 
@@ -83,7 +95,7 @@
   list-style: none;
 }
 
-.portal:has(.portal__nav) .portal__main {
+.portal__frame--side .portal__main {
   padding-bottom: calc(var(--tabs) + var(--v-space-12) + env(safe-area-inset-bottom));
 }
 
@@ -156,13 +168,13 @@
 
 /* ---------- With room: everything at the side ---------- */
 @media (min-width: 64rem) {
-  .portal__frame {
+  .portal__frame--side {
     display: grid;
     grid-template-columns: var(--bar) minmax(0, 1fr);
     align-items: start;
   }
 
-  .portal__bar {
+  .portal__frame--side .portal__bar {
     position: sticky;
     top: 0;
     flex-direction: column;
@@ -173,7 +185,7 @@
     padding: var(--v-space-6) var(--v-space-4) var(--v-space-4);
   }
 
-  .portal__bar .brand {
+  .portal__frame--side .brand {
     margin: 0 0 var(--v-space-2) var(--v-space-3);
   }
 
@@ -273,21 +285,20 @@
     font-size: 0.875rem;
   }
 
-  .portal__tools {
+  .portal__frame--side .portal__tools {
     padding-left: var(--v-space-2);
   }
 
-  .portal__tools > .lang-menu {
+  .portal__frame--side .portal__tools > .lang-menu {
     display: block;
   }
 
   /* At the bottom of the window the list of languages opens upwards. */
-  .portal__tools .lang-menu__panel {
+  .portal__frame--side .lang-menu__panel {
     inset: auto auto calc(100% + 8px) 0;
   }
 
-  .portal__main,
-  .portal:has(.portal__nav) .portal__main {
+  .portal__frame--side .portal__main {
     padding: var(--v-space-8) clamp(1.5rem, 3vw, 3rem) var(--v-space-12);
   }
 }
@@ -306,7 +317,7 @@
   }
 
   .portal__main,
-  .portal:has(.portal__nav) .portal__main {
+  .portal__frame--side .portal__main {
     padding: 0;
   }
 }

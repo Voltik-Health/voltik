@@ -36,6 +36,7 @@ export function AreaLayout({ area: id }: { area: AreaId }) {
 
   return (
     <Frame
+      side
       home={`/portal/${id}`}
       switcher={
         mine.length > 1 && (
@@ -76,11 +77,19 @@ export function AreaLayout({ area: id }: { area: AreaId }) {
   );
 }
 
+type FrameProps = {
+  home: string;
+  /** With a menu: when there is room, the whole bar goes to the side. */
+  side?: boolean;
+  switcher?: ReactNode;
+  children?: ReactNode;
+};
+
 /** The bar with the logo and, around the page, the space of every page of the portal. */
-export function Frame({ home, switcher, children }: { home: string; switcher?: ReactNode; children?: ReactNode }) {
+export function Frame({ home, side = false, switcher, children }: FrameProps) {
   const t = useCopy(copy);
   return (
-    <div className="portal__frame">
+    <div className={`portal__frame ${side ? 'portal__frame--side' : ''}`.trim()}>
       <header className="portal__bar">
         <Link className="brand" to={home} aria-label={t.home}>
           <VoltikMark size={34} />

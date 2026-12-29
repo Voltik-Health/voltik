@@ -24,6 +24,15 @@ export const portalRoute: RouteObject = {
   children: [
     { index: true, lazy: page(() => import('./PortalEntry'), (m) => m.PortalEntry) },
     {
+      lazy: page(() => import('../start/StartFrame'), (m) => m.StartFrame),
+      children: [
+        { path: 'comecar', lazy: page(() => import('../start/StartPage'), (m) => m.StartPage) },
+        { path: 'comecar/paciente', lazy: page(() => import('../start/PatientStartPage'), (m) => m.PatientStartPage) },
+        { path: 'comecar/profissional', lazy: page(() => import('../start/ProfessionalStartPage'), (m) => m.ProfessionalStartPage) },
+        { path: 'convite', lazy: page(() => import('../care/JoinPage'), (m) => m.JoinPage) },
+      ],
+    },
+    {
       path: 'paciente',
       lazy: area('paciente'),
       children: [

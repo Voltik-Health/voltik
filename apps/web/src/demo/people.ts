@@ -96,7 +96,7 @@ export const ACCOUNTS: Record<AccountKey, Me> = {
   manuel: { ...account('manuel', manuel.name, ['patient'], manuel.userId), phone: '+351912345678' },
   ines: account('ines', 'Inês Sousa', ['caregiver']),
   ana: account('ana', 'Ana Ribeiro', ['health_professional']),
-  nova: account('nova', 'Conta Nova', []),
+  nova: account('nova', 'Rita Moreira', []),
 };
 
 /** Codes that work once in the demo; the panel shows them. */
