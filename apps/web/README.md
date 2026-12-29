@@ -148,8 +148,8 @@ Both run on our own server, which is not always on, so everything above works wi
 runs the checks of each pull request, builds the image ([Dockerfile](Dockerfile)) and deploys it.
 nginx serves the files ([nginx.conf](nginx.conf)) with a strict security policy
 ([security-headers.conf](security-headers.conf)). The web and the API share the domain, so the app
-always calls the relative path `/v1`. In production, the proxy still shows an "in development" page
-in place of the web (`voltik-infra`, `proxy/default.conf`).
+always calls the relative path `/v1`. The proxy in front of both is in `voltik-infra`
+(`proxy/default.conf`).
 
 ## Architecture
 
