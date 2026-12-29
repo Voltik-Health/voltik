@@ -49,6 +49,7 @@ export const portalRoute: RouteObject = {
         { path: 'perfil/limites', lazy: page(() => import('../profile/LimitsPage'), (m) => m.LimitsPage) },
         { path: 'perfil/equipa', lazy: page(() => import('../careteam/CareTeamPage'), (m) => m.CareTeamPage) },
         { path: 'perfil/emergencia', lazy: page(() => import('../careteam/ContactsPage'), (m) => m.ContactsPage) },
+        { path: 'perfil/dispositivos', lazy: page(() => import('../devices/DevicesPage'), (m) => m.DevicesPage) },
         { path: 'perfil/subscricao', lazy: page(() => import('../profile/PlanPage'), (m) => m.PlanPage) },
       ],
     },

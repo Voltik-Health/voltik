@@ -99,6 +99,9 @@ export function mostUrgent(alerts: Alert[], now: number): Alert | null {
 
 // ---------- the sensor ----------
 
+/** The name of the simulated sensor: the API sends a value every 5 minutes for a sensor with it. Never in production. */
+export const SIMULATOR = 'Voltik CGM simulator';
+
 export type SensorState = 'none' | 'connected' | 'warming_up' | 'waiting' | 'lost' | 'ended';
 
 /** The sensor in use, or the last one there was. */
@@ -122,3 +125,11 @@ export function sensorState(sensor: Device | null, lastFromSensor: string | null
 /** Days until the sensor has to be changed; negative when the date has passed. */
 export const daysToChange = (sensor: Device, now: number): number | null =>
   sensor.sensor_expires_at ? daysBetween(dayOf(now), dayOf(sensor.sensor_expires_at)) : null;
+
+/** Everything that the pages say about the sensor. A finger-prick is not a value of the sensor. */
+export function sensorInfo(devices: Device[], latest: GlucoseReading | null | undefined, now: number) {
+  const sensor = currentSensor(devices);
+  const last = latest && latest.source !== 'manual_fingerstick' ? latest.measured_at : (sensor?.last_synced_at ?? null);
+  const state = sensorState(sensor, last, now);
+  return { sensor, state, last, days: sensor && state !== 'ended' ? daysToChange(sensor, now) : null };
+}

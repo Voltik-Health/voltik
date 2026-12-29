@@ -42,3 +42,7 @@ export const glucoseTexts = { pt, en };
 export const toneOf: Record<GlucoseState, Tone> = {
   critical_low: 'low', low: 'low', in_range: 'ok', high: 'high', critical_high: 'high', stale: 'stale',
 };
+
+export const sensorToneOf: Record<SensorState, Tone> = {
+  none: 'stale', connected: 'ok', warming_up: 'stale', waiting: 'stale', lost: 'high', ended: 'high',
+};

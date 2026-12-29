@@ -1,8 +1,9 @@
 // Readings, forecast, heart rate, alerts, metrics and devices of whoever is signed in.
 import type { Alert, Device, DeviceCreate, GlucoseReading, GlucoseReadingPage, GlucoseSeries, ManualGlucoseReadingCreate, NightscoutSecret } from '../../api/types';
 import { DAY, MINUTE } from '../../lib/dates';
+import { SIMULATOR } from '../../lib/glucose';
 import { alertsOf, pageOf } from '../alerts';
-import { limitsOf, newDevice, SIMULATOR, type Db } from '../db';
+import { limitsOf, newDevice, type Db } from '../db';
 import { activitiesOf, daysOf } from '../diary';
 import type { Person } from '../people';
 import { heartRateOf, latestOf, predictionOf, readingsOf, STEP } from '../simulator';

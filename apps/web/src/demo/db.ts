@@ -6,6 +6,7 @@ import type {
   IrisMessage, License, Me, Meal, Patient,
 } from '../api/types';
 import { DAY } from '../lib/dates';
+import { SIMULATOR } from '../lib/glucose';
 import { ACCOUNTS, DEMO_CODES, IN_CLINIC, joaquim, manuel, maria, newcomer, PEOPLE, profileOf, teresa, type Person } from './people';
 import { idOf } from './random';
 
@@ -55,9 +56,6 @@ export const newDevice = (patient_id: string, device_type: Device['device_type']
   id: idOf(`device ${patient_id} ${brand_model} ${more.created_at ?? ''}`), patient_id, device_type, brand_model, serial_or_mac: null, connection_status: 'active', battery_percent: null,
   first_reading_at: ago(30), sensor_expires_at: null, last_synced_at: null, created_at: ago(30), updated_at: ago(30), ...more,
 });
-
-/** The sensor that the API knows as simulated, in staging and here. */
-export const SIMULATOR = 'Voltik CGM simulator';
 
 function seed(): Db {
   const link = (patient_id: string, user: Pick<Me, 'id' | 'full_name'>, relationship: string, permission_level: CaregiverLink['permission_level'], days: number): Owned<CaregiverLink> => ({
