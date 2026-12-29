@@ -20,7 +20,11 @@ function claimsOf(idToken: string): { sub: string; name: string; email: string |
 
 /** 'demo:manuel' is a button of the demo; anything else is a token of a real account, which gets its own data in this browser. */
 function accountFor(db: Db, provider: string, idToken: string): Me {
-  if (idToken.startsWith('demo:')) return accountOf(db, ACCOUNTS[idToken.slice(5) as AccountKey].id)!;
+  if (idToken.startsWith('demo:')) {
+    const demo = ACCOUNTS[idToken.slice(5) as AccountKey];
+    db.accounts[demo.id] ??= demo; // deleted before: the button of the demo brings it back
+    return accountOf(db, demo.id)!;
+  }
   const { sub, name, email } = claimsOf(idToken);
   const id = idOf(`user ${provider} ${sub}`);
   db.accounts[id] ??= {

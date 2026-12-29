@@ -15,6 +15,7 @@ import { useSend } from '../portal/data';
 import { FormError } from '../portal/FormError';
 import { useErrorText } from '../portal/useErrorText';
 import { LimitsFields } from '../profile/LimitsFields';
+import { optionsOf } from '../profile/optionsOf';
 import { diabetesNames, therapyNames } from '../profile/texts';
 import { useLimitsCheck } from '../profile/useLimitsCheck';
 import { useMe, useSession } from '../session/sessionContext';
@@ -89,8 +90,6 @@ type Values = {
   terms: boolean;
   health: boolean;
 };
-
-const optionsOf = <T extends string>(names: Record<T, string>) => (Object.keys(names) as T[]).map((value) => ({ value, label: names[value] }));
 
 /** /portal/comecar/paciente: what Voltik needs to know before it can follow the glucose of someone. */
 export function PatientStartPage() {
