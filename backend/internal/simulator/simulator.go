@@ -7,7 +7,9 @@
 //
 // Every CGM sensor in use whose brand_model is "Voltik CGM simulator" gets
 // one reading per 5-minute slot of the wall clock, for the last 30 days:
-// the first run fills the history and the next ones add the new slot. The
+// the first run fills the history and the next ones add the new slot. A slot
+// where the patient already has a reading of any CGM sensor is left as it is,
+// so a sensor in the place of another goes on where that one stopped. The
 // value of a slot depends only on the sensor and the slot, and the reading's
 // idempotency_key is "sim:<sensor>:<slot>", so restarts and several API
 // instances never store a reading twice. Readings older than 2 hours raise
@@ -87,7 +89,7 @@ func LoadTraces() ([]Trace, error) {
 // Store is what the simulator needs from the database.
 type Store interface {
 	SimulatorDevices(ctx context.Context) ([]domain.Device, error)
-	ExistingSlots(ctx context.Context, deviceID uuid.UUID, from, to time.Time) (map[int64]bool, error)
+	CGMSlots(ctx context.Context, patientID uuid.UUID, from, to time.Time) (map[int64]bool, error)
 }
 
 // Ingester stores readings like any other source, raising alerts for the live ones.
@@ -108,7 +110,7 @@ func New(store Store, ingest Ingester, traces []Trace, log *slog.Logger) *Simula
 	return &Simulator{store: store, ingest: ingest, traces: traces, log: log, now: time.Now}
 }
 
-// Tick fills every slot of the last 30 days that a demo sensor is missing.
+// Tick fills every slot of the last 30 days where a patient with a demo sensor has no reading.
 func (s *Simulator) Tick(ctx context.Context) {
 	devices, err := s.store.SimulatorDevices(ctx)
 	if err != nil {
@@ -129,7 +131,7 @@ func (s *Simulator) fill(ctx context.Context, d domain.Device) error {
 	if d.SensorExpiresAt != nil && d.SensorExpiresAt.Before(now) {
 		return nil // an expired sensor sends nothing (UC078 A1)
 	}
-	existing, err := s.store.ExistingSlots(ctx, d.ID, time.Unix(first*int64(slot.Seconds()), 0), now.Add(time.Second))
+	existing, err := s.store.CGMSlots(ctx, d.PatientID, time.Unix(first*int64(slot.Seconds()), 0), now.Add(time.Second))
 	if err != nil {
 		return err
 	}

@@ -679,7 +679,7 @@ func TestPushTokens(t *testing.T) {
 func TestSimulatorFillsTheHistoryOnce(t *testing.T) {
 	api := newFullAPI(t)
 	manuel := signUpPatient(t, api, "manuel", "1968-03-02")
-	manuel.must(201, "POST", "/v1/me/devices", `{"device_type":"cgm_sensor","brand_model":"Voltik CGM simulator","serial_or_mac":"SIM-0001"}`)
+	sensor := manuel.must(201, "POST", "/v1/me/devices", `{"device_type":"cgm_sensor","brand_model":"Voltik CGM simulator","serial_or_mac":"SIM-0001"}`)
 	traces, err := simulator.LoadTraces()
 	if err != nil {
 		t.Fatal(err)
@@ -700,6 +700,13 @@ func TestSimulatorFillsTheHistoryOnce(t *testing.T) {
 	}
 	if d := items(manuel.must(200, "GET", "/v1/me/devices", ""))[0]; field(d, "connection_status") != "active" {
 		t.Fatalf("the simulated sensor is active: %v", d)
+	}
+
+	// Another simulated sensor in its place does not write the same 30 days again.
+	manuel.must(201, "POST", "/v1/me/devices/"+id(sensor)+"/replace", `{"device_type":"cgm_sensor","brand_model":"Voltik CGM simulator","serial_or_mac":"SIM-0002"}`)
+	sim.Tick(context.Background())
+	if n := dbtest.Count(t, `SELECT count(*) FROM glucose_readings`); n > first+1 {
+		t.Fatalf("the new sensor wrote %d readings over the ones of the old", n-first)
 	}
 }
 
