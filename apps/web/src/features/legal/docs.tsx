@@ -74,8 +74,8 @@ const pt: LegalCopy = {
           <h2>1. As páginas de apresentação não recolhem dados pessoais</h2>
           <p>
             Pode ler este site sem criar conta e sem nos dizer nada. Não tem ferramentas de análise nem publicidade, e
-            não coloca cookies. Os tipos de letra são servidos pelo próprio site, sem pedidos a terceiros. As únicas
-            páginas que falam com terceiros são as de criar conta e entrar, que mostram o botão da Google.
+            não coloca cookies. Os tipos de letra são servidos pelo próprio site, sem pedidos a terceiros. Só quando
+            escolhe entrar com a Google ou com a Microsoft é que o navegador abre a página desse serviço.
           </p>
           <p>Se nos escrever para {mail}, usamos o seu email e o que nos enviar apenas para lhe responder.</p>
           <h2>2. Quando usa o portal ou a app</h2>
@@ -213,7 +213,7 @@ const pt: LegalCopy = {
               <code>voltik-area</code>: a parte do portal que usou por último, se tiver mais do que um perfil;
             </li>
             <li>
-              <code>voltik-choice</code> e <code>voltik-microsoft</code>: o que escolheu antes de entrar, só enquanto o
+              <code>voltik-choice</code> e <code>voltik-sign-in</code>: o que escolheu antes de entrar, só enquanto o
               separador estiver aberto.
             </li>
           </ul>
@@ -222,7 +222,10 @@ const pt: LegalCopy = {
             site no navegador.
           </p>
           <h2>As páginas de criar conta e entrar</h2>
-          <p>Mostram o botão da Google, que pode usar cookies da própria Google.</p>
+          <p>
+            Ao escolher a Google ou a Microsoft, o navegador abre a página desse serviço, que pode usar cookies
+            próprios.
+          </p>
           <p>
             Mais detalhes na <Link to="/privacidade">Política de privacidade</Link>.
           </p>
@@ -287,8 +290,8 @@ const en: LegalCopy = {
           <p>
             You can read this website without an account and without telling us anything. It uses no analytics or
             advertising tools, and sets no cookies. Fonts are served by the website itself, with no requests to third
-            parties. The only pages that talk to third parties are the ones to create an account and sign in, which
-            show Google’s button.
+            parties. Only when you choose to sign in with Google or Microsoft does your browser open the page of that
+            service.
           </p>
           <p>If you write to us at {mail}, we use your email and what you send us only to reply to you.</p>
           <h2>2. When you use the portal or the app</h2>
@@ -428,7 +431,7 @@ const en: LegalCopy = {
               <code>voltik-area</code>: the part of the portal you used last, if you have more than one profile;
             </li>
             <li>
-              <code>voltik-choice</code> and <code>voltik-microsoft</code>: what you chose before signing in, only while
+              <code>voltik-choice</code> and <code>voltik-sign-in</code>: what you chose before signing in, only while
               the tab is open.
             </li>
           </ul>
@@ -437,7 +440,10 @@ const en: LegalCopy = {
             the website’s data in your browser.
           </p>
           <h2>The pages to create an account and sign in</h2>
-          <p>They show Google’s button, which may use Google’s own cookies.</p>
+          <p>
+            When you choose Google or Microsoft, your browser opens the page of that service, which may use its own
+            cookies.
+          </p>
           <p>
             More details in the <Link to="/privacidade">Privacy policy</Link>.
           </p>

@@ -3,14 +3,18 @@ import { useLocation, useNavigate } from 'react-router';
 
 import { api, ApiError, NetworkError } from '../../api/client';
 import type { Session } from '../../api/types';
-import { AppleIcon, FacebookIcon, InfoIcon, MicrosoftIcon } from '../../components/icons';
+import { AppleIcon, FacebookIcon, GoogleIcon, InfoIcon, MicrosoftIcon } from '../../components/icons';
 import { useCopy, type Localized } from '../i18n/useLocale';
 import { useSession } from '../session/sessionContext';
+import { isAnswer, tokenFrom } from './answer';
+import { takeAttempt, type Provider } from './attempt';
 import { saveChoice, type Choice } from './choice';
-import { GoogleButton } from './GoogleButton';
-import { isReturn, microsoftAddress, tokenFromMicrosoft } from './microsoft';
+import { googleAddress } from './google';
+import { microsoftAddress } from './microsoft';
 
 type Notice = { strong: string; rest: string };
+
+const NAME: Record<Provider, string> = { google: 'Google', microsoft: 'Microsoft' };
 
 const pt = {
   continueWith: (provider: string) => `Continuar com ${provider}`,
@@ -25,7 +29,6 @@ const pt = {
     rest: 'Se pediu para apagar a conta, ela é apagada de vez ao fim de 30 dias. Fale connosco se foi engano.',
   },
   offline: { strong: 'Sem ligação à internet.', rest: 'Verifique a ligação e tente novamente.' },
-  google: { strong: 'Não foi possível abrir o Google.', rest: 'Verifique a ligação, ou se um bloqueador de anúncios o está a impedir.' },
   failed: { strong: 'Não foi possível entrar.', rest: 'Tente novamente daqui a pouco.' },
 };
 
@@ -42,15 +45,15 @@ const en: typeof pt = {
     rest: 'If you asked to delete the account, it is erased for good after 30 days. Contact us if this was a mistake.',
   },
   offline: { strong: 'No internet connection.', rest: 'Check the connection and try again.' },
-  google: { strong: 'Google could not be opened.', rest: 'Check the connection, or whether an ad blocker is stopping it.' },
   failed: { strong: 'Could not sign in.', rest: 'Try again in a moment.' },
 };
 
 const copy: Localized<typeof pt> = { pt, en };
 
 /**
- * The four ways in. Google and Microsoft give an ID token, which the API
- * exchanges for a Voltik session. Apple and Facebook are not available yet.
+ * The four ways in. Google and Microsoft sign in on their own pages and come back
+ * with an ID token, which the API exchanges for a Voltik session. Apple and
+ * Facebook are not available yet.
  */
 export function ProviderButtons({ signup, choice }: { signup: boolean; choice: Choice }) {
   const t = useCopy(copy);
@@ -60,14 +63,21 @@ export function ProviderButtons({ signup, choice }: { signup: boolean; choice: C
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<Notice | null>(null);
 
-  async function enter(provider: 'google' | 'microsoft', getToken: () => Promise<string | null>) {
+  async function leaveFor(provider: Provider) {
     setBusy(true);
-    setNotice(null);
+    saveChoice(choice);
+    location.assign(provider === 'google' ? googleAddress() : await microsoftAddress());
+  }
+
+  async function enter() {
+    const attempt = takeAttempt();
+    if (!attempt) return setNotice(t.failed); // the sign-in started in another tab
+    setBusy(true);
     try {
-      const id_token = await getToken();
-      if (id_token) signIn(await api<Session>(request, `/v1/auth/${provider}`, { method: 'POST', body: { id_token } }));
+      const id_token = await tokenFrom(hash, attempt);
+      if (id_token) signIn(await api<Session>(request, `/v1/auth/${attempt.provider}`, { method: 'POST', body: { id_token } }));
     } catch (error) {
-      setNotice(noticeFor(error, provider === 'google' ? 'Google' : 'Microsoft'));
+      setNotice(noticeFor(error, NAME[attempt.provider]));
     } finally {
       setBusy(false);
     }
@@ -82,37 +92,36 @@ export function ProviderButtons({ signup, choice }: { signup: boolean; choice: C
     return t.failed;
   }
 
-  async function openMicrosoft() {
-    setBusy(true);
-    saveChoice(choice);
-    location.assign(await microsoftAddress());
-  }
-
-  // Back from Microsoft's page. The code in the address works once, so this runs once,
-  // also in development, where React runs every effect twice.
+  // Back from Google or Microsoft. The answer in the address works once, so this runs
+  // once, also in development, where React runs every effect twice.
   const handled = useRef(false);
-  const finishMicrosoft = useEffectEvent(() => {
+  const finish = useEffectEvent(() => {
+    void enter();
     navigate({ hash: '' }, { replace: true });
-    void enter('microsoft', () => tokenFromMicrosoft(hash));
   });
   useEffect(() => {
-    if (handled.current || !isReturn(hash)) return;
+    if (handled.current || !isAnswer(hash)) return;
     handled.current = true;
-    finishMicrosoft();
+    finish();
   }, [hash]);
+
+  // With the Back button, the browser can show this page exactly as it was left: busy.
+  useEffect(() => {
+    const show = (event: PageTransitionEvent) => {
+      if (event.persisted) setBusy(false);
+    };
+    window.addEventListener('pageshow', show);
+    return () => window.removeEventListener('pageshow', show);
+  }, []);
 
   return (
     <>
       <div className="auth__providers" aria-busy={busy}>
-        <GoogleButton
-          label={t.continueWith('Google')}
-          onToken={(token) => {
-            saveChoice(choice);
-            void enter('google', () => Promise.resolve(token));
-          }}
-          onFailure={() => setNotice(t.google)}
-        />
-        <button type="button" className="auth__provider" disabled={busy} onClick={() => void openMicrosoft()}>
+        <button type="button" className="auth__provider" disabled={busy} onClick={() => void leaveFor('google')}>
+          <GoogleIcon />
+          {t.continueWith('Google')}
+        </button>
+        <button type="button" className="auth__provider" disabled={busy} onClick={() => void leaveFor('microsoft')}>
           <MicrosoftIcon />
           {t.continueWith('Microsoft')}
         </button>

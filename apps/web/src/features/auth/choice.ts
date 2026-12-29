@@ -5,7 +5,7 @@ export type Choice = { role?: RoleId; code?: string; from?: string };
 
 const KEY = 'voltik-choice';
 
-// Microsoft signs in on its own page, so this waits in the storage of the tab.
+// Google and Microsoft sign in on their own pages, so this waits in the storage of the tab.
 export function saveChoice(choice: Choice): void {
   sessionStorage.setItem(KEY, JSON.stringify(choice));
 }

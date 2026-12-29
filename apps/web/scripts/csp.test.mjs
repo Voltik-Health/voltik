@@ -35,7 +35,7 @@ describe('Content-Security-Policy', () => {
     expect(csp).not.toMatch(/unsafe-inline|unsafe-eval/);
   });
 
-  it('lets in only the two sign-in providers, and only where each one is needed', () => {
+  it('lets the pages ask only one other server, to sign in with Microsoft', () => {
     const outside = Object.fromEntries(
       csp
         .split(';')
@@ -43,12 +43,7 @@ describe('Content-Security-Policy', () => {
         .map(([name, ...sources]) => [name, sources.filter((source) => source.startsWith('https:'))])
         .filter(([, sources]) => sources.length > 0),
     );
-    expect(outside).toEqual({
-      'script-src': ['https://accounts.google.com/gsi/client'],
-      'style-src': ['https://accounts.google.com/gsi/style'],
-      'connect-src': ['https://accounts.google.com/gsi/', 'https://login.microsoftonline.com'],
-      'frame-src': ['https://accounts.google.com/gsi/'],
-    });
+    expect(outside).toEqual({ 'connect-src': ['https://login.microsoftonline.com'] });
   });
 
   it('sends the security headers from every location that sets its own headers', () => {

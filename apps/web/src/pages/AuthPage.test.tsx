@@ -90,7 +90,7 @@ describe('legal pages', () => {
   it('says everything the site keeps in the browser', () => {
     renderRoute('/cookies');
     const names = [...document.querySelectorAll('code')].map((code) => code.textContent);
-    expect(names).toEqual(['voltik-theme', 'voltik-locale', 'voltik-session', 'voltik-area', 'voltik-choice', 'voltik-microsoft']);
+    expect(names).toEqual(['voltik-theme', 'voltik-locale', 'voltik-session', 'voltik-area', 'voltik-choice', 'voltik-sign-in']);
   });
 
   it('links every legal document from each one, marking the current page', () => {
