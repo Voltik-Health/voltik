@@ -47,6 +47,9 @@ export const daysToInstants = (from: string, to: string) => ({
   to: startOf(addDays(to, 1)).toISOString(),
 });
 
+/** The other way around: the whole days that an answer of the API is about. */
+export const instantsToDays = (from: string, to: string) => ({ from: dayOf(from), to: dayOf(Date.parse(to) - 1) });
+
 /** '10:12'. */
 export const timeText = (at: At): string => clockOf(at);
 

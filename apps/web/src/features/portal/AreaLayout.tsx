@@ -1,5 +1,5 @@
 import { useEffect, type ReactNode } from 'react';
-import { Link, Navigate, NavLink, Outlet, useNavigate } from 'react-router';
+import { Link, Navigate, NavLink, Outlet, useLocation, useNavigate } from 'react-router';
 
 import type { FollowedPatientList } from '../../api/types';
 import { VoltikMark } from '../../components/icons';
@@ -26,6 +26,7 @@ export function AreaLayout({ area: id }: { area: AreaId }) {
   const t = useCopy(copy);
   const locale = useLocale();
   const navigate = useNavigate();
+  const { pathname } = useLocation();
   const me = useMe();
   const area = AREAS[id];
   const mine = areasOf(me);
@@ -62,8 +63,8 @@ export function AreaLayout({ area: id }: { area: AreaId }) {
         <ul>
           {area.tabs.map((tab, i) => (
             <li key={tab.to}>
-              {/* The first tab is the start of the area: without `end` it would be marked on every page. */}
-              <NavLink to={tab.to} end={i === 0}>
+              {/* The first tab is the start of the area: without `end` it would be marked on every page, and not only on its own. */}
+              <NavLink to={tab.to} end={i === 0 && !(tab.pages && pathname.startsWith(tab.pages))}>
                 {tab.icon}
                 <span>{tab.label[locale]}</span>
                 {tab.unseen && unseen > 0 && (

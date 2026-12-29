@@ -16,7 +16,7 @@ import { useMe, useSession } from '../session/sessionContext';
 
 const pt = {
   title: 'Acompanhar alguém',
-  titlePro: 'Juntar doente com código',
+  titlePro: 'Juntar paciente com código',
   back: 'Voltar',
   code: 'Escreva o código que a pessoa lhe enviou',
   hint: 'São 8 letras e números. Ex.: K7MQ 2XRP',
@@ -30,7 +30,7 @@ const pt = {
   } as Record<string, string>,
   noCode: 'Não tem código?',
   ask: 'A pessoa abre a Voltik, vai a Perfil, «Quem vê os meus dados», e toca em «Convidar alguém».',
-  askPro: 'O doente abre a Voltik, vai a Perfil, «Quem vê os meus dados», toca em «Convidar alguém» e escolhe «Profissional de saúde».',
+  askPro: 'O paciente abre a Voltik, vai a Perfil, «Quem vê os meus dados», toca em «Convidar alguém» e escolhe «Profissional de saúde».',
 };
 const en: typeof pt = {
   title: 'Follow someone',

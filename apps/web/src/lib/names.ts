@@ -8,3 +8,6 @@ export function initialsOf(name: string): string {
 }
 
 export const firstName = (name: string): string => name.trim().split(' ')[0] ?? name;
+
+/** 'Fátima' and 'fatima' are the same when someone searches. */
+export const plain = (text: string): string => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();

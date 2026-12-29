@@ -1,6 +1,7 @@
 import type { ClinicalReport } from '../../api/types';
 import { num } from '../../lib/numbers';
 import { useCopy, useLocale } from '../i18n/useLocale';
+import './glucose.css';
 
 const pt = {
   very_high: 'Muito alto, mais de 250',
@@ -50,14 +51,7 @@ export function RangeBar({ shares }: { shares: Shares }) {
   const bands = bandsOf(shares);
   return (
     <div className="ranges">
-      <div className="ranges__bar" aria-hidden>
-        {bands
-          .filter((b) => b.percent > 0)
-          .toReversed()
-          .map((b) => (
-            <span key={b.band} data-band={b.band} style={{ flex: `${b.percent} 1 0` }} />
-          ))}
-      </div>
+      <Bar bands={bands.toReversed()} />
       <ul>
         {bands.map((b) => (
           <li key={b.band}>
@@ -68,6 +62,34 @@ export function RangeBar({ shares }: { shares: Shares }) {
         ))}
       </ul>
       <p className="muted">{t.unit}</p>
+    </div>
+  );
+}
+
+function Bar({ bands }: { bands: { band: string; percent: number }[] }) {
+  return (
+    <div className="ranges__bar" aria-hidden>
+      {bands
+        .filter((b) => b.percent > 0)
+        .map((b) => (
+          <span key={b.band} data-band={b.band} style={{ flex: `${b.percent} 1 0` }} />
+        ))}
+    </div>
+  );
+}
+
+/** Only the bar, for a line of a list: the figures are written beside it. */
+export function RangeStrip({ inside, below }: { inside: number; below: number }) {
+  const above = Math.max(0, 100 - inside - below);
+  return (
+    <div className="ranges ranges--strip">
+      <Bar
+        bands={[
+          { band: 'low', percent: below },
+          { band: 'in_range', percent: inside },
+          { band: 'high', percent: above },
+        ]}
+      />
     </div>
   );
 }

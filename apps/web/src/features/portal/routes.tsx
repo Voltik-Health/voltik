@@ -65,5 +65,18 @@ export const portalRoute: RouteObject = {
         { path: 'perfil', lazy: page(() => import('../care/CaregiverProfilePage'), (m) => m.CaregiverProfilePage) },
       ],
     },
+    {
+      path: 'clinico',
+      lazy: area('clinico'),
+      children: [
+        { index: true, lazy: page(() => import('../clinic/PatientsPage'), (m) => m.PatientsPage) },
+        { path: 'pacientes/:patientId', lazy: page(() => import('../clinic/PatientPage'), (m) => m.PatientPage) },
+        { path: 'pacientes/:patientId/relatorios/:reportId', lazy: page(() => import('../history/PatientReportPage'), (m) => m.PatientReportPage) },
+        { path: 'consultas', lazy: page(() => import('../clinic/SoonPages'), (m) => m.VisitsPage) },
+        { path: 'mensagens', lazy: page(() => import('../clinic/SoonPages'), (m) => m.MessagesPage) },
+        { path: 'convite', lazy: page(() => import('../care/JoinPage'), (m) => m.JoinPage) },
+        { path: 'perfil', lazy: page(() => import('../clinic/ClinicianProfilePage'), (m) => m.ClinicianProfilePage) },
+      ],
+    },
   ],
 };

@@ -32,7 +32,8 @@ const icons: Record<Alert['alert_type'], ReactNode> = {
 
 export type AlertItem = { alert: Alert; /** Whose it is, when the list is of several people. */ who?: string };
 
-export function AlertList({ items }: { items: AlertItem[] }) {
+/** `readOnly` is for a clinician, who sees the alerts but is not one of the people that Voltik warns. */
+export function AlertList({ items, readOnly = false }: { items: AlertItem[]; readOnly?: boolean }) {
   const t = useCopy({ pt, en });
   const names = useCopy(glucoseTexts).alerts;
   const locale = useLocale();
@@ -54,7 +55,7 @@ export function AlertList({ items }: { items: AlertItem[] }) {
               <span>{alert.acknowledged_by ? t.seenBy(alert.acknowledged_by.full_name) : t.seen}</span>
             )}
           </span>
-          {alert.ack_status === 'pending' && (
+          {alert.ack_status === 'pending' && !readOnly && (
             <Button look="soft" busy={busy} onClick={() => acknowledge(alert)}>
               {t.acknowledge}
               <span className="sr-only">

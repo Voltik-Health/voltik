@@ -1,4 +1,5 @@
 import type { Food, FoodServing } from '../api/types';
+import { plain } from '../lib/names';
 import { idOf } from './random';
 
 // A small part of a food catalogue. The values are approximate, for the demo only.
@@ -28,8 +29,6 @@ export const FOODS: readonly Food[] = LIST.map(([name, description, grams, carbs
     source_attribution: null, servings: [serving], components: [], created_at: '2026-10-01T09:00:00Z', updated_at: '2026-10-01T09:00:00Z',
   };
 });
-
-const plain = (text: string) => text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 
 /** Ignores accents and case, as the API does: 'pao' finds 'Pão'. */
 export const searchFoods = (q: string, limit: number): Food[] => FOODS.filter((f) => plain(f.food_name).includes(plain(q))).slice(0, limit);

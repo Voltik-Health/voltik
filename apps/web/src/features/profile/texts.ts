@@ -14,3 +14,6 @@ export const genderNames = {
   pt: { female: 'Feminino', male: 'Masculino', other: 'Outro', undisclosed: 'Prefiro não dizer' } satisfies Record<Gender, string>,
   en: { female: 'Female', male: 'Male', other: 'Other', undisclosed: 'Prefer not to say' } satisfies Record<Gender, string>,
 };
+
+/** 'Tipo 1' is 'tipo 1' in the middle of a sentence; LADA and MODY keep their capitals. */
+export const inSentence = (name: string): string => (name === name.toUpperCase() ? name : name.toLowerCase());

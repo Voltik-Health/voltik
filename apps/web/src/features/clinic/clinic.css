@@ -1,0 +1,181 @@
+/* ---------- The list of patients ---------- */
+.find {
+  display: grid;
+  align-items: end;
+  gap: var(--v-space-4) var(--v-space-6);
+}
+
+@container page (min-width: 60rem) {
+  .find {
+    grid-template-columns: minmax(0, 24rem) auto;
+    justify-content: space-between;
+  }
+}
+
+.portal .patients :is(th, td) {
+  padding: var(--v-space-4) var(--v-space-6) var(--v-space-4) 0;
+  vertical-align: middle;
+}
+
+.portal .patients :is(th, td):last-child {
+  padding-right: 0;
+}
+
+.portal .patients thead th {
+  vertical-align: bottom;
+}
+
+.portal .patients__group > th {
+  padding: var(--v-space-8) 0 var(--v-space-2);
+  font: 800 1.125rem/1.3 var(--v-font-display);
+}
+
+.patients__who > a {
+  display: flex;
+  align-items: center;
+  gap: var(--v-space-4);
+  color: inherit;
+  text-decoration: none;
+}
+
+.patients__who > a:hover strong {
+  text-decoration: underline;
+  text-underline-offset: 0.18em;
+}
+
+.patients__now > span:first-child {
+  display: block;
+  margin-bottom: 4px;
+  color: var(--v-text-muted);
+  white-space: nowrap;
+}
+
+.patients :is(.patients__now, .patients__range) strong {
+  color: var(--v-text-primary);
+  font: 800 1.5rem/1.2 var(--v-font-display);
+  letter-spacing: -0.02em;
+}
+
+.patients__range {
+  min-width: 11rem;
+}
+
+/* Only for a phone, where the columns have no names. */
+.patients__label {
+  display: none;
+  color: var(--v-text-muted);
+}
+
+.patients__range > .ranges {
+  margin: 4px 0;
+}
+
+.patients__range small {
+  color: var(--v-text-muted);
+  font-size: 1rem;
+}
+
+/* The goal is under 4%: more than that is why someone is at the top. */
+.patients__below > span {
+  color: var(--v-glucose-low-fg);
+  font-weight: 700;
+}
+
+.patients .chip {
+  white-space: nowrap;
+}
+
+.patients__alerts > .chip + .chip {
+  margin-top: 6px;
+}
+
+.patients__last {
+  white-space: nowrap;
+}
+
+/* On a phone each patient is a block: the name with the time in range, the value of now with when it was, and the alerts. */
+@container page (max-width: 59.99rem) {
+  .patients :is(thead, .patients__range .ranges, .patients__range small, .patients__alerts .muted) {
+    display: none;
+  }
+
+  .patients,
+  .patients tbody {
+    display: block;
+  }
+
+  .patients tr {
+    position: relative;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: var(--v-space-2) var(--v-space-3);
+    padding: var(--v-space-4) 0;
+    border-bottom: 1px solid var(--v-border);
+  }
+
+  .portal .patients :is(th, td) {
+    padding: 0;
+    border: 0;
+  }
+
+  .patients tr.patients__group {
+    padding: var(--v-space-6) 0 0;
+    border: 0;
+  }
+
+  .patients__label {
+    display: block;
+  }
+
+  /* The whole block opens the page of the patient. */
+  .patients__who > a::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+  }
+
+  .patients__now {
+    order: 1;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px var(--v-space-3);
+  }
+
+  .patients__now > span:first-child {
+    margin: 0;
+  }
+
+  .patients :is(.patients__range, .patients__last) {
+    min-width: 0;
+    text-align: right;
+  }
+
+  .patients__last {
+    order: 2;
+    color: var(--v-text-muted);
+  }
+
+  .patients__alerts {
+    order: 3;
+    grid-column: 1 / -1;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px var(--v-space-3);
+  }
+
+  .patients__alerts:not(:has(> :not(.muted))) {
+    display: none;
+  }
+
+  .patients__alerts > .chip + .chip {
+    margin: 0;
+  }
+}
+
+/* ---------- The file of a patient ---------- */
+.period {
+  gap: var(--v-space-8);
+}

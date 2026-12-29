@@ -1,11 +1,13 @@
-import { useState } from 'react';
-import { Area, CartesianGrid, ComposedChart, Line, ReferenceArea, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis, type TooltipContentProps } from 'recharts';
+import { Area, ComposedChart, Line, ResponsiveContainer, Tooltip, XAxis, YAxis, type TooltipContentProps } from 'recharts';
 
 import type { GlucoseLimits, GlucosePrediction } from '../../api/types';
 import { addDays, DAY, dayOf, HOUR, shortDayText, startOf, timeText, weekdayText, whenText } from '../../lib/dates';
 import { classify, forecastTime } from '../../lib/glucose';
 import { useCopy, useLocale } from '../i18n/useLocale';
+import { axis, valueAxis } from './axes';
 import { extremes, type Each, type Line as Values, type Point } from './series';
+import { ChartTable } from './ChartTable';
+import { TargetBand } from './TargetBand';
 import { glucoseTexts } from './texts';
 import './glucose.css';
 
@@ -14,7 +16,6 @@ const pt = {
   each: { quarter: 'de 15 minutos', hour: 'de uma hora', day: 'de um dia' } as Record<Each, string>,
   average: (what: string) => `Cada ponto é a média ${what}, e a mancha vai do valor mais baixo ao mais alto.`,
   none: 'Sem leituras neste período.',
-  table: 'Ver os valores numa tabela',
   when: 'Quando',
   value: 'Glicemia (mg/dL)',
   lowest: 'Mais baixo',
@@ -28,7 +29,6 @@ const en: typeof pt = {
   each: { quarter: '15 minutes', hour: 'an hour', day: 'a day' } as Record<Each, string>,
   average: (what) => `Each point is the average of ${what}, and the shade goes from the lowest to the highest value.`,
   none: 'No readings in this period.',
-  table: 'See the values in a table',
   when: 'When',
   value: 'Glucose (mg/dL)',
   lowest: 'Lowest',
@@ -74,10 +74,6 @@ export function GlucoseChart({ title, line, limits, from, to, forecast, height =
     rows.push({ at: forecastTime(forecast), value: null, forecast: forecast.predicted_mg_dl, forecastBand: [forecast.ci_low_mg_dl, forecast.ci_high_mg_dl] });
   }
 
-  const top = Math.max(limits.critical_high_mg_dl, Math.ceil(((range?.high ?? 0) + 10) / 50) * 50);
-  const bottom = Math.min(40, range?.low ?? 40);
-  const axis = { stroke: 'var(--v-border-strong)', tick: { fill: 'var(--v-text-muted)', fontSize: 14 }, tickLine: false, axisLine: false };
-
   return (
     <figure className={`chart ${updating ? 'chart--updating' : ''}`.trim()}>
       <figcaption>
@@ -88,8 +84,7 @@ export function GlucoseChart({ title, line, limits, from, to, forecast, height =
         <>
           <ResponsiveContainer width="100%" height={height} initialDimension={{ width: 600, height }}>
             <ComposedChart data={rows} margin={{ top: 8, right: 8, bottom: 0, left: 0 }} title={title}>
-              <ReferenceArea y1={limits.target_min_mg_dl} y2={limits.target_max_mg_dl} fill="var(--v-chart-target-band-fill)" fillOpacity={1} />
-              <CartesianGrid vertical={false} stroke="var(--v-chart-grid-line)" />
+              <TargetBand limits={limits} />
               <XAxis
                 {...axis}
                 dataKey="at"
@@ -99,10 +94,7 @@ export function GlucoseChart({ title, line, limits, from, to, forecast, height =
                 minTickGap={14}
                 tickFormatter={(at: number) => (!long ? timeText(at) : to - from > 8 * DAY ? shortDayText(dayOf(at), locale) : weekdayText(dayOf(at), locale))}
               />
-              <YAxis {...axis} width={42} domain={[bottom, top]} ticks={[limits.target_min_mg_dl, limits.target_max_mg_dl, top]} />
-              {[limits.target_min_mg_dl, limits.target_max_mg_dl].map((y) => (
-                <ReferenceLine key={y} y={y} stroke="var(--v-chart-target-band-stroke)" strokeWidth={1.5} strokeDasharray="4 4" />
-              ))}
+              <YAxis {...valueAxis(limits, range.low, range.high)} />
               <Area dataKey="band" stroke="none" fill="var(--v-chart-glucose-line)" fillOpacity={0.12} isAnimationActive={false} activeDot={false} />
               <Area dataKey="forecastBand" stroke="none" fill="var(--v-chart-prediction-line)" fillOpacity={0.14} isAnimationActive={false} activeDot={false} />
               <Line dataKey="value" type="monotone" stroke="var(--v-chart-glucose-line)" strokeWidth={2.5} dot={false} isAnimationActive={false} />
@@ -110,7 +102,16 @@ export function GlucoseChart({ title, line, limits, from, to, forecast, height =
               <Tooltip cursor={{ stroke: 'var(--v-border-strong)' }} isAnimationActive={false} content={(props) => <Readout {...props} limits={limits} />} />
             </ComposedChart>
           </ResponsiveContainer>
-          <Table caption={title} points={points} averages={averages} />
+          <ChartTable
+            caption={title}
+            head={averages ? [t.when, `${t.value}, ${t.mean}`, t.lowest, t.highest] : [t.when, t.value]}
+            rows={() =>
+              points
+                .filter((p) => p.value !== null)
+                .toReversed()
+                .map((p) => [whenText(p.at, locale), p.value!, ...(averages && p.band ? p.band : [])])
+            }
+          />
         </>
       )}
     </figure>
@@ -150,50 +151,5 @@ function Readout({ active, payload, limits }: TooltipContentProps & { limits: Gl
       {row.value === null && row.forecastBand && <span>{t.between(...row.forecastBand)}</span>}
       <small>{whenText(row.at, locale)}</small>
     </div>
-  );
-}
-
-function Table({ caption, points, averages }: { caption: string; points: Point[]; averages: boolean }) {
-  const t = useCopy({ pt, en });
-  const locale = useLocale();
-  // A day has almost 300 readings: they are only written when someone opens the table.
-  const [open, setOpen] = useState(false);
-  return (
-    <details className="chart__table" onToggle={(event) => setOpen(event.currentTarget.open)}>
-      <summary>{t.table}</summary>
-      {open && (
-        // What scrolls has to be reached with the keyboard too.
-        // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex
-        <div className="scroll" role="region" aria-label={caption} tabIndex={0}>
-          <table>
-            <caption className="sr-only">{caption}</caption>
-            <thead>
-              <tr>
-                <th scope="col">{t.when}</th>
-                <th scope="col">
-                  {t.value}
-                  {averages && `, ${t.mean}`}
-                </th>
-                {averages && <th scope="col">{t.lowest}</th>}
-                {averages && <th scope="col">{t.highest}</th>}
-              </tr>
-            </thead>
-            <tbody>
-              {points
-                .filter((p) => p.value !== null)
-                .toReversed()
-                .map((p) => (
-                  <tr key={p.at}>
-                    <th scope="row">{whenText(p.at, locale)}</th>
-                    <td>{p.value}</td>
-                    {averages && <td>{p.band?.[0]}</td>}
-                    {averages && <td>{p.band?.[1]}</td>}
-                  </tr>
-                ))}
-            </tbody>
-          </table>
-        </div>
-      )}
-    </details>
   );
 }

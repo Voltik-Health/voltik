@@ -58,7 +58,7 @@ test('logs insulin: says what is wrong in the field, then saves', async () => {
   await user.type(dose, '3,5');
   await user.click(form.getByRole('button', { name: 'Guardar' }));
   expect(await screen.findByText('Guardado: 3,5 U de insulina rápida')).toBeInTheDocument();
-  expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument()); // the address changes a moment later
   expect(await screen.findByText('3,5 U')).toBeInTheDocument();
 });
 

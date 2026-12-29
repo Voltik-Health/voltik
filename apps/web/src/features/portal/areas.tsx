@@ -6,7 +6,15 @@ import type { Localized } from '../i18n/useLocale';
 
 // The portal has three parts, one for each kind of profile. A person can have more than one.
 export type AreaId = 'paciente' | 'cuidador' | 'clinico';
-export type Tab = { to: string; label: Localized<string>; icon: ReactNode; /** Shows how many alerts nobody saw yet. */ unseen?: boolean };
+export type Tab = {
+  to: string;
+  label: Localized<string>;
+  icon: ReactNode;
+  /** The pages that open from the first tab, which stays marked on them. */
+  pages?: string;
+  /** Shows how many alerts nobody saw yet. */
+  unseen?: boolean;
+};
 export type Area = { id: AreaId; profile: ProfileType; name: Localized<string>; tabs: Tab[] };
 
 export const AREAS: Record<AreaId, Area> = {
@@ -27,7 +35,7 @@ export const AREAS: Record<AreaId, Area> = {
     profile: 'caregiver',
     name: { pt: 'Cuidador', en: 'Caregiver' },
     tabs: [
-      { to: '/portal/cuidador', label: { pt: 'Acompanhados', en: 'Followed' }, icon: <UsersIcon /> },
+      { to: '/portal/cuidador', label: { pt: 'Acompanhados', en: 'Followed' }, icon: <UsersIcon />, pages: '/portal/cuidador/pessoas/' },
       { to: '/portal/cuidador/alertas', label: { pt: 'Alertas', en: 'Alerts' }, icon: <BellIcon />, unseen: true },
     ],
   },
@@ -36,7 +44,7 @@ export const AREAS: Record<AreaId, Area> = {
     profile: 'health_professional',
     name: { pt: 'Profissional de saúde', en: 'Health professional' },
     tabs: [
-      { to: '/portal/clinico', label: { pt: 'Pacientes', en: 'Patients' }, icon: <UsersIcon /> },
+      { to: '/portal/clinico', label: { pt: 'Pacientes', en: 'Patients' }, icon: <UsersIcon />, pages: '/portal/clinico/pacientes/' },
       { to: '/portal/clinico/consultas', label: { pt: 'Consultas', en: 'Appointments' }, icon: <CalendarIcon /> },
       { to: '/portal/clinico/mensagens', label: { pt: 'Mensagens', en: 'Messages' }, icon: <MessageIcon /> },
     ],

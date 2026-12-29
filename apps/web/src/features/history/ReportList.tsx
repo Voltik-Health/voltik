@@ -19,7 +19,7 @@ import { reportFor, type Period } from './period';
 
 const pt = {
   title: 'Relatórios',
-  about: 'Os números destes dias numa folha, para guardar em PDF ou levar à consulta.',
+  about: 'Os números destes dias numa folha, para guardar em PDF ou imprimir.',
   create: 'Criar relatório',
   which: 'De que dias?',
   whichAbout: 'No máximo 90 dias de cada vez.',
@@ -30,10 +30,11 @@ const pt = {
   none: 'Ainda não há relatórios',
   noneAbout: 'Todas as segundas-feiras a Voltik faz um da semana anterior. Também pode criar um agora.',
   all: (n: number) => `Ver todos (${n})`,
+  quota: 'Já se criaram 20 relatórios nas últimas 24 horas, que é o máximo. Tente amanhã.',
 };
 const en: typeof pt = {
   title: 'Reports',
-  about: 'The numbers of these days on a page, to save as a PDF or take to an appointment.',
+  about: 'The numbers of these days on a page, to save as a PDF or print.',
   create: 'Create a report',
   which: 'Which days?',
   whichAbout: 'At most 90 days at a time.',
@@ -44,6 +45,7 @@ const en: typeof pt = {
   none: 'No reports yet',
   noneAbout: 'Every Monday Voltik makes one for the week before. You can also create one now.',
   all: (n) => `See all (${n})`,
+  quota: '20 reports were created in the last 24 hours, which is the maximum. Try again tomorrow.',
 };
 
 const FEW = 4;
@@ -54,7 +56,7 @@ type Props = {
   /** Where the page of each one is, from this page: '' or 'relatorios/'. */
   pages?: string;
   /** With it new reports can be made, and these days come already chosen. */
-  period?: Period;
+  period?: Pick<Period, 'from' | 'to'>;
 };
 
 /** The reports of whoever is signed in, or of someone they follow, the newest first. */
@@ -137,7 +139,7 @@ export function ReportList({ path, pages = '', period }: Props) {
             {t.which} <span className="muted">{t.whichAbout}</span>
           </p>
           <DatesForm from={period.from} to={period.to} today={today} action={t.create} busy={send.isPending} onChange={create} />
-          <FormError error={send.error} />
+          <FormError error={send.error} texts={{ rate_limited: t.quota }} />
         </Dialog>
       )}
     </section>

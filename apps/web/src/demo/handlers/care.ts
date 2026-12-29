@@ -4,6 +4,8 @@ import type {
   FollowedPatient, GlucoseSnapshot, Me, PatientDashboard, ReportCreate,
 } from '../../api/types';
 import { DAY, dayOf, HOUR } from '../../lib/dates';
+import { classify } from '../../lib/glucose';
+import { plain } from '../../lib/names';
 import { alertsOf, asSeenWith, pageOf } from '../alerts';
 import { assignment, limitsOf, nameOf, patientIdOf, personOf, type Db, type Owned } from '../db';
 import { activitiesOf, daysOf, insulinOf, mealsOf } from '../diary';
@@ -40,10 +42,7 @@ function patientsOfClinician(db: Db, me: Me) {
 function snapshot(db: Db, p: Person, now: number): GlucoseSnapshot | null {
   const last = latestOf(db, p, now);
   if (!last) return null;
-  const { target_min_mg_dl: min, target_max_mg_dl: max, critical_low_mg_dl: low, critical_high_mg_dl: high } = limitsOf(db, p.id);
-  const v = last.value;
-  const range_status = v < low ? 'critical_low' : v < min ? 'low' : v > high ? 'critical_high' : v > max ? 'high' : 'in_range';
-  return { value_mg_dl: v, trend: last.trend, measured_at: iso(last.at), range_status };
+  return { value_mg_dl: last.value, trend: last.trend, measured_at: iso(last.at), range_status: classify(last.value, limitsOf(db, p.id)) };
 }
 
 const pending = (alerts: Alert[]) => alerts.filter((a) => a.ack_status === 'pending');
@@ -63,8 +62,6 @@ const ageOf = (birthDate: string, now: number) => {
   const today = dayOf(now);
   return Number(today.slice(0, 4)) - Number(birthDate.slice(0, 4)) - (today.slice(5) < birthDate.slice(5) ? 1 : 0);
 };
-
-const plain = (text: string) => text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 
 /** The filters of the two lists of people. */
 function matches(search: URLSearchParams, item: { full_name: string; pending_alerts: number; latest_glucose: GlucoseSnapshot | null }): boolean {

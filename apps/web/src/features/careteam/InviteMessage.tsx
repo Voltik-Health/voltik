@@ -13,7 +13,7 @@ const pt = {
   family: (name: string, code: string, link: string) =>
     `${name} quer partilhar a glicemia consigo na Voltik. Crie conta em ${link} e escreva o código ${code}.`,
   professional: (name: string, code: string, link: string) =>
-    `${name} quer partilhar a glicemia consigo na Voltik. Entre em ${link} com a sua conta de profissional, escolha «Juntar doente com código» e escreva o código ${code}.`,
+    `${name} quer partilhar a glicemia consigo na Voltik. Entre em ${link} com a sua conta de profissional, escolha «Juntar paciente com código» e escreva o código ${code}.`,
   copy: 'Copiar mensagem',
   copied: 'Mensagem copiada',
 };

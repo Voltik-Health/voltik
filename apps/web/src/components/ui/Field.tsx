@@ -1,4 +1,4 @@
-import { useId, type InputHTMLAttributes, type ReactNode } from 'react';
+import { useId, type InputHTMLAttributes, type ReactNode, type TextareaHTMLAttributes } from 'react';
 
 type About = {
   label: string;
@@ -45,6 +45,25 @@ export function TextField({ label, hint, error, value, onChange, unit, ...input 
       <span className="field__box">
         <input id={id} value={value} onChange={(e) => onChange(e.target.value)} {...describe(id, { hint, error })} {...input} />
         {unit && <span aria-hidden>{unit}</span>}
+      </span>
+      <Notes id={id} hint={hint} error={error} />
+    </div>
+  );
+}
+
+type LongTextProps = About & {
+  value: string;
+  onChange: (value: string) => void;
+} & Omit<TextareaHTMLAttributes<HTMLTextAreaElement>, 'value' | 'onChange'>;
+
+/** For a text of several lines. */
+export function LongTextField({ label, hint, error, value, onChange, ...textarea }: LongTextProps) {
+  const id = useId();
+  return (
+    <div className="field">
+      <label htmlFor={id}>{label}</label>
+      <span className="field__box">
+        <textarea id={id} value={value} onChange={(e) => onChange(e.target.value)} {...describe(id, { hint, error })} {...textarea} />
       </span>
       <Notes id={id} hint={hint} error={error} />
     </div>

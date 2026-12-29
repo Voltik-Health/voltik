@@ -118,6 +118,7 @@
 .chart {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
+  align-content: start;
   gap: var(--v-space-3);
   margin: 0;
 }
@@ -207,6 +208,10 @@
 .ranges__bar > span {
   min-width: 3px;
   border-radius: 4px;
+}
+
+.ranges--strip .ranges__bar {
+  height: 8px;
 }
 
 .ranges ul {
@@ -322,4 +327,42 @@
   stroke-linecap: round;
   stroke-linejoin: round;
   vector-effect: non-scaling-stroke;
+}
+
+/* ---------- The names of the lines and shades of a chart ---------- */
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px var(--v-space-5);
+  margin: 0;
+  padding: 0;
+  color: var(--v-text-secondary);
+  list-style: none;
+}
+
+.legend > li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.legend > li::before {
+  content: '';
+  flex: 0 0 auto;
+  width: 18px;
+  height: 14px;
+  border-radius: 4px;
+  background: var(--v-chart-glucose-line);
+}
+
+.legend > [data-mark='line']::before {
+  height: 3px;
+}
+
+.legend > [data-mark='middle']::before {
+  opacity: 0.36;
+}
+
+.legend > [data-mark='most']::before {
+  opacity: 0.14;
 }
