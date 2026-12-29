@@ -257,7 +257,7 @@ func ViewRange(from, to *time.Time, now time.Time, span, max time.Duration) (tim
 	switch {
 	case !end.After(start):
 		return start, end, Invalid("to", "must be after from")
-	case end.Sub(start) > max:
+	case end.Sub(start) > max+clockChange:
 		return start, end, Invalid("to", fmt.Sprintf("the range can be at most %d days", int(max/(24*time.Hour))))
 	}
 	return start, end, nil

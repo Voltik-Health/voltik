@@ -94,6 +94,41 @@ func TestViewRange(t *testing.T) {
 	}
 }
 
+// The day of October when the clocks go back has 25 hours, so 90 whole days
+// around it are 90 times 24 hours and one more.
+func TestWholeDaysAroundTheClockChange(t *testing.T) {
+	day := func(year int, month time.Month, d int) time.Time {
+		return time.Date(year, month, d, 0, 0, 0, 0, Lisbon)
+	}
+	first, after := day(2026, time.August, 3), day(2026, time.November, 1)
+	if days := after.Sub(first); days != 90*24*time.Hour+time.Hour {
+		t.Fatalf("this test needs 90 days with 25 hours in one of them, not %v", days)
+	}
+	if err := CheckRange(first, after); err != nil {
+		t.Errorf("90 whole days: %v", err)
+	}
+	if _, _, err := ViewRange(&first, &after, after, RecordDefaultRange, RecordMaxRange); err != nil {
+		t.Errorf("90 whole days of the record: %v", err)
+	}
+	fortnight := day(2026, time.October, 18)
+	if _, _, err := ViewRange(&fortnight, &after, after, DashboardDefaultRange, DashboardMaxRange); err != nil {
+		t.Errorf("14 whole days of the dashboard: %v", err)
+	}
+
+	longer := day(2026, time.August, 2)
+	if CheckRange(longer, after) == nil {
+		t.Error("91 days are too long")
+	}
+	if _, _, err := ViewRange(&longer, &after, after, RecordDefaultRange, RecordMaxRange); err == nil {
+		t.Error("91 days of the record are too long")
+	}
+	// In March a day has 23 hours: 90 times 24 hours is still accepted, as before.
+	spring := day(2026, time.April, 1)
+	if err := CheckRange(spring.Add(-90*24*time.Hour), spring); err != nil {
+		t.Errorf("90 times 24 hours: %v", err)
+	}
+}
+
 func TestDaysAndAge(t *testing.T) {
 	// 23:30 UTC on 31 March is already 1 April in Lisbon (summer time).
 	first, last := DaysOf(time.Date(2026, 3, 31, 23, 30, 0, 0, time.UTC), time.Date(2026, 4, 2, 23, 0, 0, 0, time.UTC))
