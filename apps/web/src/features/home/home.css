@@ -1,0 +1,101 @@
+.home__date::first-letter {
+  text-transform: uppercase;
+}
+
+/* The value of now: the ring first on a phone, and at the right of the words when there is room. */
+.hero {
+  display: grid;
+  justify-items: center;
+  gap: var(--v-space-8);
+  padding: var(--v-space-2) 0;
+}
+
+.hero > .ring {
+  order: -1;
+}
+
+.hero__text {
+  display: grid;
+  gap: var(--v-space-5);
+  width: 100%;
+  min-width: 0;
+}
+
+.hero__text h2 {
+  font-size: clamp(2.375rem, 6cqi, 4.25rem);
+  line-height: 1.04;
+  letter-spacing: -0.035em;
+}
+
+.hero__forecast {
+  max-width: 46ch;
+  color: var(--v-text-secondary);
+  font-size: 1.125rem;
+}
+
+.hero__forecast strong {
+  color: var(--v-text-primary);
+}
+
+/* The meal first, alone; the other three under it. */
+.hero .actions {
+  display: grid;
+  grid-template-columns: repeat(3, max-content);
+  margin-top: var(--v-space-2);
+}
+
+.hero .actions .button:first-child {
+  grid-column: 1 / -1;
+  justify-self: start;
+}
+
+@container page (max-width: 39.99rem) {
+  .hero .actions {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .hero .actions .button:first-child {
+    justify-self: stretch;
+  }
+
+  .hero .actions .button:not(:first-child) {
+    flex-direction: column;
+    gap: 4px;
+    min-height: 76px;
+    padding: 0 var(--v-space-2);
+    border-radius: 24px;
+    font-size: 1rem;
+  }
+}
+
+@container page (min-width: 52rem) {
+  .hero {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: var(--v-space-12);
+    padding: var(--v-space-4) clamp(0rem, 3cqi, 3rem) var(--v-space-6) 0;
+  }
+
+  .hero > .ring {
+    order: 0;
+  }
+
+  .hero__text {
+    gap: var(--v-space-6);
+  }
+}
+
+.iris-tip {
+  display: flex;
+  align-items: center;
+  gap: var(--v-space-4);
+}
+
+.iris-tip p {
+  max-width: 60ch;
+  font-size: 1.125rem;
+}
+
+.flip {
+  scale: 1 -1;
+}

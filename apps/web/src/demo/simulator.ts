@@ -43,8 +43,12 @@ function restlessness(p: Person, t: number): number {
   return p.rhythm.noise * (0.55 * wave(37) + 0.3 * wave(13) + 0.45 * wave(101));
 }
 
-/** What the panel asked for: the line goes there in the last 40 minutes, so the change is seen at once. */
-function situationValue({ kind, value }: Db['situation'], minutes: number): number | null {
+/**
+ * What the panel asked for. The line goes there in the last 40 minutes, and is already
+ * there in the reading on the screen (up to 6 minutes old), so the change is seen at once.
+ */
+function situationValue({ kind, value }: Db['situation'], since: number): number | null {
+  const minutes = since + 6;
   const before = Math.min(0, minutes);
   if (kind === 'falling') return Math.max(74, 96 - 1.3 * minutes);
   if (kind === 'low') return 52 - 1.5 * before;

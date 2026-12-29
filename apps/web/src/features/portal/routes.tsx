@@ -1,0 +1,32 @@
+import type { ComponentType } from 'react';
+import type { RouteObject } from 'react-router';
+
+import { ErrorPage } from '../../pages/ErrorPage';
+import type { AreaId } from './areas';
+
+/** A page that is only downloaded when someone goes there. */
+const page = <M,>(load: () => Promise<M>, pick: (module: M) => ComponentType) => async () => ({ Component: pick(await load()) });
+
+/** The frame of one part of the portal, with its menu. */
+const area = (id: AreaId) => async () => {
+  const { AreaLayout } = await import('./AreaLayout');
+  return { element: <AreaLayout area={id} /> };
+};
+
+// The first part of the address says who the page is for: `paciente`, `cuidador`
+// or `clinico` (areas.tsx). Nothing of the portal is in the first download of the site.
+export const portalRoute: RouteObject = {
+  path: 'portal',
+  lazy: page(() => import('./PortalRoot'), (m) => m.PortalRoot),
+  errorElement: <ErrorPage />,
+  // Shown while the files of a page opened directly are on their way.
+  HydrateFallback: () => null,
+  children: [
+    { index: true, lazy: page(() => import('./PortalEntry'), (m) => m.PortalEntry) },
+    {
+      path: 'paciente',
+      lazy: area('paciente'),
+      children: [{ index: true, lazy: page(() => import('../home/HomePage'), (m) => m.HomePage) }],
+    },
+  ],
+};

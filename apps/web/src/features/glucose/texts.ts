@@ -1,0 +1,44 @@
+import type { AlertType, GlucoseTrend } from '../../api/types';
+import type { Tone } from '../../components/ui/Chip';
+import type { GlucoseState, SensorState } from '../../lib/glucose';
+
+// The same words as the Android app.
+const pt = {
+  states: {
+    critical_low: 'Muito baixo', low: 'Baixo', in_range: 'Dentro do intervalo', high: 'Acima do intervalo', critical_high: 'Muito alto', stale: 'Dados desatualizados',
+  } satisfies Record<GlucoseState, string>,
+  trends: {
+    rising_fast: 'a subir depressa', rising: 'a subir', stable: 'estável', falling: 'a baixar', falling_fast: 'a baixar depressa', unknown: '',
+  } satisfies Record<GlucoseTrend, string>,
+  sensor: {
+    none: 'Ainda sem sensor', connected: 'Ligado', warming_up: 'A aquecer', waiting: 'À espera de valores', lost: 'Sem ligação', ended: 'Terminou',
+  } satisfies Record<SensorState, string>,
+  alerts: {
+    predicted_low: 'Risco de valor baixo', predicted_high: 'Risco de valor alto', critical_low: 'Valor muito baixo', critical_high: 'Valor muito alto',
+    sensor_disconnected: 'Sensor sem ligação', sensor_expiring: 'Sensor quase no fim',
+  } satisfies Record<AlertType, string>,
+  noReadings: 'Ainda sem leituras',
+};
+
+const en: typeof pt = {
+  states: {
+    critical_low: 'Very low', low: 'Low', in_range: 'In range', high: 'Above range', critical_high: 'Very high', stale: 'Out-of-date data',
+  },
+  trends: {
+    rising_fast: 'rising fast', rising: 'rising', stable: 'steady', falling: 'falling', falling_fast: 'falling fast', unknown: '',
+  },
+  sensor: {
+    none: 'No sensor yet', connected: 'Connected', warming_up: 'Warming up', waiting: 'Waiting for readings', lost: 'Disconnected', ended: 'Ended',
+  },
+  alerts: {
+    predicted_low: 'Risk of a low', predicted_high: 'Risk of a high', critical_low: 'Very low value', critical_high: 'Very high value',
+    sensor_disconnected: 'Sensor disconnected', sensor_expiring: 'Sensor about to end',
+  },
+  noReadings: 'No readings yet',
+};
+
+export const glucoseTexts = { pt, en };
+
+export const toneOf: Record<GlucoseState, Tone> = {
+  critical_low: 'low', low: 'low', in_range: 'ok', high: 'high', critical_high: 'high', stale: 'stale',
+};
