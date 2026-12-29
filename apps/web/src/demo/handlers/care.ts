@@ -222,6 +222,7 @@ export const careHandlers = [
       const own = patientIdOf(db, me.id);
       const people = [...(own ? [personOf(db, own)!] : []), ...linksOf(db, me).map((l) => personOf(db, l.patient_id)!)];
       const alert = answerable(db, people, params.alert_id!, now);
+      if (!alert.recipients.some((r) => r.user_id === me.id)) throw refuse(404, 'not_found'); // only who was warned
       if (action === 'acknowledge' ? alert.ack_status !== 'pending' : alert.ack_status === 'resolved' || alert.ack_status === 'dismissed') return alert;
       const changes = {
         ack_status: action === 'acknowledge' ? ('acknowledged' as const) : (body?.status ?? 'resolved'), acknowledged_at: alert.acknowledged_at ?? iso(now),

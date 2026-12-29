@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { expect, test } from 'vitest';
 
 import { change } from '../../demo/db';
-import { joaquim, manuel, maria, teresa } from '../../demo/people';
+import { ACCOUNTS, joaquim, manuel, maria, teresa } from '../../demo/people';
 import { axeViolations } from '../../test/axe';
 import { openAs, settled, startDemoApi } from '../../test/portal';
 
@@ -77,6 +77,18 @@ test('says whose each alert is, and marks it as seen', async () => {
   await user.click(within(alert).getByRole('button', { name: /^Já vi/ }));
   await waitFor(() => expect(pending().queryAllByRole('listitem')).toHaveLength(before - 1));
   expect(within(screen.getByRole('region', { name: 'Já vistos' })).getAllByText('Visto por Inês Sousa').length).toBeGreaterThan(0);
+});
+
+test('an alert from before the invitation can be seen, but not confirmed', async () => {
+  change((db) => {
+    db.situation = { patientId: manuel.id, kind: 'low', since: Date.now() - 20 * 60_000 };
+    db.links.find((link) => link.patient_id === manuel.id && link.user_id === ACCOUNTS.ines.id)!.linked_at = new Date().toISOString();
+  });
+  await openAs('ines', page(manuel.id));
+  const pending = within(main().getByRole('region', { name: 'Alertas por ver' }));
+  expect(pending.getByText('Valor muito baixo')).toBeInTheDocument();
+  expect(pending.getByText('Só quem a Voltik avisou pode dizer que já viu.')).toBeInTheDocument();
+  expect(pending.queryByRole('button', { name: /^Já vi/ })).not.toBeInTheDocument();
 });
 
 test('stops following someone only after a yes, and leaves this part of the portal with the last one', async () => {

@@ -62,7 +62,17 @@ export function alertsOf(db: Db, p: Person, from: number, to: number, now = Date
   return [...past, ...(current ? [current] : [])].filter((f) => f.at >= from && f.at < to).map((f) => toAlert(db, p, f, f === current)).sort((a, b) => b.triggered_at.localeCompare(a.triggered_at));
 }
 
-function toAlert(db: Db, p: Person, { type, at, value }: Found, isNew: boolean): Alert {
+/** Who was warned: the person and, unless it is about the sensor, those who already followed them. */
+function recipientsOf(db: Db, p: Person, { type, at }: Found): Alert['recipients'] {
+  const followers = type.startsWith('sensor') ? [] : db.links.filter((l) => l.patient_id === p.id && l.status === 'active' && Date.parse(l.linked_at!) <= at);
+  return [{ user_id: p.userId, full_name: nameOf(db, p) }, ...followers].map(({ user_id, full_name }) => ({
+    id: idOf(`recipient ${p.id} ${type} ${at} ${user_id}`), user_id, full_name, channel: 'in_app', delivery_status: 'sent', sent_at: new Date(at).toISOString(),
+    delivered_at: null, read_at: null, acknowledged_at: null,
+  }));
+}
+
+function toAlert(db: Db, p: Person, found: Found, isNew: boolean): Alert {
+  const { type, at, value } = found;
   const id = idOf(`alert ${p.id} ${type} ${at}`);
   const { severity, title, message } = TEXTS[type];
   const triggered_at = new Date(at).toISOString();
@@ -74,7 +84,7 @@ function toAlert(db: Db, p: Person, { type, at, value }: Found, isNew: boolean):
       ? { ack_status: 'pending', acknowledged_at: null, acknowledged_by: null, resolution_notes: null }
       : { ack_status: 'acknowledged', acknowledged_at: seenAt, acknowledged_by: { user_id: by.id, full_name: by.full_name }, resolution_notes: null }),
     ...db.alerts[id],
-    source_reading_id: null, source_prediction_id: null, device_id: null, source_value_mg_dl: value, recipients: [], created_at: triggered_at,
+    source_reading_id: null, source_prediction_id: null, device_id: null, source_value_mg_dl: value, recipients: recipientsOf(db, p, found), created_at: triggered_at,
   };
 }
 

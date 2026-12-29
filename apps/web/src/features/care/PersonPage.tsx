@@ -7,6 +7,7 @@ import { MissingPage } from '../../components/ui/MissingPage';
 import { PageHead } from '../../components/ui/PageHead';
 import { Loaded } from '../../components/ui/states';
 import { useNow } from '../../lib/useNow';
+import { AboutPending } from '../alerts/AboutPending';
 import { AlertList } from '../alerts/AlertList';
 import { RecordDays } from '../diary/RecordDays';
 import { GlucoseChart } from '../glucose/GlucoseChart';
@@ -28,7 +29,6 @@ const pt = {
     full_access: 'Pode ver os valores, os alertas, o diário e os relatórios.',
   } satisfies Record<CarePermission, string>,
   pending: 'Alertas por ver',
-  pendingAbout: 'Ao tocar em «Já vi», a Voltik deixa de avisar as outras pessoas. Confirme primeiro que está tudo bem.',
   day: 'Últimas 24 horas',
   alerts: 'Alertas recentes',
   noAlerts: 'Não houve mais alertas nas últimas 24 horas.',
@@ -45,7 +45,6 @@ const en: typeof pt = {
     full_access: 'You can see readings, alerts, the diary and reports.',
   },
   pending: 'Unseen alerts',
-  pendingAbout: 'When you tap “Got it”, Voltik stops notifying the other people. First make sure everything is all right.',
   day: 'Last 24 hours',
   alerts: 'Recent alerts',
   noAlerts: 'There were no more alerts in the last 24 hours.',
@@ -88,7 +87,7 @@ export function PersonPage() {
               {unseen.length > 0 && (
                 <section className="block" aria-labelledby="pending">
                   <h2 id="pending">{t.pending}</h2>
-                  <p className="lede">{t.pendingAbout}</p>
+                  <AboutPending alerts={unseen} />
                   <AlertList items={unseen.map((alert) => ({ alert }))} />
                 </section>
               )}

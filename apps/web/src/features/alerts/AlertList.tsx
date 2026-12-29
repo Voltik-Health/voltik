@@ -6,6 +6,8 @@ import { Button } from '../../components/ui/Button';
 import { whenText } from '../../lib/dates';
 import { glucoseTexts } from '../glucose/texts';
 import { useCopy, useLocale } from '../i18n/useLocale';
+import { useMe } from '../session/sessionContext';
+import { canConfirm } from './canConfirm';
 import { useAcknowledge } from './useAcknowledge';
 
 const pt = {
@@ -32,9 +34,9 @@ const icons: Record<Alert['alert_type'], ReactNode> = {
 
 export type AlertItem = { alert: Alert; /** Whose it is, when the list is of several people. */ who?: string };
 
-/** `readOnly` is for a clinician, who sees the alerts but is not one of the people that Voltik warns. */
-export function AlertList({ items, readOnly = false }: { items: AlertItem[]; readOnly?: boolean }) {
+export function AlertList({ items }: { items: AlertItem[] }) {
   const t = useCopy({ pt, en });
+  const me = useMe();
   const names = useCopy(glucoseTexts).alerts;
   const locale = useLocale();
   const { acknowledge, busy } = useAcknowledge();
@@ -55,7 +57,7 @@ export function AlertList({ items, readOnly = false }: { items: AlertItem[]; rea
               <span>{alert.acknowledged_by ? t.seenBy(alert.acknowledged_by.full_name) : t.seen}</span>
             )}
           </span>
-          {alert.ack_status === 'pending' && !readOnly && (
+          {canConfirm(alert, me.id) && (
             <Button look="soft" busy={busy} onClick={() => acknowledge(alert)}>
               {t.acknowledge}
               <span className="sr-only">

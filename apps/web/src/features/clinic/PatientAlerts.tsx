@@ -24,7 +24,7 @@ export function PatientAlerts({ base }: { base: string }) {
       <Loaded query={alerts} isEmpty={({ items }) => items.length === 0} empty={<p className="muted">{t.none}</p>}>
         {({ items }) => (
           <>
-            <AlertList readOnly items={items.slice(0, all ? undefined : FEW).map((alert) => ({ alert }))} />
+            <AlertList items={items.slice(0, all ? undefined : FEW).map((alert) => ({ alert }))} />
             {items.length > FEW && !all && (
               <Button look="quiet" onClick={() => setAll(true)}>
                 {t.all(items.length)}
