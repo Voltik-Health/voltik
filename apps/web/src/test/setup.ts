@@ -1,6 +1,10 @@
 import '@testing-library/jest-dom/vitest';
-import { cleanup } from '@testing-library/react';
+import { cleanup, configure } from '@testing-library/react';
 import { afterEach } from 'vitest';
+
+// How long `findBy…` and `waitFor` wait. One second, the default, is too little on our
+// build server (vite.config.ts, testTimeout).
+configure({ asyncUtilTimeout: 5_000 });
 
 afterEach(() => {
   cleanup();

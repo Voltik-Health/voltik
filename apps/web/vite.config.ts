@@ -45,5 +45,8 @@ export default defineConfig(({ mode }) => ({
     setupFiles: ['./src/test/setup.ts'],
     css: true,
     include: ['src/**/*.test.{ts,tsx}', 'scripts/**/*.test.mjs'],
+    // Our build server has two slow cores and tests the web, the API and the forecast at
+    // the same time: a page that takes half a second here takes more than five there.
+    testTimeout: 20_000,
   },
 }));
