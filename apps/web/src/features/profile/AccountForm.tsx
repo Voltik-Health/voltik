@@ -18,6 +18,7 @@ const pt = {
   email: 'O email é o da conta com que entra na Voltik, e muda-se nessa conta.',
   save: 'Guardar conta',
   saved: 'Conta guardada',
+  wrong: 'Este valor não foi aceite.',
 };
 const en: typeof pt = {
   title: 'Your account',
@@ -27,6 +28,7 @@ const en: typeof pt = {
   email: 'The email is that of the account you sign in with, and is changed there.',
   save: 'Save account',
   saved: 'Account saved',
+  wrong: 'This value was not accepted.',
 };
 
 /** Name and phone, which every profile has. */
@@ -51,7 +53,7 @@ export function AccountForm() {
           updateMe(account);
           toast(t.saved);
         },
-        onError: (error) => showServerErrors(error, t.noName),
+        onError: (error) => showServerErrors(error, t.wrong),
       },
     );
   }
