@@ -80,6 +80,10 @@ new value arrives every 5 minutes, and there are always 90 days of history.
 **When the network fails.** *Ligação ao servidor*, in the panel, makes the API slow, unreachable or
 broken, to see how every page waits, fails and tries again.
 
+**Only with the keyboard.** `Tab` goes through every page, `Enter` presses and `Escape` closes.
+Chrome needs nothing more. In Safari, first turn on *Settings → Advanced → Press Tab to highlight each item
+on a webpage* (*Definições → Avançadas → Premir a tecla Tab para realçar cada elemento numa página web*).
+
 **A new account with a simulated sensor.** Sign in as Rita Moreira, or choose **Criar conta** and use
 your own Google or Microsoft account (this needs internet). Pick *Tenho diabetes*, fill in the
 profile, and in **Perfil → Dispositivos** press **Ligar um sensor simulado**: it fills the last 30
