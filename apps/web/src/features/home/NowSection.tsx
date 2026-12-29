@@ -69,8 +69,8 @@ export function NowSection({ limits }: { limits: Patient }) {
       {() => (
         <>
           <Warnings {...data} limits={limits} advice={advice} />
-          <section className="hero" aria-labelledby="now">
-            <div className="hero__text">
+          <section className="now" aria-labelledby="now">
+            <div className="now__text">
               <h2 id="now">{sentence()}</h2>
               <ul className="facts">
                 {shown && (
@@ -86,7 +86,7 @@ export function NowSection({ limits }: { limits: Patient }) {
               </ul>
               {/* Whoever is already low needs to know what to do now, not a forecast. */}
               {forecast && !isLow(state) && (
-                <p className="hero__forecast">
+                <p className="now__forecast">
                   <strong>{t.forecast(forecast.predicted_mg_dl, timeText(forecastTime(forecast)))}</strong> {t.experimental}
                 </p>
               )}

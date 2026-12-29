@@ -3,62 +3,62 @@
 }
 
 /* The value of now: the ring first on a phone, and at the right of the words when there is room. */
-.hero {
+.now {
   display: grid;
   justify-items: center;
   gap: var(--v-space-8);
   padding: var(--v-space-2) 0;
 }
 
-.hero > .ring {
+.now > .ring {
   order: -1;
 }
 
-.hero__text {
+.now__text {
   display: grid;
   gap: var(--v-space-5);
   width: 100%;
   min-width: 0;
 }
 
-.hero__text h2 {
+.now__text h2 {
   font-size: clamp(2.375rem, 6cqi, 4.25rem);
   line-height: 1.04;
   letter-spacing: -0.035em;
 }
 
-.hero__forecast {
+.now__forecast {
   max-width: 46ch;
   color: var(--v-text-secondary);
   font-size: 1.125rem;
 }
 
-.hero__forecast strong {
+.now__forecast strong {
   color: var(--v-text-primary);
 }
 
 /* The meal first, alone; the other three under it. */
-.hero .actions {
+.now .actions {
   display: grid;
   grid-template-columns: repeat(3, max-content);
   margin-top: var(--v-space-2);
 }
 
-.hero .actions .button:first-child {
+.now .actions .button:first-child {
   grid-column: 1 / -1;
   justify-self: start;
 }
 
 @container page (max-width: 39.99rem) {
-  .hero .actions {
+  .now .actions {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 
-  .hero .actions .button:first-child {
+  .now .actions .button:first-child {
     justify-self: stretch;
   }
 
-  .hero .actions .button:not(:first-child) {
+  .now .actions .button:not(:first-child) {
     flex-direction: column;
     gap: 4px;
     min-height: 76px;
@@ -69,18 +69,18 @@
 }
 
 @container page (min-width: 52rem) {
-  .hero {
+  .now {
     grid-template-columns: minmax(0, 1fr) auto;
     align-items: center;
     gap: var(--v-space-12);
     padding: var(--v-space-4) clamp(0rem, 3cqi, 3rem) var(--v-space-6) 0;
   }
 
-  .hero > .ring {
+  .now > .ring {
     order: 0;
   }
 
-  .hero__text {
+  .now__text {
     gap: var(--v-space-6);
   }
 }
