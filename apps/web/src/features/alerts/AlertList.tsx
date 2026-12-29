@@ -30,9 +30,9 @@ const icons: Record<Alert['alert_type'], ReactNode> = {
   sensor_expiring: <SensorIcon />,
 };
 
-type Item = { alert: Alert; /** Whose it is, when the list is of several people. */ who?: string };
+export type AlertItem = { alert: Alert; /** Whose it is, when the list is of several people. */ who?: string };
 
-export function AlertList({ items }: { items: Item[] }) {
+export function AlertList({ items }: { items: AlertItem[] }) {
   const t = useCopy({ pt, en });
   const names = useCopy(glucoseTexts).alerts;
   const locale = useLocale();

@@ -32,6 +32,7 @@ export const portalRoute: RouteObject = {
         { path: 'diario/refeicao', lazy: page(() => import('../diary/MealPage'), (m) => m.MealPage) },
         { path: 'historico', lazy: page(() => import('../history/HistoryPage'), (m) => m.HistoryPage) },
         { path: 'historico/:reportId', lazy: page(() => import('../history/OwnReportPage'), (m) => m.OwnReportPage) },
+        { path: 'alertas', lazy: page(() => import('../alerts/AlertsPage'), (m) => m.AlertsPage) },
       ],
     },
   ],
