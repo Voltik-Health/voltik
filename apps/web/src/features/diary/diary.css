@@ -91,6 +91,10 @@
   padding-top: 11px;
 }
 
+.entry .chip {
+  margin-top: 6px;
+}
+
 .entry__value {
   padding-top: 9px;
   font: 800 1.25rem/1.4 var(--v-font-display);
