@@ -1,6 +1,7 @@
 import { useState } from 'react';
 
 import { ArrowRightIcon } from '../components/icons';
+import { clearChoice } from '../features/auth/choice';
 import { useCopy } from '../features/i18n/useLocale';
 import { useSession } from '../features/session/sessionContext';
 import type { AccountKey } from './people';
@@ -19,6 +20,7 @@ export function DemoAccounts({ onSignIn }: { onSignIn?: () => void }) {
   async function enter(key: AccountKey) {
     setBusy(true);
     try {
+      clearChoice();
       signIn(await demoSession(key));
       onSignIn?.();
     } finally {

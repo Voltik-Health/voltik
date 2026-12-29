@@ -32,6 +32,22 @@ describe('Content-Security-Policy', () => {
     expect(csp).not.toMatch(/unsafe-inline|unsafe-eval/);
   });
 
+  it('lets in only the two sign-in providers, and only where each one is needed', () => {
+    const outside = Object.fromEntries(
+      csp
+        .split(';')
+        .map((directive) => directive.trim().split(' '))
+        .map(([name, ...sources]) => [name, sources.filter((source) => source.startsWith('https:'))])
+        .filter(([, sources]) => sources.length > 0),
+    );
+    expect(outside).toEqual({
+      'script-src': ['https://accounts.google.com/gsi/client'],
+      'style-src': ['https://accounts.google.com/gsi/style'],
+      'connect-src': ['https://accounts.google.com/gsi/', 'https://login.microsoftonline.com'],
+      'frame-src': ['https://accounts.google.com/gsi/'],
+    });
+  });
+
   it('sends the security headers from every location that sets its own headers', () => {
     // nginx drops the server-level add_header lines in a location with its own add_header.
     const locations = nginx.split(/\n\s*location /).slice(1);

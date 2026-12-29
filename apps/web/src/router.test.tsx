@@ -3,9 +3,20 @@ import userEvent from '@testing-library/user-event';
 import { createMemoryRouter, RouterProvider } from 'react-router';
 import { describe, expect, it } from 'vitest';
 
+import { SessionProvider } from './features/session/SessionProvider';
 import { routes } from './router';
 
 // The real route tree, with its lazy pages (renderRoute preloads them).
+
+function open(path: string) {
+  const router = createMemoryRouter(routes, { initialEntries: [path] });
+  render(
+    <SessionProvider>
+      <RouterProvider router={router} />
+    </SessionProvider>,
+  );
+  return router;
+}
 
 describe('lazy pages', () => {
   it.each([
@@ -13,8 +24,7 @@ describe('lazy pages', () => {
     ['/registar', 'Criar conta na Voltik'],
     ['/privacidade', 'Política de privacidade'],
   ])('%s loads its own chunk and renders', async (path, title) => {
-    const router = createMemoryRouter(routes, { initialEntries: [path] });
-    render(<RouterProvider router={router} />);
+    open(path);
     expect(await screen.findByRole('heading', { level: 1, name: title })).toBeInTheDocument();
   });
 });
@@ -22,8 +32,7 @@ describe('lazy pages', () => {
 describe('navigation', () => {
   it('moves focus to the new page’s h1, so screen readers hear the page changed', async () => {
     const user = userEvent.setup();
-    const router = createMemoryRouter(routes, { initialEntries: ['/'] });
-    render(<RouterProvider router={router} />);
+    const router = open('/');
     // The first load leaves focus alone.
     expect(document.activeElement).toBe(document.body);
 

@@ -5,8 +5,8 @@ import { CONTACT_EMAIL } from '../../components/SiteFooter';
 import type { Localized } from '../i18n/useLocale';
 
 // Provisional legal pages. They describe what the site does TODAY (an
-// informative page, no accounts, no cookies, no tracking) and what the
-// platform commits to when it opens. Review with a lawyer before launch.
+// presentation pages, no cookies, no tracking) and what the portal keeps and
+// commits to. Review with a lawyer before launch.
 // The Portuguese text is the reference; the English one is a translation.
 
 export type LegalDocId = 'termos' | 'privacidade' | 'seguranca' | 'cookies';
@@ -22,20 +22,21 @@ type LegalCopy = {
 const mail = <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>;
 
 const pt: LegalCopy = {
-  provisional: 'Versão provisória, atualizada a 2 de dezembro de 2026. A versão final é publicada antes do lançamento.',
+  provisional: 'Versão provisória, atualizada a 29 de dezembro de 2026. A versão final é publicada antes do lançamento.',
   nav: 'Informação legal',
   docs: {
     termos: {
       title: 'Termos e condições',
-      intro: 'As regras de utilização deste site e, no futuro, da plataforma Voltik.',
+      intro: 'As regras de utilização deste site e da plataforma Voltik.',
       body: (
         <>
           <h2>1. Quem somos</h2>
           <p>A Voltik Health é um projeto de Afonso Carvalho e Rui Passos. Pode contactar-nos através de {mail}.</p>
           <h2>2. O que é este site</h2>
           <p>
-            Este site apresenta a plataforma Voltik, que está em desenvolvimento. Ainda não é possível criar conta nem
-            usar o serviço. Os ecrãs e gráficos mostrados são exemplos ilustrativos e não dados de pessoas reais.
+            Este site apresenta a plataforma Voltik, que está em desenvolvimento, e dá acesso ao portal, onde a pode
+            experimentar. Os ecrãs e gráficos das páginas de apresentação são exemplos ilustrativos e não dados de
+            pessoas reais.
           </p>
           <h2>3. A Voltik não é um dispositivo médico</h2>
           <p>
@@ -47,8 +48,8 @@ const pt: LegalCopy = {
           </p>
           <h2>4. Contas</h2>
           <p>
-            Quando a plataforma abrir, as contas são criadas com um fornecedor externo (Google, Microsoft, Apple ou
-            Facebook). É responsável por manter essa conta segura. Pode apagar a sua conta Voltik a qualquer momento.
+            As contas são criadas com um fornecedor externo: por agora, a Google ou a Microsoft. É responsável por
+            manter essa conta segura. Pode apagar a sua conta Voltik a qualquer momento, no seu perfil.
           </p>
           <h2>5. Propriedade intelectual</h2>
           <p>
@@ -70,16 +71,16 @@ const pt: LegalCopy = {
       intro: 'Que dados tratamos, porquê e quais são os seus direitos.',
       body: (
         <>
-          <h2>1. Hoje, este site não recolhe dados pessoais</h2>
+          <h2>1. As páginas de apresentação não recolhem dados pessoais</h2>
           <p>
-            Enquanto a plataforma está em desenvolvimento, este site é apenas informativo. Não tem formulários que
-            enviem dados, não usa ferramentas de análise nem publicidade, e não coloca cookies. Os tipos de letra são
-            servidos pelo próprio site, sem pedidos a terceiros.
+            Pode ler este site sem criar conta e sem nos dizer nada. Não tem ferramentas de análise nem publicidade, e
+            não coloca cookies. Os tipos de letra são servidos pelo próprio site, sem pedidos a terceiros. As únicas
+            páginas que falam com terceiros são as de criar conta e entrar, que mostram o botão da Google.
           </p>
           <p>Se nos escrever para {mail}, usamos o seu email e o que nos enviar apenas para lhe responder.</p>
-          <h2>2. Quando a plataforma abrir</h2>
+          <h2>2. Quando usa o portal ou a app</h2>
           <p>
-            A Voltik vai tratar dados de saúde, como leituras de glicose, ritmo cardíaco, atividade e refeições. São
+            A Voltik trata dados de saúde, como leituras de glicose, ritmo cardíaco, atividade e refeições. São
             dados de categoria especial no Regulamento Geral sobre a Proteção de Dados (RGPD), por isso:
           </p>
           <ul>
@@ -197,20 +198,31 @@ const pt: LegalCopy = {
       intro: 'O que este site guarda no seu navegador.',
       body: (
         <>
-          <h2>Este site não usa cookies</h2>
-          <p>Não usamos cookies, nem nossos nem de terceiros, e não seguimos a sua navegação.</p>
+          <h2>A Voltik não usa cookies</h2>
+          <p>Não colocamos cookies e não seguimos a sua navegação.</p>
           <h2>O que fica guardado</h2>
+          <p>Algumas coisas ficam guardadas no seu próprio navegador, para o site funcionar:</p>
+          <ul>
+            <li>
+              <code>voltik-theme</code> e <code>voltik-locale</code>: o tema (claro ou escuro) e o idioma que escolheu;
+            </li>
+            <li>
+              <code>voltik-session</code>: a chave da sua sessão no portal, durante 7 dias ou até terminar a sessão;
+            </li>
+            <li>
+              <code>voltik-area</code>: a parte do portal que usou por último, se tiver mais do que um perfil;
+            </li>
+            <li>
+              <code>voltik-choice</code> e <code>voltik-microsoft</code>: o que escolheu antes de entrar, só enquanto o
+              separador estiver aberto.
+            </li>
+          </ul>
           <p>
-            Se escolher o tema (claro ou escuro) ou o idioma, essa escolha fica guardada no seu próprio navegador (no
-            armazenamento local, com os nomes <code>voltik-theme</code> e <code>voltik-locale</code>) para a próxima
-            visita. Não é enviada para nós e pode apagá-la limpando os dados do site no navegador.
+            Só a chave da sessão nos é enviada, com cada pedido do portal. Pode apagar tudo isto limpando os dados do
+            site no navegador.
           </p>
-          <h2>Quando a plataforma abrir</h2>
-          <p>
-            Para manter a sessão iniciada, a plataforma pode precisar de guardar algo no seu navegador. Será apenas o
-            estritamente necessário, e esta página vai dizer exatamente o quê. Se algum dia quisermos usar outros
-            cookies, pedimos primeiro a sua autorização.
-          </p>
+          <h2>As páginas de criar conta e entrar</h2>
+          <p>Mostram o botão da Google, que pode usar cookies da própria Google.</p>
           <p>
             Mais detalhes na <Link to="/privacidade">Política de privacidade</Link>.
           </p>
@@ -222,21 +234,21 @@ const pt: LegalCopy = {
 
 const en: LegalCopy = {
   provisional:
-    'Provisional version, updated on 2 December 2026. The final version is published before launch. If the English and Portuguese versions differ, the Portuguese one prevails.',
+    'Provisional version, updated on 29 December 2026. The final version is published before launch. If the English and Portuguese versions differ, the Portuguese one prevails.',
   nav: 'Legal information',
   docs: {
     termos: {
       title: 'Terms and conditions',
-      intro: 'The rules for using this website and, in the future, the Voltik platform.',
+      intro: 'The rules for using this website and the Voltik platform.',
       body: (
         <>
           <h2>1. Who we are</h2>
           <p>Voltik Health is a project by Afonso Carvalho and Rui Passos. You can contact us at {mail}.</p>
           <h2>2. What this website is</h2>
           <p>
-            This website presents the Voltik platform, which is in development. It is not yet possible to create an
-            account or use the service. The screens and charts shown are illustrative examples, not data from real
-            people.
+            This website presents the Voltik platform, which is in development, and gives access to the portal, where
+            you can try it. The screens and charts on the presentation pages are illustrative examples, not data from
+            real people.
           </p>
           <h2>3. Voltik is not a medical device</h2>
           <p>
@@ -248,9 +260,8 @@ const en: LegalCopy = {
           </p>
           <h2>4. Accounts</h2>
           <p>
-            When the platform opens, accounts are created with an external provider (Google, Microsoft, Apple or
-            Facebook). You are responsible for keeping that account secure. You can delete your Voltik account at any
-            time.
+            Accounts are created with an external provider: for now, Google or Microsoft. You are responsible for
+            keeping that account secure. You can delete your Voltik account at any time, in your profile.
           </p>
           <h2>5. Intellectual property</h2>
           <p>
@@ -272,16 +283,17 @@ const en: LegalCopy = {
       intro: 'What data we process, why, and what your rights are.',
       body: (
         <>
-          <h2>1. Today, this website collects no personal data</h2>
+          <h2>1. The presentation pages collect no personal data</h2>
           <p>
-            While the platform is in development, this website is informative only. It has no forms that send data,
-            uses no analytics or advertising tools, and sets no cookies. Fonts are served by the website itself, with
-            no requests to third parties.
+            You can read this website without an account and without telling us anything. It uses no analytics or
+            advertising tools, and sets no cookies. Fonts are served by the website itself, with no requests to third
+            parties. The only pages that talk to third parties are the ones to create an account and sign in, which
+            show Google’s button.
           </p>
           <p>If you write to us at {mail}, we use your email and what you send us only to reply to you.</p>
-          <h2>2. When the platform opens</h2>
+          <h2>2. When you use the portal or the app</h2>
           <p>
-            Voltik will process health data, such as glucose readings, heart rate, activity and meals. These are
+            Voltik processes health data, such as glucose readings, heart rate, activity and meals. These are
             special category data under the General Data Protection Regulation (GDPR), so:
           </p>
           <ul>
@@ -400,20 +412,32 @@ const en: LegalCopy = {
       intro: 'What this website stores in your browser.',
       body: (
         <>
-          <h2>This website does not use cookies</h2>
-          <p>We use no cookies, neither our own nor third-party ones, and we do not track your browsing.</p>
+          <h2>Voltik does not use cookies</h2>
+          <p>We set no cookies and we do not track your browsing.</p>
           <h2>What is stored</h2>
+          <p>A few things are stored in your own browser, so the website works:</p>
+          <ul>
+            <li>
+              <code>voltik-theme</code> and <code>voltik-locale</code>: the theme (light or dark) and the language you
+              chose;
+            </li>
+            <li>
+              <code>voltik-session</code>: the key of your session in the portal, for 7 days or until you sign out;
+            </li>
+            <li>
+              <code>voltik-area</code>: the part of the portal you used last, if you have more than one profile;
+            </li>
+            <li>
+              <code>voltik-choice</code> and <code>voltik-microsoft</code>: what you chose before signing in, only while
+              the tab is open.
+            </li>
+          </ul>
           <p>
-            If you choose a theme (light or dark) or a language, that choice is stored in your own browser (in local
-            storage, under the names <code>voltik-theme</code> and <code>voltik-locale</code>) for your next visit. It
-            is not sent to us, and you can delete it by clearing the website’s data in your browser.
+            Only the session key is sent to us, with each request of the portal. You can delete all of this by clearing
+            the website’s data in your browser.
           </p>
-          <h2>When the platform opens</h2>
-          <p>
-            To keep you signed in, the platform may need to store something in your browser. It will only be what is
-            strictly necessary, and this page will say exactly what. If we ever want to use other cookies, we will ask
-            for your permission first.
-          </p>
+          <h2>The pages to create an account and sign in</h2>
+          <p>They show Google’s button, which may use Google’s own cookies.</p>
           <p>
             More details in the <Link to="/privacidade">Privacy policy</Link>.
           </p>
