@@ -20,6 +20,9 @@ export class ApiError extends Error {
   }
 }
 
+/** There is nothing at this address, or it is not for this person: the API never says which. */
+export const isMissing = (error: unknown) => error instanceof ApiError && error.status === 404;
+
 /** No answer arrived: there is no internet, or the server is off. */
 export class NetworkError extends Error {
   constructor(cause: unknown) {

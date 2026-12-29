@@ -33,7 +33,8 @@ const en: typeof pt = {
 type Props = {
   entry: Entry;
   limits: GlucoseLimits;
-  onRemove: (entry: Entry) => void;
+  /** Without it the line is only to be read: the diary of someone else. */
+  onRemove?: (entry: Entry) => void;
   /** For a planned meal. Without it there is no button. */
   onEaten?: (meal: Meal) => void;
   busy?: boolean;
@@ -61,9 +62,11 @@ export function EntryRow({ entry, limits, onRemove, onEaten, busy }: Props) {
           {t.eaten}
         </Button>
       )}
-      <button type="button" className="round round--bare" aria-label={t.remove(title, entry.clock)} onClick={() => onRemove(entry)}>
-        <TrashIcon />
-      </button>
+      {onRemove && (
+        <button type="button" className="round round--bare" aria-label={t.remove(title, entry.clock)} onClick={() => onRemove(entry)}>
+          <TrashIcon />
+        </button>
+      )}
     </li>
   );
 }

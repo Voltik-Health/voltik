@@ -1,8 +1,8 @@
 import type { Activity, GlucoseReading, InsulinLog, Meal, MealType } from '../../api/types';
 import { clockOf } from '../../lib/dates';
 
-/** One line of the day, whatever it is. */
-export type Entry = { id: string; clock: string } & (
+/** One line of the day, whatever it is. `at` is empty in a meal that is only planned. */
+export type Entry = { id: string; at: string; clock: string } & (
   | { kind: 'meal'; meal: Meal }
   | { kind: 'insulin'; log: InsulinLog }
   | { kind: 'activity'; activity: Activity }
@@ -23,23 +23,24 @@ export function mealAt(clock: string): MealType {
   return 'other';
 }
 
-type Records = { meals: Meal[]; insulin: InsulinLog[]; activities: Activity[]; readings: GlucoseReading[] };
+export type Records = { meals: Meal[]; insulin: InsulinLog[]; activities: Activity[]; readings: GlucoseReading[] };
 
-/** The day in order: what happened, the newest first, and what is still only planned, the next one first. */
+/** The records in order: what happened, the newest first, and what is still only planned, the next one first. */
 export function entriesOf({ meals, insulin, activities, readings }: Records): { done: Entry[]; planned: Entry[] } {
+  const when = (at: string) => ({ at, clock: clockOf(at) });
   const done: Entry[] = [
-    ...meals.filter((m) => m.status === 'eaten').map((meal) => ({ kind: 'meal' as const, id: meal.id, clock: clockOf(meal.eaten_at!), meal })),
-    ...insulin.map((log) => ({ kind: 'insulin' as const, id: log.id, clock: clockOf(log.administered_at), log })),
-    ...activities.map((activity) => ({ kind: 'activity' as const, id: activity.id, clock: clockOf(activity.started_at), activity })),
+    ...meals.filter((m) => m.status === 'eaten').map((meal) => ({ kind: 'meal' as const, id: meal.id, ...when(meal.eaten_at!), meal })),
+    ...insulin.map((log) => ({ kind: 'insulin' as const, id: log.id, ...when(log.administered_at), log })),
+    ...activities.map((activity) => ({ kind: 'activity' as const, id: activity.id, ...when(activity.started_at), activity })),
     ...readings
       .filter((r) => r.source === 'manual_fingerstick')
-      .map((reading) => ({ kind: 'prick' as const, id: String(reading.id), clock: clockOf(reading.measured_at), reading })),
+      .map((reading) => ({ kind: 'prick' as const, id: String(reading.id), ...when(reading.measured_at), reading })),
   ];
   const planned: Entry[] = meals
     .filter((m) => m.status === 'planned')
-    .map((meal) => ({ kind: 'meal' as const, id: meal.id, clock: meal.planned_time ?? USUAL_TIME[meal.meal_type], meal }));
+    .map((meal) => ({ kind: 'meal' as const, id: meal.id, at: '', clock: meal.planned_time ?? USUAL_TIME[meal.meal_type], meal }));
   return {
-    done: done.toSorted((a, b) => b.clock.localeCompare(a.clock)),
+    done: done.toSorted((a, b) => Date.parse(b.at) - Date.parse(a.at)),
     planned: planned.toSorted((a, b) => a.clock.localeCompare(b.clock)),
   };
 }

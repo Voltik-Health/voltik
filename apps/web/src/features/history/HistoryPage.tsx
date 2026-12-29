@@ -66,7 +66,7 @@ export function HistoryPage() {
         {period.id === 'dia' && <Link to={`/portal/paciente/diario?dia=${period.from}`}>{t.diary}</Link>}
       </section>
 
-      <ReportList period={period} />
+      <ReportList path="/v1/me/reports" period={period} />
     </div>
   );
 }

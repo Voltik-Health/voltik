@@ -11,7 +11,7 @@ import { useMe, useSession } from '../session/sessionContext';
 import { usePhoneProblem } from './usePhoneProblem';
 
 const pt = {
-  title: 'A sua conta',
+  title: 'Nome e telefone',
   name: 'Nome',
   noName: 'Escreva o seu nome.',
   phone: 'Telefone (opcional)',
@@ -21,7 +21,7 @@ const pt = {
   wrong: 'Este valor não foi aceite.',
 };
 const en: typeof pt = {
-  title: 'Your account',
+  title: 'Name and phone',
   name: 'Name',
   noName: 'Enter your name.',
   phone: 'Phone number (optional)',

@@ -25,7 +25,8 @@ const pt = {
   whichAbout: 'No máximo 90 dias de cada vez.',
   created: 'Relatório criado',
   row: (percent: string) => `${percent}% do tempo no intervalo`,
-  by: { patient: 'pedido por si', professional: 'pedido pelo médico', system_scheduled: 'automático' } satisfies Record<ClinicalReport['generated_by_role'], string>,
+  by: { patient: 'pedido por si', professional: 'pedido por um médico', system_scheduled: 'automático' } satisfies Record<ClinicalReport['generated_by_role'], string>,
+  byPatient: 'pedido pelo paciente',
   none: 'Ainda não há relatórios',
   noneAbout: 'Todas as segundas-feiras a Voltik faz um da semana anterior. Também pode criar um agora.',
   all: (n: number) => `Ver todos (${n})`,
@@ -38,57 +39,67 @@ const en: typeof pt = {
   whichAbout: 'At most 90 days at a time.',
   created: 'Report created',
   row: (percent) => `${percent}% of the time in range`,
-  by: { patient: 'you asked for it', professional: 'your doctor asked for it', system_scheduled: 'automatic' },
+  by: { patient: 'you asked for it', professional: 'a doctor asked for it', system_scheduled: 'automatic' },
+  byPatient: 'the patient asked for it',
   none: 'No reports yet',
   noneAbout: 'Every Monday Voltik makes one for the week before. You can also create one now.',
   all: (n) => `See all (${n})`,
 };
 
-const REPORTS = '/v1/me/reports';
 const FEW = 4;
 
-export function ReportList({ period }: { period: Period }) {
+type Props = {
+  /** Where the API keeps them: '/v1/me/reports', or the reports of someone who is followed. */
+  path: string;
+  /** Where the page of each one is, from this page: '' or 'relatorios/'. */
+  pages?: string;
+  /** With it new reports can be made, and these days come already chosen. */
+  period?: Period;
+};
+
+/** The reports of whoever is signed in, or of someone they follow, the newest first. */
+export function ReportList({ path, pages = '', period }: Props) {
   const t = useCopy({ pt, en });
   const locale = useLocale();
   const toast = useToast();
   const navigate = useNavigate();
-  const reports = useGet<ReportPage>(`${REPORTS}?limit=100`);
-  const send = useSend<ClinicalReport>([REPORTS]);
+  const reports = useGet<ReportPage>(`${path}?limit=100`);
+  const send = useSend<ClinicalReport>([path]);
   const [creating, setCreating] = useState(false);
   const [all, setAll] = useState(false);
   const today = dayOf(useNow());
 
   function create(from: string, to: string) {
     send.mutate(
-      { method: 'POST', path: REPORTS, body: reportFor(from, to) },
+      { method: 'POST', path, body: reportFor(from, to) },
       {
         onSuccess: (report) => {
           toast(t.created);
-          void navigate(report.id);
+          void navigate(pages + report.id);
         },
       },
     );
   }
 
-  const button = (
-    <Button look="soft" icon={<PlusIcon width={20} height={20} />} onClick={() => setCreating(true)}>
-      {t.create}
-    </Button>
-  );
+  const byWhom = ({ generated_by_role: role }: ClinicalReport) => (role === 'patient' && !path.startsWith('/v1/me/') ? t.byPatient : t.by[role]);
 
   return (
     <section className="block" aria-labelledby="reports">
       <header className="block__head">
         <h2 id="reports">{t.title}</h2>
-        {button}
+        {period && (
+          <Button look="soft" icon={<PlusIcon width={20} height={20} />} onClick={() => setCreating(true)}>
+            {t.create}
+          </Button>
+        )}
       </header>
-      <p className="lede">{t.about}</p>
+      {period && <p className="lede">{t.about}</p>}
       <Loaded
         query={reports}
         isEmpty={({ items }) => items.length === 0}
         empty={
           <EmptyState icon={<FileIcon />} title={t.none}>
-            {t.noneAbout}
+            {period && t.noneAbout}
           </EmptyState>
         }
       >
@@ -98,7 +109,7 @@ export function ReportList({ period }: { period: Period }) {
               {items.slice(0, all ? undefined : FEW).map((report) => (
                 <li key={report.id}>
                   <RowLink
-                    to={report.id}
+                    to={pages + report.id}
                     start={
                       <span className="badge">
                         <FileIcon />
@@ -106,7 +117,7 @@ export function ReportList({ period }: { period: Period }) {
                     }
                     title={periodText(report.start_date, report.end_date, locale)}
                   >
-                    {t.row(num(report.time_in_range_percent, locale, 0))}, {t.by[report.generated_by_role]}
+                    {t.row(num(report.time_in_range_percent, locale, 0))}, {byWhom(report)}
                   </RowLink>
                 </li>
               ))}
@@ -120,7 +131,7 @@ export function ReportList({ period }: { period: Period }) {
         )}
       </Loaded>
 
-      {creating && (
+      {creating && period && (
         <Dialog title={t.create} onClose={() => setCreating(false)}>
           <p>
             {t.which} <span className="muted">{t.whichAbout}</span>

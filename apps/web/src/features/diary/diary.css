@@ -205,3 +205,9 @@
   letter-spacing: -0.02em;
   white-space: nowrap;
 }
+
+/* ---------- The diary of someone who is followed ---------- */
+.record-day h3 {
+  color: var(--v-text-secondary);
+  font-size: 1.0625rem;
+}

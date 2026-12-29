@@ -255,15 +255,64 @@
   background: var(--v-glucose-high-fg);
 }
 
+/* ---------- The value of now ----------
+   The ring first on a phone, and at the right of the words when there is room. */
+.now {
+  display: grid;
+  justify-items: center;
+  gap: var(--v-space-8);
+  padding: var(--v-space-2) 0;
+}
+
+.now > .ring {
+  order: -1;
+}
+
+.now__text {
+  display: grid;
+  gap: var(--v-space-5);
+  width: 100%;
+  min-width: 0;
+}
+
+.now__text h2 {
+  font-size: clamp(2.375rem, 6cqi, 4.25rem);
+  line-height: 1.04;
+  letter-spacing: -0.035em;
+}
+
+.now__forecast {
+  max-width: 46ch;
+  color: var(--v-text-secondary);
+  font-size: 1.125rem;
+}
+
+.now__forecast strong {
+  color: var(--v-text-primary);
+}
+
+@container page (min-width: 52rem) {
+  .now {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: var(--v-space-12);
+    padding: var(--v-space-4) clamp(0rem, 3cqi, 3rem) var(--v-space-6) 0;
+  }
+
+  .now > .ring {
+    order: 0;
+  }
+
+  .now__text {
+    gap: var(--v-space-6);
+  }
+}
+
 /* ---------- The last hours in a line of a list ---------- */
 .spark {
   width: 9rem;
   height: 3rem;
   overflow: visible;
-}
-
-.spark rect {
-  fill: var(--v-chart-target-band-fill);
 }
 
 .spark polyline {

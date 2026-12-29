@@ -59,7 +59,8 @@ const en: typeof pt = {
   note: 'Worked out from the sensor readings. It does not replace a doctor’s opinion and must not be used to decide insulin doses.',
 };
 
-export type ReportPerson = { full_name: string; birth_date: string; diabetes_type: DiabetesType; current_therapy: Therapy | null };
+/** Whom the report is about. A caregiver only gets the name. */
+export type ReportPerson = { full_name: string; birth_date?: string; diabetes_type?: DiabetesType; current_therapy?: Therapy | null };
 
 type Props = {
   report: ClinicalReport;
@@ -103,8 +104,8 @@ export function ReportView({ report, person, limits, line, back, actions, childr
         <h2 id="person">{person.full_name}</h2>
         <dl className="report__facts">
           <Fact name={t.period}>{days}</Fact>
-          <Fact name={t.born}>{dateText(person.birth_date, locale)}</Fact>
-          <Fact name={t.diabetes}>{diabetes[person.diabetes_type]}</Fact>
+          {person.birth_date && <Fact name={t.born}>{dateText(person.birth_date, locale)}</Fact>}
+          {person.diabetes_type && <Fact name={t.diabetes}>{diabetes[person.diabetes_type]}</Fact>}
           {person.current_therapy && <Fact name={t.therapy}>{therapy[person.current_therapy]}</Fact>}
           <Fact name={t.made}>{t.madeAt(dateText(dayOf(report.created_at), locale), timeText(report.created_at))}</Fact>
         </dl>

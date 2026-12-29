@@ -3,12 +3,12 @@ import { useNavigate, useParams } from 'react-router';
 import { useQueryClient } from '@tanstack/react-query';
 
 import type { ClinicalReport, GlucoseSeries, Patient } from '../../api/types';
-import { ApiError, query, type Request } from '../../api/client';
+import { isMissing, query, type Request } from '../../api/client';
 import { FileIcon, TrashIcon } from '../../components/icons';
 import { Button } from '../../components/ui/Button';
 import { ConfirmDialog } from '../../components/ui/Dialog';
-import { PageHead } from '../../components/ui/PageHead';
-import { EmptyState, Loaded } from '../../components/ui/states';
+import { MissingPage } from '../../components/ui/MissingPage';
+import { Loaded } from '../../components/ui/states';
 import { useToast } from '../../components/ui/useToast';
 import { daysToInstants } from '../../lib/dates';
 import { lineOf } from '../glucose/series';
@@ -68,14 +68,11 @@ export function OwnReportPage() {
   );
 
   const back = { to: HISTORY, label: t.back };
-  if (report.error instanceof ApiError && report.error.status === 404)
+  if (isMissing(report.error))
     return (
-      <div className="page">
-        <PageHead title={t.missing} back={back} />
-        <EmptyState icon={<FileIcon />} title={t.missing}>
-          {t.missingAbout}
-        </EmptyState>
-      </div>
+      <MissingPage title={t.missing} back={back} icon={<FileIcon />}>
+        {t.missingAbout}
+      </MissingPage>
     );
 
   return (

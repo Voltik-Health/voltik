@@ -18,6 +18,12 @@ const pt = {
     sensor_disconnected: 'Sensor sem ligação', sensor_expiring: 'Sensor quase no fim',
   } satisfies Record<AlertType, string>,
   noReadings: 'Ainda sem leituras',
+  /** The state as the title of a page. */
+  sentences: {
+    critical_low: 'Valor muito baixo', low: 'Valor baixo', in_range: 'Dentro do intervalo', high: 'Acima do intervalo', critical_high: 'Valor muito alto', stale: 'Sem valores recentes',
+  } satisfies Record<GlucoseState, string>,
+  mayDrop: 'Risco de valor baixo',
+  mayRise: 'Risco de valor alto',
 };
 
 const en: typeof pt = {
@@ -35,6 +41,11 @@ const en: typeof pt = {
     sensor_disconnected: 'Sensor disconnected', sensor_expiring: 'Sensor about to end',
   },
   noReadings: 'No readings yet',
+  sentences: {
+    critical_low: 'Very low value', low: 'Low value', in_range: 'In range', high: 'Above range', critical_high: 'Very high value', stale: 'No recent readings',
+  },
+  mayDrop: 'Risk of a low',
+  mayRise: 'Risk of a high',
 };
 
 export const glucoseTexts = { pt, en };

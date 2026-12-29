@@ -1,7 +1,7 @@
 // The clinical rules of the Android app (domain/Clinical.kt and domain/Features.kt),
 // so that the two say the same about the same values. They only describe: none of
 // them ever says what to take.
-import type { Alert, Device, GlucoseLimits, GlucosePrediction, GlucoseRangeStatus, GlucoseReading } from '../api/types';
+import type { Alert, Device, GlucoseLimits, GlucosePrediction, GlucoseRangeStatus, GlucoseReading, GlucoseSnapshot } from '../api/types';
 import { daysBetween, dayOf, HOUR, MINUTE } from './dates';
 
 /** A value older than this is out of date, and is never shown as fine. */
@@ -36,6 +36,10 @@ export function stateOf(last: Value | null | undefined, limits: GlucoseLimits, n
   if (!last || age(last.measured_at, now) > STALE_AFTER) return 'stale';
   return classify(last.value_mg_dl, limits);
 }
+
+/** The same for someone who is followed: the API already compared the value with their own limits. */
+export const snapshotState = (last: GlucoseSnapshot | null, now: number): GlucoseState =>
+  last === null || age(last.measured_at, now) > STALE_AFTER ? 'stale' : last.range_status;
 
 export const isLow = (state: GlucoseState) => state === 'low' || state === 'critical_low';
 export const isHigh = (state: GlucoseState) => state === 'high' || state === 'critical_high';
