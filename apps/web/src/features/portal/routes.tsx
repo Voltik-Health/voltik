@@ -53,5 +53,17 @@ export const portalRoute: RouteObject = {
         { path: 'perfil/subscricao', lazy: page(() => import('../profile/PlanPage'), (m) => m.PlanPage) },
       ],
     },
+    {
+      path: 'cuidador',
+      lazy: area('cuidador'),
+      children: [
+        { index: true, lazy: page(() => import('../care/PeoplePage'), (m) => m.PeoplePage) },
+        { path: 'pessoas/:patientId', lazy: page(() => import('../care/PersonPage'), (m) => m.PersonPage) },
+        { path: 'pessoas/:patientId/relatorios/:reportId', lazy: page(() => import('../history/PatientReportPage'), (m) => m.PatientReportPage) },
+        { path: 'alertas', lazy: page(() => import('../care/AllAlertsPage'), (m) => m.AllAlertsPage) },
+        { path: 'convite', lazy: page(() => import('../care/JoinPage'), (m) => m.JoinPage) },
+        { path: 'perfil', lazy: page(() => import('../care/CaregiverProfilePage'), (m) => m.CaregiverProfilePage) },
+      ],
+    },
   ],
 };

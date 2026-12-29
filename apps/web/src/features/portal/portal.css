@@ -130,6 +130,25 @@
   background: linear-gradient(135deg, rgb(79 207 176 / 0.3), rgb(125 185 236 / 0.34));
 }
 
+/* How many alerts nobody saw yet: on the corner of the icon, or at the end of the line. */
+.portal__nav li a {
+  position: relative;
+}
+
+.portal__count {
+  position: absolute;
+  top: 0;
+  left: calc(50% + 8px);
+  min-width: 1.375rem;
+  padding: 0 6px;
+  border-radius: var(--v-radius-pill);
+  background: var(--v-glucose-low-bg);
+  color: var(--v-glucose-low-fg);
+  font-size: 0.875rem;
+  line-height: 1.375rem;
+  text-align: center;
+}
+
 .portal__me {
   display: grid;
   place-items: center;
@@ -245,6 +264,11 @@
   .portal__nav li a.active svg {
     background: none;
     color: var(--v-interactive);
+  }
+
+  .portal__count {
+    position: static;
+    margin-left: auto;
   }
 
   .portal__me {

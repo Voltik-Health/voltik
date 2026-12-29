@@ -1,17 +1,20 @@
 import { useEffect, type ReactNode } from 'react';
 import { Link, Navigate, NavLink, Outlet, useNavigate } from 'react-router';
 
+import type { FollowedPatientList } from '../../api/types';
 import { VoltikMark } from '../../components/icons';
 import { Avatar } from '../../components/ui/Avatar';
+import { PEOPLE } from '../care/paths';
 import { LanguageMenu } from '../i18n/LanguageSwitcher';
 import { useCopy, useLocale } from '../i18n/useLocale';
 import { useMe } from '../session/sessionContext';
 import { ThemeToggle } from '../theme/ThemeToggle';
 import { AREAS, areasOf, saveArea, type AreaId } from './areas';
+import { LISTS, useGet } from './data';
 
 const copy = {
-  pt: { nav: 'Portal', area: 'Ver o portal como', profile: 'Perfil', home: 'Voltik, início do portal' },
-  en: { nav: 'Portal', area: 'See the portal as', profile: 'Profile', home: 'Voltik, home of the portal' },
+  pt: { nav: 'Portal', area: 'Ver o portal como', profile: 'Perfil', home: 'Voltik, início do portal', unseen: 'por ver' },
+  en: { nav: 'Portal', area: 'See the portal as', profile: 'Profile', home: 'Voltik, home of the portal', unseen: 'not seen yet' },
 };
 
 /**
@@ -27,6 +30,8 @@ export function AreaLayout({ area: id }: { area: AreaId }) {
   const area = AREAS[id];
   const mine = areasOf(me);
   const allowed = mine.includes(area);
+  const followed = useGet<FollowedPatientList>(allowed && id === 'cuidador' ? PEOPLE : null, { every: LISTS });
+  const unseen = followed.data?.items.reduce((sum, person) => sum + person.pending_alerts, 0) ?? 0;
 
   useEffect(() => {
     if (allowed) saveArea(id);
@@ -61,6 +66,11 @@ export function AreaLayout({ area: id }: { area: AreaId }) {
               <NavLink to={tab.to} end={i === 0}>
                 {tab.icon}
                 <span>{tab.label[locale]}</span>
+                {tab.unseen && unseen > 0 && (
+                  <b className="portal__count">
+                    {unseen} <span className="sr-only">{t.unseen}</span>
+                  </b>
+                )}
               </NavLink>
             </li>
           ))}
