@@ -99,6 +99,12 @@
   padding-bottom: calc(var(--tabs) + var(--v-space-12) + env(safe-area-inset-bottom));
 }
 
+/* With the keyboard, the page scrolls until what has the focus is clear of the sections
+   at the bottom (and of the button of the demo, above them). */
+html:has(.portal) {
+  scroll-padding-bottom: min(9rem, 35vh);
+}
+
 .portal__nav li {
   flex: 1 1 0;
   min-width: 0;
