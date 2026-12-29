@@ -40,7 +40,7 @@ export const settled = () =>
   waitFor(
     () => {
       expect(queryClient.isFetching()).toBe(0);
-      expect(screen.queryAllByText(/^(A carregar…|Loading…)$/)).toEqual([]);
+      expect(screen.queryAllByText(/^(A carregar|Loading|A abrir a Iris|Opening Iris)…$/)).toEqual([]);
     },
     { timeout: 5000 },
   );
