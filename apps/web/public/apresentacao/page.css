@@ -48,6 +48,7 @@
 }
 
 html {
+  overflow-x: clip; /* the soft light around the ring never makes the page wider */
   scroll-padding-top: 6rem; /* a section lands below the header */
 }
 
@@ -348,6 +349,7 @@ main:focus {
   display: grid;
   place-items: center;
   width: clamp(14rem, 60vw, 20rem);
+  max-width: 100%;
   aspect-ratio: 1;
   isolation: isolate;
 }
