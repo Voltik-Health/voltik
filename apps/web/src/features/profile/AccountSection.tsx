@@ -58,7 +58,7 @@ export function AccountSection() {
         </li>
         <li className="row">
           <strong className="row__text">{t.language}</strong>
-          <Segmented label={t.language} options={LOCALES.map(({ id, name }) => ({ id, label: name }))} value={locale} onChange={applyLocale} />
+          <Segmented label={t.language} options={LOCALES.map(({ id, name, htmlLang }) => ({ id, label: name, lang: htmlLang }))} value={locale} onChange={applyLocale} />
         </li>
         <li>
           <RowLink

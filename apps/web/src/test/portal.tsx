@@ -1,8 +1,8 @@
 // For the tests of the pages of the portal: the real pages, with the demo API
 // behind them (src/demo), signed in as one of its people.
-import { screen, waitForElementToBeRemoved } from '@testing-library/react';
+import { screen, waitFor } from '@testing-library/react';
 import { setupServer } from 'msw/node';
-import { afterAll, beforeAll, beforeEach } from 'vitest';
+import { afterAll, beforeAll, beforeEach, expect } from 'vitest';
 
 import { resetDb } from '../demo/db';
 import { handlers } from '../demo/handlers';
@@ -33,8 +33,12 @@ export async function openAs(who: AccountKey, path: string) {
   return view;
 }
 
-/** Waits until nothing on the page is loading. */
-export async function settled() {
-  const loading = () => screen.queryAllByText(/^(A carregar…|Loading…)$/);
-  if (loading().length) await waitForElementToBeRemoved(loading, { timeout: 5000 });
-}
+/** Waits until every answer of the API arrived and is on the page. */
+export const settled = () =>
+  waitFor(
+    () => {
+      expect(queryClient.isFetching()).toBe(0);
+      expect(screen.queryAllByText(/^(A carregar…|Loading…)$/)).toEqual([]);
+    },
+    { timeout: 5000 },
+  );
