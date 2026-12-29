@@ -30,6 +30,8 @@ Clean Architecture: each layer only calls the one below it.
 
 ## Run it locally
 
+To use the API without changing it, `npm run api` in [`apps/web`](../apps/web/README.md) starts all of this in Docker, with the simulator and the forecast service. To work on it:
+
 Needs Go 1.24+ and Docker (on the Macs, run `colima start` first). From the repository root:
 
 ```bash

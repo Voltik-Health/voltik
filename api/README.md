@@ -27,7 +27,7 @@ docker run --rm -p 4010:4010 -v "$PWD/api:/api" --platform linux/amd64 \
 
 | Client | Mock URL |
 | --- | --- |
-| Web (Vite dev server) and curl | `http://localhost:4010` |
+| Web (`VOLTIK_API_PROXY=http://127.0.0.1:4010 npm run dev`) and curl | `http://localhost:4010` |
 | Android emulator | `http://10.0.2.2:4010` |
 | Phone on the same Wi-Fi | `http://<your Mac's IP>:4010` |
 

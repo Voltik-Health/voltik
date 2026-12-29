@@ -5,13 +5,16 @@
   "type": "module",
   "description": "Voltik web: public site (DVT-80) and the portal for patients, caregivers and clinicians (DVT-83).",
   "engines": {
-    "node": ">=22.12"
+    "node": "^22.22.2 || >=24.15.0"
   },
   "scripts": {
     "tokens": "node scripts/generate-tokens.mjs",
     "api-types": "node scripts/generate-api-types.mjs",
     "dev": "npm run tokens && vite",
     "demo": "npm run tokens && vite --mode demo --open",
+    "staging": "npm run tokens && vite --mode staging",
+    "api": "node scripts/local-api.mjs",
+    "api:stop": "docker compose --file ../../docker-compose.yml --profile app stop",
     "build": "npm run tokens && tsc --noEmit && vite build",
     "build:demo": "npm run tokens && tsc --noEmit && vite build --mode demo",
     "preview": "vite preview --port 3000",
