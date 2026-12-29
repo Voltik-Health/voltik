@@ -352,3 +352,10 @@ the run → Artifacts; the file `app-production-debug.apk` is the real app). Eve
 with the same key, so Google and Microsoft need it registered only once, the next version
 installs over the one before, and push notifications work. An APK built on your computer has
 your own key and, without `google-services.json`, no notifications.
+
+To register that key, for each app id (it is public: every APK carries it):
+
+| Where | Asks for | Value |
+|---|---|---|
+| Google Cloud, client of type Android | SHA-1 | `6B:88:8F:D5:58:C2:1F:C6:B3:0A:0A:91:CC:91:F2:66:EB:63:04:DD` |
+| Microsoft Entra, Authentication → Android | Signature hash | `a4iP1VjCH8azCgqRzJHyZutjBN0=` |
