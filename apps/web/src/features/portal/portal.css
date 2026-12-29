@@ -102,7 +102,7 @@
 /* With the keyboard, the page scrolls until what has the focus is clear of the sections
    at the bottom (and of the button of the demo, above them). */
 html:has(.portal) {
-  scroll-padding-bottom: min(9rem, 35vh);
+  scroll-padding: 0 0 min(9rem, 60vh);
 }
 
 .portal__nav li {
@@ -193,6 +193,16 @@ html:has(.portal) {
 
 /* ---------- With room: everything at the side ---------- */
 @media (min-width: 64rem) {
+  /* The menu at the side never leaves the screen: a margin in the whole page would push it
+     each time a button of the menu receives the focus. Here only the content has one. */
+  html:has(.portal) {
+    scroll-padding: 0;
+  }
+
+  .portal__main :is(a, button, input, select, textarea, summary) {
+    scroll-margin-bottom: 5rem;
+  }
+
   .portal__frame--side {
     display: grid;
     grid-template-columns: var(--bar) minmax(0, 1fr);

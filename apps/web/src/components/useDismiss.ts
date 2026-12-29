@@ -17,7 +17,7 @@ export function useDismiss(
       if (e.key === 'Escape') {
         const inside = ref?.current ? ref.current.contains(document.activeElement) : true;
         close();
-        if (inside) triggerRef?.current?.focus();
+        if (inside) triggerRef?.current?.focus({ preventScroll: true });
       }
     };
     const onPointer = (e: PointerEvent) => {
