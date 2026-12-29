@@ -57,7 +57,7 @@ export function ReportSummary({ request, reportId, irisSummary, children }: { re
         </button>
       </div>
       {technical && children}
-      {!technical && (summary ? <p>{summary}</p> : <p>{t.none}</p>)}
+      {!technical && (summary ? <p lang="pt-PT">{summary}</p> : <p>{t.none}</p>)}
       {!technical && !summary && (
         <button type="button" className="iris__primary" disabled={state === 'writing'} onClick={() => void explain()}>
           {t.explain}

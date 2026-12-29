@@ -38,7 +38,7 @@ export function LastHours({ limits, forecast, now }: Props) {
         {({ items }) => (
           <GlucoseChart
             title={t.last(span)}
-            points={fromReadings(items.filter((r) => Date.parse(r.measured_at) >= from))}
+            line={fromReadings(items.filter((r) => Date.parse(r.measured_at) >= from))}
             limits={limits}
             from={from}
             to={forecast ? forecastTime(forecast) : now}

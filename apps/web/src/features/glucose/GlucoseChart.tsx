@@ -5,12 +5,14 @@ import type { GlucoseLimits, GlucosePrediction } from '../../api/types';
 import { addDays, DAY, dayOf, HOUR, shortDayText, startOf, timeText, weekdayText, whenText } from '../../lib/dates';
 import { classify, forecastTime } from '../../lib/glucose';
 import { useCopy, useLocale } from '../i18n/useLocale';
-import { extremes, type Point } from './series';
+import { extremes, type Each, type Line as Values, type Point } from './series';
 import { glucoseTexts } from './texts';
 import './glucose.css';
 
 const pt = {
   summary: (low: number, high: number) => (low === high ? `Um só valor: ${low} mg/dL.` : `Entre ${low} e ${high} mg/dL.`),
+  each: { quarter: 'de 15 minutos', hour: 'de uma hora', day: 'de um dia' } as Record<Each, string>,
+  average: (what: string) => `Cada ponto é a média ${what}, e a mancha vai do valor mais baixo ao mais alto.`,
   none: 'Sem leituras neste período.',
   table: 'Ver os valores numa tabela',
   when: 'Quando',
@@ -19,10 +21,12 @@ const pt = {
   highest: 'Mais alto',
   between: (low: number, high: number) => `de ${low} a ${high}`,
   forecast: 'Previsão experimental',
-  average: 'média',
+  mean: 'média',
 };
 const en: typeof pt = {
   summary: (low, high) => (low === high ? `A single value: ${low} mg/dL.` : `Between ${low} and ${high} mg/dL.`),
+  each: { quarter: '15 minutes', hour: 'an hour', day: 'a day' } as Record<Each, string>,
+  average: (what) => `Each point is the average of ${what}, and the shade goes from the lowest to the highest value.`,
   none: 'No readings in this period.',
   table: 'See the values in a table',
   when: 'When',
@@ -31,7 +35,7 @@ const en: typeof pt = {
   highest: 'Highest',
   between: (low, high) => `${low} to ${high}`,
   forecast: 'Experimental forecast',
-  average: 'average',
+  mean: 'average',
 };
 
 type Row = Point & { forecast?: number; forecastBand?: [number, number] };
@@ -39,7 +43,7 @@ type Row = Point & { forecast?: number; forecastBand?: [number, number] };
 type Props = {
   /** What it shows, read out before the values: 'Últimas 3 horas'. */
   title: string;
-  points: Point[];
+  line: Values;
   limits: GlucoseLimits;
   /** The two ends of the time axis. */
   from: number;
@@ -54,12 +58,13 @@ type Props = {
  * The glucose over time, with the person's own range behind it. The same values are
  * in the sentence above and in the table below, for whoever does not see the lines.
  */
-export function GlucoseChart({ title, points, limits, from, to, forecast, height = 260, updating = false }: Props) {
+export function GlucoseChart({ title, line, limits, from, to, forecast, height = 260, updating = false }: Props) {
   const t = useCopy({ pt, en });
   const locale = useLocale();
+  const { points, each } = line;
   const range = extremes(points);
+  const averages = each !== 'reading';
   const long = to - from > 1.5 * DAY;
-  const averages = points.some((p) => p.band);
 
   const rows: Row[] = [...points];
   const last = points.findLast((p) => p.value !== null);
@@ -77,7 +82,7 @@ export function GlucoseChart({ title, points, limits, from, to, forecast, height
     <figure className={`chart ${updating ? 'chart--updating' : ''}`.trim()}>
       <figcaption>
         <span className="sr-only">{title}. </span>
-        {range ? t.summary(range.low, range.high) : t.none}
+        {range ? t.summary(range.low, range.high) : t.none} {range && averages && t.average(t.each[each])}
       </figcaption>
       {range && (
         <>
@@ -167,7 +172,7 @@ function Table({ caption, points, averages }: { caption: string; points: Point[]
                 <th scope="col">{t.when}</th>
                 <th scope="col">
                   {t.value}
-                  {averages && `, ${t.average}`}
+                  {averages && `, ${t.mean}`}
                 </th>
                 {averages && <th scope="col">{t.lowest}</th>}
                 {averages && <th scope="col">{t.highest}</th>}

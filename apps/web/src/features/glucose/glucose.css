@@ -205,7 +205,6 @@
 }
 
 .ranges__bar > span {
-  flex: 0 0 auto;
   min-width: 3px;
   border-radius: 4px;
 }
