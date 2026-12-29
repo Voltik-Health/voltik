@@ -43,6 +43,24 @@
   box-shadow: var(--v-shadow-card);
 }
 
+/* On a phone only the icon shows, so that it covers as little as possible of the page. */
+@media (max-width: 47.99rem) {
+  .demo__open {
+    justify-content: center;
+    width: var(--v-touch-min);
+    padding: 0;
+  }
+
+  .demo__open span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+
 .demo__panel[hidden] {
   display: none;
 }

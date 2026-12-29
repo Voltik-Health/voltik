@@ -54,7 +54,7 @@ export function DemoPanel() {
         }}
       >
         <SensorIcon width={20} height={20} />
-        {t.open}
+        <span>{t.open}</span>
       </button>
       <section id={id} className="demo__panel" aria-label={t.title} hidden={!open}>
         <header>
