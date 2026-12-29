@@ -61,3 +61,37 @@ test('has no simulated sensor in production', async () => {
   expect(screen.getByText('Ainda não há um sensor ligado')).toBeInTheDocument();
   expect(screen.queryByRole('button', { name: 'Ligar um sensor simulado' })).not.toBeInTheDocument();
 });
+
+test('connects a real sensor, and gives what the app on the phone needs', async () => {
+  const { container } = await openAs('manuel', PAGE);
+  await user.click(screen.getByRole('button', { name: 'Trocar de sensor' }));
+  const dialog = () => within(screen.getByRole('dialog'));
+  expect(dialog().getByText(/não são dispositivos médicos certificados/)).toBeInTheDocument();
+
+  // Without a name nothing is sent.
+  await user.click(dialog().getByRole('button', { name: 'Ligar sensor' }));
+  expect(dialog().getByLabelText('Marca e modelo do sensor')).toHaveFocus();
+  expect(dialog().getByText('Escreva a marca e o modelo.')).toBeInTheDocument();
+
+  await user.type(dialog().getByLabelText('Marca e modelo do sensor'), 'FreeStyle Libre 3');
+  await user.click(dialog().getByRole('button', { name: 'Ligar sensor' }));
+  expect(await screen.findByRole('dialog', { name: 'Ligar a app do telemóvel' })).toBeInTheDocument();
+  expect(readDb().devices.filter((d) => d.device_type === 'cgm_sensor').map((d) => [d.brand_model, d.connection_status])).toEqual([
+    ['Voltik CGM simulator', 'replaced'],
+    ['FreeStyle Libre 3', 'warming_up'],
+  ]);
+
+  await user.click(dialog().getByRole('button', { name: 'Criar endereço e segredo' }));
+  expect(await dialog().findByText(/\/v1\/nightscout$/)).toBeInTheDocument();
+  await user.click(dialog().getByRole('button', { name: 'Copiar segredo' }));
+  expect(await navigator.clipboard.readText()).toBe('demo-only-this-is-not-a-real-secret');
+  expect(await axeViolations(container)).toEqual([]);
+
+  // Closed too soon? The same steps are on the page until the first reading arrives.
+  await user.click(dialog().getByRole('button', { name: 'Fechar' }));
+  const sensor = screen.getByRole('region', { name: 'Sensor de glicemia' });
+  expect(sensor).toHaveTextContent('A aquecer');
+  expect(sensor).not.toHaveTextContent('Última leitura'); // that one was of the old sensor
+  await user.click(screen.getByRole('button', { name: 'Ligar a app do telemóvel' }));
+  expect(dialog().getByRole('button', { name: 'Criar endereço e segredo' })).toBeInTheDocument();
+});

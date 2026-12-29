@@ -126,10 +126,10 @@ export function sensorState(sensor: Device | null, lastFromSensor: string | null
 export const daysToChange = (sensor: Device, now: number): number | null =>
   sensor.sensor_expires_at ? daysBetween(dayOf(now), dayOf(sensor.sensor_expires_at)) : null;
 
-/** Everything that the pages say about the sensor. A finger-prick is not a value of the sensor. */
+/** Everything that the pages say about the sensor. The latest value only counts if it is its own: not a finger-prick, nor the sensor before. */
 export function sensorInfo(devices: Device[], latest: GlucoseReading | null | undefined, now: number) {
   const sensor = currentSensor(devices);
-  const last = latest && latest.source !== 'manual_fingerstick' ? latest.measured_at : (sensor?.last_synced_at ?? null);
+  const last = sensor && latest?.device_id === sensor.id ? latest.measured_at : (sensor?.last_synced_at ?? null);
   const state = sensorState(sensor, last, now);
   return { sensor, state, last, days: sensor && state !== 'ended' ? daysToChange(sensor, now) : null };
 }

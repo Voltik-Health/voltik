@@ -1,0 +1,35 @@
+/* The steps to link the app on the phone, with the address and the secret to copy. */
+.phone-link,
+.phone-link [role='status'] {
+  display: grid;
+  justify-items: start;
+  gap: var(--v-space-4);
+}
+
+.phone-link ol {
+  display: grid;
+  gap: var(--v-space-3);
+  margin: 0;
+  padding-left: 1.4em;
+}
+
+.phone-link dl {
+  display: grid;
+  justify-self: stretch;
+  gap: var(--v-space-1);
+  margin: 0;
+  padding: var(--v-space-4) var(--v-space-5);
+  border-radius: var(--v-radius-md);
+  background: var(--v-surface-muted);
+}
+
+.phone-link dt {
+  color: var(--v-text-secondary);
+}
+
+.phone-link dd {
+  margin: 0 0 var(--v-space-2);
+  font-weight: 700;
+  overflow-wrap: anywhere;
+  user-select: all;
+}
