@@ -42,6 +42,8 @@ export const portalRoute: RouteObject = {
         { path: 'historico', lazy: page(() => import('../history/HistoryPage'), (m) => m.HistoryPage) },
         { path: 'historico/:reportId', lazy: page(() => import('../history/OwnReportPage'), (m) => m.OwnReportPage) },
         { path: 'alertas', lazy: page(() => import('../alerts/AlertsPage'), (m) => m.AlertsPage) },
+        { path: 'medico', lazy: page(() => import('../careteam/DoctorPage'), (m) => m.DoctorPage) },
+        { path: 'iris', lazy: page(() => import('../iris/IrisPage'), (m) => m.IrisPage) },
       ],
     },
   ],
