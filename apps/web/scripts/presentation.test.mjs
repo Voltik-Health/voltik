@@ -7,7 +7,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { startFeatures } from '../public/apresentacao/features.js';
 import { startTheme } from '../public/apresentacao/theme.js';
 import { readValue, startValueForm, stateOf } from '../public/apresentacao/value.js';
-import { startTranscript } from '../public/apresentacao/video.js';
+import { showCaptions, startTranscript } from '../public/apresentacao/video.js';
 
 // The presentation page is not built, so nothing else checks it: here it is opened
 // as a file and used as a person would.
@@ -80,6 +80,13 @@ describe('the video', () => {
   it('has the captions at the same times in English', () => {
     const times = (file) => captions(file).map(({ from, to }) => [from, to]);
     expect(times('portal.en.vtt')).toEqual(times('portal.pt.vtt'));
+  });
+
+  it('has the captions on from the start, in Portuguese', () => {
+    expect(document.querySelector('video track').srclang).toBe('pt-PT'); // the first one
+    const textTracks = [{ mode: 'disabled' }, { mode: 'disabled' }]; // as Safari leaves them
+    showCaptions({ textTracks });
+    expect(textTracks.map((track) => track.mode)).toEqual(['showing', 'disabled']);
   });
 
   it('goes to the moment that is chosen in the transcript', () => {

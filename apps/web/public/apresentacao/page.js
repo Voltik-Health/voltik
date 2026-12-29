@@ -3,11 +3,13 @@
 import { startFeatures } from './features.js';
 import { startTheme } from './theme.js';
 import { startValueForm } from './value.js';
-import { startTranscript } from './video.js';
+import { showCaptions, startTranscript } from './video.js';
 
 const find = (id) => document.getElementById(id);
+const video = document.querySelector('video');
 
 startTheme(find('tema'));
-startTranscript(find('transcricao'), document.querySelector('video'));
+showCaptions(video);
+startTranscript(find('transcricao'), video);
 startFeatures(find('filtro'), find('lista'));
 startValueForm(find('valor'), find('resultado'));
