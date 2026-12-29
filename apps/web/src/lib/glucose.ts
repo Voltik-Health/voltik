@@ -108,17 +108,17 @@ export const SIMULATOR = 'Voltik CGM simulator';
 
 export type SensorState = 'none' | 'connected' | 'warming_up' | 'waiting' | 'lost' | 'ended';
 
-/** The sensor in use, or the last one there was. */
+/** The sensor in use, or the last one that reached its end. One that was changed for another is only history. */
 export function currentSensor(devices: Device[]): Device | null {
-  const sensors = devices.filter((d) => d.device_type === 'cgm_sensor');
-  const inUse = sensors.filter((d) => d.connection_status !== 'expired' && d.connection_status !== 'replaced');
+  const sensors = devices.filter((d) => d.device_type === 'cgm_sensor' && d.connection_status !== 'replaced');
+  const inUse = sensors.filter((d) => d.connection_status !== 'expired');
   return (inUse.length ? inUse : sensors).toSorted((a, b) => b.created_at.localeCompare(a.created_at))[0] ?? null;
 }
 
 /** 'connected' needs a recent value: a sensor that says it is on and sends nothing is not fine. */
 export function sensorState(sensor: Device | null, lastFromSensor: string | null, now: number): SensorState {
   if (!sensor) return 'none';
-  if (sensor.connection_status === 'expired' || sensor.connection_status === 'replaced') return 'ended';
+  if (sensor.connection_status === 'expired') return 'ended';
   if (sensor.connection_status === 'warming_up') return 'warming_up';
   const recent = lastFromSensor !== null && age(lastFromSensor, now) <= STALE_AFTER;
   if (sensor.connection_status === 'active' && recent) return 'connected';

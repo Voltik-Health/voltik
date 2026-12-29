@@ -102,13 +102,14 @@ describe('the sensor', () => {
     expect(sensorState(sensor({ last_synced_at: null }), null, now)).toBe('waiting');
     expect(sensorState(sensor({ connection_status: 'warming_up' }), ago(1), now)).toBe('warming_up');
     expect(sensorState(sensor({ sensor_expires_at: ago(5) }), ago(40), now)).toBe('ended');
-    expect(sensorState(sensor({ connection_status: 'replaced' }), ago(1), now)).toBe('ended');
+    expect(sensorState(sensor({ connection_status: 'expired' }), ago(1), now)).toBe('ended');
   });
 
   it('is the one in use, not the one it replaced', () => {
-    const list = [sensor({ id: 'old', connection_status: 'replaced', created_at: ago(5) }), sensor({ id: 'new', created_at: ago(9) })];
-    expect(currentSensor(list)?.id).toBe('new');
-    expect(currentSensor([list[0]!])?.id).toBe('old');
+    const [ended, replaced] = [sensor({ id: 'ended', connection_status: 'expired', created_at: ago(5) }), sensor({ connection_status: 'replaced', created_at: ago(5) })];
+    expect(currentSensor([ended, replaced, sensor({ id: 'new', created_at: ago(9) })])?.id).toBe('new');
+    expect(currentSensor([ended, replaced])?.id).toBe('ended');
+    expect(currentSensor([replaced])).toBeNull();
     expect(currentSensor([sensor({ device_type: 'smartwatch' })])).toBeNull();
   });
 });

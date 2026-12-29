@@ -18,6 +18,8 @@ export function startDemoApi() {
   beforeAll(() => server.listen({ onUnhandledFrame: 'error' }));
   afterAll(() => server.close());
   beforeEach(() => {
+    // The answers that one test changed (`server.use`) are not for the next one.
+    server.resetHandlers();
     resetDb();
     queryClient.clear();
   });

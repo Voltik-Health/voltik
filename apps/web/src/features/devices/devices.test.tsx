@@ -3,7 +3,9 @@ import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { expect, test } from 'vitest';
 
-import { change, readDb } from '../../demo/db';
+import { change, newDevice, readDb } from '../../demo/db';
+import { manuel } from '../../demo/people';
+import { SIMULATOR } from '../../lib/glucose';
 import { axeViolations } from '../../test/axe';
 import { openAs, startDemoApi } from '../../test/portal';
 
@@ -94,4 +96,18 @@ test('connects a real sensor, and gives what the app on the phone needs', async 
   expect(sensor).not.toHaveTextContent('Última leitura'); // that one was of the old sensor
   await user.click(screen.getByRole('button', { name: 'Ligar a app do telemóvel' }));
   expect(dialog().getByRole('button', { name: 'Criar endereço e segredo' })).toBeInTheDocument();
+});
+
+test('a sensor that was changed for another does not come back when that one is taken out', async () => {
+  change((db) => {
+    db.devices.find((d) => d.brand_model === SIMULATOR)!.connection_status = 'replaced';
+    db.devices.push(newDevice(manuel.id, 'cgm_sensor', 'Dexcom ONE+'));
+  });
+  await openAs('manuel', PAGE);
+  const sensor = within(screen.getByRole('region', { name: 'Sensor de glicemia' }));
+  expect(sensor.getByText('Dexcom ONE+')).toBeInTheDocument();
+  await user.click(sensor.getByRole('button', { name: 'Desligar' }));
+  await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Sim, desligar' }));
+  await user.click(await screen.findByRole('button', { name: 'Ligar um sensor simulado' }));
+  expect(await screen.findByText('Sensor simulado ligado')).toBeInTheDocument();
 });

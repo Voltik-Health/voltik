@@ -10,7 +10,7 @@ import { heartRateOf, latestOf, predictionOf, readingsOf, STEP } from '../simula
 import { seriesOf, statsOf } from '../stats';
 import { created, endpoint, invalid, mine, nothing, rangeOf, refuse } from './endpoint';
 
-const sensorId = (db: Db, p: Person) => db.devices.find((d) => d.patient_id === p.id && d.device_type === 'cgm_sensor')?.id ?? null;
+const sensorId = (db: Db, p: Person) => db.devices.findLast((d) => d.patient_id === p.id && d.brand_model === SIMULATOR)?.id ?? null;
 
 const toReading = (db: Db, p: Person, at: number, value_mg_dl: number, trend: GlucoseReading['trend']): GlucoseReading => ({
   id: at / STEP, measured_at: new Date(at).toISOString(), value_mg_dl, trend, source: 'cgm_sensor', device_id: sensorId(db, p), signal_quality: null, idempotency_key: null,
@@ -128,8 +128,9 @@ export const glucoseHandlers = [
     const p = mine(db, me);
     const last = latestOf(db, p, now);
     const items = db.devices
-      .filter((d) => d.patient_id === p.id && d.connection_status !== 'replaced')
+      .filter((d) => d.patient_id === p.id)
       .map((d): Device => {
+        if (d.connection_status === 'replaced') return d;
         if (d.brand_model !== SIMULATOR) return { ...d, last_synced_at: d.device_type === 'cgm_sensor' ? null : new Date(now - 3 * MINUTE).toISOString() };
         const silent = !last || now - last.at > 20 * MINUTE;
         return { ...d, last_synced_at: last ? new Date(last.at).toISOString() : null, connection_status: silent ? 'disconnected' : 'active' };
@@ -144,7 +145,9 @@ export const glucoseHandlers = [
   }),
   endpoint<DeviceCreate>('post', '/v1/me/devices/{device_id}/replace', ({ db, me, params, body, now }) => {
     const p = mine(db, me);
-    deviceOf(db, p, params.device_id!).connection_status = 'replaced';
+    const old = deviceOf(db, p, params.device_id!);
+    if (old.connection_status === 'replaced') throw refuse(409, 'invalid_state');
+    old.connection_status = 'replaced';
     return created(register(db, p, body, now));
   }),
   endpoint('delete', '/v1/me/devices/{device_id}', ({ db, me, params, now }) => {
