@@ -158,8 +158,10 @@ carries it. To use another Google project, set `voltikGoogleWebClientId` in
 "Início de sessão ainda não configurado": use its own button.
 
 A computer whose debug key is not registered gets an error from Google: add an
-Android client with its SHA-1. While the Google project is in testing, only the
-listed test users can sign in.
+Android client with its SHA-1. Any Google account can sign in, even while the Google
+project is in testing: its list of test users is for apps that ask for more than the
+name, the email and the profile
+([Google's help](https://support.google.com/cloud/answer/15549945)).
 
 ## Microsoft sign-in
 
