@@ -104,7 +104,7 @@
 .iris__sheet {
   display: flex;
   flex-direction: column;
-  height: clamp(24rem, calc(100dvh - 24rem), 56rem);
+  height: clamp(19rem, calc(100dvh - 24rem), 56rem);
   overflow: hidden;
   border-radius: 28px;
   background: var(--v-surface);
