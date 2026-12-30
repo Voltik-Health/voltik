@@ -229,7 +229,7 @@ The reasons, at more length, are in [ADR 0014](../../docs/adr/0014-web-portal.md
 | **R3** JavaScript without a framework | [features.js](public/apresentacao/features.js) (filter), [value.js](public/apresentacao/value.js) (form with validation), [theme.js](public/apresentacao/theme.js), [video.js](public/apresentacao/video.js) |
 | **R4** React: reusable components, state, a list, a detail page, a form | [components/ui](src/components/ui); [PatientsPage](src/features/clinic/PatientsPage.tsx) → [PatientPage](src/features/clinic/PatientPage.tsx); [MealPage](src/features/diary/MealPage.tsx) |
 | **R5** API: reading, writing, the states, token | [client.ts](src/api/client.ts), [data.ts](src/features/portal/data.ts), [states.tsx](src/components/ui/states.tsx), [SessionProvider.tsx](src/features/session/SessionProvider.tsx). There are more than twenty kinds of write: meals, insulin, activity, finger-pricks, limits, contacts, invitations, reports, notes… |
-| **R6** Keyboard, and Lighthouse accessibility of 90 or more | 100 in the 13 pages measured, of the site and of the three parts of the portal: [Lighthouse report](../../docs/deliverables/VOLTIK_Lighthouse_Web.pdf), of 29 December 2026 |
+| **R6** Keyboard, and Lighthouse accessibility of 90 or more | 100 in the 16 pages measured, of the site and of the three parts of the portal: [Lighthouse report](../../docs/deliverables/VOLTIK_Lighthouse_Web.pdf), of 30 December 2026 |
 | **R7** Published, with a Git history | [Where it is published](#where-it-is-published) |
 | **R8** Installation, architecture and decisions | This file |
 
