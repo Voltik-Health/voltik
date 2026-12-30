@@ -359,6 +359,23 @@ a.round:hover {
   }
 }
 
+/* ---------- One day ---------- */
+.day-picker {
+  display: flex;
+  align-items: center;
+  gap: var(--v-space-2);
+}
+
+.day-picker input {
+  min-height: var(--v-touch-min);
+  padding: 0 var(--v-space-4);
+  border: 1px solid var(--v-border);
+  border-radius: var(--v-radius-pill);
+  background: var(--v-surface);
+  color: var(--v-text-primary);
+  font: 700 1rem var(--v-font-display);
+}
+
 /* ---------- Forms ---------- */
 .form {
   display: grid;
