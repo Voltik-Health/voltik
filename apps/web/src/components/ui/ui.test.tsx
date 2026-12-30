@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
 import { expect, test, vi } from 'vitest';
@@ -7,6 +7,7 @@ import type { UseQueryResult } from '@tanstack/react-query';
 import { ApiError, NetworkError } from '../../api/client';
 import { axeViolations } from '../../test/axe';
 import { Button } from './Button';
+import { DayPicker } from './DayPicker';
 import { ConfirmDialog } from './Dialog';
 import { ChoiceField, TextField } from './Field';
 import { Segmented } from './Segmented';
@@ -74,6 +75,33 @@ test('one view of a few is chosen at a time, and says which', async () => {
   await userEvent.click(screen.getByRole('button', { name: 'Semana' }));
   expect(screen.getByRole('button', { name: 'Semana', pressed: true })).toBeInTheDocument();
   expect(screen.getByRole('button', { name: 'Dia', pressed: false })).toBeInTheDocument();
+});
+
+test('a day is chosen in its week, in the weeks beside it or in the calendar', async () => {
+  function Days() {
+    const [day, setDay] = useState('2026-12-24'); // a Thursday
+    return <DayPicker day={day} today="2026-12-30" min="2026-01-01" max="2026-12-31" onChange={setDay} />;
+  }
+  const { container } = render(<Days />);
+  const week = within(screen.getByRole('group', { name: 'Dias da semana' }));
+  const chosen = () => week.getByRole('button', { pressed: true }).firstChild;
+  const press = (name: string) => userEvent.click(screen.getByRole('button', { name }));
+  expect(week.getAllByRole('button')).toHaveLength(7);
+  expect(chosen()).toHaveTextContent('quinta-feira, 24 de dezembro');
+
+  await press('segunda-feira, 21 de dezembro');
+  expect(chosen()).toHaveTextContent('segunda-feira, 21 de dezembro');
+  await press('Semana seguinte');
+  expect(chosen()).toHaveTextContent('segunda-feira, 28 de dezembro');
+  expect(week.getByRole('button', { name: 'sexta-feira, 1 de janeiro' })).toBeDisabled(); // after the last one
+  expect(screen.getByRole('button', { name: 'Semana seguinte' })).toBeDisabled();
+  await press('Hoje');
+  expect(chosen()).toHaveTextContent('Hoje, quarta-feira, 30 de dezembro');
+
+  fireEvent.change(screen.getByLabelText('Outro dia'), { target: { value: '2026-12-26' } });
+  await press('Semana seguinte'); // there is no Saturday 2 January: it stops at the last day
+  expect(chosen()).toHaveTextContent('quinta-feira, 31 de dezembro');
+  expect(await axeViolations(container)).toEqual([]);
 });
 
 test('a confirmation has a name, a way out and one button that does it', async () => {

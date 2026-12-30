@@ -124,7 +124,7 @@ export function DiaryPage() {
     <div className="page">
       <PageHead title={t.title} about={dayName(day, locale)}>
         <p className="muted diary__day">{longDayText(day, locale)}</p>
-        <DayPicker day={day} min={FIRST_DAY} max={last} onChange={goTo} />
+        <DayPicker day={day} today={today} min={FIRST_DAY} max={last} onChange={goTo} />
       </PageHead>
 
       <nav className="log-tiles" aria-label={t.log}>

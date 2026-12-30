@@ -82,7 +82,7 @@ test('shows one day at a time, with the diary beside the glucose', async () => {
   await openAs('ana', file(manuel.id));
   const day = () => region('Dia a dia');
   expect(day().getByRole('figure')).toHaveTextContent(/^Glicemia, Hoje\. Entre \d+ e \d+ mg\/dL/);
-  await user.click(day().getByRole('button', { name: 'Dia anterior' }));
+  await user.click(day().getByRole('button', { name: 'segunda-feira, 28 de dezembro' }));
   await waitFor(() => expect(day().getByRole('figure')).toHaveTextContent(/^Glicemia, Ontem\./));
   expect(day().getByText('Jantar')).toBeInTheDocument();
   expect(day().queryByRole('button', { name: /^Apagar/ })).not.toBeInTheDocument();

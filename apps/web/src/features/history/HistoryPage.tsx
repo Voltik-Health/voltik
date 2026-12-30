@@ -52,7 +52,7 @@ export function HistoryPage() {
     <div className="page">
       <PageHead title={t.title} about={periodText(period.from, period.to, locale)}>
         <Segmented label={t.which} options={PERIODS.map((id) => ({ id, label: t.periods[id] }))} value={period.id} onChange={(id) => change({ periodo: id })} />
-        {period.id === 'dia' && <DayPicker day={period.from} min={FIRST_DAY} max={today} onChange={(dia) => change({ periodo: 'dia', dia })} />}
+        {period.id === 'dia' && <DayPicker day={period.from} today={today} min={FIRST_DAY} max={today} onChange={(dia) => change({ periodo: 'dia', dia })} />}
       </PageHead>
       {period.id === 'datas' && <DatesForm key={`${period.from} ${period.to}`} from={period.from} to={period.to} today={today} onChange={(de, ate) => change({ periodo: 'datas', de, ate })} />}
 

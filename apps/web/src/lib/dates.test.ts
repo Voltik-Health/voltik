@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 
-import { addDays, agoText, clockOf, dayName, dayOf, daysBetween, daysToInstants, durationText, HOUR, instantOf, MINUTE, periodText, shortDayText, startOf } from './dates';
+import { addDays, agoText, clockOf, dayName, dayOf, daysBetween, daysToInstants, durationText, HOUR, instantOf, MINUTE, mondayOf, periodText, shortDayText, startOf } from './dates';
 import { num, parseNumber } from './numbers';
 
 describe('days are those of Portugal', () => {
@@ -27,6 +27,11 @@ describe('days are those of Portugal', () => {
   test('counting days crosses months and years', () => {
     expect(addDays('2026-12-31', 1)).toBe('2027-01-01');
     expect(daysBetween('2026-10-20', '2026-11-03')).toBe(14);
+  });
+
+  test('a week starts on Monday, also the one of a Sunday', () => {
+    expect(mondayOf('2026-12-28')).toBe('2026-12-28');
+    expect(mondayOf('2027-01-03')).toBe('2026-12-28');
   });
 });
 

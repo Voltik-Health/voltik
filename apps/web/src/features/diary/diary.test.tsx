@@ -18,7 +18,7 @@ const line = (name: RegExp) => screen.getByText(name, { selector: '.entry strong
 
 test('shows the day by hours, with what is planned apart', async () => {
   const { container } = await openAs('manuel', DIARY);
-  expect(screen.getByText('terça-feira, 29 de dezembro')).toBeInTheDocument();
+  expect(screen.getByText('terça-feira, 29 de dezembro', { selector: 'p' })).toBeInTheDocument();
   const planned = within(screen.getByRole('region', { name: 'Planeado' }));
   expect(planned.getByText('Jantar')).toBeInTheDocument();
   const done = within(screen.getByRole('region', { name: 'Por horas' }));
@@ -27,11 +27,13 @@ test('shows the day by hours, with what is planned apart', async () => {
   expect(await axeViolations(container)).toEqual([]);
 });
 
-test('goes to another day, and keeps it in the address', async () => {
+test('goes to another day of the week, and keeps it in the address', async () => {
   const { router } = await openAs('manuel', DIARY);
-  await user.click(screen.getByRole('button', { name: 'Dia anterior' }));
-  expect(await screen.findByText('segunda-feira, 28 de dezembro')).toBeInTheDocument();
+  await user.click(screen.getByRole('button', { name: 'segunda-feira, 28 de dezembro' }));
+  expect(await screen.findByText('segunda-feira, 28 de dezembro', { selector: 'p' })).toBeInTheDocument();
   expect(router.state.location.search).toBe('?dia=2026-12-28');
+  await user.click(screen.getByRole('button', { name: 'Hoje' }));
+  expect(router.state.location.search).toBe('');
 });
 
 test('a day that has not come yet only takes plans', async () => {

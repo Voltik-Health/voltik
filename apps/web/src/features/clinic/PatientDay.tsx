@@ -31,7 +31,7 @@ export function PatientDay({ base }: { base: string }) {
     <section className="block" aria-labelledby="day">
       <header className="block__head">
         <h2 id="day">{t.title}</h2>
-        <DayPicker day={day} min={addDays(today, -365)} max={today} onChange={setDay} />
+        <DayPicker day={day} today={today} min={addDays(today, -365)} max={today} onChange={setDay} />
       </header>
       <Loaded query={record} tall>
         {({ from, to, profile, glucose_series: series, meals, insulin_logs: insulin, activities }) => {
