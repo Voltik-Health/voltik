@@ -43,6 +43,10 @@ export const tokenOf = (userId: string) => TOKEN + userId;
 const wait = (ms: number) => new Promise((done) => setTimeout(done, ms));
 
 type Method = 'get' | 'post' | 'put' | 'patch' | 'delete';
+/** Messages and consultations. These paths enter the contract with the server part of DVT-89; then this list goes away. */
+type ComingPath =
+  | '/v1/me/conversations' | '/v1/conversations/{conversation_id}/messages' | '/v1/conversations/{conversation_id}/read' | '/v1/me/teleconsultations'
+  | '/v1/me/teleconsultations/slots' | '/v1/teleconsultations/{teleconsultation_id}' | '/v1/teleconsultations/{teleconsultation_id}/cancel';
 type Answer<Body> = (context: Context<Body>) => object | Promise<object>;
 
 /**
@@ -51,7 +55,7 @@ type Answer<Body> = (context: Context<Body>) => object | Promise<object>;
  * body of a 200 or a whole response (`created`, `nothing`). The path has to be
  * one of the contract: anything else does not compile.
  */
-export function endpoint<Body = never>(method: Method, path: keyof paths, answer: Answer<Body>, { open = false } = {}): HttpHandler {
+export function endpoint<Body = never>(method: Method, path: keyof paths | ComingPath, answer: Answer<Body>, { open = false } = {}): HttpHandler {
   return http[method](path.replace(/\{(\w+)\}/g, ':$1'), async ({ request, params }) => {
     const db = readDb();
     if (db.network === 'offline') return HttpResponse.error();

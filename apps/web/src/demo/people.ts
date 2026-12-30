@@ -43,19 +43,19 @@ export const maria = person('maria', {
   name: 'Maria Fernandes', birthDate: '1945-06-18', type: 'type_2', therapy: 'multiple_daily_injections',
   occupation: null, weightKg: 68, heightCm: 158, worksHard: false, rhythm: { base: 124, perCarb: 1.9, effort: 46, noise: 14 },
 });
-const joana = person('joana', {
+export const joana = person('joana', {
   name: 'Joana Pires', birthDate: '2002-01-24', type: 'type_1', therapy: 'insulin_pump',
   occupation: 'Estudante', weightKg: 60.5, heightCm: 167, worksHard: false, rhythm: { base: 94, perCarb: 1.9, effort: 56, noise: 17 },
 });
-const hugo = person('hugo', {
+export const hugo = person('hugo', {
   name: 'Hugo Carvalho', birthDate: '1981-09-09', type: 'type_1', therapy: 'multiple_daily_injections',
   occupation: 'Motorista', weightKg: 91, heightCm: 180, worksHard: true, rhythm: { base: 118, perCarb: 2.5, effort: 130, noise: 26 }, behind: 42,
 });
-const fernando = person('fernando', {
+export const fernando = person('fernando', {
   name: 'Fernando Alves', birthDate: '1959-11-30', type: 'type_2', therapy: 'multiple_daily_injections',
   occupation: 'Reformado', weightKg: 88, heightCm: 171, worksHard: false, rhythm: { base: 144, perCarb: 1.7, effort: 26, noise: 14 },
 });
-const sofia = person('sofia', {
+export const sofia = person('sofia', {
   name: 'Sofia Martins', birthDate: '1993-04-12', type: 'type_1', therapy: 'insulin_pump',
   occupation: 'Professora', weightKg: 63, heightCm: 165, worksHard: false, rhythm: { base: 98, perCarb: 1.35, effort: 46, noise: 13 },
 });

@@ -1,19 +1,22 @@
 import { setupServer } from 'msw/node';
-import { afterAll, beforeAll, beforeEach, expect, test } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from 'vitest';
 
 import { api, ApiError } from '../api/client';
-import type { AcceptedCareInvite, AlertPage, ClinicalRecord, ClinicalReport, ClinicianPatientList, FollowedPatientList, GlucoseReading, GlucoseReadingPage, Meal, Me, PatientDashboard, Patient } from '../api/types';
-import { DAY, dayOf, HOUR, MINUTE } from '../lib/dates';
+import type { AcceptedCareInvite, AlertPage, ClinicalRecord, ClinicalReport, ClinicianPatientList, FollowedPatientList, GlucoseReading, GlucoseReadingPage, Meal, Me, PatientDashboard, Patient, ReportPage } from '../api/types';
+import type { Consultation, Conversation, Message } from '../features/telemedicine/api';
+import { addDays, DAY, dayOf, HOUR, MINUTE } from '../lib/dates';
 import { change, readDb, resetDb } from './db';
 import { handlers } from './handlers';
 import { DEMO_CODES, joaquim, manuel, maria, type AccountKey } from './people';
 import { demoSession } from './signIn';
 import { predictionOf, readingsOf } from './simulator';
+import { visitsOf } from './visits';
 
 const server = setupServer(...handlers);
 beforeAll(() => server.listen({ onUnhandledFrame: 'error' }));
 afterAll(() => server.close());
 beforeEach(resetDb);
+afterEach(() => void vi.useRealTimers());
 
 /** Signs in as someone of the demo and gives back how to ask for things. */
 async function as(key: AccountKey) {
@@ -116,6 +119,82 @@ test('limits out of order are refused with the field that is wrong', async () =>
   const { send } = await as('manuel');
   const error = await send('PATCH', '/v1/me/patient', { target_min_mg_dl: 200 }).catch((e: unknown) => e);
   expect(error).toMatchObject({ status: 400, code: 'validation_failed', details: [{ field: 'target_max_mg_dl' }] });
+});
+
+type List<T> = { items: T[] };
+
+test('whatever the day, every patient of Ana has a consultation coming and two behind', () => {
+  for (const day of ['2026-12-30', '2027-01-02', '2027-01-13', '2027-03-28']) {
+    vi.setSystemTime(`${day}T12:00:00Z`);
+    resetDb();
+    const { assignments } = readDb();
+    const visits = visitsOf(readDb(), Date.now());
+    for (const { id } of assignments) expect(visits.filter((v) => v.assignment_id === id).map((v) => v.status)).toEqual(['completed', 'completed', 'scheduled']);
+  }
+});
+
+test('the consultation that Manuel books is in the agenda of Ana, and its hour is no longer free', async () => {
+  const [patient, clinician] = [await as('manuel'), await as('ana')];
+  const { professional_id } = (await patient.get<List<Conversation>>('/v1/me/conversations')).items[0]!;
+  const slots = async (day: string) => (await patient.get<List<string>>(`/v1/me/teleconsultations/slots?professional_id=${professional_id}&date=${day}`)).items;
+  // Four days from now, or the Monday after it.
+  const day = [4, 5, 6].map((n) => addDays(dayOf(Date.now()), n)).find((d) => ![0, 6].includes(new Date(d).getUTCDay()))!;
+  const [at] = await slots(day);
+  const booking = { professional_id, scheduled_at: at };
+
+  const booked = await patient.send<Consultation>('POST', '/v1/me/teleconsultations', booking);
+  expect(booked).toMatchObject({ my_role: 'patient', status: 'scheduled', join_url: null, clinical_notes: null });
+  expect(await slots(day)).not.toContain(at);
+  expect(await failure(patient.send('POST', '/v1/me/teleconsultations', booking))).toEqual([409, 'slot_taken']);
+
+  await clinician.send('PATCH', `/v1/teleconsultations/${booked.id}`, { clinical_notes: 'Trazer o registo das refeições.' });
+  expect(await failure(clinician.send('PATCH', `/v1/teleconsultations/${booked.id}`, { status: 'completed' }))).toEqual([409, 'invalid_state']); // too early
+  expect(await failure(patient.send('PATCH', `/v1/teleconsultations/${booked.id}`, { clinical_notes: null }))).toEqual([404, 'not_found']);
+  const mine = async () => (await patient.get<List<Consultation>>('/v1/me/teleconsultations')).items.find((c) => c.id === booked.id);
+  expect(await mine()).toMatchObject({ clinical_notes: 'Trazer o registo das refeições.' });
+
+  await patient.send('POST', `/v1/teleconsultations/${booked.id}/cancel`);
+  expect(await mine()).toMatchObject({ status: 'cancelled' });
+  expect(await slots(day)).toContain(at);
+});
+
+test('the link of the video is only there while the room is open', async () => {
+  const { get } = await as('manuel');
+  const next = () => get<List<Consultation>>('/v1/me/teleconsultations').then(({ items }) => items.at(-1)!);
+  const { join_opens_at } = await next();
+  vi.setSystemTime(Date.parse(join_opens_at) - 1000);
+  expect((await next()).join_url).toBeNull();
+  vi.setSystemTime(join_opens_at);
+  expect((await next()).join_url).toMatch(/^https:/);
+});
+
+test('a message is new until the other side opens the conversation', async () => {
+  const [patient, clinician] = [await as('manuel'), await as('ana')];
+  const reports = await patient.get<ReportPage>('/v1/me/reports');
+  const { id } = (await patient.get<List<Conversation>>('/v1/me/conversations')).items[0]!;
+  const forAna = async () => (await clinician.get<List<Conversation>>('/v1/me/conversations')).items.find((c) => c.id === id)!;
+  expect((await forAna()).unread_count).toBe(0);
+
+  const sent = await patient.send<Message>('POST', `/v1/conversations/${id}/messages`, { body: ' Segue o relatório. ', attached_report_id: reports.items[0]!.id });
+  expect(sent).toMatchObject({ body: 'Segue o relatório.', sender_role: 'patient', attached_report: { id: reports.items[0]!.id } });
+  expect(await forAna()).toMatchObject({ unread_count: 1, last_message: { id: sent.id } });
+  await clinician.send('POST', `/v1/conversations/${id}/read`);
+  expect((await forAna()).unread_count).toBe(0);
+  expect(await patient.get(`/v1/conversations/${id}/messages?after=${sent.id}`)).toEqual({ items: [], has_more: false, read_up_to: sent.sent_at });
+
+  // Without its report, the message stays and says that there was one.
+  await patient.send('DELETE', `/v1/me/reports/${reports.items[0]!.id}`);
+  expect((await forAna()).last_message).toMatchObject({ attachment_type: 'clinical_report_pdf', attached_report: null });
+});
+
+test('when Manuel ends the follow-up, he keeps the conversation and Ana loses it', async () => {
+  const [patient, clinician] = [await as('manuel'), await as('ana')];
+  const { id } = (await patient.get<List<Conversation>>('/v1/me/conversations')).items[0]!;
+  await patient.send('POST', `/v1/assignments/${id}/end`);
+  expect((await patient.get<List<Conversation>>('/v1/me/conversations')).items).toMatchObject([{ id, active: false }]);
+  expect(await failure(patient.send('POST', `/v1/conversations/${id}/messages`, { body: 'Olá' }))).toEqual([409, 'invalid_state']);
+  expect(await failure(clinician.get(`/v1/conversations/${id}/messages`))).toEqual([404, 'not_found']);
+  expect((await patient.get<List<Consultation>>('/v1/me/teleconsultations')).items.at(-1)).toMatchObject({ status: 'cancelled' });
 });
 
 test('the panel can make the server fail', async () => {

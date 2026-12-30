@@ -13,6 +13,7 @@ import type { Person } from '../people';
 import { idOf } from '../random';
 import { heartRateOf, latestOf, predictionOf, readingsOf } from '../simulator';
 import { seriesOf } from '../stats';
+import { cancelVisitsOf, nextVisitOf } from '../visits';
 import { answerable, seriesFor, statsFor } from './glucose';
 import { created, endpoint, invalid, mine, nothing, rangeOf, refuse } from './endpoint';
 import { createReport, reportsOf } from './reports';
@@ -134,6 +135,7 @@ export const careHandlers = [
   endpoint('post', '/v1/assignments/{assignment_id}/end', ({ db, params, now }) => {
     const found = db.assignments.find((a) => a.id === params.assignment_id);
     if (!found) throw refuse(404, 'not_found');
+    cancelVisitsOf(db, found.id, now);
     Object.assign(found, { status: 'completed', end_date: dayOf(now) });
     return nothing();
   }),
@@ -270,7 +272,7 @@ export const careHandlers = [
       return {
         assignment_id: a.id, patient_id: p.id, full_name: nameOf(db, p), age: ageOf(db.patients[p.id]!.birth_date, now), diabetes_type: db.patients[p.id]!.diabetes_type, start_date: a.start_date,
         latest_glucose: snapshot(db, p, now), time_in_range_percent: stats.time_in_range_percent, time_below_range_percent: stats.time_below_range_percent,
-        critical_alerts_7d: alerts.filter((x) => x.severity === 'critical' && Date.parse(x.triggered_at) > now - 7 * DAY).length, pending_alerts: pending(alerts).length, next_consultation_at: null,
+        critical_alerts_7d: alerts.filter((x) => x.severity === 'critical' && Date.parse(x.triggered_at) > now - 7 * DAY).length, pending_alerts: pending(alerts).length, next_consultation_at: nextVisitOf(db, p, now),
       };
     });
     return { items: items.filter((i) => matches(search, i)).sort((a, b) => (b.time_below_range_percent ?? 0) - (a.time_below_range_percent ?? 0)) };
@@ -285,7 +287,7 @@ export const careHandlers = [
       patient_id: p.id, full_name: nameOf(db, p), age: ageOf(db.patients[p.id]!.birth_date, now), assignment_id: a.id, assignment_start_date: a.start_date, profile: db.patients[p.id]!,
       from: iso(from), to: iso(to), stats: statsFor(db, p, from, to, now), glucose_series: seriesFor(db, p, from, to, search, now), alerts: alertsOf(db, p, from, to, now),
       meals: days.flatMap((d) => mealsOf(db, p, d, now)), insulin_logs: days.flatMap((d) => insulinOf(db, p, d, now)), activities: days.flatMap((d) => activitiesOf(db, p, d, now)),
-      latest_report: reportsOf(db, p, now)[0] ?? null, next_consultation_at: null,
+      latest_report: reportsOf(db, p, now)[0] ?? null, next_consultation_at: nextVisitOf(db, p, now),
     };
   }),
   endpoint<{ clinical_notes: string | null }>('patch', '/v1/patients/{patient_id}/clinical-notes', ({ db, me, params, body, now }) => {
