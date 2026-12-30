@@ -881,9 +881,18 @@ p.tele__banner {
 @container (max-width: 47.99rem) {
   .tele__split[data-open='true'] > :first-child,
   .tele__split[data-open='false'] > :last-child,
-  /* What is open takes the whole page, as in the app. */
-  .tele:has(.tele__split[data-open='true']) > :is(.tele__head, .tele__toolbar, .tele__days) {
+  /* What is open takes the whole page, as in the app. The titles stay, only to be read out. */
+  .tele:has(.tele__split[data-open='true']) > .tele__days,
+  .tele:has(.tele__split[data-open='true']) > :is(.tele__head, .tele__toolbar) > :not(h1, h2) {
     display: none;
+  }
+
+  .tele:has(.tele__split[data-open='true']) > :is(.tele__head, .tele__toolbar) {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
   }
 }
 
