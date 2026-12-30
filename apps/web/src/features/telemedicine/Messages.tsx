@@ -16,12 +16,12 @@ import { useLoad } from './useLoad';
 
 const pt = {
   title: 'Mensagens',
-  none: { patient: 'Ainda não tem médicos associados', professional: 'Ainda não segue nenhum doente' },
+  none: { patient: 'Ainda não tem médicos associados', professional: 'Ainda não segue nenhum paciente' },
   noMessages: 'Ainda não há mensagens',
   start: 'Escreva a primeira.',
   choose: 'Escolha uma conversa',
   chooseHint: 'As mensagens aparecem aqui.',
-  patient: 'Doente',
+  patient: 'Paciente',
   back: 'Voltar às mensagens',
   ended: 'Este acompanhamento terminou. Pode ler as mensagens, mas não enviar novas.',
   urgent: 'A resposta pode demorar um dia útil. Se for urgente, ligue 112.',

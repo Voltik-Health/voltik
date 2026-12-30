@@ -242,7 +242,7 @@ describe('Messages', () => {
     await screen.findByRole('alert');
     api.down = false;
     await user.click(button('Tentar outra vez'));
-    await screen.findByText('Ainda não segue nenhum doente');
+    await screen.findByText('Ainda não segue nenhum paciente');
     act(() => applyLocale('en'));
     await screen.findByText('You are not following any patient yet');
   });
@@ -410,7 +410,7 @@ describe('ClinicianAgenda', () => {
     expect(notes).toHaveValue('De outro separador.');
     expect(within(card).getByRole('button', { name: 'Guardar notas' })).toBeDisabled();
     await user.clear(notes);
-    expect(notes).toHaveAccessibleDescription('O doente vê estas notas.');
+    expect(notes).toHaveAccessibleDescription('O paciente vê estas notas.');
     await user.type(notes, 'Rever em 3 meses.');
     await tick(30_000); // the agenda loads again and what is being written stays
     expect(notes).toHaveValue('Rever em 3 meses.');
