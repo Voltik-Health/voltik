@@ -115,6 +115,13 @@
   gap: var(--v-space-2) var(--v-space-4);
 }
 
+/* "Ver o histórico", alone under a chart: room for a finger around the words, which stay in their place. */
+:is(.sheet, .block__head, .iris-tip > div) > a:not([class]) {
+  display: inline-block;
+  margin-block: -9px;
+  padding-block: 9px;
+}
+
 /* "Ver todos": its words start where the list starts. */
 .block > .button--quiet {
   justify-self: start;
@@ -606,8 +613,10 @@ a.round:hover {
   grid-template-columns: repeat(auto-fit, minmax(8.5rem, 1fr));
 }
 
+/* Little room at the sides: the longest answer, "Gestacional", has to fit in half of a small phone. */
 .choice--inline > .choice__option {
-  padding-inline: var(--v-space-3);
+  gap: var(--v-space-2);
+  padding-inline: 10px;
 }
 
 .choice--inline > :is(.field__error, .field__hint) {
