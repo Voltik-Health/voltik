@@ -483,7 +483,9 @@ a.round:hover {
   font-weight: 700;
 }
 
+/* Safari puts the question in the grid with the answers: it takes a whole row there. */
 .choice > legend {
+  grid-column: 1 / -1;
   margin-bottom: var(--v-space-2);
 }
 
@@ -513,7 +515,8 @@ a.round:hover {
   padding: 0;
   border: 0;
   outline: 0;
-  background: transparent;
+  /* Not transparent: Safari would then write the example of an empty date as dark as a real one. */
+  background: inherit;
   color: var(--v-text-primary);
   font: inherit;
   font-size: 1.125rem;
