@@ -2,6 +2,7 @@ import { useState } from 'react';
 
 import type { GlucoseReading, InsulinLog, InsulinLogCreate, InsulinLogList, InsulinType, Patient } from '../../api/types';
 import { query } from '../../api/client';
+import { WarningIcon } from '../../components/icons';
 import { Button } from '../../components/ui/Button';
 import { Dialog } from '../../components/ui/Dialog';
 import { ChoiceField, TextField } from '../../components/ui/Field';
@@ -153,6 +154,7 @@ export function InsulinDialog({ day, onClose }: { day: string; onClose: () => vo
         </div>
         {before && (
           <p className="chip chip--high" role="status">
+            <WarningIcon />
             {t.before(num(before.dose_units, locale), t.names[type], timeText(before.administered_at))}
           </p>
         )}

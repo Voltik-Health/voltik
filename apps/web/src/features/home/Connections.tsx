@@ -54,7 +54,11 @@ export function Connections() {
                     </span>
                   }
                   title={texts.types.cgm_sensor}
-                  end={<Chip tone={sensorToneOf[state]}>{states[state]}</Chip>}
+                  end={
+                    <Chip tone={sensorToneOf[state]} icon={state === 'none' ? <SensorIcon /> : undefined}>
+                      {states[state]}
+                    </Chip>
+                  }
                 >
                   {!sensor ? t.noSensor : days === null ? deviceName(sensor, texts) : `${texts.change(days)}.`}
                 </RowLink>

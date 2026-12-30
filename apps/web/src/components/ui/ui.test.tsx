@@ -7,6 +7,7 @@ import type { UseQueryResult } from '@tanstack/react-query';
 import { ApiError, NetworkError } from '../../api/client';
 import { axeViolations } from '../../test/axe';
 import { Button } from './Button';
+import { Chip } from './Chip';
 import { DayPicker } from './DayPicker';
 import { ConfirmDialog } from './Dialog';
 import { ChoiceField, TextField } from './Field';
@@ -102,6 +103,12 @@ test('a day is chosen in its week, in the weeks beside it or in the calendar', a
   await press('Semana seguinte'); // there is no Saturday 2 January: it stops at the last day
   expect(chosen()).toHaveTextContent('quinta-feira, 31 de dezembro');
   expect(await axeViolations(container)).toEqual([]);
+});
+
+test('a state has an icon, but it is the words that say it', () => {
+  const { container } = render(<Chip tone="low">Muito baixo</Chip>);
+  expect(container.querySelector('svg')).toHaveAttribute('aria-hidden', 'true');
+  expect(container).toHaveTextContent(/^Muito baixo$/);
 });
 
 test('a confirmation has a name, a way out and one button that does it', async () => {
