@@ -2,7 +2,7 @@
    a soft mist of the two colours of the brand. The pieces inside the pages are in
    components/ui/ui.css. */
 .portal {
-  --bar: 17rem;
+  --bar: 15rem;
   --tabs: 4.5rem;
   flex: 1;
   display: flex;
