@@ -19,7 +19,7 @@ const en: typeof pt = {
   measured: (when) => `Last reading ${when}`,
   range: (min, max) => `This person’s range: ${min} to ${max} mg/dL`,
   since: (day) => `Followed since ${day}`,
-  next: (when) => `Next appointment: ${when}`,
+  next: (when) => `Next consultation: ${when}`,
 };
 
 /** How the patient is now, and what a clinician has to know to read the numbers below. */

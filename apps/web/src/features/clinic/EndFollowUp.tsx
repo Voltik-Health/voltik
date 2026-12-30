@@ -20,7 +20,7 @@ const pt = {
 const en: typeof pt = {
   end: 'End follow-up',
   ask: (name) => `End the follow-up of ${name}?`,
-  about: 'You will stop seeing this patient’s data, and booked appointments are cancelled. To come back, the patient has to make a new invitation.',
+  about: 'You will stop seeing this patient’s data, and booked consultations are cancelled. To come back, the patient has to make a new invitation.',
   yes: 'Yes, end it',
   done: (name) => `You no longer follow ${name}`,
 };

@@ -24,7 +24,7 @@ const en: typeof pt = {
   since: (day) => `Since ${day}`,
   end: 'End',
   ask: (name) => `End the follow-up with ${name}?`,
-  about: 'They will stop seeing your data, and booked appointments are cancelled. To come back, they need a new invitation.',
+  about: 'They will stop seeing your data, and booked consultations are cancelled. To come back, they need a new invitation.',
   yes: 'Yes, end it',
   done: (name) => `${name} no longer sees your data`,
 };

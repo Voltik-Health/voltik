@@ -35,10 +35,10 @@ async function open(page: string, locale: Locale) {
   return openAs(whoSees(page), addressOf(page));
 }
 
-/** What is on the page in the language of the page: without what is marked as Portuguese, and without the names of people. */
+/** What is on the page in the language of the page: without what is marked as Portuguese, what people wrote and their names. */
 function ownText() {
   const copy = document.body.cloneNode(true) as HTMLElement;
-  copy.querySelectorAll('[lang="pt-PT"], textarea').forEach((el) => el.remove());
+  copy.querySelectorAll('[lang="pt-PT"], textarea, .tele__notes p').forEach((el) => el.remove());
   return copy.textContent.replaceAll('Inês', '');
 }
 

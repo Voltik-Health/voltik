@@ -45,7 +45,7 @@ export const AREAS: Record<AreaId, Area> = {
     name: { pt: 'Profissional de saúde', en: 'Health professional' },
     tabs: [
       { to: '/portal/clinico', label: { pt: 'Pacientes', en: 'Patients' }, icon: <UsersIcon />, pages: '/portal/clinico/pacientes/' },
-      { to: '/portal/clinico/consultas', label: { pt: 'Consultas', en: 'Appointments' }, icon: <CalendarIcon /> },
+      { to: '/portal/clinico/consultas', label: { pt: 'Consultas', en: 'Consultations' }, icon: <CalendarIcon /> },
       { to: '/portal/clinico/mensagens', label: { pt: 'Mensagens', en: 'Messages' }, icon: <MessageIcon /> },
     ],
   },
