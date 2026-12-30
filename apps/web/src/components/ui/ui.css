@@ -6,6 +6,7 @@
   --glass: color-mix(in srgb, var(--v-surface) 72%, transparent);
   --lift: 0 24px 70px -20px rgb(11 37 69 / 0.16);
   --person: var(--v-brand-navy);
+  --bubble: var(--v-surface-muted); /* what the other one wrote, in a conversation */
   color: var(--v-text-primary);
   line-height: 1.5;
 }
@@ -13,12 +14,14 @@
 :root[data-theme='dark'] .portal {
   --lift: 0 24px 70px -20px rgb(0 0 0 / 0.5);
   --person: #24465f;
+  --bubble: var(--v-surface-elevated);
 }
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme='light']) .portal {
     --lift: 0 24px 70px -20px rgb(0 0 0 / 0.5);
     --person: #24465f;
+    --bubble: var(--v-surface-elevated);
   }
 }
 

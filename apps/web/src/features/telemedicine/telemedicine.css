@@ -1084,17 +1084,13 @@ p.tele__banner {
   min-width: 0;
   padding: 14px 20px;
   border-radius: 26px 26px 26px 8px;
-  background: var(--v-surface-muted);
+  background: var(--bubble);
 }
 
 .tele__msg--me .tele__bubble {
   border-radius: 26px 26px 8px;
   background: var(--v-action-primary-bg);
   color: var(--v-action-primary-fg);
-}
-
-:root[data-theme='dark'] .tele__msg:not(.tele__msg--me) .tele__bubble {
-  background: var(--v-surface-elevated);
 }
 
 .tele__msg small,
