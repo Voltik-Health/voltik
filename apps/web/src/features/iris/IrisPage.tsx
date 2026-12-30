@@ -8,7 +8,7 @@ import './irisPage.css';
 export function IrisPage() {
   const { request } = useSession();
   return (
-    <div className="page page--narrow iris-page">
+    <div className="page iris-page">
       <PageHead title="Iris">
         <IrisMark size={48} />
       </PageHead>
