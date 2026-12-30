@@ -349,13 +349,15 @@ module off.
 
 **To put Voltik on a phone**, use the APK of the last run of `main` (Actions → Android →
 the run → Artifacts; the file `app-production-debug.apk` is the real app). Every run signs
-with the same key, so Google and Microsoft need it registered only once, the next version
-installs over the one before, and push notifications work. An APK built on your computer has
-your own key and, without `google-services.json`, no notifications.
+with the same key, already registered at Google and Microsoft for `com.voltikhealth.app` and
+`com.voltikhealth.app.staging`, so the sign-in works and the next version installs over the
+one before. An APK built on your computer has your own key and, without
+`google-services.json`, no notifications.
 
-To register that key, for each app id (it is public: every APK carries it):
+The registered key is this one (it is public: every APK carries it), and the run fails if an
+APK has another. The APKs from before 30 December 2026 do: uninstall them first.
 
 | Where | Asks for | Value |
 |---|---|---|
-| Google Cloud, client of type Android | SHA-1 | `6B:88:8F:D5:58:C2:1F:C6:B3:0A:0A:91:CC:91:F2:66:EB:63:04:DD` |
-| Microsoft Entra, Authentication → Android | Signature hash | `a4iP1VjCH8azCgqRzJHyZutjBN0=` |
+| Google Cloud, client of type Android | SHA-1 | `C3:27:53:E4:28:21:08:D4:9A:CE:F1:D4:24:A7:74:67:20:1D:60:3A` |
+| Microsoft Entra, Authentication → Android | Signature hash | `wydT5CghCNSazvHUJKd0ZyAdYDo=` |
