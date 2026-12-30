@@ -2,6 +2,7 @@ import { QueryClientProvider } from '@tanstack/react-query';
 import { Outlet, ScrollRestoration } from 'react-router';
 
 import { ToastProvider } from '../../components/ui/ToastProvider';
+import { scrollKey } from '../../components/scrollKey';
 import { usePageFocus } from '../../components/usePageFocus';
 import { useCopy } from '../i18n/useLocale';
 import { queryClient } from './queryClient';
@@ -27,7 +28,7 @@ export function PortalRoot() {
           </ToastProvider>
         </QueryClientProvider>
       </RequireSession>
-      <ScrollRestoration />
+      <ScrollRestoration getKey={scrollKey} />
     </div>
   );
 }

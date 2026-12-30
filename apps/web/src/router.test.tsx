@@ -1,7 +1,7 @@
-import { render, screen, within } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createMemoryRouter, RouterProvider } from 'react-router';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { SessionProvider } from './features/session/SessionProvider';
 import { routes } from './router';
@@ -42,5 +42,15 @@ describe('navigation', () => {
     expect(router.state.location.pathname).toBe('/privacidade');
     expect(h1).toHaveFocus();
     expect(h1).toHaveAttribute('tabindex', '-1');
+  });
+
+  it('a page opened by its address goes to its own place, not to where another page of the same tab was left', async () => {
+    // What the router keeps: "default" is the first page, read to the end.
+    window.sessionStorage.setItem('react-router-scroll-positions', JSON.stringify({ default: 2756, '/registar': 700 }));
+    const scrollTo = vi.spyOn(window, 'scrollTo');
+    open('/registar');
+    await waitFor(() => expect(scrollTo).toHaveBeenCalledWith(0, 700));
+    expect(scrollTo).not.toHaveBeenCalledWith(0, 2756);
+    scrollTo.mockRestore();
   });
 });

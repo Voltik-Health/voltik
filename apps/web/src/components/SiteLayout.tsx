@@ -4,6 +4,7 @@ import { Outlet, ScrollRestoration, useLocation } from 'react-router';
 import { useCopy, type Localized } from '../features/i18n/useLocale';
 import { SiteFooter } from './SiteFooter';
 import { SiteHeader } from './SiteHeader';
+import { scrollKey } from './scrollKey';
 import { usePageFocus } from './usePageFocus';
 
 const copy: Localized<{ skip: string }> = {
@@ -33,7 +34,7 @@ export function SiteLayout() {
         <Outlet />
       </main>
       <SiteFooter />
-      <ScrollRestoration />
+      <ScrollRestoration getKey={scrollKey} />
     </>
   );
 }

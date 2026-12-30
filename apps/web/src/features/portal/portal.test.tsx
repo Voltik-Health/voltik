@@ -1,5 +1,5 @@
 import { screen, waitFor, within } from '@testing-library/react';
-import { describe, expect, test } from 'vitest';
+import { describe, expect, test, vi } from 'vitest';
 
 import type { Me, ProfileType } from '../../api/types';
 import { startDemoApi, openAs } from '../../test/portal';
@@ -41,4 +41,13 @@ test('the menu says where the person is', async () => {
   const nav = screen.getByRole('navigation', { name: 'Portal' });
   expect(within(nav).getAllByRole('link').map((a) => a.textContent)).toEqual(['Início', 'Diário', 'Histórico', 'Médico', 'Iris', 'MSManuel SousaPerfil']);
   expect(within(nav).getByRole('link', { name: 'Início' })).toHaveAttribute('aria-current', 'page');
+});
+
+test('a page opened by its address goes to its own place, not to where another page of the same tab was left', async () => {
+  const scrollTo = vi.spyOn(window, 'scrollTo');
+  window.sessionStorage.setItem('react-router-scroll-positions', JSON.stringify({ default: 2756, '/portal/paciente/alertas': 40 }));
+  await openAs('manuel', '/portal/paciente/alertas');
+  await waitFor(() => expect(scrollTo).toHaveBeenCalledWith(0, 40));
+  expect(scrollTo).not.toHaveBeenCalledWith(0, 2756);
+  scrollTo.mockRestore();
 });
