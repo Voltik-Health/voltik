@@ -40,4 +40,4 @@ The web portal (DVT-83) shows patients, caregivers and clinicians what the Andro
 - A token in `localStorage` works in every tab until it ends, and signing out only forgets it. To end it on the server, the API needs a list of refused tokens or shorter sessions.
 - The contract still says "Google Identity Services on the web". The token is the same, so nothing changes in the API; the text should be corrected in the next version.
 - A minute is the longest that a new value takes to show. For less, the API needs to push (server-sent events).
-- *Médico*, *Consultas* and *Mensagens* wait for DVT-89 (video consultations and messages); their components take the `request` of the session as it is.
+- *Médico*, *Consultas* and *Mensagens* are the pages of DVT-89 (video consultations and messages), with the `request` of the session. The demo already answers them, with the rules of its server part. Our API does so once that part is merged; until then these three pages say that they could not be updated.

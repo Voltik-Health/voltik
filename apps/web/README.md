@@ -67,9 +67,9 @@ of every page, changes to another one at any time.
 
 | Person | Who they are | What there is to see |
 |---|---|---|
-| Manuel Sousa | Has type 1 diabetes | Value of now with a 30-minute forecast, meals from the Portuguese food table, insulin, activity, finger-pricks, history, reports in PDF, invitations, devices |
+| Manuel Sousa | Has type 1 diabetes | Value of now with a 30-minute forecast, meals from the Portuguese food table, insulin, activity, finger-pricks, history, reports in PDF, video consultations and messages with his doctor, invitations, devices |
 | Inês Sousa | Cares for three people | Each person gave her a different access: all, alerts and values, or only alerts |
-| Ana Ribeiro | Doctor of six patients | List with search and order, each patient's typical day, clinical notes, reports |
+| Ana Ribeiro | Doctor of six patients | List with search and order, each patient's typical day, clinical notes, reports, the consultations of the day and of the week, messages |
 | Rita Moreira | New account | The first steps, from an empty account |
 
 **The glucose simulator.** In the same panel, *Simulador de glicemia* makes the sensor go down, low,
@@ -89,6 +89,9 @@ your own Google or Microsoft account (this needs internet). Pick *Tenho diabetes
 profile, and in **Perfil → Dispositivos** press **Ligar um sensor simulado**: it fills the last 30
 days and goes on from there. In the demo, what you write stays in this browser and is not sent
 to us.
+
+**From one person to the other.** As Manuel, book a consultation in **Médico**, or send a message to
+his doctor. Then sign in as Ana: it is in **Consultas** and in **Mensagens**.
 
 **Codes.** As Inês, `K7MQ2XRP` adds one more person (**Acompanhar alguém**). As Manuel, `MVALE-7Q4K`
 gives a company plan (**Perfil → Subscrição**). *Repor tudo como no início* puts everything back.
@@ -123,8 +126,9 @@ service in Python and the sensor simulator.
 root of the repository, with random passwords for that computer.
 
 There are no demo people here, only real accounts. Iris does not answer without a Gemini key
-(`GEMINI_API_KEY` in `.env`), and nothing is sent by SMS. The account of a health professional is
-made by hand, as in production ([database/README.md](../../database/README.md#a-health-professionals-account)).
+(`GEMINI_API_KEY` in `.env`), and nothing is sent by SMS. *Médico*, *Consultas* and *Mensagens* say that
+they could not be updated until the server part of DVT-89 is merged. The account of a health professional
+is made by hand, as in production ([database/README.md](../../database/README.md#a-health-professionals-account)).
 
 | What happens | What to do |
 |---|---|
@@ -166,7 +170,7 @@ flowchart LR
 |---|---|
 | `src/api/` | The only place that talks to the API (`client.ts`), and its types, generated from the contract ([api/openapi.yaml](../../api/openapi.yaml)). |
 | `src/components/ui/` | The reusable pieces: `Button`, `TextField` and the other fields, `useForm`, `Dialog`, `Segmented`, `Banner`, `Loaded`, `EmptyState`, … |
-| `src/features/` | One folder for each subject, with its pages, texts, styles and tests: `session`, `auth`, `portal` (frame, routes, data), `home`, `diary`, `glucose` (ring and charts), `history`, `alerts`, `careteam`, `care` (caregiver), `clinic` (health professional), `iris`, `profile`, `devices`, `start`. |
+| `src/features/` | One folder for each subject, with its pages, texts, styles and tests: `session`, `auth`, `portal` (frame, routes, data), `home`, `diary`, `glucose` (ring and charts), `history`, `alerts`, `careteam`, `care` (caregiver), `clinic` (health professional), `telemedicine` (video consultations and messages), `iris`, `profile`, `devices`, `start`. |
 | `src/lib/` | Functions without React: dates in Lisbon time, numbers, and the clinical rules, the same as in the Android app. |
 | `src/pages/`, `src/features/landing/`, `src/features/legal/` | The public site. |
 | `src/demo/` | The demo: an API and a glucose simulator inside the browser ([how it works](src/demo/README.md)). It is not in the normal build. |
@@ -309,7 +313,7 @@ do not match.
 | `/portal/clinico` | `pacientes/:patientId`, `consultas`, `mensagens`, `convite`, `perfil` |
 
 Every page is downloaded only when someone goes there (`src/features/portal/routes.tsx`). *Médico*,
-*Consultas* and *Mensagens* wait for the video consultations and messages of DVT-89.
+*Consultas* and *Mensagens* are the pages of DVT-89 (`src/features/telemedicine`).
 
 ### Team photos
 
