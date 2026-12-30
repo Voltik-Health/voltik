@@ -31,11 +31,12 @@ export function DemoPanel() {
   const patientId = own && db.sensors[own] ? own : manuel.id;
   const situation = db.situation.patientId === patientId ? db.situation.kind : 'normal';
 
-  /** Saves the choice, and has the page ask for everything again. */
+  /** Saves the choice, and has the page ask for everything again. The consultations and the messages do it when the connection comes back. */
   function apply(edit: Parameters<typeof change>[0]) {
     change(edit);
     setDb(readDb());
     void queryClient.invalidateQueries();
+    window.dispatchEvent(new Event('online'));
   }
 
   const simulate = (kind: Situation, manual?: number) => apply((d) => (d.situation = { patientId, kind, since: Date.now(), value: manual }));

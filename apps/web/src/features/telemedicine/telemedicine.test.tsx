@@ -246,6 +246,21 @@ describe('Messages', () => {
     act(() => applyLocale('en'));
     await screen.findByText('You are not following any patient yet');
   });
+
+  it('asks again by itself when the connection comes back', async () => {
+    const { api, request } = fakeApi('professional');
+    api.down = true;
+    const { unmount } = render(<Messages request={request} side="professional" />);
+    await screen.findByRole('alert');
+    api.down = false;
+    act(() => void window.dispatchEvent(new Event('online')));
+    await screen.findByRole('button', { name: /^Manuel Sousa/ });
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    unmount();
+    api.calls = [];
+    window.dispatchEvent(new Event('online'));
+    expect(api.calls).toEqual([]);
+  });
 });
 
 describe('PatientDoctor', () => {

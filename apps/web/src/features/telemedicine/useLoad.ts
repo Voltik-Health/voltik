@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useState } from 'react';
 
 /**
- * Loads now, every `everyMs` while the page is visible, and on `reload`. What
- * was loaded stays on screen when a later load fails. `load` needs useCallback:
- * another function loads again, and never shows what the previous one brought.
+ * Loads now, every `everyMs` while the page is visible, when the connection comes
+ * back, and on `reload`. What was loaded stays on screen when a later load fails.
+ * `load` needs useCallback: another function loads again, and never shows what the
+ * previous one brought.
  */
 export function useLoad<T>(load: () => Promise<T>, everyMs: number) {
   const [state, setState] = useState<{ load: () => Promise<T>; data?: T; failed: boolean }>({ load, failed: false });
@@ -18,9 +19,11 @@ export function useLoad<T>(load: () => Promise<T>, everyMs: number) {
       );
     void run();
     const timer = window.setInterval(() => document.hidden || void run(), everyMs);
+    window.addEventListener('online', run);
     return () => {
       current = false;
       window.clearInterval(timer);
+      window.removeEventListener('online', run);
     };
   }, [load, everyMs, attempt]);
 
