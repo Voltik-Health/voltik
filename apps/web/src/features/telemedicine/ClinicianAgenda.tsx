@@ -3,12 +3,10 @@ import { Fragment, useCallback, useId, useState, type CSSProperties } from 'reac
 import { CalendarIcon, ChevronLeftIcon, ChevronRightIcon, ClockIcon, VideoIcon, WarningIcon } from '../../components/icons';
 import { useCopy, useLocale } from '../i18n/useLocale';
 import { cancelConsultation, listConsultations, updateConsultation, type Consultation, type ConsultationChange, type TelemedicineRequest } from './api';
-import { closeness } from './closeness';
 import { focusOn } from './focus';
 import { addDays, dayOf, dayText, hoursText, minuteOf, mondayOf, rangeText, startOf, timeText } from './lisbon';
 import { smoothly } from './motion';
-import { Ring } from './Ring';
-import { Avatar, CancelButton, Choice, DayFace, Empty, Initials, LoadState, PageHead, StatusChip, StatusMark } from './shared';
+import { Avatar, CancelButton, Choice, DayFace, Empty, LoadState, PageHead, StatusChip, StatusMark } from './shared';
 import './telemedicine.css';
 import { useLoad } from './useLoad';
 
@@ -292,9 +290,7 @@ function Detail({ request, consultation: c, now, focus, draft, onDraft, onTouch,
         <button type="button" className="tele__round tele__back" aria-label={t.back} onClick={onBack}>
           <ChevronLeftIcon />
         </button>
-        <Ring size="sm" live={!!c.join_url} value={c.join_url || !isOpen(c) ? 1 : closeness(c, now)}>
-          <Initials name={c.patient_full_name} />
-        </Ring>
+        <Avatar name={c.patient_full_name} />
         <div>
           <h3 id={`${id}-name`} tabIndex={-1} ref={focus ? focusOn : undefined}>
             {c.patient_full_name}
