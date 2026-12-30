@@ -2,7 +2,7 @@ import { setupServer } from 'msw/node';
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from 'vitest';
 
 import { api, ApiError } from '../api/client';
-import type { AcceptedCareInvite, AlertPage, ClinicalRecord, ClinicalReport, ClinicianPatientList, FollowedPatientList, GlucoseReading, GlucoseReadingPage, Meal, Me, PatientDashboard, Patient, ReportPage } from '../api/types';
+import type { AcceptedCareInvite, AlertPage, ClinicalRecord, ClinicalReport, ClinicianPatientList, FollowedPatientList, GlucoseReading, GlucoseReadingPage, IrisMessage, Meal, Me, PatientDashboard, Patient, ReportPage } from '../api/types';
 import type { Consultation, Conversation, Message } from '../features/telemedicine/api';
 import { addDays, DAY, dayOf, HOUR, MINUTE } from '../lib/dates';
 import { change, readDb, resetDb } from './db';
@@ -195,6 +195,14 @@ test('when Manuel ends the follow-up, he keeps the conversation and Ana loses it
   expect(await failure(patient.send('POST', `/v1/conversations/${id}/messages`, { body: 'Olá' }))).toEqual([409, 'invalid_state']);
   expect(await failure(clinician.get(`/v1/conversations/${id}/messages`))).toEqual([404, 'not_found']);
   expect((await patient.get<List<Consultation>>('/v1/me/teleconsultations')).items.at(-1)).toMatchObject({ status: 'cancelled' });
+});
+
+test('Iris knows when the next consultation is', async () => {
+  vi.setSystemTime('2026-12-30T15:00:00Z');
+  const { send } = await as('manuel');
+  expect(await send<IrisMessage>('POST', '/v1/me/iris/messages', { question: 'Quando é a minha consulta?', language: 'pt' })).toMatchObject({
+    answer: 'A sua próxima consulta é no dia 31 de dezembro, às 10:00, por vídeo.',
+  });
 });
 
 test('the panel can make the server fail', async () => {

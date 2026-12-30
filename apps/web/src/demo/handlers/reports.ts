@@ -6,6 +6,7 @@ import type { Person } from '../people';
 import { idOf } from '../random';
 import { latestOf, readingsOf } from '../simulator';
 import { instantsOf, reportOf, statsOf, summaryOf } from '../stats';
+import { nextVisitOf } from '../visits';
 import { statsFor } from './glucose';
 import { created, endpoint, invalid, mine, nothing, refuse } from './endpoint';
 
@@ -53,13 +54,21 @@ function answerTo(db: Db, p: Person, question: string, en: boolean, now: number)
   const say = (pt: string, english: string) => (en ? english : pt);
   if (/insulina|unidades|dose|units|insulin/i.test(question))
     return say('Não posso sugerir doses de insulina. Siga o plano que combinou com o seu médico.', 'I cannot suggest insulin doses. Follow the plan you agreed with your doctor.');
-  if (/consulta|appointment/i.test(question)) return say('Não tem nenhuma consulta marcada.', 'You have no appointment booked.');
+  // '31 de dezembro, às 10:00'
+  const when = (at: number) => {
+    const day = new Intl.DateTimeFormat(en ? 'en-GB' : 'pt-PT', { timeZone: 'Europe/Lisbon', day: 'numeric', month: 'long' }).format(at);
+    return say(`${day}, às ${timeText(at)}`, `${day}, at ${timeText(at)}`);
+  };
+  if (/consulta|appointment/i.test(question)) {
+    const next = nextVisitOf(db, p, now);
+    if (!next) return say('Não tem nenhuma consulta marcada.', 'You have no consultation booked.');
+    return say(`A sua próxima consulta é no dia ${when(Date.parse(next))}, por vídeo.`, `Your next consultation is on ${when(Date.parse(next))}, by video.`);
+  }
   const week = statsOf(readingsOf(db, p, now - 7 * DAY, now, now), now - 7 * DAY, now, limitsOf(db, p.id), 0, now);
   if (/baix|low/i.test(question)) {
     const low = readingsOf(db, p, now - 7 * DAY, now, now).filter((r) => r.value < limitsOf(db, p.id).target_min_mg_dl).at(-1);
     if (!low) return say('Não teve valores baixos nos últimos 7 dias.', 'You had no low values in the last 7 days.');
-    const [day, hour] = [dayOf(low.at), timeText(low.at)];
-    return say(`O último valor baixo foi ${low.value} mg/dL, no dia ${day}, às ${hour}.`, `Your last low value was ${low.value} mg/dL, on ${day}, at ${hour}.`);
+    return say(`O último valor baixo foi ${low.value} mg/dL, no dia ${when(low.at)}.`, `Your last low value was ${low.value} mg/dL, on ${when(low.at)}.`);
   }
   if (week.time_in_range_percent === null) return say('Ainda não tenho leituras suas para resumir.', 'I have no readings of yours to sum up yet.');
   const [tir, mean] = [Math.round(week.time_in_range_percent), week.mean_glucose_mg_dl];
