@@ -110,8 +110,8 @@ describe('the filter', () => {
 
   it('shows everything at the start', () => {
     expect(find('filtro').hidden).toBe(false);
-    expect(shown()).toHaveLength(12);
-    expect(count()).toBe('12 funções');
+    expect(shown()).toHaveLength(14);
+    expect(count()).toBe('14 funções');
   });
 
   it('shows what is for one person', () => {
