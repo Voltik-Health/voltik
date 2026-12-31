@@ -158,11 +158,11 @@ class RemoteCaregiverRepository(private val api: VoltikApi, private val clock: C
 
     override suspend fun leave(person: FollowedPerson): Result<Unit> = gone { api.stopFollowing(person.linkId).orThrow() }
 
-    /** Messages come with the teleconsultations (DVT-89). */
+    /** The API only has the messages between a patient and a clinician (DVT-89). */
     override suspend fun threads(): Result<List<Thread>> = notYet()
 }
 
-/** Appointments and messages are not in the API yet (DVT-89): those tabs say it. */
+/** Appointments and messages are in the API (DVT-89), but for the professional only the web portal has them: those tabs say it. */
 class RemoteProfessionalRepository(private val api: VoltikApi, private val clock: Clock) : ProfessionalRepository {
     override suspend fun patients(): Result<List<PatientSummary>> = apiCall { api.professionalPatients().items.map { it.toSummary() } }
 

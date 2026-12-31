@@ -277,7 +277,7 @@ fun ReportScreen(id: String, technical: Boolean, patient: String? = null) {
     val about = if (patient == null) null else rememberLoad(patient) {
         if (pro) env.repos.professional.patients().map { l -> l.firstOrNull { it.id == patient }?.name } else env.repos.caregiver.followed().map { l -> l.firstOrNull { it.id == patient }?.fullName }
     }.value
-    // Messages to a patient exist only in the example (DVT-89).
+    // In the app, messages to a patient exist only in the example; the real ones are on the web portal.
     val sends = env.isDemo && pro && patient != null
     val soon = s(R.string.soon_short)
     val notSent = s(R.string.report_not_sent)

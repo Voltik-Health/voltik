@@ -38,6 +38,5 @@ The web portal (DVT-83) shows patients, caregivers and clinicians what the Andro
 - Two languages, texts beside each page: a missing translation does not compile. The files are longer.
 - The demo API is code to keep up to date: a change in the contract stops it from compiling, but a change in a rule of the backend does not. Trying the portal with the real API found two of these on the first day.
 - A token in `localStorage` works in every tab until it ends, and signing out only forgets it. To end it on the server, the API needs a list of refused tokens or shorter sessions.
-- The contract still says "Google Identity Services on the web". The token is the same, so nothing changes in the API; the text should be corrected in the next version.
 - A minute is the longest that a new value takes to show. For less, the API needs to push (server-sent events).
 - *Médico*, *Consultas* and *Mensagens* are the pages of DVT-89 (video consultations and messages), with the `request` of the session. The demo answers them with the same rules as the server ([ADR 0013](0013-telemedicine.md)).

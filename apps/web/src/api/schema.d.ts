@@ -33,7 +33,7 @@ export interface paths {
         /**
          * Sign in with Google
          * @description The client gets an ID token from Google (Credential Manager on Android,
-         *     Google Identity Services on the web) and exchanges it here for a Voltik
+         *     Google's own sign-in page on the web) and exchanges it here for a Voltik
          *     session token.
          *
          *     Rules shared by the four sign-in endpoints:

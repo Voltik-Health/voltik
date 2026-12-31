@@ -299,7 +299,7 @@ fun PatientFileScreen(id: String) {
             Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 NotUpdated(listOfNotNull(who.since, day.since, alerts.since).minOrNull(), now, offline = !env.online)
                 whyFirst(patient, now)?.let { Note(VoltikIcons.Warn, it, risk = patient.isLow(now)) }
-                // Video calls and messages come with the teleconsultations (DVT-89).
+                // For the professional, video calls and messages are on the web portal; here only in the example.
                 if (env.isDemo) ButtonRow {
                     VButton(s(R.string.pro_call), { env.call(patient.name, me) }, small = true, icon = VoltikIcons.Video)
                     VButton(s(R.string.pro_message), { env.writeTo(patient) }, variant = BtnVariant.Soft, small = true, icon = VoltikIcons.Msg)
