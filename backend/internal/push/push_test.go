@@ -210,6 +210,17 @@ func TestPushBodyHidesValuesFromAlertsOnlyCaregivers(t *testing.T) {
 	}
 }
 
+// A caregiver can follow several people: the push says who the alert is about.
+func TestPushSaysWhichPatient(t *testing.T) {
+	j := job("critical", 1, "t")
+	j.UserID, j.PatientID, j.PatientName, j.Access = uuid.New(), uuid.New(), "Manuel Sousa", domain.AccessAlertsOnly
+	sender := &recordingSender{}
+	NewOutbox(newFakeStore(j), sender, slog.New(slog.NewTextHandler(io.Discard, nil))).Drain(context.Background())
+	if len(sender.data) != 1 || sender.data[0]["patient_id"] != j.PatientID.String() || sender.data[0]["alert_id"] != j.AlertID.String() {
+		t.Fatalf("data: %v", sender.data)
+	}
+}
+
 func TestDisabledSender(t *testing.T) {
 	if _, err := (Disabled{}).Send(context.Background(), "t", nil, Delivery{HighPriority: true}); !errors.Is(err, ErrNotConfigured) {
 		t.Fatalf("err = %v", err)
@@ -218,10 +229,13 @@ func TestDisabledSender(t *testing.T) {
 }
 
 // recordingSender keeps how each message was sent.
-type recordingSender struct{ got []Delivery }
+type recordingSender struct {
+	got  []Delivery
+	data []map[string]string
+}
 
-func (r *recordingSender) Send(_ context.Context, _ string, _ map[string]string, d Delivery) (string, error) {
-	r.got = append(r.got, d)
+func (r *recordingSender) Send(_ context.Context, _ string, data map[string]string, d Delivery) (string, error) {
+	r.got, r.data = append(r.got, d), append(r.data, data)
 	return "id", nil
 }
 

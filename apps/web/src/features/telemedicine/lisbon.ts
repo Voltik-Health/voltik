@@ -69,15 +69,3 @@ export function minuteOf(at: string | Date): number {
 /** 'hoje', 'amanhã', 'ontem', 'dentro de 3 dias'. */
 export const fromNowText = (day: string, today: string, locale: Locale) =>
   new Intl.RelativeTimeFormat(locale === 'en' ? 'en-GB' : 'pt-PT', { numeric: 'auto' }).format((Date.parse(day) - Date.parse(today)) / (24 * HOUR), 'day');
-
-/** What is left, in its largest unit: { number: '3', unit: 'dias' }. Days are those of the calendar, as in fromNowText. */
-export function leftText(at: string, now: number, locale: Locale): { number: string; unit: string } {
-  const left = Math.max(0, Date.parse(at) - now);
-  const days = Math.round((Date.parse(dayOf(at)) - Date.parse(dayOf(new Date(now)))) / (24 * HOUR));
-  const [n, unit] = left >= 24 * HOUR ? [days, 'day'] : left >= HOUR ? [Math.floor(left / HOUR), 'hour'] : [Math.ceil(left / 60_000), 'minute'];
-  const parts = new Intl.NumberFormat(locale === 'en' ? 'en-GB' : 'pt-PT', { style: 'unit', unit, unitDisplay: 'long' }).formatToParts(n);
-  return { number: String(n), unit: parts.find((p) => p.type === 'unit')?.value.trim() ?? '' };
-}
-
-/** '08:41', minutes and seconds. */
-export const clockText = (ms: number) => [ms / 60_000, (ms / 1000) % 60].map((n) => String(Math.floor(n)).padStart(2, '0')).join(':');

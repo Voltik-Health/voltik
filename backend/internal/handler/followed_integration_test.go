@@ -101,12 +101,23 @@ func TestCaregiverSeesWhatTheLevelAllows(t *testing.T) {
 		t.Fatal("bruno follows no one")
 	}
 
+	// Both patients have a forecast; Rosa's newest one is a drop.
+	for _, p := range []struct {
+		patient    string
+		value, age int
+	}{{f.manuelID, 300, 1}, {f.rosaID, 90, 10}, {f.rosaID, 44, 1}} {
+		dbtest.Exec(t, `INSERT INTO glucose_predictions (patient_id, horizon_minutes, predicted_mg_dl, ci_low_mg_dl, ci_high_mg_dl,
+			predicted_risk, model_version, based_on_measured_at, created_at)
+			VALUES ($1, 30, $2, $2 - 4, $2 + 8, 'none', 'test', now() - make_interval(mins => $3), now() - make_interval(mins => $3))`,
+			p.patient, p.value, p.age)
+	}
+
 	// The dashboard with alerts_only: the alerts, without values.
 	d := f.ana.must(200, "GET", "/v1/patients/"+f.manuelID+"/dashboard", "")
 	alerts := d["alerts"].([]any)
 	if d["permission_level"] != "alerts_only" || len(alerts) != 1 || field(alerts[0], "message") != "A glicemia está muito alta." ||
 		field(alerts[0], "source_value_mg_dl") != nil || d["limits"] != nil || d["latest_glucose"] != nil || d["glucose_series"] != nil ||
-		d["latest_heart_rate"] != nil || d["meals"] != nil || d["insulin_logs"] != nil || d["activities"] != nil {
+		d["latest_heart_rate"] != nil || d["latest_prediction"] != nil || d["meals"] != nil || d["insulin_logs"] != nil || d["activities"] != nil {
 		t.Fatalf("alerts_only dashboard: %v", d)
 	}
 	if audited(t, "realtime_glucose_view", f.manuelID, f.anaID) != 1 || audited(t, "food_diary_view", f.manuelID, f.anaID) != 0 {
@@ -118,11 +129,17 @@ func TestCaregiverSeesWhatTheLevelAllows(t *testing.T) {
 	if field(d["limits"], "target_min_mg_dl") != 70.0 || field(d["latest_glucose"], "value_mg_dl") != 48.0 ||
 		field(d["glucose_series"], "resolution") != "15m" || len(field(d["glucose_series"], "items").([]any)) != 2 ||
 		len(d["alerts"].([]any)) != 1 || field(d["alerts"].([]any)[0], "source_value_mg_dl") != 48.0 ||
+		field(d["latest_prediction"], "predicted_mg_dl") != 44.0 ||
 		d["meals"] == nil || len(d["meals"].([]any)) != 0 || d["insulin_logs"] == nil || d["activities"] == nil {
 		t.Fatalf("full_access dashboard: %v", d)
 	}
 	if audited(t, "food_diary_view", f.rosaID, f.anaID) != 1 {
 		t.Fatal("full_access records the diary view")
+	}
+	// A forecast is only shown while it is fresh.
+	dbtest.Exec(t, `UPDATE glucose_predictions SET created_at = now() - interval '16 minutes' WHERE patient_id = $1`, f.rosaID)
+	if d = f.ana.must(200, "GET", "/v1/patients/"+f.rosaID+"/dashboard", ""); d["latest_prediction"] != nil || d["latest_glucose"] == nil {
+		t.Fatalf("a forecast that is too old: %v", d)
 	}
 	from := at(f.readingsAt.Add(-15 * 24 * time.Hour))
 	expectCode(t, f.ana, 400, "validation_failed", "GET", "/v1/patients/"+f.rosaID+"/dashboard?from="+from, "")

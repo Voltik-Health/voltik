@@ -578,7 +578,7 @@
 .privacy,
 .faq__item,
 .contact,
-.iris {
+.meet-iris {
   border: 1px solid var(--v-border);
   background: var(--v-surface);
   box-shadow: var(--v-shadow-soft);
@@ -978,7 +978,7 @@
 }
 
 /* ---------- Iris ---------- */
-.iris {
+.meet-iris {
   display: grid;
   gap: var(--v-space-8);
   padding: clamp(1.5rem, 5vw, 3rem);
@@ -990,32 +990,32 @@
 }
 
 @media (min-width: 56rem) {
-  .iris {
+  .meet-iris {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
     align-items: center;
     gap: var(--v-space-12);
   }
 }
 
-.iris__intro {
+.meet-iris__intro {
   display: grid;
   gap: var(--v-space-3);
   justify-items: start;
 }
 
-.iris__avatar {
+.meet-iris__avatar {
   position: relative;
   margin-bottom: var(--v-space-2);
 }
 
-.iris__avatar svg {
+.meet-iris__avatar svg {
   display: block;
   border: 3px solid var(--v-surface);
   border-radius: 50%;
   box-shadow: 0 8px 24px rgb(30 168 133 / 0.28);
 }
 
-.iris__online {
+.meet-iris__online {
   position: absolute;
   right: 4px;
   bottom: 4px;
@@ -1026,21 +1026,21 @@
   background: var(--v-glucose-in-range-dot);
 }
 
-.iris__role {
+.meet-iris__role {
   color: var(--v-interactive);
   font-family: var(--v-font-display);
   font-weight: 700;
 }
 
-.iris__intro > p {
+.meet-iris__intro > p {
   color: var(--v-text-secondary);
 }
 
-.iris__intro > p.iris__role {
+.meet-iris__intro > p.meet-iris__role {
   color: var(--v-interactive);
 }
 
-.iris__note {
+.meet-iris__note {
   padding: 10px 14px;
   border-radius: var(--v-radius-sm);
   background: var(--v-surface-muted);

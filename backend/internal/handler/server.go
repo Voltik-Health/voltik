@@ -12,6 +12,7 @@ import (
 	"github.com/voltik/voltik/backend/internal/api"
 	"github.com/voltik/voltik/backend/internal/auth"
 	"github.com/voltik/voltik/backend/internal/domain"
+	"github.com/voltik/voltik/backend/internal/iris"
 	"github.com/voltik/voltik/backend/internal/service"
 	"github.com/voltik/voltik/backend/internal/telemedicine"
 )
@@ -75,6 +76,9 @@ type Deps struct {
 	// Care team (DVT-87)
 	Care *service.Care
 
+	// The Iris assistant (DVT-84)
+	Iris *iris.Service
+
 	// Messages and teleconsultations (DVT-89)
 	Telemedicine *telemedicine.Service
 }
@@ -102,6 +106,7 @@ type Server struct {
 	twilioAuthToken string
 
 	care *service.Care
+	iris *iris.Service
 
 	telemedicine *telemedicine.Service
 }
@@ -134,6 +139,7 @@ func NewRouter(d Deps) http.Handler {
 		twilioAuthToken: d.TwilioAuthToken,
 
 		care: d.Care,
+		iris: d.Iris,
 
 		telemedicine: d.Telemedicine,
 	}

@@ -18,8 +18,13 @@ data class User(
     val phone: String? = null,
 ) {
     val firstName: String get() = fullName.trim().substringBefore(' ').ifBlank { fullName }
-    /** Onboarding is done once the user has at least one profile. */
-    val needsOnboarding: Boolean get() = profileTypes.isEmpty()
+
+    /** What the app opens as for this account, the person's own values first (UC007). It gives no access: the server checks every request. */
+    val roles: List<Role> get() = listOfNotNull(
+        Role.Patient.takeIf { ProfileType.Patient in profileTypes },
+        Role.Caregiver.takeIf { ProfileType.Caregiver in profileTypes },
+        Role.Professional.takeIf { ProfileType.HealthProfessional in profileTypes },
+    )
 }
 
 enum class Gender(val api: String) {
@@ -57,6 +62,8 @@ data class Patient(
     val gender: Gender? = null,
     val weightKg: Double? = null,
     val heightCm: Int? = null,
+    /** The patient profile's id, which is not the user's: it tells whose alert a push is about. Empty in the example data. */
+    val id: String = "",
 )
 
 /** Filled in during onboarding. */

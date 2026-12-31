@@ -4,7 +4,6 @@ import { CalendarIcon, ChevronLeftIcon, ChevronRightIcon, ClockIcon, VideoIcon, 
 import { useCopy, useLocale } from '../i18n/useLocale';
 import { book, listSlots, TelemedicineError, type Conversation, type TelemedicineRequest } from './api';
 import { addDays, dayOf, dayText, hoursText, minuteOf, mondayOf, shortRangeText, timeText } from './lisbon';
-import { Ring } from './Ring';
 import { Avatar, DayFace, Empty, LoadState, PageHead } from './shared';
 import { useLoad } from './useLoad';
 
@@ -62,7 +61,7 @@ function firstDay(now: Date): string {
 
 type Props = { request: TelemedicineRequest; doctors: Conversation[]; /** The professional chosen before getting here. */ initial?: string; onBack: () => void; onBooked: (at: string) => void };
 
-/** Three choices on the left. On the right, always in sight, the ring closes as the consultation gets its day and time. */
+/** Three choices on the left. On the right, always in sight, the consultation that comes out of them. */
 export function Booking({ request, doctors, initial, onBack, onBooked }: Props) {
   const t = useCopy(copy);
   const id = useId();
@@ -183,11 +182,8 @@ export function Booking({ request, doctors, initial, onBack, onBooked }: Props) 
             })}
           </section>
         </div>
-        <aside className="tele__summary" aria-labelledby={`${id}-summary`}>
-          <h2 id={`${id}-summary`} className="sr-only">
-            {t.summary}
-          </h2>
-          <Ring value={slot ? 1 : 0.66}>{slot ? <strong key={slot}>{timeText(slot, locale)}</strong> : <span>{t.choose}</span>}</Ring>
+        <aside className="tele__sheet tele__summary" aria-labelledby={`${id}-summary`}>
+          <h2 id={`${id}-summary`}>{t.summary}</h2>
           <div className="tele__person">
             <Avatar name={doctor.professional_full_name} />
             <div>
@@ -198,7 +194,7 @@ export function Booking({ request, doctors, initial, onBack, onBooked }: Props) 
           <ul>
             <li>
               <CalendarIcon />
-              {dayText(day, locale)}
+              <span>{dayText(day, locale)}</span>
             </li>
             <li>
               <ClockIcon />

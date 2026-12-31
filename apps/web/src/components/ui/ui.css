@@ -1,0 +1,993 @@
+/* The pieces of the portal, in the language of the Android app and of the pages of
+   DVT-89: large type, round buttons, few boxes, and one raised surface in a view.
+   Only design tokens, so everything follows the light and the dark theme. */
+.portal {
+  --ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --glass: color-mix(in srgb, var(--v-surface) 72%, transparent);
+  --lift: 0 24px 70px -20px rgb(11 37 69 / 0.16);
+  --person: var(--v-brand-navy);
+  --bubble: var(--v-surface-muted); /* what the other one wrote, in a conversation */
+  color: var(--v-text-primary);
+  line-height: 1.5;
+}
+
+:root[data-theme='dark'] .portal {
+  --lift: 0 24px 70px -20px rgb(0 0 0 / 0.5);
+  --person: #24465f;
+  --bubble: var(--v-surface-elevated);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) .portal {
+    --lift: 0 24px 70px -20px rgb(0 0 0 / 0.5);
+    --person: #24465f;
+    --bubble: var(--v-surface-elevated);
+  }
+}
+
+.portal h1 {
+  font-size: 1.75rem;
+  font-weight: 800;
+  line-height: 1.2;
+  letter-spacing: -0.02em;
+}
+
+/* The title gets the focus when the page changes, so that it is read out. It is not something to press. */
+.portal h1:focus {
+  outline: none;
+}
+
+.portal h2 {
+  font-size: 1.375rem;
+  font-weight: 800;
+  line-height: 1.25;
+  letter-spacing: -0.015em;
+}
+
+.portal h3 {
+  font-size: 1.125rem;
+  font-weight: 800;
+  line-height: 1.3;
+  letter-spacing: -0.005em;
+}
+
+.portal svg {
+  flex: 0 0 auto;
+}
+
+/* ---------- Page ---------- */
+/* A page is a column of blocks; each block is a heading with what belongs to it. */
+.page {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: var(--v-space-10);
+}
+
+.page--narrow {
+  max-width: 44rem;
+}
+
+.page-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--v-space-3) var(--v-space-4);
+  min-height: 58px;
+}
+
+.page-head h1 {
+  flex: 1 1 auto;
+}
+
+.page-head__back {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  flex: 1 0 100%;
+  width: fit-content;
+  min-height: var(--v-touch-min);
+  margin: 0 0 calc(-1 * var(--v-space-3)) -6px;
+  font: 700 1rem var(--v-font-display);
+  text-decoration: none;
+}
+
+.page-head__back:hover {
+  text-decoration: underline;
+}
+
+.page > .page-head {
+  margin-bottom: calc(-1 * var(--v-space-4));
+}
+
+.block {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: var(--v-space-4);
+}
+
+.block__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--v-space-2) var(--v-space-4);
+}
+
+/* "Ver o histórico", alone under a chart: room for a finger around the words, which stay in their place. */
+:is(.sheet, .block__head, .iris-tip > div) > a:not([class]) {
+  display: inline-block;
+  margin-block: -9px;
+  padding-block: 9px;
+}
+
+/* "Ver todos": its words start where the list starts. */
+.block > .button--quiet {
+  justify-self: start;
+  margin-left: calc(-1 * var(--v-space-4));
+}
+
+.cols {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--v-space-10) clamp(2rem, 6cqi, 5rem);
+}
+
+@container page (min-width: 56rem) {
+  .cols {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* The one raised surface of a view. */
+.sheet {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--v-space-4);
+  padding: clamp(1.25rem, 3.5cqi, 2rem);
+  border-radius: 32px;
+  background: var(--v-surface);
+  box-shadow: var(--lift);
+}
+
+.muted {
+  color: var(--v-text-muted);
+}
+
+.lede {
+  max-width: 60ch;
+  color: var(--v-text-secondary);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--v-space-2);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .page > * {
+    animation: rise 0.5s var(--ease) backwards;
+  }
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    translate: 0 10px;
+  }
+}
+
+/* ---------- Buttons: those of the site, as pills ---------- */
+.portal .button {
+  min-height: var(--v-touch-min);
+  padding: 0 var(--v-space-6);
+  border-color: transparent;
+  border-radius: var(--v-radius-pill);
+  background: var(--v-action-primary-bg);
+  color: var(--v-action-primary-fg);
+  font-size: 1rem;
+  font-weight: 700;
+  white-space: normal;
+}
+
+.portal .button:hover {
+  background: var(--v-action-primary-hover-bg);
+}
+
+.portal .button--big {
+  min-height: 60px;
+  padding: 0 var(--v-space-8);
+  font-size: 1.125rem;
+}
+
+.portal .button--soft,
+.portal .button--soft:hover {
+  border-color: var(--v-border);
+  background: var(--v-surface);
+  color: var(--v-text-primary);
+}
+
+.portal .button--soft:hover {
+  border-color: var(--v-border-strong);
+}
+
+.portal .button--soft svg {
+  color: var(--v-interactive);
+}
+
+.portal .button--quiet,
+.portal .button--quiet:hover {
+  padding: 0 var(--v-space-4);
+  background: transparent;
+  color: var(--v-interactive);
+}
+
+.portal .button--quiet:hover {
+  background: var(--glass);
+  color: var(--v-interactive-hover);
+}
+
+.portal .button--danger,
+.portal .button--danger:hover {
+  border-color: var(--v-glucose-low-border);
+  background: var(--v-glucose-low-bg);
+  color: var(--v-glucose-low-fg);
+}
+
+.portal .button--danger:hover {
+  border-color: var(--v-glucose-low-dot);
+}
+
+.portal button:disabled {
+  opacity: 0.48;
+  cursor: default;
+}
+
+.portal .icon-button,
+.round {
+  display: inline-grid;
+  place-items: center;
+  flex: 0 0 auto;
+  width: var(--v-touch-min);
+  height: var(--v-touch-min);
+  padding: 0;
+  border: 1px solid var(--v-border);
+  border-radius: 50%;
+  background: var(--v-surface);
+  color: var(--v-text-primary);
+  cursor: pointer;
+}
+
+.round:hover:enabled,
+a.round:hover {
+  border-color: var(--v-border-strong);
+}
+
+.round--bare {
+  border-color: transparent;
+  background: transparent;
+  color: var(--v-text-secondary);
+}
+
+.portal .lang-menu__button {
+  border-radius: var(--v-radius-pill);
+  padding: 0 var(--v-space-4);
+}
+
+.spinner {
+  width: 1.125rem;
+  height: 1.125rem;
+  border: 2.5px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .spinner {
+    animation: spin 0.8s linear infinite;
+  }
+
+  .portal :is(.button, .round, .segmented button) {
+    transition:
+      background-color 0.18s,
+      border-color 0.18s,
+      color 0.18s,
+      scale 0.25s var(--ease);
+  }
+
+  .portal :is(.button, .round):active {
+    scale: 0.97;
+  }
+}
+
+@keyframes spin {
+  to {
+    rotate: 1turn;
+  }
+}
+
+/* ---------- One view of a few ---------- */
+.segmented {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(var(--n), minmax(0, 1fr));
+  width: 100%;
+  padding: 5px;
+  border-radius: var(--v-radius-pill);
+  background: var(--glass);
+  box-shadow: inset 0 0 0 1px var(--v-border);
+}
+
+/* The mark is as wide as one button, and moves as many of its widths as the place of the chosen one. */
+.segmented::before {
+  content: '';
+  position: absolute;
+  inset: 5px auto 5px 5px;
+  width: calc((100% - 10px) / var(--n));
+  border-radius: var(--v-radius-pill);
+  background: var(--v-action-primary-bg);
+  translate: calc(100% * var(--at));
+}
+
+.segmented button {
+  position: relative;
+  min-height: var(--v-touch-min);
+  padding: 0 var(--v-space-2);
+  border: 0;
+  border-radius: var(--v-radius-pill);
+  background: transparent;
+  color: var(--v-text-secondary);
+  font: 700 1rem/1.15 var(--v-font-display);
+  cursor: pointer;
+}
+
+.segmented button:hover {
+  color: var(--v-text-primary);
+}
+
+.segmented button[aria-pressed='true'] {
+  color: var(--v-action-primary-fg);
+}
+
+@container page (min-width: 40rem) {
+  .segmented {
+    width: auto;
+    min-width: 20rem;
+  }
+
+  .segmented button {
+    padding: 0 var(--v-space-4);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .segmented::before {
+    transition: translate 0.45s var(--ease);
+  }
+}
+
+/* ---------- One day ---------- */
+.day-tools {
+  display: flex;
+  align-items: center;
+  gap: var(--v-space-2);
+}
+
+.day-tools .button {
+  padding: 0 var(--v-space-4);
+}
+
+.day-tools input {
+  flex: 1;
+  min-width: 0;
+  min-height: var(--v-touch-min);
+  padding: 0 var(--v-space-4);
+  border: 1px solid var(--v-border);
+  border-radius: var(--v-radius-pill);
+  background: var(--v-surface);
+  color: var(--v-text-primary);
+  font: 700 1rem var(--v-font-display);
+}
+
+/* On a phone they take the whole line. */
+@container page (max-width: 39.99rem) {
+  .day-tools {
+    flex: 1 0 100%;
+  }
+}
+
+/* The week is the last line of the head, as in the consultations of the clinician. */
+.week-days {
+  order: 2;
+  flex: 1 0 100%;
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: clamp(3px, 2cqi - 4px, 12px);
+}
+
+.week-days button {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  min-height: 76px;
+  padding: var(--v-space-2) 0;
+  border: 0;
+  border-radius: 26px;
+  background: var(--v-surface);
+  box-shadow: inset 0 0 0 1px var(--v-border);
+  color: var(--v-text-muted);
+  font: 700 0.9375rem/1.3 var(--v-font-body);
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+
+.week-days button:hover:enabled {
+  box-shadow: inset 0 0 0 1.5px var(--v-border-strong);
+}
+
+.week-days strong {
+  color: var(--v-text-primary);
+  font: 800 1.5rem/1.15 var(--v-font-display);
+}
+
+.week-days button[aria-pressed='true'],
+.week-days button[aria-pressed='true']:hover {
+  background: var(--v-action-primary-bg);
+  box-shadow: 0 10px 24px -8px color-mix(in srgb, var(--v-action-primary-bg) 60%, transparent);
+  color: var(--v-action-primary-fg);
+}
+
+.week-days button[aria-pressed='true'] strong {
+  color: inherit;
+}
+
+/* ---------- Forms ---------- */
+.form {
+  display: grid;
+  gap: var(--v-space-5);
+}
+
+.form__pair {
+  display: grid;
+  gap: var(--v-space-5) var(--v-space-4);
+}
+
+@media (min-width: 34rem) {
+  .form__pair {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* A long form in parts, each with its heading. */
+.form__part {
+  display: grid;
+  gap: var(--v-space-5);
+}
+
+.form__part + .form__part {
+  margin-top: var(--v-space-3);
+  padding-top: var(--v-space-8);
+  border-top: 1px solid var(--v-border);
+}
+
+.field,
+.choice {
+  display: grid;
+  align-content: start;
+  gap: var(--v-space-2);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.field > label,
+.choice > legend {
+  padding: 0;
+  font-weight: 700;
+}
+
+/* Safari puts the question in the grid with the answers: it takes a whole row there. */
+.choice > legend {
+  grid-column: 1 / -1;
+  margin-bottom: var(--v-space-2);
+}
+
+.field__box {
+  display: flex;
+  align-items: center;
+  gap: var(--v-space-2);
+  min-height: var(--v-button-height);
+  padding: 0 var(--v-space-4);
+  border: 1.5px solid var(--v-border-strong);
+  border-radius: var(--v-radius-md);
+  background: var(--v-surface);
+  color: var(--v-text-muted);
+}
+
+/* The ring goes around the whole box, unit included. */
+.field__box:has(:focus-visible) {
+  outline: 3px solid var(--v-focus-ring);
+  outline-offset: 2px;
+}
+
+.field__box :is(input, select, textarea) {
+  flex: 1;
+  width: 100%;
+  min-width: 0;
+  min-height: calc(var(--v-button-height) - 4px);
+  padding: 0;
+  border: 0;
+  outline: 0;
+  /* Not transparent: Safari would then write the example of an empty date as dark as a real one. */
+  background: inherit;
+  color: var(--v-text-primary);
+  font: inherit;
+  font-size: 1.125rem;
+}
+
+.field__box textarea {
+  padding: var(--v-space-3) 0;
+  line-height: 1.5;
+  resize: vertical;
+}
+
+.field__box select {
+  cursor: pointer;
+}
+
+.field__box option {
+  background: var(--v-surface);
+  color: var(--v-text-primary);
+}
+
+.field__box:has([aria-invalid='true']) {
+  border-color: var(--v-glucose-low-dot);
+}
+
+.field__error {
+  color: var(--v-glucose-low-fg);
+  font-weight: 700;
+}
+
+.field__hint {
+  color: var(--v-text-muted);
+  font-size: 1rem;
+}
+
+.choice__option {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--v-space-3);
+  min-height: var(--v-button-height);
+  padding: var(--v-space-3) var(--v-space-4);
+  border: 1.5px solid var(--v-border);
+  border-radius: var(--v-radius-md);
+  background: var(--v-surface);
+  cursor: pointer;
+}
+
+.choice__option:hover {
+  border-color: var(--v-border-strong);
+}
+
+.choice__option:has(:checked) {
+  border-color: var(--v-interactive);
+  box-shadow: inset 0 0 0 1px var(--v-interactive);
+}
+
+.choice__option:has(:focus-visible) {
+  outline: 3px solid var(--v-focus-ring);
+  outline-offset: 2px;
+}
+
+.choice__option input,
+.check input {
+  flex: 0 0 auto;
+  width: 1.375rem;
+  height: 1.375rem;
+  margin: 0;
+  accent-color: var(--v-interactive);
+}
+
+.choice__option input:focus-visible {
+  outline: 0;
+}
+
+.choice__option svg {
+  color: var(--v-interactive);
+}
+
+.choice__option small {
+  display: block;
+  color: var(--v-text-muted);
+  font-size: 1rem;
+  line-height: 1.4;
+}
+
+.choice--inline {
+  grid-template-columns: repeat(auto-fit, minmax(8.5rem, 1fr));
+}
+
+/* Little room at the sides: the longest answer, "Gestacional", has to fit in half of a small phone. */
+.choice--inline > .choice__option {
+  gap: var(--v-space-2);
+  padding-inline: 10px;
+}
+
+.choice--inline > :is(.field__error, .field__hint) {
+  grid-column: 1 / -1;
+}
+
+.check {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+  gap: var(--v-space-1) var(--v-space-3);
+}
+
+.check input {
+  margin-top: 0.125rem;
+}
+
+.check > p {
+  grid-column: 2;
+}
+
+/* ---------- Lists ---------- */
+.rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.rows > li {
+  border-top: 1px solid var(--v-border);
+}
+
+.rows > li:first-child {
+  border-top: 0;
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--v-space-2) var(--v-space-4);
+  min-height: 64px;
+  padding: var(--v-space-3) 0;
+  color: inherit;
+  text-decoration: none;
+}
+
+.row__text {
+  display: grid;
+  flex: 1 1 10rem;
+  min-width: 0;
+  line-height: 1.4;
+}
+
+.row__text strong {
+  font: 800 1.125rem/1.3 var(--v-font-display);
+  overflow-wrap: anywhere;
+}
+
+.row__text > span,
+.row__text > small {
+  color: var(--v-text-muted);
+  font-size: 1rem;
+}
+
+.row > svg {
+  color: var(--v-interactive);
+}
+
+.row--link {
+  flex-wrap: nowrap;
+  color: inherit;
+}
+
+.row--link:hover {
+  color: inherit;
+}
+
+.row--link:hover strong {
+  text-decoration: underline;
+  text-underline-offset: 0.18em;
+}
+
+.row > .row__go {
+  color: var(--v-text-muted);
+}
+
+/* The icon of a line, in a soft circle. */
+.badge {
+  display: grid;
+  place-items: center;
+  flex: 0 0 auto;
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, rgb(79 207 176 / 0.22), rgb(125 185 236 / 0.26));
+  color: var(--v-interactive);
+}
+
+.avatar {
+  display: grid;
+  place-items: center;
+  flex: 0 0 auto;
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  background: var(--person);
+  color: #ffffff;
+  font: 800 1.1875rem/1 var(--v-font-display);
+}
+
+.avatar--small {
+  width: 44px;
+  height: 44px;
+  font-size: 0.9375rem;
+}
+
+/* Short facts in a line, each with its icon. */
+.facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px var(--v-space-6);
+  margin: 0;
+  padding: 0;
+  color: var(--v-text-secondary);
+  font-size: 1.125rem;
+  list-style: none;
+}
+
+.facts > li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.facts svg {
+  width: 20px;
+  height: 20px;
+  color: var(--v-interactive);
+}
+
+.figures {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
+  gap: var(--v-space-6) var(--v-space-4);
+  margin: 0;
+}
+
+.figures dt {
+  color: var(--v-text-secondary);
+}
+
+.figures dd {
+  margin: 0;
+  color: var(--v-text-muted);
+}
+
+.figures dd strong {
+  color: var(--v-text-primary);
+  font: 800 2rem/1.2 var(--v-font-display);
+  letter-spacing: -0.02em;
+}
+
+.figures dd small {
+  display: block;
+  font-size: 1rem;
+}
+
+/* The same arrow, going up. */
+.flip {
+  scale: 1 -1;
+}
+
+/* ---------- States ---------- */
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  width: fit-content;
+  padding: 5px 12px;
+  border-radius: var(--v-radius-pill);
+  font-size: 0.9375rem;
+  font-weight: 700;
+  line-height: 1.35;
+}
+
+.chip svg {
+  width: 18px;
+  height: 18px;
+}
+
+.chip--ok,
+.banner--ok {
+  background: var(--v-glucose-in-range-bg);
+  color: var(--v-glucose-in-range-fg);
+}
+
+.chip--high,
+.banner--high {
+  background: var(--v-glucose-high-bg);
+  color: var(--v-glucose-high-fg);
+}
+
+.chip--low,
+.banner--low {
+  background: var(--v-glucose-low-bg);
+  color: var(--v-glucose-low-fg);
+}
+
+.chip--stale,
+.banner--stale {
+  background: var(--v-glucose-stale-bg);
+  color: var(--v-glucose-stale-fg);
+}
+
+.chip--info,
+.banner--info {
+  background: var(--v-feedback-info-bg);
+  color: var(--v-feedback-info-fg);
+}
+
+.banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--v-space-3) var(--v-space-6);
+  padding: var(--v-space-5) var(--v-space-6);
+  border-radius: 28px;
+}
+
+.banner > div:first-child {
+  display: grid;
+  flex: 1 1 18rem;
+  gap: var(--v-space-1);
+}
+
+.banner h2 {
+  color: inherit;
+}
+
+.banner p {
+  color: var(--v-text-primary);
+}
+
+.empty {
+  display: grid;
+  justify-items: center;
+  gap: var(--v-space-2);
+  padding: var(--v-space-8) var(--v-space-3);
+  color: var(--v-text-secondary);
+  text-align: center;
+}
+
+.empty > p {
+  max-width: 36ch;
+}
+
+.empty__icon {
+  display: grid;
+  place-items: center;
+  width: 72px;
+  height: 72px;
+  margin-bottom: var(--v-space-2);
+  border-radius: 50%;
+  background: linear-gradient(135deg, rgb(79 207 176 / 0.22), rgb(125 185 236 / 0.26));
+  color: var(--v-interactive);
+}
+
+.empty__title {
+  color: var(--v-text-primary);
+  font: 800 1.375rem/1.25 var(--v-font-display);
+  letter-spacing: -0.015em;
+}
+
+.empty > :is(.button, .actions) {
+  margin-top: var(--v-space-3);
+}
+
+.skeleton {
+  min-height: 7rem;
+  border-radius: 32px;
+  background: linear-gradient(100deg, transparent 30%, var(--glass) 50%, transparent 70%) 0 0 / 300% 100%;
+}
+
+.skeleton--tall {
+  min-height: 24rem;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .skeleton {
+    animation: shimmer 1.6s linear infinite;
+  }
+}
+
+@keyframes shimmer {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: 0 0;
+  }
+}
+
+/* ---------- Over the page ---------- */
+.dialog {
+  width: min(34rem, 100vw - 2 * var(--v-space-4));
+  max-width: none;
+  max-height: calc(100dvh - 2 * var(--v-space-4));
+  margin: auto;
+  padding: 0;
+  overflow: auto;
+  border: 0;
+  border-radius: 32px;
+  background: var(--v-surface-elevated);
+  color: var(--v-text-primary);
+  box-shadow: 0 24px 70px -20px rgb(11 37 69 / 0.4);
+}
+
+.dialog::backdrop {
+  background: var(--v-scrim);
+}
+
+.dialog__in {
+  display: grid;
+  gap: var(--v-space-5);
+  padding: var(--v-space-6);
+}
+
+.dialog__in > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--v-space-3);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .dialog[open] {
+    animation: rise 0.35s var(--ease);
+  }
+}
+
+.toasts {
+  position: fixed;
+  inset: auto 0 calc(var(--v-space-6) + env(safe-area-inset-bottom));
+  z-index: 40;
+  display: grid;
+  justify-items: center;
+  padding: 0 var(--v-gutter);
+  pointer-events: none;
+}
+
+.toast {
+  display: flex;
+  align-items: center;
+  gap: var(--v-space-2);
+  padding: var(--v-space-3) var(--v-space-6) var(--v-space-3) var(--v-space-5);
+  border-radius: var(--v-radius-pill);
+  background: var(--v-feedback-offline-bg);
+  color: var(--v-feedback-offline-fg);
+  font-weight: 700;
+  box-shadow: var(--v-shadow-card);
+}
+
+@media (max-width: 63.99rem) {
+  .toasts {
+    bottom: calc(var(--tabs) + var(--v-space-3) + env(safe-area-inset-bottom));
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .toast {
+    animation: rise 0.35s var(--ease);
+  }
+}

@@ -125,13 +125,13 @@ fun birthOf(draft: String): LocalDate? {
     return runCatching { LocalDate.of(y, m, d) }.getOrNull()
 }
 
-private sealed interface Phone {
+internal sealed interface Phone {
     data class Ok(val e164: String) : Phone
     data class Wrong(val why: FieldProblem) : Phone
 }
 
 /** "912 345 678", "00351 912345678" and "+34 612 345 678" become E.164. Without a country code it is Portuguese. */
-private fun parsePhone(typed: String): Phone {
+internal fun parsePhone(typed: String): Phone {
     if (typed.any { !it.isDigit() && it !in " +-./()\u00A0" } || typed.lastIndexOf('+') > 0) return Phone.Wrong(FieldProblem.PhoneUnknown)
     val digits = typed.filter { it in '0'..'9' }
     val international = when {

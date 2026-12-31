@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -98,11 +99,14 @@ import java.time.Instant
 import java.time.LocalDate
 import kotlinx.coroutines.delay
 
-/** The people to call first: the API's list in the example data, the phone's own list otherwise. */
+/**
+ * The people to call first. With the API it is the copy kept on the phone, so that calling
+ * someone in a low never waits for the network; "Contactos de emergência" keeps it up to date.
+ */
 @Composable
 fun rememberContacts(): List<EmergencyContact> {
     val env = LocalEnv.current
-    if (!env.isDemo) return env.prefs.contacts.map { EmergencyContact(it.name, it.relation, it.phone) }
+    if (!env.isDemo) return env.prefs.contacts.map { it.toContact() }
     if (env.role != UserRole.Patient) return emptyList()
     return rememberLoad(env.requests.version) { env.repos.circle.emergencyContacts() }.value.orEmpty()
 }
@@ -128,9 +132,10 @@ fun AlertSheet(
     onTreated: () -> Unit = onConfirm,
     onFingerstick: () -> Unit = onLogCarbs,
     onPlan: () -> Unit = onDetails,
+    aboutYou: Boolean = false,
 ) {
     if (alert.type == "critical_low") {
-        LowAlert(alert, plan, contact, onTreated, onFingerstick, onDismiss)
+        LowAlert(alert, plan, contact, onTreated, onFingerstick, onDismiss, aboutYou)
         return
     }
     val c = VoltikTheme.colors
@@ -145,6 +150,7 @@ fun AlertSheet(
             ) { Icon(VoltikIcons.Warn, null, Modifier.size(30.dp), tint = if (critical) c.low.fg else c.high.fg) }
             Column(Modifier.weight(1f)) {
                 Display(inUnits(alert.title), 23, Modifier.semantics { heading() })
+                if (aboutYou) Body(s(R.string.alert_about_you), bold = true)
                 Muted(s(R.string.alert_raised_at, timeOf(alert.triggeredAt)))
             }
         }
@@ -170,7 +176,7 @@ fun AlertSheet(
  * on screen. "Já tratei" acknowledges the alert and counts 15 minutes; it logs nothing.
  */
 @Composable
-private fun LowAlert(alert: Alert, plan: List<String>, contact: EmergencyContact?, onTreated: () -> Unit, onFingerstick: () -> Unit, onDismiss: () -> Unit) {
+private fun LowAlert(alert: Alert, plan: List<String>, contact: EmergencyContact?, onTreated: () -> Unit, onFingerstick: () -> Unit, onDismiss: () -> Unit, aboutYou: Boolean) {
     val c = VoltikTheme.colors
     val context = LocalContext.current
     val value = remember(alert.message) { Regex("""\d{2,3}""").find(alert.message)?.value }
@@ -192,6 +198,7 @@ private fun LowAlert(alert: Alert, plan: List<String>, contact: EmergencyContact
                     IconCircle(VoltikIcons.Close, s(R.string.action_close), onDismiss)
                 }
                 if (alert.id == DEMO_LOW) com.voltikhealth.app.ui.kit.Tag(s(R.string.alert_example))
+                if (aboutYou) Body(s(R.string.alert_about_you), size = 19, color = c.low.fg, bold = true)
                 if (value != null) {
                     Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         Display(glucoseNumber(value.toInt()), 76, color = c.low.fg)
@@ -321,6 +328,11 @@ private fun AlertIcon(level: AlertLevel, title: String) {
     }
 }
 
+/** One alert, with its day and hour under the title and [tag] below the text. */
+@Composable
+fun AlertRow(a: AlertItem, onClick: (() -> Unit)? = null, tag: (@Composable RowScope.() -> Unit)? = null) =
+    Li(inUnits(a.title), listOf(alertWhen(a, LocalEnv.current.today), inUnits(a.detail)).filter { it.isNotEmpty() }.joinToString("\n"), lead = { AlertIcon(a.level, a.title) }, onClick = onClick, below = true, trail = tag)
+
 /** Alerts grouped by day, with the hour first. */
 @Composable
 fun AlertDays(items: List<AlertItem>) {
@@ -341,11 +353,8 @@ fun AlertDays(items: List<AlertItem>) {
 
 /** The alerts of one person in one list, each with its day. */
 @Composable
-fun AlertRows(items: List<AlertItem>) {
-    val env = LocalEnv.current
-    VList(empty = { com.voltikhealth.app.ui.kit.ListEmpty(s(R.string.alerts_empty)) }) {
-        items.sortedByDescending { it.at }.forEach { a -> row { Li(inUnits(a.title), listOf(alertWhen(a, env.today), inUnits(a.detail)).filter { it.isNotEmpty() }.joinToString("\n"), lead = { AlertIcon(a.level, a.title) }) } }
-    }
+fun AlertRows(items: List<AlertItem>, empty: String = s(R.string.alerts_empty)) {
+    VList(empty = { ListEmpty(empty) }) { items.sortedByDescending { it.at }.forEach { a -> row { AlertRow(a) } } }
 }
 
 /** "Hoje", "Ontem", "Amanhã", "Segunda, 14 de dezembro". */

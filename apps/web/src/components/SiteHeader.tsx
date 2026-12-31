@@ -23,6 +23,7 @@ type Audience = Item & { text: string };
 // Same links on every page: "/#..." scrolls on the landing page and
 // brings the visitor back to it from any other page.
 const pt = {
+  announceLabel: 'Aviso',
   announceStrong: 'A Voltik é um projeto em desenvolvimento:',
   announceRest: 'ainda não deve ser usada para decisões clínicas.',
   home: 'Voltik, página inicial',
@@ -48,6 +49,7 @@ const pt = {
 };
 
 const en: typeof pt = {
+  announceLabel: 'Notice',
   announceStrong: 'Voltik is a project in development:',
   announceRest: 'it must not be used for clinical decisions yet.',
   home: 'Voltik, home page',
@@ -148,12 +150,12 @@ export function SiteHeader() {
 
   return (
     <>
-      <div className="announce" role="note">
+      <aside className="announce" aria-label={t.announceLabel}>
         <span className="announce__dot" aria-hidden />
         <p>
           <strong>{t.announceStrong}</strong> {t.announceRest}
         </p>
-      </div>
+      </aside>
 
       <header className="site-header" ref={headerRef}>
         <div className="site-header__bar">

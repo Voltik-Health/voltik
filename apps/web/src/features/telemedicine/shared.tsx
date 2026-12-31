@@ -32,11 +32,12 @@ const en: typeof pt = {
 };
 const copy = { pt, en };
 
-/** The title of a page, with what changes the view on the right. */
+/** The title of a page, which is also the one of the browser's tab, with what changes the view on the right. */
 export function PageHead({ title, onBack, focus, children }: { title: string; onBack?: () => void; focus?: boolean; children?: ReactNode }) {
   const t = useCopy(copy);
   return (
     <header className="tele__head">
+      <title>{`${title} | Voltik`}</title>
       {onBack && (
         <button type="button" className="tele__round" aria-label={t.back} onClick={onBack}>
           <ChevronLeftIcon />
@@ -70,19 +71,20 @@ export function LoadState({ load, tall }: { load: { data?: unknown; failed: bool
   ) : null;
 }
 
-/** A calm "nothing here yet" (docs/design/components.md §6). */
-export function Empty({ icon, title, children }: { icon: ReactNode; title: string; children?: ReactNode }) {
+/** A calm "nothing here yet" (docs/design/components.md §6), with what can be done about it. */
+export function Empty({ icon, title, action, children }: { icon: ReactNode; title: string; action?: ReactNode; children?: ReactNode }) {
   return (
     <div className="tele__empty">
       <span className="tele__empty-icon">{icon}</span>
       <p className="tele__empty-title">{title}</p>
       {children && <p>{children}</p>}
+      {action}
     </div>
   );
 }
 
 /** The initials of the first and last names. */
-export function Initials({ name }: { name: string }) {
+function Initials({ name }: { name: string }) {
   const words = name.trim().split(/\s+/);
   return [words[0], words.length > 1 ? words.at(-1) : ''].map((w) => w?.charAt(0) ?? '').join('').toUpperCase();
 }

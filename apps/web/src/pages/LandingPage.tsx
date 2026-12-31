@@ -311,16 +311,16 @@ export function LandingPage() {
 
       {/* ---------- Iris ---------- */}
       <section id="iris" className="section" aria-labelledby="iris-title">
-        <div className="iris">
-          <div className="iris__intro">
-            <div className="iris__avatar">
+        <div className="meet-iris">
+          <div className="meet-iris__intro">
+            <div className="meet-iris__avatar">
               <IrisMark size={84} />
-              <span className="iris__online" aria-hidden />
+              <span className="meet-iris__online" aria-hidden />
             </div>
             <h2 id="iris-title">{t.iris.title}</h2>
-            <p className="iris__role">{t.iris.role}</p>
+            <p className="meet-iris__role">{t.iris.role}</p>
             <p>{t.iris.text}</p>
-            <p className="iris__note">{t.iris.note}</p>
+            <p className="meet-iris__note">{t.iris.note}</p>
           </div>
 
           <div className="chat" aria-label={t.iris.chatLabel} role="group">

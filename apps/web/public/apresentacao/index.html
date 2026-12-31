@@ -1,0 +1,424 @@
+<!doctype html>
+<!-- The presentation page of the portal. HTML, CSS and JavaScript only: no React and
+     no library. Everything it uses is in this folder (README.md, "Presentation page"). -->
+<html lang="pt-PT">
+  <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Apresentação do portal web | Voltik</title>
+    <meta
+      name="description"
+      content="O portal web da Voltik em vídeo: a glicemia de agora, a previsão da próxima meia hora e o diário do dia, para o paciente, para quem cuida e para quem trata.">
+    <meta name="color-scheme" content="light dark">
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+    <link rel="stylesheet" href="/apresentacao/page.css">
+    <script>
+      // The theme chosen on the site, before the first paint.
+      try {
+        var theme = localStorage.getItem('voltik-theme');
+        if (theme === 'light' || theme === 'dark') document.documentElement.dataset.theme = theme;
+      } catch (e) {}
+    </script>
+    <script type="module" src="/apresentacao/page.js"></script>
+  </head>
+  <body>
+    <a class="skip" href="#conteudo">Saltar para o conteúdo</a>
+
+    <aside class="notice" aria-label="Aviso">
+      <strong>A Voltik é um projeto em desenvolvimento:</strong> ainda não deve ser usada para decisões clínicas.
+    </aside>
+
+    <header class="top">
+      <div class="top__bar wrap">
+        <a class="brand" href="/">
+          <img src="/favicon.svg" alt="" width="34" height="34">
+          Voltik
+        </a>
+        <nav class="top__nav" aria-label="Nesta página">
+          <ul>
+            <li><a href="#video">Vídeo</a></li>
+            <li><a href="#funcoes">Funções</a></li>
+            <li><a href="#acesso">Acessos</a></li>
+            <li><a href="#valores">Valores</a></li>
+            <li><a href="#projeto">Projeto</a></li>
+          </ul>
+        </nav>
+        <!-- Only works with JavaScript, so page.js is what shows it. -->
+        <button id="tema" class="icon-button" type="button" hidden>
+          <svg class="icon moon" aria-hidden="true"><use href="/apresentacao/icons.svg#moon"></use></svg>
+          <svg class="icon sun" aria-hidden="true"><use href="/apresentacao/icons.svg#sun"></use></svg>
+        </button>
+        <a class="button button--small" href="/entrar">Entrar</a>
+      </div>
+    </header>
+
+    <main id="conteudo" tabindex="-1">
+      <section class="hero wrap" aria-labelledby="titulo">
+        <div class="hero__text">
+          <h1 id="titulo">A mesma glicemia, para quem a vive, quem cuida e quem trata.</h1>
+          <p class="lede">
+            O portal web da Voltik junta as leituras do sensor, a previsão dos próximos 30 minutos e o diário do dia. O
+            paciente vê tudo. A família e os profissionais de saúde entram por convite.
+          </p>
+          <p class="actions">
+            <a class="button" href="#video">Ver o vídeo</a>
+            <a class="button button--soft" href="/entrar">Abrir o portal</a>
+          </p>
+        </div>
+
+        <figure class="views">
+          <div class="ring" data-state="in-range">
+            <svg viewBox="0 0 200 200" aria-hidden="true">
+              <linearGradient id="brand" x1="0" y1="1" x2="1" y2="0">
+                <stop class="ring__aqua" offset="0" />
+                <stop class="ring__sky" offset="1" />
+              </linearGradient>
+              <circle class="ring__track" cx="100" cy="100" r="90" />
+              <circle class="ring__arc" cx="100" cy="100" r="90" />
+            </svg>
+            <p><span>mg/dL</span> <strong>112</strong> <span>estável</span></p>
+          </div>
+          <ul>
+            <li><b>O Manuel, paciente, vê</b> o valor de agora e cerca de 108 daqui a meia hora.</li>
+            <li><b>A Inês, filha, vê</b> que o Manuel está no intervalo.</li>
+            <li><b>A Ana, endocrinologista, vê</b> 81% do tempo no intervalo em 14 dias.</li>
+          </ul>
+          <figcaption>As pessoas e os valores desta página são fictícios.</figcaption>
+        </figure>
+      </section>
+
+      <section id="video" class="section wrap" aria-labelledby="video-titulo">
+        <h2 id="video-titulo">O portal em vídeo</h2>
+        <p class="lede">O mesmo dia, visto pelo Manuel, pela Inês e pela Ana.</p>
+        <figure class="film">
+          <video controls playsinline preload="metadata" width="1920" height="1080" poster="/apresentacao/portal.jpg" aria-labelledby="video-titulo">
+            <source src="/apresentacao/portal.mp4" type="video/mp4">
+            <track kind="captions" srclang="pt-PT" label="Português" src="/apresentacao/portal.pt.vtt" default>
+            <track kind="captions" srclang="en" label="English" src="/apresentacao/portal.en.vtt">
+            <p>O seu browser não mostra vídeo. <a href="/apresentacao/portal.mp4">Descarregar o vídeo</a></p>
+          </video>
+          <figcaption>O vídeo não tem som. As legendas estão em português e em inglês, e a transcrição diz o mesmo.</figcaption>
+        </figure>
+        <details class="transcript">
+          <summary>Ler a transcrição</summary>
+          <ol id="transcricao">
+            <li>
+              <button type="button" data-time="2.1">0:02</button>
+              <p>Entra-se com a conta Google ou Microsoft. Aqui, as pessoas e os valores são fictícios.</p>
+            </li>
+            <li>
+              <button type="button" data-time="8.1">0:08</button>
+              <p>O Manuel está com 80 mg/dL, no intervalo. A previsão avisa que pode baixar.</p>
+            </li>
+            <li>
+              <button type="button" data-time="13.6">0:13</button>
+              <p>O gráfico mostra as últimas horas e uma estimativa da próxima meia hora.</p>
+            </li>
+            <li>
+              <button type="button" data-time="20.2">0:20</button>
+              <p>Regista uma maçã: procura o alimento, escolhe a quantidade e os hidratos ficam somados.</p>
+            </li>
+            <li>
+              <button type="button" data-time="29.1">0:29</button>
+              <p>Fica tudo no diário: refeições, insulina, atividade e picadas no dedo.</p>
+            </li>
+            <li>
+              <button type="button" data-time="34.4">0:34</button>
+              <p>No histórico, vê quanto tempo esteve no intervalo e cria relatórios para a consulta.</p>
+            </li>
+            <li>
+              <button type="button" data-time="45.8">0:45</button>
+              <p>A Inês cuida de três pessoas. Quem precisa de atenção aparece primeiro.</p>
+            </li>
+            <li>
+              <button type="button" data-time="50.5">0:50</button>
+              <p>Do pai, vê tudo. Do vizinho, só recebe os alertas. Foi cada um deles que decidiu.</p>
+            </li>
+            <li>
+              <button type="button" data-time="63.3">1:03</button>
+              <p>A Ana acompanha seis pacientes. A lista diz quem ver primeiro, e porquê.</p>
+            </li>
+            <li>
+              <button type="button" data-time="68.4">1:08</button>
+              <p>Na ficha estão o dia, o período e as notas clínicas, que o Manuel também lê.</p>
+            </li>
+            <li>
+              <button type="button" data-time="77.7">1:17</button>
+              <p>Tudo funciona no tema escuro, em inglês, no telemóvel e só com o teclado.</p>
+            </li>
+          </ol>
+        </details>
+      </section>
+
+      <section id="funcoes" class="section wrap" aria-labelledby="funcoes-titulo">
+        <h2 id="funcoes-titulo">O que cada pessoa pode fazer</h2>
+        <p class="lede">Escolha uma pessoa, ou escreva uma palavra, e a lista muda logo.</p>
+
+        <!-- Without JavaScript the whole list is there, and the filter stays out of the way. -->
+        <form id="filtro" class="filter" role="search" hidden>
+          <fieldset>
+            <legend>Mostrar o que é para</legend>
+            <label><input type="radio" name="who" value="all" checked> Todos</label>
+            <label><input type="radio" name="who" value="patient"> Paciente</label>
+            <label><input type="radio" name="who" value="caregiver"> Cuidador</label>
+            <label><input type="radio" name="who" value="clinician"> Profissional</label>
+          </fieldset>
+          <p class="field">
+            <label for="palavra">Procurar</label>
+            <input id="palavra" name="word" type="search" autocomplete="off">
+          </p>
+          <output for="palavra"></output>
+        </form>
+
+        <ul id="lista" class="features">
+          <li data-who="patient caregiver clinician">
+            <svg class="icon" aria-hidden="true"><use href="/apresentacao/icons.svg#drop"></use></svg>
+            <h3>Glicemia de agora</h3>
+            <p>O último valor do sensor, para onde vai e há quanto tempo foi medido.</p>
+          </li>
+          <li data-who="patient caregiver">
+            <svg class="icon" aria-hidden="true"><use href="/apresentacao/icons.svg#forecast"></use></svg>
+            <h3>Previsão a 30 minutos</h3>
+            <p>Uma estimativa do valor da próxima meia hora, para agir a tempo. É experimental.</p>
+          </li>
+          <li data-who="patient caregiver clinician">
+            <svg class="icon" aria-hidden="true"><use href="/apresentacao/icons.svg#bell"></use></svg>
+            <h3>Alertas</h3>
+            <p>Os momentos que pediram atenção, com a hora e quem os confirmou.</p>
+          </li>
+          <li data-who="patient caregiver clinician">
+            <svg class="icon" aria-hidden="true"><use href="/apresentacao/icons.svg#diary"></use></svg>
+            <h3>Diário</h3>
+            <p>Refeições com os hidratos já somados, insulina, atividade e picadas no dedo.</p>
+          </li>
+          <li data-who="patient clinician">
+            <svg class="icon" aria-hidden="true"><use href="/apresentacao/icons.svg#history"></use></svg>
+            <h3>Histórico</h3>
+            <p>O tempo no intervalo, a média e o dia típico de 7, 14 ou 30 dias.</p>
+          </li>
+          <li data-who="patient caregiver clinician">
+            <svg class="icon" aria-hidden="true"><use href="/apresentacao/icons.svg#report"></use></svg>
+            <h3>Relatório em PDF</h3>
+            <p>Um período inteiro em duas páginas, pronto para levar à consulta.</p>
+          </li>
+          <li data-who="patient clinician">
+            <svg class="icon" aria-hidden="true"><use href="/apresentacao/icons.svg#video"></use></svg>
+            <h3>Consultas por vídeo</h3>
+            <p>O paciente marca a hora que lhe dá jeito, e os dois entram na chamada a partir do portal.</p>
+          </li>
+          <li data-who="patient clinician">
+            <svg class="icon" aria-hidden="true"><use href="/apresentacao/icons.svg#message"></use></svg>
+            <h3>Mensagens</h3>
+            <p>Uma conversa com cada médico, a que o paciente pode juntar um relatório.</p>
+          </li>
+          <li data-who="patient">
+            <svg class="icon" aria-hidden="true"><use href="/apresentacao/icons.svg#access"></use></svg>
+            <h3>Convites e acessos</h3>
+            <p>Um código junta a família ou o médico, e cada pessoa vê só o que lhe deixar ver.</p>
+          </li>
+          <li data-who="patient">
+            <svg class="icon" aria-hidden="true"><use href="/apresentacao/icons.svg#iris"></use></svg>
+            <h3>Iris</h3>
+            <p>A assistente que explica o dia em palavras simples. Nunca indica doses de insulina.</p>
+          </li>
+          <li data-who="patient">
+            <svg class="icon" aria-hidden="true"><use href="/apresentacao/icons.svg#sensor"></use></svg>
+            <h3>Sensor</h3>
+            <p>Um sensor simulado para experimentar, com 30 dias de valores e um novo de 5 em 5 minutos.</p>
+          </li>
+          <li data-who="caregiver">
+            <svg class="icon" aria-hidden="true"><use href="/apresentacao/icons.svg#care"></use></svg>
+            <h3>As pessoas de quem cuido</h3>
+            <p>Uma linha por pessoa. Quem tem alertas por ver aparece primeiro.</p>
+          </li>
+          <li data-who="clinician">
+            <svg class="icon" aria-hidden="true"><use href="/apresentacao/icons.svg#patients"></use></svg>
+            <h3>Lista de pacientes</h3>
+            <p>Com pesquisa e filtros. Quem precisa de atenção fica no topo, com o motivo ao lado.</p>
+          </li>
+          <li data-who="clinician">
+            <svg class="icon" aria-hidden="true"><use href="/apresentacao/icons.svg#notes"></use></svg>
+            <h3>Notas clínicas</h3>
+            <p>O que o profissional escreve fica na ficha, e o paciente também o lê.</p>
+          </li>
+        </ul>
+      </section>
+
+      <section id="acesso" class="section wrap" aria-labelledby="acesso-titulo">
+        <h2 id="acesso-titulo">O paciente decide quem vê o quê</h2>
+        <p class="lede">Cada cuidador tem um nível de acesso, que o paciente pode mudar ou terminar quando quiser.</p>
+        <!-- On a narrow screen the table scrolls inside this box; tabindex lets the keyboard scroll it too. -->
+        <div class="sheet" role="region" aria-labelledby="acesso-tabela" tabindex="0">
+          <table>
+            <caption id="acesso-tabela">O que veem os cuidadores, em cada nível, e os profissionais de saúde</caption>
+            <colgroup>
+              <col>
+            </colgroup>
+            <colgroup span="3"></colgroup>
+            <colgroup>
+              <col>
+            </colgroup>
+            <thead>
+              <tr>
+                <td rowspan="2"></td>
+                <th colspan="3" scope="colgroup">Cuidador</th>
+                <th rowspan="2" scope="col">Profissional</th>
+              </tr>
+              <tr>
+                <th scope="col">Só alertas</th>
+                <th scope="col">Alertas e valores</th>
+                <th scope="col">Tudo</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <th scope="row">Alertas</th>
+                <td>Sim, sem o valor</td>
+                <td>Sim</td>
+                <td>Sim</td>
+                <td>Sim</td>
+              </tr>
+              <tr>
+                <th scope="row">Glicemia e gráfico</th>
+                <td class="no">Não</td>
+                <td>Sim</td>
+                <td>Sim</td>
+                <td>Sim</td>
+              </tr>
+              <tr>
+                <th scope="row">Previsão</th>
+                <td class="no">Não</td>
+                <td>Sim</td>
+                <td>Sim</td>
+                <td class="no">Não</td>
+              </tr>
+              <tr>
+                <th scope="row">Diário e relatórios</th>
+                <td class="no">Não</td>
+                <td class="no">Não</td>
+                <td>Sim</td>
+                <td>Sim</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section id="valores" class="section wrap" aria-labelledby="valores-titulo">
+        <h2 id="valores-titulo">O que quer dizer um valor?</h2>
+        <p class="lede">O portal diz sempre o estado por palavras, nunca só pela cor. Experimente: o valor não sai desta página.</p>
+
+        <div class="reading">
+          <!-- novalidate: value.js checks the form, so that the messages are ours and read out loud. -->
+          <form id="valor" class="value-form" novalidate>
+            <p class="field">
+              <label for="glicemia">Valor da glicemia</label>
+              <input id="glicemia" name="value" inputmode="decimal" autocomplete="off" required aria-describedby="glicemia-erro">
+              <span id="glicemia-erro" class="field__error" role="alert"></span>
+            </p>
+            <fieldset>
+              <legend>Unidade</legend>
+              <label><input type="radio" name="unit" value="mg/dL" checked> mg/dL</label>
+              <label><input type="radio" name="unit" value="mmol/L"> mmol/L</label>
+            </fieldset>
+            <button class="button" type="submit">Ver o que quer dizer</button>
+          </form>
+
+          <output id="resultado" class="reading__result" for="glicemia">
+            <span class="ring" data-state="none">
+              <svg viewBox="0 0 200 200" aria-hidden="true">
+                <circle class="ring__track" cx="100" cy="100" r="90" />
+                <circle class="ring__arc" cx="100" cy="100" r="90" />
+              </svg>
+              <span><span>mg/dL</span> <strong data-value>--</strong></span>
+            </span>
+            <span class="reading__words">
+              <strong data-name>Escreva um valor</strong>
+              <span data-range>O estado aparece aqui, por palavras.</span>
+            </span>
+          </output>
+        </div>
+        <p class="small">
+          São os limites usados em todo o mundo para comparar dias e pessoas. No portal, cada pessoa tem os seus. Isto não é um
+          conselho médico.
+        </p>
+      </section>
+
+      <section id="projeto" class="section wrap" aria-labelledby="projeto-titulo">
+        <h2 id="projeto-titulo">Do sensor ao ecrã</h2>
+        <ol class="steps">
+          <li>
+            <h3>O sensor mede</h3>
+            <p>De 5 em 5 minutos, o sensor mede a glicose e o telemóvel envia a leitura.</p>
+          </li>
+          <li>
+            <h3>A API guarda e prevê</h3>
+            <p>A nossa API guarda a leitura e pede a um modelo o valor provável daqui a 30 minutos.</p>
+          </li>
+          <li>
+            <h3>O portal mostra</h3>
+            <p>O portal volta a pedir os dados a cada minuto, e só os mostra a quem tem acesso.</p>
+          </li>
+        </ol>
+
+        <h3 class="built">Como foi feito</h3>
+        <dl class="facts">
+          <div>
+            <dt>Esta página</dt>
+            <dd>HTML, CSS e JavaScript, sem React nem bibliotecas.</dd>
+          </div>
+          <div>
+            <dt>O portal</dt>
+            <dd>React com TypeScript e Vite. React Router para as páginas, TanStack Query para os dados e Recharts para os gráficos.</dd>
+          </div>
+          <div>
+            <dt>Os dados</dt>
+            <dd>Uma API nossa, em Go, com PostgreSQL. A sessão usa um token, depois de entrar com a Google ou a Microsoft.</dd>
+          </div>
+          <div>
+            <dt>Sem servidor</dt>
+            <dd>
+              Com <code>npm run demo</code>, o portal funciona num computador sem ligação à nossa API, com pessoas fictícias e um
+              simulador de glicemia.
+            </dd>
+          </div>
+          <div>
+            <dt>Acessibilidade</dt>
+            <dd>Tudo funciona só com o teclado e com um leitor de ecrã, com zoom, e nos temas claro e escuro.</dd>
+          </div>
+        </dl>
+        <p><a href="https://github.com/Voltik-Health/voltik/tree/main/apps/web#readme">Ver o código e as instruções no GitHub</a></p>
+
+        <h3 class="built">Quem faz a Voltik</h3>
+        <ul class="team">
+          <li>
+            <img src="/team/afonso-carvalho.jpg" alt="Fotografia de Afonso Carvalho" width="96" height="96" loading="lazy">
+            Afonso Carvalho
+          </li>
+          <li>
+            <img src="/team/rui-passos.jpg" alt="Fotografia de Rui Passos" width="96" height="96" loading="lazy">
+            Rui Passos
+          </li>
+        </ul>
+      </section>
+    </main>
+
+    <footer class="bottom">
+      <div class="wrap">
+        <p>
+          <strong>A Voltik não é um dispositivo médico.</strong> As previsões ajudam a decidir mais cedo, mas não substituem o seu
+          médico nem o plano que combinou com ele. Numa emergência, ligue 112.
+        </p>
+        <nav aria-label="Rodapé">
+          <ul>
+            <li><a href="/">Página inicial</a></li>
+            <li><a href="/entrar">Entrar no portal</a></li>
+            <li><a href="/privacidade">Privacidade</a></li>
+            <li><a href="/termos">Termos e condições</a></li>
+          </ul>
+        </nav>
+        <address><a href="mailto:voltik.startup@gmail.com">voltik.startup@gmail.com</a></address>
+      </div>
+    </footer>
+  </body>
+</html>

@@ -1,6 +1,6 @@
 /* Messages and teleconsultations (DVT-89), in the language of the Android app:
-   the ring, the mist of the two brand colours, round buttons, large type and
-   few boxes. Each view has one raised surface at most. Only design tokens, so
+   the mist of the two brand colours, round buttons, large type and few boxes.
+   Each view has one raised surface at most. Only design tokens, so
    it follows the light and dark themes. The layout answers to the width of the
    page itself (container queries), whatever the portal puts around it. */
 .tele {
@@ -67,8 +67,7 @@
 
 .tele time,
 .tele__days,
-.tele__slots,
-.tele__ring {
+.tele__slots {
   font-variant-numeric: tabular-nums;
 }
 
@@ -216,8 +215,7 @@
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .tele__hero,
-  .tele__cols,
+  .tele__visits,
   .tele__split,
   .tele__week,
   .tele__slots,
@@ -233,8 +231,7 @@
   }
 }
 
-/* One movement between views (motion.ts). The ring keeps its identity: it goes
-   from the page to the booking and back. */
+/* One movement between views (motion.ts). */
 ::view-transition-group(*) {
   animation-duration: 0.45s;
   animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
@@ -243,171 +240,6 @@
 ::view-transition-old(root),
 ::view-transition-new(root) {
   animation-duration: 0.25s;
-}
-
-/* ---------- The ring ---------- */
-.tele__ring {
-  position: relative;
-  display: grid;
-  place-items: center;
-  flex: 0 0 auto;
-  width: clamp(15rem, 32cqi, 24rem);
-  aspect-ratio: 1;
-  isolation: isolate;
-  view-transition-name: tele-ring;
-}
-
-/* The mist behind it, as on the app's home. */
-.tele__ring::before {
-  content: '';
-  position: absolute;
-  inset: -22%;
-  z-index: -1;
-  border-radius: 50%;
-  background:
-    radial-gradient(closest-side at 38% 40%, rgb(79 207 176 / 0.34), transparent),
-    radial-gradient(closest-side at 64% 60%, rgb(125 185 236 / 0.36), transparent);
-}
-
-.tele__ring > svg {
-  width: 100%;
-  height: 100%;
-  overflow: visible;
-  rotate: -90deg;
-}
-
-.tele__ring circle {
-  fill: none;
-  stroke-width: 13;
-}
-
-.tele__ring-track {
-  stroke: var(--glass);
-}
-
-.tele__ring-arc {
-  stroke-linecap: round;
-  stroke-dasharray: calc(var(--value) * 1px) 100px;
-}
-
-.tele__ring-in {
-  position: absolute;
-  inset: 0;
-  display: grid;
-  place-content: center;
-  justify-items: center;
-  color: var(--v-text-secondary);
-  font: 700 clamp(1.125rem, 2cqi, 1.5rem) / 1.2 var(--v-font-display);
-  text-align: center;
-}
-
-.tele__ring-in > strong {
-  color: var(--v-text-primary);
-  font-size: clamp(4rem, 9.5cqi, 7rem);
-  font-weight: 800;
-  line-height: 1;
-  letter-spacing: -0.04em;
-}
-
-.tele__ring-in > svg {
-  width: 5rem;
-  height: 5rem;
-  color: var(--v-interactive);
-  stroke-width: 1.4;
-}
-
-.tele__ring-who {
-  display: grid;
-  place-items: center;
-  width: clamp(9rem, 19cqi, 14.5rem);
-  aspect-ratio: 1;
-  border-radius: 50%;
-  background: var(--v-brand-navy);
-  color: #ffffff;
-  font-size: clamp(3rem, 6.5cqi, 5rem);
-  font-weight: 800;
-  letter-spacing: -0.02em;
-}
-
-.tele__ring-clock {
-  position: absolute;
-  bottom: -4%;
-  padding: 6px 18px;
-  border-radius: var(--v-radius-pill);
-  background: var(--v-surface);
-  box-shadow: var(--v-shadow-card);
-  color: var(--v-text-primary);
-}
-
-/* The room is open: a wave leaves the ring. */
-.tele__ring--live::after {
-  content: '';
-  position: absolute;
-  inset: 5%;
-  z-index: -1;
-  border: 3px solid var(--v-brand-aqua);
-  border-radius: 50%;
-  opacity: 0;
-}
-
-.tele__ring--sm {
-  width: 88px;
-}
-
-.tele__ring--sm::before {
-  content: none;
-}
-
-.tele__ring--sm .tele__ring-track {
-  stroke: var(--v-surface-muted);
-}
-
-.tele__ring--sm .tele__ring-in {
-  inset: 13px;
-  border-radius: 50%;
-  background: var(--v-brand-navy);
-  color: #ffffff;
-  font-size: 1.375rem;
-  font-weight: 800;
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  .tele__ring-arc {
-    animation: tele-draw 1.1s var(--ease);
-    transition: stroke-dasharray 0.8s var(--ease);
-  }
-
-  .tele__ring-in > strong {
-    animation: tele-pop 0.5s var(--ease);
-  }
-
-  .tele__ring--live::after {
-    animation: tele-wave 2.8s ease-out infinite;
-  }
-}
-
-@keyframes tele-draw {
-  from {
-    stroke-dasharray: 0 100px;
-  }
-}
-
-@keyframes tele-pop {
-  from {
-    opacity: 0;
-    scale: 0.8;
-  }
-}
-
-@keyframes tele-wave {
-  from {
-    opacity: 0.7;
-    scale: 1;
-  }
-  to {
-    opacity: 0;
-    scale: 1.3;
-  }
 }
 
 /* ---------- Small pieces ---------- */
@@ -431,12 +263,12 @@
   font-size: 0.9375rem;
 }
 
-:root[data-theme='dark'] .tele :is(.tele__avatar, .tele__ring-who, .tele__ring--sm .tele__ring-in) {
+:root[data-theme='dark'] .tele__avatar {
   background: #24465f;
 }
 
 @media (prefers-color-scheme: dark) {
-  :root:not([data-theme='light']) .tele :is(.tele__avatar, .tele__ring-who, .tele__ring--sm .tele__ring-in) {
+  :root:not([data-theme='light']) .tele__avatar {
     background: #24465f;
   }
 
@@ -584,6 +416,10 @@ p.tele__banner {
   max-width: 36ch;
 }
 
+.tele__empty > .button {
+  margin-top: var(--v-space-3);
+}
+
 .tele__empty-icon {
   display: grid;
   place-items: center;
@@ -648,7 +484,7 @@ p.tele__banner {
 
 .tele__ask,
 .tele__actions,
-.tele__hero-actions,
+.tele__next-actions,
 .tele__pair {
   display: flex;
   flex-wrap: wrap;
@@ -689,85 +525,59 @@ p.tele__banner {
 }
 
 /* ---------- Patient: the next consultation ---------- */
-.tele__hero {
+.tele__visits {
   display: grid;
-  justify-items: center;
-  gap: var(--v-space-8);
-  padding: var(--v-space-4) 0 var(--v-space-8);
+  gap: var(--v-space-10) clamp(2rem, 5cqi, 4rem);
 }
 
-.tele__hero-text {
+.tele__next {
   display: grid;
+  align-content: start;
   gap: var(--v-space-5);
-  min-width: 0;
-  width: 100%;
+  padding: clamp(1.25rem, 3.5cqi, 2rem);
 }
 
-.tele__hero-text h2 {
-  font-size: clamp(2.375rem, 6cqi, 4.5rem);
-  line-height: 1.04;
-  letter-spacing: -0.035em;
-  text-wrap: wrap;
+.tele__when {
+  font: 800 clamp(1.875rem, 4.6cqi, 2.75rem) / 1.1 var(--v-font-display);
+  letter-spacing: -0.03em;
 }
 
-.tele__hero-text h2 > span {
-  white-space: nowrap;
-}
-
-.tele__hero-text h2::first-letter,
-.tele__facts > span::first-letter,
+.tele__when::first-letter,
+.tele li > svg + span::first-letter,
 .tele__rows time::first-letter,
 .tele__day::first-letter,
 .tele__toolbar h2::first-letter {
   text-transform: uppercase;
 }
 
-.tele__hero-text > p:not([class]) {
-  max-width: 40ch;
+/* Only a box of its own has a first letter. */
+.tele li > svg + span {
+  display: inline-block;
+}
+
+.tele__when + p {
+  max-width: 44ch;
   color: var(--v-text-secondary);
-  font-size: 1.25rem;
-}
-
-.tele__hero-actions {
-  margin-top: var(--v-space-3);
-}
-
-/* As in the app, the ring comes first on a narrow screen. */
-.tele__hero > .tele__ring {
-  order: -1;
 }
 
 @container (max-width: 39.99rem) {
-  .tele__hero-actions > .button {
+  .tele__next-actions > .button {
     width: 100%;
   }
 }
 
-@container (min-width: 52rem) {
-  .tele__hero {
-    grid-template-columns: minmax(0, 1fr) auto;
-    align-items: center;
-    gap: var(--v-space-12);
-    padding: var(--v-space-6) clamp(0rem, 3cqi, 3rem) var(--v-space-12) 0;
+/* With room, who follows the person is beside the consultations. */
+@container (min-width: 54rem) {
+  .tele__visits {
+    grid-template: auto auto 1fr / minmax(0, 8fr) minmax(0, 5fr);
   }
 
-  .tele__hero > .tele__ring {
-    order: 0;
+  .tele__visits > * {
+    grid-column: 1;
   }
 
-  .tele__hero-text {
-    gap: var(--v-space-6);
-  }
-}
-
-.tele__cols {
-  display: grid;
-  gap: var(--v-space-10) clamp(2rem, 6cqi, 5rem);
-}
-
-@container (min-width: 60rem) {
-  .tele__cols {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+  .tele__visits > .tele__team:not(:only-child) {
+    grid-area: 1 / 2 / span 3;
   }
 }
 
@@ -1014,20 +824,8 @@ p.tele__banner {
 .tele__summary {
   display: grid;
   align-self: start;
-  justify-items: center;
   gap: var(--v-space-5);
-}
-
-.tele__summary .tele__ring {
-  width: 15rem;
-}
-
-.tele__summary .tele__ring strong {
-  font-size: 3.5rem;
-}
-
-.tele__summary .tele__ring-in > span {
-  max-width: 8rem;
+  padding: var(--v-space-6);
 }
 
 .tele__summary ul {
@@ -1083,9 +881,18 @@ p.tele__banner {
 @container (max-width: 47.99rem) {
   .tele__split[data-open='true'] > :first-child,
   .tele__split[data-open='false'] > :last-child,
-  /* What is open takes the whole page, as in the app. */
-  .tele:has(.tele__split[data-open='true']) > :is(.tele__head, .tele__toolbar, .tele__days) {
+  /* What is open takes the whole page, as in the app. The titles stay, only to be read out. */
+  .tele:has(.tele__split[data-open='true']) > .tele__days,
+  .tele:has(.tele__split[data-open='true']) > :is(.tele__head, .tele__toolbar) > :not(h1, h2) {
     display: none;
+  }
+
+  .tele:has(.tele__split[data-open='true']) > :is(.tele__head, .tele__toolbar) {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
   }
 }
 
@@ -1143,7 +950,7 @@ p.tele__banner {
   padding: var(--v-space-5) var(--v-space-6);
 }
 
-.tele__sheet > header > div:not(.tele__ring) {
+.tele__sheet > header > div {
   flex: 1 1 8rem;
   min-width: 0;
   line-height: 1.35;
@@ -1166,15 +973,6 @@ p.tele__banner {
 
   .tele__detail > header {
     flex-wrap: wrap;
-  }
-
-  .tele .tele__detail .tele__ring {
-    width: 68px;
-  }
-
-  .tele__detail .tele__ring .tele__ring-in {
-    inset: 10px;
-    font-size: 1.125rem;
   }
 
   .tele__detail .tele__facts {
@@ -1295,17 +1093,13 @@ p.tele__banner {
   min-width: 0;
   padding: 14px 20px;
   border-radius: 26px 26px 26px 8px;
-  background: var(--v-surface-muted);
+  background: var(--bubble);
 }
 
 .tele__msg--me .tele__bubble {
   border-radius: 26px 26px 8px;
   background: var(--v-action-primary-bg);
   color: var(--v-action-primary-fg);
-}
-
-:root[data-theme='dark'] .tele__msg:not(.tele__msg--me) .tele__bubble {
-  background: var(--v-surface-elevated);
 }
 
 .tele__msg small,

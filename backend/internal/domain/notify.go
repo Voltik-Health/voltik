@@ -32,7 +32,9 @@ type PushJob struct {
 	// ForecastAt is the time a forecast alert (predicted_low) warns about: its push
 	// is useless after it.
 	ForecastAt *time.Time
-	// The patient's name goes in the push of caregivers.
+	// PatientID says who the alert is about, so a caregiver's app opens that
+	// person. The patient's name goes in the push of caregivers.
+	PatientID     uuid.UUID
 	PatientUserID uuid.UUID
 	PatientName   string
 	// Access is what this person may see of the alert (AccessPatient or the

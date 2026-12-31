@@ -35,5 +35,5 @@ DVT-81 asks for the 30-minute forecast and `predicted_low`. The SRS describes mo
 | The last hour of activity feeds the forecast (UC112) | Not used |
 | A `predicted_high` alert (UC112, UC115) | The risk is saved (`imminent_hyperglycemia`), but no alert is raised |
 | The forecast line and band on the glucose chart (UC113) | The card only; the line shows in the example data only |
-| Caregivers and clinicians see the forecast (UC113) | The patient only (to follow DVT-87) |
+| Caregivers and clinicians see the forecast (UC113) | The patient, and caregivers whose level includes the values (since DVT-88); not the clinicians yet |
 | `glucose_predictions` is insert-only (chapter 7) | Forecasts are deleted after 7 days, except those an alert points to |

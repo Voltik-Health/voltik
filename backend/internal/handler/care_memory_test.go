@@ -52,6 +52,7 @@ type memCare struct {
 	reports     map[uuid.UUID][]domain.Report
 	codes       map[string]string // company code → status
 	licensed    map[uuid.UUID]bool
+	forecastAge time.Duration // how old every patient's latest forecast is
 }
 
 type memAttempt struct {
@@ -417,6 +418,17 @@ func (m *memCare) LatestHeartRate(context.Context, uuid.UUID) (domain.HeartRateS
 	return domain.HeartRateSample{}, domain.ErrNotFound
 }
 
+func (m *memCare) LatestPrediction(_ context.Context, patientID uuid.UUID, since time.Time) (domain.GlucosePrediction, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	made := time.Now().Add(-m.forecastAge)
+	if made.Before(since) {
+		return domain.GlucosePrediction{}, domain.ErrNotFound
+	}
+	return domain.GlucosePrediction{ID: 7, PatientID: patientID, HorizonMinutes: 30, PredictedMgDl: 44, CiLowMgDl: 40, CiHighMgDl: 52,
+		PredictedRisk: domain.RiskImminentHypo, ModelVersion: "test", BasedOnMeasuredAt: &made, CreatedAt: made}, nil
+}
+
 func (m *memCare) ListMeals(context.Context, uuid.UUID, time.Time, time.Time) ([]domain.Meal, error) {
 	return nil, nil
 }
@@ -431,6 +443,13 @@ func (m *memCare) ListActivities(context.Context, uuid.UUID, time.Time, time.Tim
 
 func (m *memCare) ListReports(context.Context, uuid.UUID, int, string) ([]domain.Report, string, error) {
 	return nil, "", nil
+}
+
+// forecastIsFrom makes every patient's latest forecast that old.
+func (m *memCare) forecastIsFrom(age time.Duration) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.forecastAge = age
 }
 
 // memHistory gives the statistics of the clinical record.
@@ -826,7 +845,7 @@ func TestMemoryFollowedPatients(t *testing.T) {
 	// The dashboard: alerts_only gets the alerts without the value.
 	d := ana.must(200, "GET", patient(manuelID, "dashboard"), "")
 	alert := d["alerts"].([]any)[0]
-	if d["limits"] != nil || d["glucose_series"] != nil || d["latest_glucose"] != nil || d["meals"] != nil ||
+	if d["limits"] != nil || d["glucose_series"] != nil || d["latest_glucose"] != nil || d["latest_prediction"] != nil || d["meals"] != nil ||
 		field(alert, "source_value_mg_dl") != nil || strings.Contains(field(alert, "message").(string), "48") {
 		t.Fatalf("alerts_only dashboard: %v", d)
 	}
@@ -834,8 +853,14 @@ func TestMemoryFollowedPatients(t *testing.T) {
 	d = bruno.must(200, "GET", patient(rosaID, "dashboard"), "")
 	if field(d["limits"], "critical_low_mg_dl") != 55.0 || len(field(d["glucose_series"], "items").([]any)) != 1 ||
 		field(d["latest_glucose"], "value_mg_dl") != 48.0 || d["latest_heart_rate"] != nil || d["meals"] != nil ||
+		field(d["latest_prediction"], "predicted_mg_dl") != 44.0 || field(d["latest_prediction"], "predicted_risk") != "imminent_hypoglycemia" ||
 		field(d["alerts"].([]any)[0], "source_value_mg_dl") != 48.0 {
 		t.Fatalf("alerts_and_values dashboard: %v", d)
+	}
+	// An old forecast is not shown as the current one.
+	api.store.forecastIsFrom(domain.PredictionFreshFor + time.Minute)
+	if d = bruno.must(200, "GET", patient(rosaID, "dashboard"), ""); d["latest_prediction"] != nil || d["latest_glucose"] == nil {
+		t.Fatalf("a forecast that is too old: %v", d)
 	}
 	d = ana.must(200, "GET", patient(rosaID, "dashboard"), "")
 	if meals, ok := d["meals"].([]any); !ok || len(meals) != 0 || d["insulin_logs"] == nil || d["activities"] == nil {

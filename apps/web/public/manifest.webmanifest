@@ -1,0 +1,17 @@
+{
+  "id": "/portal",
+  "name": "Voltik",
+  "short_name": "Voltik",
+  "description": "A glicemia de agora, a previsão da próxima meia hora e o diário do dia, para si e para quem cuida de si.",
+  "lang": "pt-PT",
+  "start_url": "/portal",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#F2F7F8",
+  "theme_color": "#F2F7F8",
+  "icons": [
+    { "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "/icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

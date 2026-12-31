@@ -23,6 +23,7 @@ import (
 	"github.com/voltik/voltik/backend/internal/domain"
 	"github.com/voltik/voltik/backend/internal/gemini"
 	"github.com/voltik/voltik/backend/internal/handler"
+	"github.com/voltik/voltik/backend/internal/iris"
 	"github.com/voltik/voltik/backend/internal/jobs"
 	"github.com/voltik/voltik/backend/internal/openfoodfacts"
 	"github.com/voltik/voltik/backend/internal/prediction"
@@ -83,7 +84,7 @@ func main() {
 	outbox := push.NewOutbox(store, sender, log)
 	ai := gemini.New(cfg.GeminiAPIKey, cfg.GeminiModel)
 	if !ai.Configured() {
-		log.Warn("meal photo analysis and report summaries are off: set GEMINI_API_KEY")
+		log.Warn("Iris, meal photo analysis and report summaries are off: set GEMINI_API_KEY")
 	}
 	var smsSender sms.Sender = sms.Log{Logger: log}
 	twilioToken := ""
@@ -141,6 +142,7 @@ func main() {
 		TwilioAuthToken: twilioToken,
 
 		Care: care,
+		Iris: iris.NewService(store, ai, log),
 
 		Telemedicine: telemedicine.NewService(store, outbox, tasks),
 	})

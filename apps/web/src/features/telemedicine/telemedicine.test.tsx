@@ -1,13 +1,13 @@
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { axeViolations } from '../../test/axe';
 import { applyLocale } from '../i18n/locale';
 import { openReport, type Consultation, type Conversation, type Message, type Role, type TelemedicineRequest } from './api';
 import { ClinicianAgenda } from './ClinicianAgenda';
-import { closeness } from './closeness';
-import { addDays, clockText, dayOf, leftText, mondayOf, rangeText, startOf } from './lisbon';
+import { addDays, dayOf, mondayOf, rangeText, startOf } from './lisbon';
 import { Messages } from './Messages';
 import { PatientDoctor } from './PatientDoctor';
 
@@ -25,7 +25,7 @@ const message = (id: string, sender_role: Role, body: string, more: Partial<Mess
   id, sender_role, body, attachment_type: 'none', attached_report: null, sent_at: `2026-10-19T09:0${id.slice(1)}:00Z`, read_at: null, ...more,
 });
 const visit = (id: string, my_role: Role, scheduled_at: string, more: Partial<Consultation> = {}): Consultation => ({
-  ...people(my_role), id, scheduled_at, duration_minutes: 30, status: 'scheduled', join_url: null, clinical_notes: null,
+  ...people(my_role), id, assignment_id: 'a1', consultation_type: 'video', scheduled_at, duration_minutes: 30, status: 'scheduled', join_url: null, clinical_notes: null,
   join_opens_at: new Date(Date.parse(scheduled_at) - 600_000).toISOString(), join_closes_at: new Date(Date.parse(scheduled_at) + 3_600_000).toISOString(), ...more,
 });
 
@@ -98,6 +98,8 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 const setup = () => userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+/** Inside a router, because of the link to invite someone. */
+const renderDoctor = (request: TelemedicineRequest) => render(<PatientDoctor request={request} />, { wrapper: MemoryRouter });
 
 describe('the days in Portugal', () => {
   it('start at midnight there, in summer and in winter time', () => {
@@ -110,27 +112,6 @@ describe('the days in Portugal', () => {
     expect(mondayOf('2026-10-19')).toBe('2026-10-19');
     expect(addDays('2026-10-31', 1)).toBe('2026-11-01');
     expect(rangeText('2026-12-28', '2027-01-03', 'pt')).toBe('28 de dezembro – 3 de janeiro');
-  });
-});
-
-describe('the way to a consultation', () => {
-  const now = Date.parse(NOW);
-  const left = (at: string, locale: 'pt' | 'en' = 'pt') => Object.values(leftText(at, now, locale)).join(' ');
-
-  it('counts days, then hours, then minutes', () => {
-    expect(left('2026-10-22T08:00:00Z')).toBe('3 dias');
-    expect(left('2026-10-20T10:00:00Z')).toBe('1 dia');
-    expect(left('2026-10-20T08:00:00Z')).toBe('22 horas');
-    expect(left('2026-10-19T09:50:30Z', 'en')).toBe('26 minutes');
-    expect(clockText(521_000)).toBe('08:41');
-  });
-
-  it('closes the ring little by little, and whole when the room opens', () => {
-    const at = (time: string) => closeness(visit('v1', 'patient', time), now);
-    const way = ['2026-11-19T09:00:00Z', '2026-10-22T09:00:00Z', '2026-10-20T09:00:00Z', '2026-10-19T11:00:00Z', '2026-10-19T09:35:00Z'].map(at);
-    expect(way).toEqual([...way].sort((a, b) => a - b));
-    expect(way[0]).toBeGreaterThan(0);
-    expect(way.at(-1)).toBe(1);
   });
 });
 
@@ -261,9 +242,24 @@ describe('Messages', () => {
     await screen.findByRole('alert');
     api.down = false;
     await user.click(button('Tentar outra vez'));
-    await screen.findByText('Ainda não segue nenhum doente');
+    await screen.findByText('Ainda não segue nenhum paciente');
     act(() => applyLocale('en'));
     await screen.findByText('You are not following any patient yet');
+  });
+
+  it('asks again by itself when the connection comes back', async () => {
+    const { api, request } = fakeApi('professional');
+    api.down = true;
+    const { unmount } = render(<Messages request={request} side="professional" />);
+    await screen.findByRole('alert');
+    api.down = false;
+    act(() => void window.dispatchEvent(new Event('online')));
+    await screen.findByRole('button', { name: /^Manuel Sousa/ });
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    unmount();
+    api.calls = [];
+    window.dispatchEvent(new Event('online'));
+    expect(api.calls).toEqual([]);
   });
 });
 
@@ -271,7 +267,7 @@ describe('PatientDoctor', () => {
   it('books a free hour, and says when someone took it first', async () => {
     const user = setup();
     const { api, request } = fakeApi('patient');
-    const { container } = render(<PatientDoctor request={request} />);
+    const { container } = renderDoctor(request);
     await screen.findByText('Não tem consultas marcadas');
     await user.click(await screen.findByRole('button', { name: 'Marcar consulta' }));
     expect(screen.getByRole('heading', { name: 'Marcar consulta' })).toHaveFocus();
@@ -301,7 +297,7 @@ describe('PatientDoctor', () => {
     expect(await screen.findByRole('status')).toHaveTextContent('Consulta marcada: terça-feira, 20 de outubro às 09:30');
     expect(api.calls).toContain('POST /v1/me/teleconsultations {"professional_id":"h1","scheduled_at":"2026-10-20T08:30:00Z"}');
     await screen.findByRole('heading', { name: 'Rita Carvalho' });
-    expect(screen.getByRole('heading', { name: 'amanhã, às 09:30' })).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Próxima consulta' })).toHaveTextContent('amanhã, às 09:30');
     expect(await axeViolations(container)).toEqual([]);
 
     await user.click(button('Desmarcar'));
@@ -318,7 +314,7 @@ describe('PatientDoctor', () => {
       visit('v3', 'patient', '2026-10-03T09:00:00Z', { status: 'cancelled' }),
       visit('v4', 'patient', '2026-10-19T09:36:00Z'),
     ];
-    render(<PatientDoctor request={request} />);
+    renderDoctor(request);
     await screen.findByText('Pode entrar a partir das 10:26');
     expect(screen.queryByRole('link')).toBeNull();
     const past = screen.getByRole('region', { name: 'Consultas anteriores' });
@@ -338,7 +334,7 @@ describe('PatientDoctor', () => {
     const user = setup();
     vi.setSystemTime('2026-10-23T16:00:00Z'); // Friday, 17:00 in Portugal
     const { request } = fakeApi('patient');
-    render(<PatientDoctor request={request} />);
+    renderDoctor(request);
     await user.click(await screen.findByRole('button', { name: 'Marcar consulta' }));
     expect(button('segunda-feira, 26 de outubro')).toHaveAttribute('aria-pressed', 'true');
     await user.click(button('Voltar'));
@@ -349,7 +345,7 @@ describe('PatientDoctor', () => {
     const user = setup();
     const { api, request } = fakeApi('patient');
     api.conversations.push({ ...api.conversations[0]!, id: 'a2', professional_id: 'h2', professional_full_name: 'Tiago Moura', unread_count: 0 });
-    render(<PatientDoctor request={request} />);
+    renderDoctor(request);
     await user.click(await screen.findByRole('button', { name: 'Marcar consulta com Tiago Moura' }));
     expect(button(/^Tiago Moura/)).toHaveAttribute('aria-pressed', 'true');
     expect(api.calls).toContain('GET /v1/me/teleconsultations/slots?professional_id=h2&date=2026-10-19');
@@ -361,7 +357,7 @@ describe('PatientDoctor', () => {
     const start = vi.fn((change: () => void) => change());
     Object.assign(document, { startViewTransition: start });
     const reduced = vi.spyOn(window, 'matchMedia').mockReturnValue({ matches: false } as MediaQueryList);
-    render(<PatientDoctor request={request} />);
+    renderDoctor(request);
     await user.click(await screen.findByRole('button', { name: 'Marcar consulta' }));
     expect(start).toHaveBeenCalledOnce();
     expect(screen.getByRole('heading', { name: 'Marcar consulta' })).toHaveFocus();
@@ -376,20 +372,20 @@ describe('PatientDoctor', () => {
     const user = setup();
     const { api, request } = fakeApi('patient');
     api.conversations.push({ ...api.conversations[0]!, id: 'a2', professional_id: 'h2', professional_full_name: 'Tiago Moura', unread_count: 0 });
-    render(<PatientDoctor request={request} />);
+    renderDoctor(request);
     expect(await screen.findByRole('button', { name: /^Mensagens 2 por ler/ })).toBeInTheDocument();
     await user.click(button('Mensagem para Tiago Moura'));
     await screen.findByRole('heading', { name: 'Tiago Moura' });
     expect(api.calls).toContain('GET /v1/conversations/a2/messages');
   });
 
-  it('has the messages beside the consultations, and tells who has no doctor', async () => {
+  it('has the messages beside the consultations, and the way to invite a doctor when there is none', async () => {
     const user = setup();
     const { api, request } = fakeApi('patient');
     api.conversations = [];
-    render(<PatientDoctor request={request} />);
-    await screen.findByText(/Só pode marcar consultas com quem o acompanha/);
-    expect(screen.queryByRole('button', { name: 'Marcar consulta' })).toBeNull();
+    renderDoctor(request);
+    expect(await screen.findByRole('link', { name: 'Convidar um profissional' })).toHaveAttribute('href', '/portal/paciente/perfil/equipa');
+    expect(screen.queryByRole('region', { name: 'Próxima consulta' })).toBeNull();
     await user.click(button('Mensagens'));
     await screen.findByText('Ainda não tem médicos associados');
   });
@@ -429,7 +425,7 @@ describe('ClinicianAgenda', () => {
     expect(notes).toHaveValue('De outro separador.');
     expect(within(card).getByRole('button', { name: 'Guardar notas' })).toBeDisabled();
     await user.clear(notes);
-    expect(notes).toHaveAccessibleDescription('O doente vê estas notas.');
+    expect(notes).toHaveAccessibleDescription('O paciente vê estas notas.');
     await user.type(notes, 'Rever em 3 meses.');
     await tick(30_000); // the agenda loads again and what is being written stays
     expect(notes).toHaveValue('Rever em 3 meses.');

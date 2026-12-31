@@ -143,7 +143,7 @@ describe('LandingPage', () => {
     renderRoute('/');
     expect(screen.getByText(/A previsão está em fase experimental\. Não substitui os alarmes do sensor nem o seu médico\./)).toBeInTheDocument();
     expect(screen.getAllByText('Previsão a 30 minutos (experimental)').length).toBeGreaterThan(0);
-    expect(screen.getByRole('note')).toHaveTextContent('ainda não deve ser usada para decisões clínicas');
+    expect(screen.getByRole('complementary', { name: 'Aviso' })).toHaveTextContent('ainda não deve ser usada para decisões clínicas');
     // No promise of certainty, and no treatment quantity outside the FAQ about hypos.
     const page = document.body.textContent!;
     expect(page).not.toMatch(/prever hipoglicemias antes de acontecerem|São 25 minutos para agir/);

@@ -204,14 +204,15 @@ func (s *Server) GetPatientDashboard(ctx context.Context, req api.GetPatientDash
 	out := api.PatientDashboard{
 		PatientId: acc.PatientID, FullName: acc.FullName, PermissionLevel: api.CarePermission(acc.PermissionLevel),
 		From: d.From.UTC(), To: d.To.UTC(),
-		Limits:          nullable.NewNullNullable[api.GlucoseLimits](),
-		Alerts:          toAlerts(d.Alerts),
-		LatestGlucose:   toGlucoseSnapshot(d.LatestGlucose),
-		GlucoseSeries:   nullable.NewNullNullable[api.GlucoseSeries](),
-		LatestHeartRate: nullable.NewNullNullable[api.HeartRateSample](),
-		Meals:           nullable.NewNullNullable[[]api.Meal](),
-		InsulinLogs:     nullable.NewNullNullable[[]api.InsulinLog](),
-		Activities:      nullable.NewNullNullable[[]api.Activity](),
+		Limits:           nullable.NewNullNullable[api.GlucoseLimits](),
+		Alerts:           toAlerts(d.Alerts),
+		LatestGlucose:    toGlucoseSnapshot(d.LatestGlucose),
+		GlucoseSeries:    nullable.NewNullNullable[api.GlucoseSeries](),
+		LatestHeartRate:  nullable.NewNullNullable[api.HeartRateSample](),
+		LatestPrediction: nullable.NewNullNullable[api.GlucosePrediction](),
+		Meals:            nullable.NewNullNullable[[]api.Meal](),
+		InsulinLogs:      nullable.NewNullNullable[[]api.InsulinLog](),
+		Activities:       nullable.NewNullNullable[[]api.Activity](),
 	}
 	if acc.ShowsValues() {
 		out.Limits = nullable.NewNullableWithValue(api.GlucoseLimits{
@@ -220,6 +221,9 @@ func (s *Server) GetPatientDashboard(ctx context.Context, req api.GetPatientDash
 		out.GlucoseSeries = nullable.NewNullableWithValue(api.GlucoseSeries{Resolution: res, Items: toSeriesPoints(d.Series)})
 		if d.LatestHeartRate != nil {
 			out.LatestHeartRate = nullable.NewNullableWithValue(toHeartRate(*d.LatestHeartRate))
+		}
+		if d.LatestPrediction != nil {
+			out.LatestPrediction = nullable.NewNullableWithValue(toGlucosePrediction(*d.LatestPrediction))
 		}
 	}
 	if acc.ShowsDiary() {

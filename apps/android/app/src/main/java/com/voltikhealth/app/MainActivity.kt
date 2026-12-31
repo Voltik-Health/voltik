@@ -16,8 +16,6 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
 import androidx.core.content.ContextCompat
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -41,7 +39,6 @@ class MainActivity : AppCompatActivity() {
     private val root: RootViewModel by viewModels {
         viewModelFactory { initializer { RootViewModel((application as VoltikApplication).container) } }
     }
-    private var pendingAlertId by mutableStateOf<String?>(null)
     private var askedNotifications = false
     private val notificationPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) {}
 
@@ -54,7 +51,7 @@ class MainActivity : AppCompatActivity() {
         installSplashScreen().setKeepOnScreenCondition { root.state.value == RootState.Loading && !root.hasShownContent }
         super.onCreate(savedInstanceState)
         askedNotifications = savedInstanceState?.getBoolean(ASKED) == true
-        consumeIntent(intent)
+        Notifications.tapped(intent)?.let(root::openAlert)
         setContent {
             val state by root.state.collectAsStateWithLifecycle()
             val theme = root.theme.collectAsStateWithLifecycle().value
@@ -80,12 +77,7 @@ class MainActivity : AppCompatActivity() {
                 onDispose {}
             }
             VoltikTheme(theme) {
-                VoltikApp(
-                    root = root,
-                    container = (application as VoltikApplication).container,
-                    openAlertId = pendingAlertId,
-                    onAlertOpened = { pendingAlertId = null },
-                )
+                VoltikApp(root, (application as VoltikApplication).container)
             }
         }
     }
@@ -105,13 +97,6 @@ class MainActivity : AppCompatActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        consumeIntent(intent)
-    }
-
-    private fun consumeIntent(intent: Intent?) {
-        intent?.getStringExtra(Notifications.EXTRA_ALERT_ID)?.takeIf { it.isNotBlank() }?.let {
-            pendingAlertId = it
-            intent.removeExtra(Notifications.EXTRA_ALERT_ID)
-        }
+        Notifications.tapped(intent)?.let(root::openAlert)
     }
 }

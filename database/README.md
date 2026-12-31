@@ -9,8 +9,8 @@ PostgreSQL 17 in Docker. The schema is managed with **migrations** using
 |---|---|
 | `migrations/` | Schema changes, in order. `<version>_<name>.up.sql` applies, `.down.sql` reverts. |
 | `init/` | Runs once, on first start: creates the `voltik` database and the three roles. |
-| `local/` | Local only: creates `voltik_test`, the database of the backend integration tests (`backend/README.md`). |
-| `seeds/` | **Fictitious** data for development and staging. |
+| `local/` | Local only: creates `voltik_test`, the database of the backend integration tests (`backend/README.md`), and marks `voltik` as local. |
+| `seeds/` | **Fictitious** data for development and staging, and `make_clinician.sql` (see [A health professional's account](#a-health-professionals-account)). |
 
 ## Roles (database users)
 
@@ -65,6 +65,7 @@ docker compose down -v
 | `000005_review_fixes` | Review of PR #12. Idempotency keys unique per patient (per device for heart rate); barcodes unique among shared foods and per author among custom ones; the consensus bands of the reports (`time_below_54_percent`, `time_above_250_percent`, `time_in_target_percent`); hides the household servings until a nutrition review; `alerts.patient_id`, copied from the alert's source by a trigger, for the alert history. |
 | `000006_prediction_service` | DVT-81. `glucose_predictions.based_on_measured_at` (the sensor reading a forecast starts from), an index on `created_at` for the weekly pruning, and drops the duplicate index on `patient_id`. |
 | `000007_care_team` | DVT-87. Notice texts to new emergency contacts through `sms_messages` (`purpose`, `patient_id`); one emergency contact per number; the caregiver's relationship label on invites and links; `failed_code_attempts`, which limits wrong invite and company codes; company codes unique whatever their case; indexes for a patient's pending alerts and for the last read of the same person in the audit log. |
+| `000008_iris_insights` | DVT-84. `iris_daily_insights`: the tip of the day, one row per patient, replaced each day. The chat uses the tables of `000002`. |
 
 ## Creating a new migration
 
@@ -85,6 +86,30 @@ docker compose down -v
   These ports are never opened on Oracle: they only exist inside the server.
 - **Local (optional):** host `localhost`, port `5432`, database `voltik`, user `voltik_readonly`.
 - In production, **always** use `voltik_readonly`. Never change production data by hand.
+
+## A health professional's account
+
+Professionals do not register themselves (SRS UC039), and the administration portal comes in a
+later phase. Until then, `seeds/make_clinician.sql` does it on **staging** and on a local database.
+It looks for the mark of the database first, and without one it changes nothing. Production has no
+mark, and must never get one.
+
+Once per database, with its owner (`voltik_migrations`):
+
+```sql
+COMMENT ON DATABASE voltik IS 'staging';  -- 'local' on the Mac; a new local volume already has it
+```
+
+Then, for each professional:
+
+1. The person signs in to the app once, with an account made for testing: the account of a
+   professional can be closed, but is never erased (see [Deletion rules](#deletion-rules)).
+2. Change the four values at the top of the file and run all of it in DBeaver with a user that
+   writes (`voltik_api`); `voltik_readonly` only reads. Do not commit the values.
+3. In the app, they tap "Verificar se já está ativo" or sign in again.
+
+When something is wrong (no mark, no such account, already a professional, licence in use, unknown
+specialty) it says what, and changes nothing.
 
 ## Schema conventions
 

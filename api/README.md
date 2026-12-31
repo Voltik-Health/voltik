@@ -27,7 +27,7 @@ docker run --rm -p 4010:4010 -v "$PWD/api:/api" --platform linux/amd64 \
 
 | Client | Mock URL |
 | --- | --- |
-| Web (Vite dev server) and curl | `http://localhost:4010` |
+| Web (`VOLTIK_API_PROXY=http://127.0.0.1:4010 npm run dev`) and curl | `http://localhost:4010` |
 | Android emulator | `http://10.0.2.2:4010` |
 | Phone on the same Wi-Fi | `http://<your Mac's IP>:4010` |
 
@@ -76,4 +76,4 @@ The linter also checks every example against its schema. The CI pipeline (DVT-77
 - Field names follow the database (`database/migrations/`).
 - Keep the examples up to date, because the mock returns them.
 - Once merged, regenerate the backend code: `cd backend && go generate ./...` (see `backend/README.md`).
-- Group 2 of DVT-76 is in: the diary and history came with DVT-79, and the care team with DVT-87. Of group 3, telemedicine came with DVT-89; the rest (Iris, Dexcom) comes in later pull requests, before the tickets that use it start.
+- Group 2 of DVT-76 is in: the diary and history came with DVT-79, and the care team with DVT-87. From group 3, Iris came with DVT-84 and telemedicine with DVT-89; Dexcom comes in a later pull request, before the ticket that uses it starts.

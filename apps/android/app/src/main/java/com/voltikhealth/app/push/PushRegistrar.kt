@@ -1,5 +1,6 @@
 package com.voltikhealth.app.push
 
+import android.content.Context
 import com.google.firebase.FirebaseApp
 import com.google.firebase.messaging.FirebaseMessaging
 import com.voltikhealth.app.AppContainer
@@ -10,19 +11,22 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.coroutines.resume
 
+/** The address pushes are sent to on this phone. The tests have their own, as Firebase does not run there. */
+interface PushTokens {
+    /** Null when there is none: also in builds without google-services.json. */
+    suspend fun current(): String?
+    suspend fun delete()
+}
+
 /**
  * Keeps the API told about this phone's push token: after sign-in, when Firebase
  * rotates it, and ([forgetPhone]) on sign-out and account deletion. Does nothing
- * in demo sessions or in builds without google-services.json.
+ * in demo sessions or without a token.
  */
 class PushRegistrar(private val container: AppContainer) {
-    private val firebaseReady: Boolean
-        get() = BuildConfig.FIREBASE_CONFIGURED && FirebaseApp.getApps(container.appContext).isNotEmpty()
-
     /** Registers the current token. Failures are ignored: the next launch tries again. */
     suspend fun sync() {
-        if (!firebaseReady) return
-        currentToken()?.let { register(it) }
+        container.pushTokens.current()?.let { register(it) }
     }
 
     suspend fun register(token: String) {
@@ -43,15 +47,28 @@ class PushRegistrar(private val container: AppContainer) {
         val id = container.session.pushTokenId()
         if (tellApi && id != null) container.repositories(SessionMode.Api).push.unregister(id)
         container.session.setPushTokenId(null)
-        if (firebaseReady) deleteToken()
+        container.pushTokens.delete()
+    }
+}
+
+/**
+ * The FCM registration token. FCM 26 prefers register()/onRegistered with Firebase
+ * Installation IDs, but the API (DVT-79) sends to registration tokens. Moving to FIDs
+ * needs both sides to change together, so we keep the token API until then.
+ */
+@Suppress("DEPRECATION")
+class FirebaseTokens(private val context: Context) : PushTokens {
+    private val ready: Boolean get() = BuildConfig.FIREBASE_CONFIGURED && FirebaseApp.getApps(context).isNotEmpty()
+
+    override suspend fun current(): String? = if (!ready) null else suspendCancellableCoroutine { cont ->
+        FirebaseMessaging.getInstance().token.addOnCompleteListener { task ->
+            cont.resume(if (task.isSuccessful) task.result else null)
+        }
     }
 
-    /**
-     * Waits a few seconds at most: offline, Firebase finishes the deletion later by itself.
-     * Deprecated in FCM 26 for the same reason as [currentToken]: the API still uses tokens.
-     */
-    @Suppress("DEPRECATION")
-    private suspend fun deleteToken() {
+    /** Waits a few seconds at most: offline, Firebase finishes the deletion later by itself. */
+    override suspend fun delete() {
+        if (!ready) return
         withTimeoutOrNull(DELETE_TIMEOUT_MS) {
             suspendCancellableCoroutine { cont ->
                 FirebaseMessaging.getInstance().deleteToken().addOnCompleteListener { if (cont.isActive) cont.resume(Unit) }
@@ -59,17 +76,7 @@ class PushRegistrar(private val container: AppContainer) {
         }
     }
 
-    // FCM 26 prefers register()/onRegistered with Firebase Installation IDs, but the
-    // API (DVT-79) sends to FCM registration tokens. Moving to FIDs needs both sides
-    // to change together, so we keep the token API until then.
     private companion object {
         const val DELETE_TIMEOUT_MS = 5_000L
-    }
-
-    @Suppress("DEPRECATION")
-    private suspend fun currentToken(): String? = suspendCancellableCoroutine { cont ->
-        FirebaseMessaging.getInstance().token.addOnCompleteListener { task ->
-            cont.resume(if (task.isSuccessful) task.result else null)
-        }
     }
 }

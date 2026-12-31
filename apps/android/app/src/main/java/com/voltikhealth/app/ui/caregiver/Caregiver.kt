@@ -1,8 +1,6 @@
 package com.voltikhealth.app.ui.caregiver
 
-import android.content.Context
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -18,339 +16,354 @@ import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import androidx.lifecycle.viewmodel.compose.viewModel
 import com.voltikhealth.app.R
-import com.voltikhealth.app.domain.CarePermission
+import com.voltikhealth.app.data.api.AppError
+import com.voltikhealth.app.data.api.codeNotFound
+import com.voltikhealth.app.data.repo.toAlertItem
+import com.voltikhealth.app.domain.Alert
+import com.voltikhealth.app.domain.AlertSeverity
+import com.voltikhealth.app.domain.FollowedAlert
 import com.voltikhealth.app.domain.FollowedPerson
+import com.voltikhealth.app.domain.ForecastAdvice
 import com.voltikhealth.app.domain.GlucoseStatus
-import com.voltikhealth.app.ui.common.AlertRows
+import com.voltikhealth.app.domain.JoinedPatient
+import com.voltikhealth.app.domain.Role as UserRole
+import com.voltikhealth.app.domain.firstWhoNeeds
+import com.voltikhealth.app.ui.common.AlertRow
 import com.voltikhealth.app.ui.common.NotificationsOffNote
+import com.voltikhealth.app.ui.common.StateChip
+import com.voltikhealth.app.ui.common.ToSee
 import com.voltikhealth.app.ui.common.firstName
 import com.voltikhealth.app.ui.common.rememberCanNotify
-import com.voltikhealth.app.ui.icons.IrisMark
 import com.voltikhealth.app.ui.icons.VoltikIcons
 import com.voltikhealth.app.ui.kit.Avatar
+import com.voltikhealth.app.ui.kit.Beside
 import com.voltikhealth.app.ui.kit.Body
 import com.voltikhealth.app.ui.kit.BtnVariant
-import com.voltikhealth.app.ui.kit.CardHeader
-import com.voltikhealth.app.ui.kit.ChartPoint
+import com.voltikhealth.app.ui.kit.ButtonRow
 import com.voltikhealth.app.ui.kit.Chip
 import com.voltikhealth.app.ui.kit.ChipKind
+import com.voltikhealth.app.ui.kit.ChipRow
 import com.voltikhealth.app.ui.kit.Display
 import com.voltikhealth.app.ui.kit.Field
-import com.voltikhealth.app.ui.kit.GlucoseGauge
-import com.voltikhealth.app.ui.kit.IconBadge
+import com.voltikhealth.app.ui.kit.LIST_REFRESH_MS
 import com.voltikhealth.app.ui.kit.LeadIcon
 import com.voltikhealth.app.ui.kit.Li
+import com.voltikhealth.app.ui.kit.ListEmpty
 import com.voltikhealth.app.ui.kit.Loaded
 import com.voltikhealth.app.ui.kit.LocalToaster
 import com.voltikhealth.app.ui.kit.Muted
-import com.voltikhealth.app.ui.kit.Note
+import com.voltikhealth.app.ui.kit.NotUpdated
+import com.voltikhealth.app.ui.kit.OnOpen
 import com.voltikhealth.app.ui.kit.Page
-import com.voltikhealth.app.ui.kit.QuickActions
+import com.voltikhealth.app.ui.kit.RefreshEvery
 import com.voltikhealth.app.ui.kit.ScrollBody
-import com.voltikhealth.app.ui.kit.Sect
-import com.voltikhealth.app.ui.kit.StatusChip
+import com.voltikhealth.app.ui.kit.TOO_MANY
 import com.voltikhealth.app.ui.kit.Tag
-import com.voltikhealth.app.ui.kit.TimeChart
 import com.voltikhealth.app.ui.kit.TopBar
 import com.voltikhealth.app.ui.kit.VButton
 import com.voltikhealth.app.ui.kit.VCard
 import com.voltikhealth.app.ui.kit.VList
+import com.voltikhealth.app.ui.kit.ago
 import com.voltikhealth.app.ui.kit.dial
 import com.voltikhealth.app.ui.kit.glucoseNumber
+import com.voltikhealth.app.ui.kit.rememberClock
 import com.voltikhealth.app.ui.kit.rememberLoad
 import com.voltikhealth.app.ui.kit.s
 import com.voltikhealth.app.ui.kit.trendIcon
 import com.voltikhealth.app.ui.kit.trendText
-import com.voltikhealth.app.ui.patient.REFRESH_MS
+import com.voltikhealth.app.ui.patient.OfflineStripIfNeeded
 import com.voltikhealth.app.ui.patient.Toggle
-import com.voltikhealth.app.ui.root.CaregiverAlertsRoute
 import com.voltikhealth.app.ui.root.FollowedPersonRoute
 import com.voltikhealth.app.ui.root.JoinRoute
 import com.voltikhealth.app.ui.root.LocalEnv
 import com.voltikhealth.app.ui.root.PersonWarningsRoute
-import com.voltikhealth.app.ui.root.ReportRoute
 import com.voltikhealth.app.ui.root.SimpleProfileRoute
 import com.voltikhealth.app.ui.root.ThreadRoute
 import com.voltikhealth.app.ui.root.personFor
 import com.voltikhealth.app.ui.theme.VoltikTheme
 import java.time.Instant
-import kotlin.math.min
-import kotlinx.coroutines.delay
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 
-/** "Família": answers first what a caregiver wants to know (is everyone fine?), then calling is one tap away. */
+/** How often "há 2 min" is worked out again. */
+internal const val TICK_MS = 30_000L
+
+/** "Família": answers first what a caregiver wants to know (is everyone fine?), then who needs a look, one tap away. */
 @Composable
 fun FollowedScreen() {
     val env = LocalEnv.current
-    val c = VoltikTheme.colors
-    val context = LocalContext.current
-    val load = rememberLoad(env.requests.version) { env.repos.caregiver.followed() }
-    LaunchedEffect(Unit) { while (true) { delay(com.voltikhealth.app.ui.patient.REFRESH_MS); load.reload() } }
+    val load = rememberLoad(env.requests.version, keepLast = env.clock) { env.repos.caregiver.followed() }
+    RefreshEvery(LIST_REFRESH_MS, env.online) { load.refresh() }
+    val now = rememberClock(env.clock, TICK_MS)
     val me = personFor(env.ready)
     Column(Modifier.fillMaxSize()) {
         TopBar(s(R.string.home_hello, firstName(me.name))) { Avatar(me.initials, onClick = { env.tab(SimpleProfileRoute) }, label = s(R.string.a11y_profile)) }
+        OfflineStripIfNeeded()
         ScrollBody {
             NotificationsOffNote(Modifier.padding(bottom = 14.dp))
-            Loaded(load, soon = s(R.string.caregiver_soon)) { people ->
-                val worried = people.filter { it.status != GlucoseStatus.InRange || it.atRisk }
-                Display(
-                    when {
-                        people.isEmpty() -> s(R.string.family_none)
-                        worried.isEmpty() && people.size == 1 -> s(R.string.family_ok_one)
-                        worried.isEmpty() && people.size == 2 -> s(R.string.family_ok_two)
-                        worried.isEmpty() -> s(R.string.family_ok)
-                        else -> s(R.string.family_look, worried.joinToString(", ") { it.shortName })
-                    },
-                    24, Modifier.padding(bottom = 14.dp).semantics { heading(); liveRegion = LiveRegionMode.Polite },
-                )
+            Loaded(load) { people ->
+                val upToDate = load.upToDate(now)
+                NotUpdated(load.since, now, Modifier.padding(bottom = 14.dp))
+                headline(people, now, upToDate)?.let { Display(it, 24, Modifier.padding(bottom = 14.dp).semantics { heading(); liveRegion = LiveRegionMode.Polite }) }
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    // Who needs attention comes first.
-                    people.withIndex().sortedBy { it.value !in worried }.forEach { (i, p) ->
-                        VCard(padding = 16.dp) {
-                            Row(
-                                Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).clickable(role = Role.Button) { env.go(FollowedPersonRoute(i)) }.semantics(mergeDescendants = true) { },
-                                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
-                            ) {
-                                Avatar(p.initials, 50.dp)
-                                Column(Modifier.weight(1f)) {
-                                    Display(p.shortName, 19)
-                                    Muted(p.summary)
-                                    Muted(s(R.string.followed_synced, p.syncedAgo), size = 14)
-                                }
-                                Column(horizontalAlignment = Alignment.End) {
-                                    Display(glucoseNumber(p.glucose), 28, color = when (p.status) { GlucoseStatus.InRange, GlucoseStatus.Stale -> c.textPrimary; GlucoseStatus.High, GlucoseStatus.CriticalHigh -> c.high.fg; else -> c.low.fg })
-                                    trendText(p.trend)?.let { t -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) { Icon(trendIcon(p.trend), null, Modifier.size(15.dp), tint = c.textMuted); Muted(t, size = 14) } }
-                                }
-                            }
-                            if (p.status != GlucoseStatus.InRange || p.atRisk) HowIs(p, Modifier.padding(top = 8.dp))
-                            Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) { CallAndWrite(p, context) }
-                        }
-                    }
-                    VButton(s(R.string.follow_more), { env.go(JoinRoute) }, variant = BtnVariant.Soft, full = true, icon = VoltikIcons.Plus)
+                    people.firstWhoNeeds(now).forEach { p -> key(p.id) { PersonCard(p, now, upToDate) } }
+                    VButton(if (people.isEmpty()) s(R.string.join_title) else s(R.string.follow_more), { env.go(JoinRoute()) }, variant = BtnVariant.Soft, full = true, icon = VoltikIcons.Plus)
                 }
             }
         }
     }
 }
 
-/** The same words the person sees: a value in range that may soon be low is not "Tudo bem". */
+/**
+ * "Está tudo bem" only when it is known: not without recent values, nor for who shares only the
+ * alerts. Null when the list is not [upToDate]: that nothing is wrong was only true back then.
+ */
 @Composable
-private fun HowIs(p: FollowedPerson, modifier: Modifier = Modifier) {
-    if (p.status == GlucoseStatus.InRange && p.atRisk) com.voltikhealth.app.ui.kit.Chip(s(R.string.state_falling), com.voltikhealth.app.ui.kit.ChipKind.Warn, modifier, icon = VoltikIcons.Warn)
-    else StatusChip(p.status, modifier)
+private fun headline(people: List<FollowedPerson>, now: Instant, upToDate: Boolean): String? {
+    val look = people.filter { it.needsLook(now) }
+    val silent = people.filter { it.isSilent(now) }
+    fun names(list: List<FollowedPerson>) = list.joinToString(", ") { it.shortName }
+    return when {
+        people.isEmpty() -> s(R.string.family_none)
+        look.isNotEmpty() -> s(R.string.family_look, names(look))
+        silent.isNotEmpty() -> s(R.string.family_silent, names(silent))
+        !upToDate -> null
+        people.any { !it.seesValues } -> s(R.string.family_no_alerts)
+        people.size == 1 -> s(R.string.family_ok_one)
+        people.size == 2 -> s(R.string.family_ok_two)
+        else -> s(R.string.family_ok)
+    }
 }
 
 @Composable
-private fun RowScope.CallAndWrite(p: FollowedPerson, context: android.content.Context) {
+private fun PersonCard(p: FollowedPerson, now: Instant, upToDate: Boolean) {
     val env = LocalEnv.current
-    p.phone?.let { VButton(s(R.string.call), { dial(context, it) }, Modifier.weight(1f), small = true, icon = VoltikIcons.Phone) }
-    p.threadId?.let { VButton(s(R.string.pro_message), { env.go(ThreadRoute(it)) }, Modifier.weight(1f), variant = BtnVariant.Soft, small = true, icon = VoltikIcons.Msg) }
-}
-
-@Composable
-private fun permissionText(p: CarePermission): String = when (p) {
-    CarePermission.Full -> s(R.string.can_full)
-    CarePermission.AlertsAndValues -> s(R.string.can_values)
-    CarePermission.AlertsOnly -> s(R.string.can_alerts)
-}
-
-/** One followed person, laid out as their own home screen: the value first, what to do, the last hours, their alerts and their reports. */
-@Composable
-fun FollowedPersonScreen(index: Int) {
-    val env = LocalEnv.current
+    val c = VoltikTheme.colors
     val context = LocalContext.current
-    val load = rememberLoad(env.requests.version) { env.repos.caregiver.followed() }
-    val person = load.value?.getOrNull(index)
-    LaunchedEffect(Unit) { while (true) { delay(REFRESH_MS); load.reload() } }
-    Page(person?.shortName ?: "", { env.back() }, subtitle = person?.let { permissionText(it.permission) }, trailing = person?.let { p -> { Avatar(p.initials) } }) {
-        Loaded(load) { people ->
-            val p = people.getOrNull(index) ?: return@Loaded
-            val values = p.permission != CarePermission.AlertsOnly
-            if (values) ValueNow(p)
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                if (values && p.status == GlucoseStatus.InRange && p.atRisk) RiskCard()
-                val call = p.phone?.let { number -> Triple(VoltikIcons.Phone, s(R.string.call)) { dial(context, number); Unit } }
-                QuickActions(
-                    listOfNotNull(
-                        call,
-                        p.threadId?.let { Triple(VoltikIcons.Msg, s(R.string.pro_message)) { env.go(ThreadRoute(it)) } },
-                        Triple(VoltikIcons.Bell, s(R.string.my_warnings)) { env.go(PersonWarningsRoute(index)) },
-                    ),
-                    Modifier.padding(vertical = 6.dp), firstIsMain = call != null,
-                )
-                if (values && p.series.size > 1) {
-                    val threeHours = s(R.string.home_last_3h)
-                    VCard(padding = 16.dp) {
-                        CardHeader(threeHours)
-                        TimeChart(
-                            p.series.mapIndexed { i, v -> ChartPoint(i / (p.series.size - 1f), v) }, threeHours, Modifier.padding(top = 10.dp),
-                            height = 148.dp, xLabels = listOf(s(R.string.hours_ago_3), s(R.string.now)),
-                        )
-                    }
-                }
-                if (p.permission == CarePermission.Full) p.lastMeal?.let { (meal, what) -> VList { row { Li(meal, what, lead = { IconBadge(VoltikIcons.Cup) }) } } }
-                Column {
-                    Sect(s(R.string.recent_alerts), top = 10.dp)
-                    val alerts = rememberLoad(p.fullName, env.requests.version) { env.repos.caregiver.alertsFor(p) }
-                    Loaded(alerts) { list ->
-                        AlertRows(list.take(3))
-                        if (list.size > 3) VButton(s(R.string.alerts_all_link), { env.tab(CaregiverAlertsRoute) }, Modifier.padding(top = 8.dp), variant = BtnVariant.Ghost, full = true, small = true)
-                    }
-                }
-                if (values && p.night.size > 1) Night(p.night)
-                if (p.permission == CarePermission.Full) {
-                    val reports = rememberLoad(Unit) { env.repos.reports.reports() }.value.orEmpty()
-                    if (reports.isNotEmpty()) Column {
-                        Sect(s(R.string.iris_reports), top = 10.dp)
-                        VList { reports.take(3).forEach { r -> row { Li(r.title, s(R.string.report_row, r.stats.timeInRangePct), lead = { IrisMark(size = 40.dp) }, onClick = { env.go(ReportRoute(r.id)) }) } } }
-                    }
-                }
-                Note(
-                    VoltikIcons.Shield,
-                    when (p.permission) {
-                        CarePermission.Full -> s(R.string.shares_all)
-                        CarePermission.AlertsAndValues -> s(R.string.shares_values)
-                        CarePermission.AlertsOnly -> s(R.string.shares_alerts)
+    val latest = p.latest.takeIf { p.seesValues }
+    val status = latest?.statusAt(now)
+    VCard(padding = 16.dp) {
+        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).clickable(role = Role.Button) { env.go(FollowedPersonRoute(p.id)) }.semantics(mergeDescendants = true) { }) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Avatar(p.initials, 50.dp)
+                Beside(
+                    side = {
+                        if (latest != null) Column(horizontalAlignment = Alignment.End) {
+                            Display(
+                                glucoseNumber(latest.valueMgDl), 28,
+                                color = when (status) { GlucoseStatus.InRange -> c.textPrimary; GlucoseStatus.Stale -> c.textMuted; GlucoseStatus.High, GlucoseStatus.CriticalHigh -> c.high.fg; else -> c.low.fg },
+                            )
+                            // The trend of an old value says nothing about now.
+                            if (status != GlucoseStatus.Stale) trendText(latest.trend)?.let { t ->
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) { Icon(trendIcon(latest.trend), null, Modifier.size(15.dp), tint = c.textMuted); Muted(t, size = 14) }
+                            }
+                        }
                     },
-                )
+                    Modifier.weight(1f),
+                ) {
+                    Display(p.shortName, 19)
+                    if (p.summary.isNotEmpty()) Muted(p.summary)
+                    // The chip of an old value says its age already.
+                    if (latest != null && status != GlucoseStatus.Stale) Muted(s(R.string.followed_synced, ago(latest.measuredAt, now)), size = 14)
+                    else if (!p.seesValues) Muted(s(R.string.can_alerts), size = 14)
+                }
+            }
+            if (p.seesValues || p.pending > 0 || upToDate) ChipRow(Modifier.padding(top = 10.dp)) {
+                if (p.seesValues) StateChip(status ?: GlucoseStatus.Stale, if (p.atRisk) ForecastAdvice.MayDrop else null, latest?.measuredAt, now)
+                if (p.pending > 0) ToSee(p.pending, p.pendingCritical > 0)
+                else if (!p.seesValues) Chip(s(R.string.alerts_to_see_none), ChipKind.Plain, icon = VoltikIcons.Check)
             }
         }
-    }
-}
-
-/** The gauge straight on the page, as they see it, with its state and how fresh it is. */
-@Composable
-private fun ValueNow(p: FollowedPerson) {
-    val c = VoltikTheme.colors
-    Column(Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        GlucoseGauge(p.glucose, p.status, p.trend, Modifier.padding(bottom = 10.dp), baseSize = 236.dp)
-        HowIs(p)
-        Row(Modifier.padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Icon(VoltikIcons.Wifi, null, Modifier.size(18.dp), tint = c.textSecondary)
-            // With large text the age goes to the next line whole.
-            Body(s(R.string.followed_last_sync, if (LocalDensity.current.fontScale > 1.2f) p.syncedAgo.replace(' ', '\u00A0') else p.syncedAgo), size = 16, color = c.textSecondary)
+        if (p.phone != null || p.threadId != null) ButtonRow(Modifier.padding(top = 12.dp)) {
+            p.phone?.let { VButton(s(R.string.call), { dial(context, it) }, small = true, icon = VoltikIcons.Phone) }
+            p.threadId?.let { VButton(s(R.string.pro_message), { env.go(ThreadRoute(it)) }, variant = BtnVariant.Soft, small = true, icon = VoltikIcons.Msg) }
         }
-        Body(s(R.string.followed_sync_note), size = 15, color = c.textMuted, align = TextAlign.Center)
     }
 }
 
-/** In range now, with a forecast that points to a low: what the family can do. */
+/** The caregiver's alerts about one person. A very low or a very high glucose always rings. */
 @Composable
-private fun RiskCard() {
-    val c = VoltikTheme.colors
-    val shape = RoundedCornerShape(22.dp)
-    Column(
-        Modifier.fillMaxWidth().clip(shape).background(c.high.bg).border(1.dp, c.high.border, shape).padding(16.dp).semantics { liveRegion = LiveRegionMode.Polite },
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        Tag(s(R.string.home_forecast_experimental))
-        Body(s(R.string.followed_risk))
-    }
-}
-
-@Composable
-private fun Night(night: List<Int>) {
-    val title = s(R.string.night_title)
-    VCard(padding = 16.dp) {
-        val lowest = night.min()
-        // The night goes from 23:00 to 07:00, evenly spaced.
-        val minute = 23 * 60 + night.indexOf(lowest) * 480 / (night.size - 1)
-        val hour = "%02d:%02d".format(minute / 60 % 24, minute % 60)
-        CardHeader(title)
-        val calm = night.all { it in 70..180 }
-        Body((if (calm) s(R.string.night_ok) else s(R.string.night_out)) + " " + s(R.string.night_lowest, glucoseNumber(lowest), hour), Modifier.padding(top = 4.dp, bottom = 10.dp))
-        TimeChart(night.mapIndexed { i, v -> ChartPoint(i / (night.size - 1f), v) }, title, height = 130.dp, xLabels = listOf("23:00", "03:00", "07:00"))
-    }
-}
-
-/** The caregiver's alerts about one person. A very low glucose always rings. */
-@Composable
-fun PersonWarningsScreen(index: Int) {
+fun PersonWarningsScreen(id: String) {
     val env = LocalEnv.current
     val load = rememberLoad(env.requests.version) { env.repos.caregiver.followed() }
-    val p = load.value?.getOrNull(index)
-    fun on(k: String) = p != null && "${p.initials}:$k" !in env.prefs.followedOff
-    fun set(k: String, v: Boolean) { val key = "${p?.initials}:$k"; env.updatePrefs { it.copy(followedOff = if (v) it.followedOff - key else it.followedOff + key) } }
+    val p = load.value?.firstOrNull { it.id == id }
+    val can = rememberCanNotify()
+    val low = "$id:low"
     Page(s(R.string.warnings_title), { env.back() }, subtitle = p?.shortName) {
+        NotificationsOffNote(Modifier.padding(bottom = 14.dp))
         VList {
-            row { Li(s(R.string.warn_very_low), if (rememberCanNotify()) s(R.string.always_rings) else s(R.string.warn_critical_off), lead = { LeadIcon(VoltikIcons.Warn) }) { if (rememberCanNotify()) com.voltikhealth.app.ui.kit.Tag(s(R.string.always)) } }
-            row { Toggle(VoltikIcons.ArrowDR, s(R.string.warn_low), null, on("low")) { set("low", it) } }
-            row { Toggle(VoltikIcons.ArrowUp, s(R.string.warn_high), null, on("high")) { set("high", it) } }
-            row { Toggle(VoltikIcons.Wifioff, s(R.string.warn_nodata), null, on("data")) { set("data", it) } }
+            row { Li(s(R.string.warn_critical_family), if (can) s(R.string.always_rings) else s(R.string.warn_critical_off), lead = { LeadIcon(VoltikIcons.Warn) }) { if (can) Tag(s(R.string.always)) } }
+            row { Toggle(VoltikIcons.ArrowDR, s(R.string.warn_falling), null, low !in env.prefs.followedOff) { on -> env.updatePrefs { it.copy(followedOff = if (on) it.followedOff - low else it.followedOff + low) } } }
         }
     }
 }
 
-/** "Alertas" of the caregiver: each person apart, so it is never in doubt whose alert it is. */
+private data class FamilyAlerts(val people: List<FollowedPerson>, val alerts: List<FollowedAlert>)
+
+private const val ALERTS_EACH = 5
+
+/** "Alertas" of the caregiver: each person apart, so it is never in doubt whose alert it is. Whoever has one still to see comes first. */
 @Composable
 fun CaregiverAlertsScreen() {
     val env = LocalEnv.current
-    val load = rememberLoad(env.requests.version) {
-        env.repos.caregiver.followed().mapCatching { people -> people.map { it to env.repos.caregiver.alertsFor(it).getOrThrow() } }
+    val load = rememberLoad(env.requests.version, keepLast = env.clock) {
+        coroutineScope {
+            val people = async { env.repos.caregiver.followed() }
+            val alerts = async { env.repos.caregiver.alerts() }
+            runCatching { FamilyAlerts(people.await().getOrThrow(), alerts.await().getOrThrow()) }
+        }
     }
+    RefreshEvery(LIST_REFRESH_MS, env.online) { load.refresh() }
+    val now = rememberClock(env.clock, TICK_MS)
     Column(Modifier.fillMaxSize()) {
         TopBar(s(R.string.alerts_title))
+        OfflineStripIfNeeded()
         ScrollBody {
-            Loaded(load, soon = s(R.string.caregiver_soon)) { people ->
-                // Whoever had the latest alert comes first; the index is still the one of the list.
-                people.withIndex().sortedByDescending { (_, it) -> it.second.maxOfOrNull { a -> a.at ?: java.time.Instant.MIN } ?: java.time.Instant.MIN }.forEachIndexed { place, (i, one) ->
-                    val (p, alerts) = one
-                    Row(
-                        Modifier.fillMaxWidth().padding(top = if (place == 0) 0.dp else 24.dp, bottom = 10.dp).clip(RoundedCornerShape(14.dp)).clickable(role = Role.Button) { env.go(FollowedPersonRoute(i)) }.heightIn(min = 48.dp),
-                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        Avatar(p.initials, 40.dp)
-                        Display(p.shortName, 20, Modifier.weight(1f).semantics { heading() })
-                        Icon(VoltikIcons.Chev, null, Modifier.size(20.dp), tint = VoltikTheme.colors.textMuted)
+            NotificationsOffNote(Modifier.padding(bottom = 14.dp))
+            Loaded(load) { (people, alerts) ->
+                NotUpdated(load.since, now, Modifier.padding(bottom = 14.dp))
+                if (people.isEmpty()) {
+                    Display(s(R.string.family_none), 24, Modifier.padding(bottom = 14.dp).semantics { heading() })
+                    VButton(s(R.string.join_title), { env.go(JoinRoute()) }, variant = BtnVariant.Soft, full = true, icon = VoltikIcons.Plus)
+                }
+                val each = alerts.groupBy({ it.personId }, { it.alert })
+                people.sortedWith(compareByDescending<FollowedPerson> { each[it.id].orEmpty().any { a -> a.pending } }.thenByDescending { each[it.id]?.maxOf { a -> a.triggeredAt } ?: Instant.MIN }).forEachIndexed { place, p ->
+                    key(p.id) {
+                        val list = each[p.id].orEmpty().sortedWith(compareByDescending<Alert> { it.pending }.thenByDescending { it.triggeredAt })
+                        var all by rememberSaveable { mutableStateOf(false) }
+                        Row(
+                            Modifier.fillMaxWidth().padding(top = if (place == 0) 0.dp else 24.dp, bottom = 10.dp).clip(RoundedCornerShape(14.dp)).clickable(role = Role.Button) { env.go(FollowedPersonRoute(p.id)) }.heightIn(min = 48.dp),
+                            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            Avatar(p.initials, 40.dp)
+                            Display(p.shortName, 20, Modifier.weight(1f).semantics { heading() })
+                            Icon(VoltikIcons.Chev, null, Modifier.size(20.dp), tint = VoltikTheme.colors.textMuted)
+                        }
+                        VList(empty = { ListEmpty(s(if (load.upToDate(now)) R.string.alerts_empty else R.string.alerts_empty_until)) }) {
+                            (if (all) list else list.take(ALERTS_EACH)).forEach { a ->
+                                val tag: (@Composable RowScope.() -> Unit)? =
+                                    if (a.pending) ({ Chip(s(R.string.alerts_open), if (a.severity == AlertSeverity.Critical) ChipKind.Risk else ChipKind.Warn, compact = true) }) else null
+                                row { AlertRow(a.toAlertItem(), onClick = { env.go(FollowedPersonRoute(p.id)) }, tag) }
+                            }
+                        }
+                        if (!all && list.size > ALERTS_EACH) VButton(s(R.string.pro_all_alerts, list.size), { all = true }, Modifier.padding(top = 6.dp), variant = BtnVariant.Ghost, full = true, small = true)
+                        VButton(s(R.string.my_warnings), { env.go(PersonWarningsRoute(p.id)) }, Modifier.padding(top = 6.dp), variant = BtnVariant.Ghost, small = true, icon = VoltikIcons.Bell)
                     }
-                    AlertRows(alerts)
-                    VButton(s(R.string.my_warnings), { env.go(PersonWarningsRoute(i)) }, Modifier.padding(top = 6.dp), variant = BtnVariant.Ghost, small = true, icon = VoltikIcons.Bell)
                 }
             }
         }
     }
 }
 
-/** Starts to follow someone with the code they sent. */
+/**
+ * A code on its way to the API. It lives in a ViewModel, not in the screen, so that turning the
+ * phone does not lose the answer: a code works once, and the next try would say that it is wrong.
+ */
+class JoinViewModel : ViewModel() {
+    var busy by mutableStateOf(false)
+        private set
+    var problem by mutableStateOf<Throwable?>(null)
+        private set
+    /** Who is followed from now on, until the screen says it. */
+    var joined by mutableStateOf<JoinedPatient?>(null)
+        private set
+    /** The code did not work, but an earlier try with it had no answer: the API may have accepted it then. */
+    var maybeUsed by mutableStateOf(false)
+        private set
+    private var unanswered: String? = null
+
+    /**
+     * [accept]s the code. Before saying that it is wrong, [newProfile] asks whether the account has
+     * a profile that was not here, and opens it (true): the code had worked already.
+     */
+    fun join(code: String, accept: suspend (String) -> Result<JoinedPatient>, newProfile: suspend () -> Result<Boolean>) {
+        if (busy) return
+        clear()
+        busy = true
+        viewModelScope.launch {
+            accept(code).onSuccess { joined = it }.onFailure { e ->
+                if (e is AppError.Offline || e is AppError.Server) unanswered = code
+                if (!e.codeNotFound) problem = e
+                else newProfile().onSuccess { opened -> if (!opened) { maybeUsed = code == unanswered; problem = e } }.onFailure { problem = it }
+            }
+            busy = false
+        }
+    }
+
+    fun clear() { problem = null; joined = null; maybeUsed = false }
+}
+
+/** What to do about a code that did not work. The API never says whether it is wrong, used or out of date. */
 @Composable
-fun JoinScreen() {
+fun codeProblem(e: Throwable): String = when {
+    e is AppError.Rejected && e.code == "self_link" -> s(R.string.join_own)
+    e is AppError.Rejected && e.code == "document_outdated" -> s(R.string.onboarding_error_outdated)
+    e is AppError.Rejected && e.status == TOO_MANY -> s(R.string.join_many)
+    e is AppError.Rejected -> s(R.string.join_wrong)
+    e is AppError.Offline -> s(R.string.join_offline)
+    else -> s(R.string.error_server_body)
+}
+
+/** As people type it: in capitals, with the spaces and dashes they like. The API leaves those out. */
+fun typedCode(typed: String, max: Int): String = typed.uppercase().filter { it.isLetterOrDigit() || it == '-' || it == ' ' }.take(max)
+
+/** An invitation has 8 letters and digits; the field takes some more, for the spaces. */
+const val INVITE_LENGTH = 8
+const val INVITE_MAX = 20
+
+/**
+ * Starts to follow someone with the code they sent: a relative, or a patient for a health
+ * professional. [first] was typed at sign-up: it is used once, as soon as this opens.
+ */
+@Composable
+fun JoinScreen(first: String? = null) {
     val env = LocalEnv.current
     val toaster = LocalToaster.current
-    var code by rememberSaveable { mutableStateOf("") }
-    var wrong by remember { mutableStateOf(false) }
-    var busy by remember { mutableStateOf(false) }
-    val done = s(R.string.join_done)
-    Page(s(R.string.join_title), { env.back() }, foot = {
-        VButton(s(R.string.action_continue), {
-            busy = true
-            env.scope.launch {
-                env.repos.caregiver.join(code).onSuccess { env.changed(); toaster.show(done); env.back() }.onFailure { wrong = true }
-                busy = false
-            }
-        }, enabled = code.count { it.isLetterOrDigit() } >= 6, loading = busy, full = true)
+    val res = LocalResources.current
+    val pro = env.role == UserRole.Professional
+    val use = viewModel<JoinViewModel>()
+    var code by rememberSaveable { mutableStateOf(first.orEmpty()) }
+    fun join() = use.join(code, env.repos.account::acceptInvite, env.root::openNewProfile)
+    OnOpen(!first.isNullOrBlank()) { join() }
+    LaunchedEffect(use.joined) {
+        val who = use.joined ?: return@LaunchedEffect
+        use.clear()
+        toaster.show(res.getString(R.string.join_done_name, who.name))
+        env.changed()
+        env.back()
+        env.root.joined(who)
+    }
+    // Then the person is on the list by now.
+    LaunchedEffect(use.maybeUsed) { if (use.maybeUsed) env.changed() }
+    // Whether the code worked is known in a moment: leaving now would leave it in doubt.
+    BackHandler(use.busy) { }
+    Page(if (pro) s(R.string.pro_join) else s(R.string.join_title), { if (!use.busy) env.back() }, foot = {
+        VButton(s(R.string.action_continue), { join() }, enabled = code.count { it.isLetterOrDigit() } >= INVITE_LENGTH, loading = use.busy, full = true)
     }) {
-        Field(s(R.string.join_code), code, { v -> code = v.uppercase().filter { it.isLetterOrDigit() || it == '-' }.take(9); wrong = false }, placeholder = "4K7-29P")
-        if (wrong) Note(VoltikIcons.Warn, s(R.string.join_wrong), Modifier.padding(bottom = 14.dp), risk = true)
+        Field(s(R.string.join_code), code, { code = typedCode(it, INVITE_MAX); use.clear() }, placeholder = "K7MQ 2XRP", error = use.problem?.let { if (use.maybeUsed) s(R.string.join_used) else codeProblem(it) })
         VCard {
             Display(s(R.string.join_nocode), 18, Modifier.padding(bottom = 6.dp))
-            Body(s(R.string.join_nocode_body))
+            Body(s(if (pro) R.string.join_nocode_pro else R.string.join_nocode_body))
         }
     }
 }

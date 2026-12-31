@@ -43,6 +43,166 @@ export function GlobeIcon(props: IconProps) {
   );
 }
 
+// The portal's own, the same as in the Android app (VoltikIcons.kt).
+export function HomeIcon(props: IconProps) {
+  return (
+    <svg {...base} {...props}>
+      <path d="m3 11 9-7 9 7M5 10v10h14V10" />
+    </svg>
+  );
+}
+
+export function DiaryIcon(props: IconProps) {
+  return (
+    <svg {...base} {...props}>
+      <path d="M6 3h11a2 2 0 0 1 2 2v16H8a2 2 0 0 1-2-2ZM6 19a2 2 0 0 1 2-2h11M10 7h6M10 11h4" />
+    </svg>
+  );
+}
+
+export function ChartIcon(props: IconProps) {
+  return (
+    <svg {...base} {...props}>
+      <path d="M4 20V10M10 20V4M16 20v-7M22 20H2" />
+    </svg>
+  );
+}
+
+export function UserIcon(props: IconProps) {
+  return (
+    <svg {...base} {...props}>
+      <circle cx="12" cy="8" r="4" />
+      <path d="M4 21a8 8 0 0 1 16 0" />
+    </svg>
+  );
+}
+
+export function CupIcon(props: IconProps) {
+  return (
+    <svg {...base} {...props}>
+      <path d="M4 8h13v5a6 6 0 0 1-12 0ZM17 9h2a2 2 0 0 1 0 4h-2M8 3v2M12 3v2" />
+    </svg>
+  );
+}
+
+export function SyringeIcon(props: IconProps) {
+  return (
+    <svg {...base} {...props}>
+      <path d="m18 2 4 4M20 4l-9 9M8 10l6 6M5 19l-3 3M14 8l2 2M7 11l-3 8 8-3" />
+    </svg>
+  );
+}
+
+export function RunIcon(props: IconProps) {
+  return (
+    <svg {...base} {...props}>
+      <circle cx="14" cy="4" r="2" />
+      <path d="m6 21 4-6 3 2v5M8 11l3-4 4 2 3 3M11 7l-1 5" />
+    </svg>
+  );
+}
+
+export function DropIcon(props: IconProps) {
+  return (
+    <svg {...base} {...props}>
+      <path d="M12 3s7 7.5 7 12a7 7 0 0 1-14 0c0-4.5 7-12 7-12Z" />
+    </svg>
+  );
+}
+
+export function SearchIcon(props: IconProps) {
+  return (
+    <svg {...base} {...props}>
+      <circle cx="11" cy="11" r="7" />
+      <path d="m20 20-4-4" />
+    </svg>
+  );
+}
+
+export function EditIcon(props: IconProps) {
+  return (
+    <svg {...base} {...props}>
+      <path d="M4 20h4L19 9l-4-4L4 16Z" />
+    </svg>
+  );
+}
+
+export function TrashIcon(props: IconProps) {
+  return (
+    <svg {...base} {...props}>
+      <path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3" />
+    </svg>
+  );
+}
+
+export function MinusIcon(props: IconProps) {
+  return (
+    <svg {...base} {...props}>
+      <path d="M5 12h14" />
+    </svg>
+  );
+}
+
+export function DownloadIcon(props: IconProps) {
+  return (
+    <svg {...base} {...props}>
+      <path d="M12 4v11M7 10l5 5 5-5M4 20h16" />
+    </svg>
+  );
+}
+
+export function CopyIcon(props: IconProps) {
+  return (
+    <svg {...base} {...props}>
+      <rect x="9" y="9" width="11" height="11" rx="2" />
+      <path d="M15 5.5A1.5 1.5 0 0 0 13.5 4h-8A1.5 1.5 0 0 0 4 5.5v8A1.5 1.5 0 0 0 5.5 15" />
+    </svg>
+  );
+}
+
+export function TargetIcon(props: IconProps) {
+  return (
+    <svg {...base} {...props}>
+      <circle cx="12" cy="12" r="9" />
+      <circle cx="12" cy="12" r="4.5" />
+    </svg>
+  );
+}
+
+export function KeyIcon(props: IconProps) {
+  return (
+    <svg {...base} {...props}>
+      <circle cx="8" cy="15" r="4" />
+      <path d="m11 12 9-9M17 6l3 3" />
+    </svg>
+  );
+}
+
+export function CardIcon(props: IconProps) {
+  return (
+    <svg {...base} {...props}>
+      <rect x="2" y="5" width="20" height="14" rx="2.5" />
+      <path d="M2 10h20" />
+    </svg>
+  );
+}
+
+export function LogoutIcon(props: IconProps) {
+  return (
+    <svg {...base} {...props}>
+      <path d="M15 4h4v16h-4M10 8l-4 4 4 4M6 12h10" />
+    </svg>
+  );
+}
+
+export function RefreshIcon(props: IconProps) {
+  return (
+    <svg {...base} {...props}>
+      <path d="M4 12a8 8 0 0 1 14-5.3M20 4v5h-5M20 12a8 8 0 0 1-14 5.3M4 20v-5h5" />
+    </svg>
+  );
+}
+
 export function WarningIcon(props: IconProps) {
   return (
     <svg {...base} {...props}>

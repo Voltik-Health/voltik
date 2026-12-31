@@ -414,6 +414,9 @@ func abs(v int) int {
 // ErrReportExists means the weekly report of that week was already generated.
 var ErrReportExists = errors.New("the weekly report already exists")
 
+// ErrReportChanged means the report got its summary while its PDF was being made.
+var ErrReportChanged = errors.New("the report changed")
+
 // PatientCard is what reports, PDFs and alerts need about a patient.
 type PatientCard struct {
 	PatientID uuid.UUID

@@ -10,8 +10,13 @@ data class SavedFood(val id: String, val name: String, val unit: String, val car
 
 fun Food.toSaved() = SavedFood(id, name, unit, carbsPerUnit, servingId)
 
+/** [id] is the account's; null for one that is only on this phone, which the account does not have. */
 @Serializable
-data class SavedContact(val name: String, val relation: String, val phone: String)
+data class SavedContact(val name: String, val relation: String, val phone: String, val id: String? = null, val sms: Boolean = true) {
+    fun toContact() = EmergencyContact(name, relation, phone, id, sms)
+}
+
+fun EmergencyContact.toSaved() = SavedContact(name, relation, phone, id, sms)
 
 /** The first and last day of a report the person made (epoch days). */
 @Serializable
@@ -24,6 +29,10 @@ data class SavedReport(val from: Long, val to: Long)
 @Serializable
 data class UserPrefs(
     val owner: String? = null,
+    /** What the app opens as: the profile last chosen on this phone. */
+    val role: Role? = null,
+    /** The person's own patient profile: an alert about another patient is about someone they follow. */
+    val patientId: String? = null,
     /** The person's own steps for a low, agreed with the doctor. Null: never written. */
     val planLow: List<String>? = null,
     val planHigh: String? = null,
@@ -40,9 +49,9 @@ data class UserPrefs(
     val readingContext: Map<String, String> = emptyMap(),
     /** When to measure again after treating a low (epoch milliseconds). */
     val recheckAt: Long? = null,
-    /** Who to call, while the API has no emergency contacts. */
+    /** Who to call: a copy of the account's, for a low without internet, and the ones only on this phone. */
     val contacts: List<SavedContact> = emptyList(),
-    /** Per followed person (caregiver): the optional alerts that are off. */
+    /** Per followed person (caregiver): the optional alerts that are off, as "<patient id>:low". */
     val followedOff: Set<String> = emptySet(),
     /** How values are written on screen. */
     val units: Units = Units(),

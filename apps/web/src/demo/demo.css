@@ -1,0 +1,226 @@
+/* The controls of the demo. They float over every page and only exist in demo mode. */
+
+.demo {
+  position: fixed;
+  right: max(var(--v-space-4), env(safe-area-inset-right));
+  bottom: calc(var(--v-space-4) + env(safe-area-inset-bottom) + var(--demo-lift, 0px));
+  z-index: 60;
+  display: grid;
+  justify-items: end;
+  gap: var(--v-space-2);
+  font-size: var(--v-type-label-size);
+  pointer-events: none;
+}
+
+.demo > * {
+  pointer-events: auto;
+}
+
+/* On a phone the portal has its sections at the bottom: the button goes above them. */
+@media (max-width: 63.99rem) {
+  body:has(.portal__nav) .demo {
+    --demo-lift: 4.75rem;
+  }
+}
+
+.demo button {
+  font: inherit;
+  cursor: pointer;
+}
+
+.demo__open {
+  order: 1;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--v-space-2);
+  min-height: var(--v-touch-min);
+  padding: 0 var(--v-space-5) 0 var(--v-space-4);
+  border: 1px solid var(--v-border-strong);
+  border-radius: var(--v-radius-pill);
+  background: var(--v-surface-elevated);
+  color: var(--v-text-primary);
+  font-weight: 700;
+  box-shadow: var(--v-shadow-card);
+}
+
+/* On a phone only the icon shows, so that it covers as little as possible of the page. */
+@media (max-width: 47.99rem) {
+  .demo__open {
+    justify-content: center;
+    width: var(--v-touch-min);
+    padding: 0;
+  }
+
+  .demo__open span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+
+.demo__panel[hidden] {
+  display: none;
+}
+
+.demo__panel {
+  display: grid;
+  gap: var(--v-space-3);
+  width: min(23rem, calc(100vw - 2 * var(--v-space-4)));
+  max-height: min(42rem, calc(100dvh - 7rem - var(--demo-lift, 0px)));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: var(--v-space-5);
+  border: 1px solid var(--v-border);
+  border-radius: var(--v-radius-hero);
+  background: var(--v-surface-elevated);
+  box-shadow: 0 24px 70px -20px rgb(11 37 69 / 0.35);
+}
+
+.demo__panel header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--v-space-3);
+}
+
+.demo__panel h2 {
+  margin-top: var(--v-space-2);
+  font-size: 1rem;
+  letter-spacing: 0;
+}
+
+.demo__panel p,
+.demo__panel dt {
+  color: var(--v-text-secondary);
+}
+
+.demo__close {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: var(--v-touch-min);
+  height: var(--v-touch-min);
+  border: 0;
+  border-radius: 50%;
+  background: var(--v-surface-muted);
+  color: var(--v-text-primary);
+}
+
+.demo__choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--v-space-2);
+}
+
+.demo__choices button,
+.demo__value button,
+.demo__reset {
+  min-height: 2.75rem;
+  padding: 0 var(--v-space-4);
+  border: 1px solid var(--v-border-strong);
+  border-radius: var(--v-radius-pill);
+  background: transparent;
+  color: var(--v-text-primary);
+  font-weight: 700;
+}
+
+.demo button[aria-pressed='true'] {
+  border-color: var(--v-action-primary-bg);
+  background: var(--v-action-primary-bg);
+  color: var(--v-action-primary-fg);
+}
+
+.demo__value {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 0 var(--v-space-3);
+}
+
+.demo__value label {
+  grid-column: 1 / -1;
+}
+
+.demo__value output {
+  font-weight: 700;
+}
+
+.demo__value input {
+  width: 100%;
+  min-height: 2.75rem;
+  accent-color: var(--v-interactive);
+}
+
+.demo__panel dl {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: var(--v-space-1) var(--v-space-3);
+  margin: 0;
+}
+
+.demo__panel dd {
+  margin: 0;
+  font-family: var(--v-font-display);
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  user-select: all;
+}
+
+/* The people of the demo: in the panel and on the sign-in page. */
+.demo__accounts {
+  display: grid;
+  gap: var(--v-space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.demo__accounts button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--v-space-3);
+  width: 100%;
+  min-height: 3.75rem;
+  padding: var(--v-space-2) var(--v-space-4);
+  border: 1px solid var(--v-border);
+  border-radius: var(--v-radius-md);
+  background: var(--v-surface);
+  color: var(--v-text-primary);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.demo__accounts button:hover {
+  border-color: var(--v-border-strong);
+}
+
+.demo__accounts button[aria-current] {
+  border-color: var(--v-interactive);
+}
+
+.demo__accounts strong,
+.demo__accounts small {
+  display: block;
+}
+
+.demo__accounts small {
+  color: var(--v-text-secondary);
+  font-size: var(--v-type-caption-size);
+}
+
+.demo__accounts em {
+  color: var(--v-interactive);
+  font-style: normal;
+  font-weight: 700;
+}
+
+@media print {
+  .demo {
+    display: none;
+  }
+}

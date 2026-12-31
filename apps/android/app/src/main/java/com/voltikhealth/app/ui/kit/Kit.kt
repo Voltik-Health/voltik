@@ -221,11 +221,12 @@ fun Li(
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             lead?.invoke()
-            Column(Modifier.weight(1f)) {
+            val words = @Composable {
                 Text(title, style = titleStyle ?: VoltikTheme.type.bodyStrong.copy(color = c.textPrimary))
                 if (subtitle != null) Body(subtitle, size = 15, color = c.textMuted, lineHeight = 1.35)
             }
-            if (value != null) Display(value, 18, align = TextAlign.End)
+            if (value == null) Column(Modifier.weight(1f)) { words() }
+            else Beside({ Display(value, 18, align = TextAlign.End) }, Modifier.weight(1f), gap = 14.dp) { words() }
             if (!below && trail != null) Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically, content = trail)
             if (chevron) Icon(VoltikIcons.Chev, null, Modifier.size(20.dp), tint = c.textMuted)
         }
@@ -270,24 +271,31 @@ fun Chip(text: String?, kind: ChipKind, modifier: Modifier = Modifier, icon: Ima
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         if (icon != null) Icon(icon, null, Modifier.size(18.dp), tint = fg)
-        if (text != null) Text(text, style = VoltikTheme.type.label.copy(color = fg), maxLines = if (compact) 1 else 3)
+        if (text != null) Text(text, style = VoltikTheme.type.label.copy(color = fg), maxLines = if (compact) 2 else 3)
     }
+}
+
+/** What tells a status apart without its colour. */
+fun statusIcon(status: GlucoseStatus): ImageVector = when (status) {
+    GlucoseStatus.InRange -> VoltikIcons.Check
+    GlucoseStatus.High -> VoltikIcons.ArrowUp
+    GlucoseStatus.Low -> VoltikIcons.ArrowDown
+    GlucoseStatus.CriticalHigh, GlucoseStatus.CriticalLow -> VoltikIcons.Warn
+    GlucoseStatus.Stale -> VoltikIcons.Wifioff
 }
 
 /** The status of a glucose value, always with colour, icon and words (accessibility.md). */
 @Composable
 fun StatusChip(status: GlucoseStatus, modifier: Modifier = Modifier, minutesAgo: Long? = null) {
-    when (status) {
-        GlucoseStatus.InRange -> Chip(stringResource(R.string.status_ok), ChipKind.Ok, modifier, icon = VoltikIcons.Check)
-        GlucoseStatus.High -> Chip(stringResource(R.string.status_high), ChipKind.Warn, modifier, icon = VoltikIcons.ArrowUp)
-        GlucoseStatus.CriticalHigh -> Chip(stringResource(R.string.status_very_high), ChipKind.Risk, modifier, icon = VoltikIcons.Warn)
-        GlucoseStatus.Low -> Chip(stringResource(R.string.status_low), ChipKind.Risk, modifier, icon = VoltikIcons.ArrowDown)
-        GlucoseStatus.CriticalLow -> Chip(stringResource(R.string.status_very_low), ChipKind.Risk, modifier, icon = VoltikIcons.Warn)
-        GlucoseStatus.Stale -> Chip(
-            if (minutesAgo != null) stringResource(R.string.status_stale_ago, minutesAgo.toInt()) else stringResource(R.string.status_stale),
-            ChipKind.Plain, modifier, icon = VoltikIcons.Wifioff,
-        )
+    val (text, kind) = when (status) {
+        GlucoseStatus.InRange -> stringResource(R.string.status_ok) to ChipKind.Ok
+        GlucoseStatus.High -> stringResource(R.string.status_high) to ChipKind.Warn
+        GlucoseStatus.CriticalHigh -> stringResource(R.string.status_very_high) to ChipKind.Risk
+        GlucoseStatus.Low -> stringResource(R.string.status_low) to ChipKind.Risk
+        GlucoseStatus.CriticalLow -> stringResource(R.string.status_very_low) to ChipKind.Risk
+        GlucoseStatus.Stale -> (if (minutesAgo != null) stringResource(R.string.status_stale_ago, minutesAgo.toInt()) else stringResource(R.string.status_stale)) to ChipKind.Plain
     }
+    Chip(text, kind, modifier, icon = statusIcon(status))
 }
 
 /** .tag: "Planeado", "Ativo". */
@@ -730,6 +738,38 @@ fun ChipRow(modifier: Modifier = Modifier, center: Boolean = false, content: @Co
         horizontalArrangement = Arrangement.spacedBy(8.dp, if (center) Alignment.CenterHorizontally else Alignment.Start),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) { content() }
+}
+
+/**
+ * [side] at the right of [main]. With large letters or on a narrow phone, when a word of [main]
+ * would be cut in two to make room for it, [side] goes under [main].
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun Beside(side: @Composable () -> Unit, modifier: Modifier = Modifier, align: Alignment.Vertical = Alignment.CenterVertically, gap: Dp = 12.dp, main: @Composable () -> Unit) {
+    FlowRow(modifier, horizontalArrangement = Arrangement.spacedBy(gap, Alignment.End), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        // To decide what fits in the line, a weighted item counts with the width of its longest word.
+        Column(Modifier.weight(1f).align(align)) { main() }
+        Box(Modifier.align(align)) { side() }
+    }
+}
+
+/** Buttons side by side, all as wide as each other; one under the other when a word of one of them would be cut in two. */
+@Composable
+fun ButtonRow(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    Layout(content, modifier.fillMaxWidth()) { buttons, room ->
+        val gap = 10.dp.roundToPx()
+        val share = (room.maxWidth - gap * (buttons.size - 1)) / buttons.size.coerceAtLeast(1)
+        val inLine = buttons.all { it.minIntrinsicWidth(room.maxHeight) <= share }
+        val width = if (inLine) share else room.maxWidth
+        val height = if (inLine) buttons.maxOfOrNull { it.minIntrinsicHeight(width) } ?: 0 else 0
+        val placed = buttons.map { it.measure(androidx.compose.ui.unit.Constraints(minWidth = width, maxWidth = width, minHeight = height)) }
+        val total = if (inLine) placed.maxOfOrNull { it.height } ?: 0 else placed.sumOf { it.height } + gap * (placed.size - 1)
+        layout(room.maxWidth, total) {
+            var at = 0
+            placed.forEach { p -> if (inLine) p.placeRelative(at, 0) else p.placeRelative(0, at); at += (if (inLine) p.width else p.height) + gap }
+        }
+    }
 }
 
 @Composable

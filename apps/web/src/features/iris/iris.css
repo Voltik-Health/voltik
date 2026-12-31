@@ -1,0 +1,308 @@
+/* Iris (DVT-84). Only design tokens, so it follows the light and dark themes. */
+.iris {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--v-space-4) var(--v-space-6);
+  max-width: 44rem;
+}
+
+.iris button {
+  min-height: var(--v-button-height-compact);
+  padding: 0 var(--v-space-4);
+  border: 1px solid var(--v-action-secondary-border);
+  border-radius: var(--v-radius-pill);
+  background: var(--v-action-secondary-bg);
+  color: var(--v-action-secondary-fg);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.iris button.iris__primary,
+.iris__languages button[aria-pressed='true'] {
+  border-color: transparent;
+  background: var(--v-action-primary-bg);
+  color: var(--v-action-primary-fg);
+}
+
+.iris button:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+/* The two ways to read a report. */
+.iris__languages {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--v-space-2);
+}
+
+/* What the person reads before the first question. */
+.iris__card {
+  display: grid;
+  gap: var(--v-space-4);
+  padding: clamp(1.25rem, 3.5cqi, 2rem);
+  border-radius: 32px;
+  background: var(--v-surface);
+  box-shadow: var(--lift);
+}
+
+.iris__card .iris__primary {
+  justify-self: start;
+}
+
+.iris__problem {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--v-space-2) var(--v-space-3);
+  padding: var(--v-space-3) var(--v-space-5);
+  border-radius: 26px;
+  background: var(--v-glucose-low-bg);
+  color: var(--v-glucose-low-fg);
+}
+
+.iris__problem p {
+  flex: 1 1 12rem;
+  font-weight: 700;
+}
+
+/* ---------- The conversation, with the look of the messages of DVT-89 ---------- */
+.iris--chat {
+  max-width: none;
+}
+
+/* What can be asked: a line that slides on a phone, and a list beside the conversation with room. */
+.iris__ideas {
+  display: flex;
+  gap: var(--v-space-2);
+  margin-inline: calc(-1 * var(--v-gutter));
+  padding: 4px var(--v-gutter);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.iris__ideas > p {
+  display: none;
+}
+
+.iris .iris__ideas button {
+  flex: 0 0 auto;
+  padding: 0 var(--v-space-5);
+  border-color: var(--v-border);
+  border-radius: 24px;
+  background: var(--v-surface);
+  color: var(--v-text-primary);
+  font: 700 1rem/1.3 var(--v-font-display);
+}
+
+.iris .iris__ideas button:hover:enabled {
+  border-color: var(--v-border-strong);
+}
+
+/* The one raised surface: the conversation, with the box to write always at its end. */
+.iris__sheet {
+  display: flex;
+  flex-direction: column;
+  height: clamp(19rem, calc(100dvh - 24rem), 56rem);
+  overflow: hidden;
+  border-radius: 28px;
+  background: var(--v-surface);
+  box-shadow: var(--lift);
+}
+
+.iris__log {
+  position: relative; /* for the place of the last question */
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--v-space-4);
+  min-height: 0;
+  overflow-y: auto;
+  padding: var(--v-space-6) clamp(1rem, 3cqi, 1.5rem) var(--v-space-4);
+  scrollbar-width: thin;
+  scrollbar-color: var(--v-border-strong) transparent;
+}
+
+.iris__log:focus-visible {
+  outline-offset: -3px;
+}
+
+.iris__log > article {
+  display: grid;
+  gap: var(--v-space-4);
+}
+
+.iris__bubble {
+  align-self: flex-start;
+  justify-self: start;
+  max-width: min(88%, 36rem);
+  padding: 14px 20px;
+  border-radius: 26px 26px 26px 8px;
+  background: var(--bubble);
+  font-size: 1.125rem;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+.iris__bubble--me {
+  justify-self: end;
+  border-radius: 26px 26px 8px;
+  background: var(--v-action-primary-bg);
+  color: var(--v-action-primary-fg);
+}
+
+.iris__urgent {
+  display: grid;
+  gap: var(--v-space-2);
+}
+
+.iris__urgent a {
+  justify-self: start;
+  padding: var(--v-space-3) var(--v-space-5);
+  border-radius: var(--v-radius-pill);
+  background: var(--v-action-primary-bg);
+  color: var(--v-action-primary-fg);
+  font-weight: 700;
+}
+
+/* When it was, and whether it helped: one quiet line under the answer. */
+.iris__rate {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--v-space-3);
+  margin-top: calc(-1 * var(--v-space-3));
+  padding-left: 8px;
+  color: var(--v-text-muted);
+  font-size: 0.9375rem;
+}
+
+.iris__rate time {
+  font-variant-numeric: tabular-nums;
+}
+
+.iris__ratings {
+  display: flex;
+  margin-left: calc(-1 * var(--v-space-2));
+}
+
+.iris :is(.iris__ratings button, .iris__withdraw) {
+  padding: 0 var(--v-space-2);
+  border: 0;
+  background: none;
+  color: var(--v-interactive);
+}
+
+.iris :is(.iris__ratings button, .iris__withdraw):hover,
+.iris .iris__ratings button[aria-pressed='true'] {
+  text-decoration: underline;
+  text-underline-offset: 0.25em;
+}
+
+.iris .iris__ratings button[aria-pressed='true'] {
+  color: var(--v-text-primary);
+}
+
+.iris__typing {
+  padding-left: 8px;
+  color: var(--v-text-muted);
+}
+
+.iris__sheet > .iris__problem {
+  margin: 0 var(--v-space-4);
+}
+
+.iris__compose {
+  display: flex;
+  gap: var(--v-space-2);
+  margin: var(--v-space-3) var(--v-space-4) var(--v-space-4);
+  padding: 6px;
+  border-radius: 34px;
+  background: var(--v-surface-muted);
+}
+
+.iris__compose:focus-within {
+  box-shadow: 0 0 0 2.5px var(--v-focus-ring);
+}
+
+.iris__compose input {
+  flex: 1;
+  min-width: 0;
+  min-height: 52px;
+  padding: 0 var(--v-space-4);
+  border: 0;
+  outline: none; /* the whole box shows the focus */
+  background: transparent;
+  color: var(--v-text-primary);
+  font: inherit;
+  font-size: 1.125rem;
+}
+
+.iris__compose input::placeholder {
+  color: var(--v-text-muted);
+  opacity: 1;
+}
+
+.iris .iris__send {
+  display: grid;
+  place-items: center;
+  flex: 0 0 52px;
+  height: 52px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--v-action-primary-bg);
+  color: var(--v-action-primary-fg);
+}
+
+.iris .iris__withdraw {
+  justify-self: start;
+  margin-left: calc(-1 * var(--v-space-2));
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .iris__log {
+    scroll-behavior: smooth;
+  }
+}
+
+@container page (min-width: 52rem) {
+  .iris--chat {
+    grid-template:
+      'ideas sheet' minmax(0, 1fr)
+      'end sheet' auto / minmax(15rem, 20rem) minmax(0, 1fr);
+  }
+
+  .iris__ideas {
+    grid-area: ideas;
+    display: grid;
+    align-content: start;
+    gap: var(--v-space-3);
+    margin: 0;
+    padding: 0;
+    overflow: visible;
+  }
+
+  .iris__ideas > p {
+    display: block;
+    color: var(--v-text-secondary);
+    font-size: 1.125rem;
+  }
+
+  .iris .iris__ideas button {
+    min-height: 56px;
+    padding: var(--v-space-2) var(--v-space-5);
+    text-align: left;
+  }
+
+  .iris__sheet {
+    grid-area: sheet;
+    height: clamp(28rem, calc(100dvh - 15rem), 56rem);
+    border-radius: 32px;
+  }
+
+  .iris__withdraw {
+    grid-area: end;
+  }
+}

@@ -69,10 +69,3 @@ data class SlotListDto(val items: List<String>)
 
 @Serializable
 data class TeleconsultationCreateDto(@SerialName("professional_id") val professionalId: String, @SerialName("scheduled_at") val scheduledAt: String)
-
-@Serializable
-data class ReportCreateDto(
-    @SerialName("period_type") val periodType: String,
-    @SerialName("start_date") val startDate: String,
-    @SerialName("end_date") val endDate: String,
-)

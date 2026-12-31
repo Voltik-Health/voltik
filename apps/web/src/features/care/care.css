@@ -1,0 +1,62 @@
+/* What a caregiver wants to know first, before any name. */
+.headline {
+  margin: 0;
+  font: 800 clamp(1.625rem, 4cqi, 2.5rem) / 1.15 var(--v-font-display);
+  letter-spacing: -0.03em;
+  text-wrap: balance;
+}
+
+.person {
+  gap: var(--v-space-4);
+  padding: var(--v-space-4) 0;
+}
+
+.row__text > .person__states {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.person__value {
+  display: grid;
+  flex: 0 0 auto;
+  justify-items: end;
+  min-width: 6rem;
+}
+
+.person__value strong {
+  font: 800 2rem/1.1 var(--v-font-display);
+  letter-spacing: -0.02em;
+}
+
+.person__value small {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--v-text-muted);
+  font-size: 1rem;
+}
+
+.person__value small svg {
+  width: 18px;
+  height: 18px;
+}
+
+.person__value--stale strong {
+  color: var(--v-text-muted);
+}
+
+@container page (max-width: 44rem) {
+  .person {
+    gap: var(--v-space-3);
+  }
+
+  .person .spark {
+    display: none;
+  }
+
+  .person__value {
+    min-width: 0;
+  }
+}

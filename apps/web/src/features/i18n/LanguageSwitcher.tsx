@@ -61,7 +61,8 @@ export function LanguageMenu() {
                   applyLocale(l.id);
                   close();
                   // The option is about to be hidden: give focus back to the menu button.
-                  buttonRef.current?.focus();
+                  // It is always on the screen, so the page stays where it is.
+                  buttonRef.current?.focus({ preventScroll: true });
                 }}
               >
                 {l.name}

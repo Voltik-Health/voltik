@@ -1,4 +1,5 @@
 import { useCallback, useId, useState, type ReactNode } from 'react';
+import { Link } from 'react-router';
 
 import { CalendarIcon, CheckIcon, ClockIcon, MessageIcon, PlusIcon, UsersIcon, VideoIcon, WarningIcon } from '../../components/icons';
 import { useCopy, useLocale } from '../i18n/useLocale';
@@ -7,7 +8,6 @@ import { Booking } from './Booking';
 import { dateTimeText, dayOf, dayText, fromNowText, hoursText, tileText, timeText } from './lisbon';
 import { Messages } from './Messages';
 import { smoothly } from './motion';
-import { Countdown, Ring } from './Ring';
 import { Avatar, CancelButton, Choice, Empty, LoadState, PageHead, StatusChip, UnreadBadge } from './shared';
 import './telemedicine.css';
 import { useLoad } from './useLoad';
@@ -31,7 +31,8 @@ const pt = {
   notCancelled: 'Não foi possível desmarcar. Tente outra vez.',
   team: 'Quem o acompanha',
   noDoctors: 'Ainda não tem médicos associados',
-  noDoctorsHint: 'Só pode marcar consultas com quem o acompanha na Voltik.',
+  noDoctorsHint: 'Convide quem o acompanha para marcar consultas e trocar mensagens. Só quem convidar vê os seus dados.',
+  invite: 'Convidar um profissional',
   write: 'Mensagem',
   writeTo: 'para',
   bookShort: 'Marcar',
@@ -57,7 +58,8 @@ const en: typeof pt = {
   notCancelled: 'It could not be cancelled. Try again.',
   team: 'Who follows you',
   noDoctors: 'You have no doctors yet',
-  noDoctorsHint: 'You can only book with those who follow you on Voltik.',
+  noDoctorsHint: 'Invite those who follow you to book consultations and exchange messages. Only the people you invite see your data.',
+  invite: 'Invite a professional',
   write: 'Message',
   writeTo: 'to',
   bookShort: 'Book',
@@ -66,7 +68,7 @@ const en: typeof pt = {
 
 const copy = { pt, en };
 
-/** The patient's "Médico" page: the way to the next consultation, booking, and messages with the reports they attach. */
+/** The patient's "Médico" page: the next consultation, booking, and messages with the reports they attach. */
 export function PatientDoctor({ request }: { request: TelemedicineRequest }) {
   const t = useCopy(copy);
   const locale = useLocale();
@@ -138,11 +140,19 @@ function Team({ doctors, onWrite, onBook }: TeamProps) {
   const t = useCopy(copy);
   const id = useId();
   return (
-    <section className="tele__block" aria-labelledby={id}>
+    <section className="tele__block tele__team" aria-labelledby={id}>
       <h2 id={id}>{t.team}</h2>
       <LoadState load={doctors} />
       {doctors.data?.length === 0 && (
-        <Empty icon={<UsersIcon />} title={t.noDoctors}>
+        <Empty
+          icon={<UsersIcon />}
+          title={t.noDoctors}
+          action={
+            <Link className="button" to="/portal/paciente/perfil/equipa">
+              {t.invite}
+            </Link>
+          }
+        >
           {t.noDoctorsHint}
         </Empty>
       )}
@@ -215,12 +225,14 @@ function Visits({ request, onBook, children }: { request: TelemedicineRequest; o
         </p>
       )}
       <LoadState load={visits} tall />
-      {visits.data && (
-        <section className="tele__hero" aria-label={t.next}>
-          {first ? <NextVisit key={first.id} visit={first} today={today} onCancel={() => cancel(first)} onBook={onBook} /> : <NoVisit onBook={onBook} />}
-        </section>
-      )}
-      <div className="tele__cols">
+      <div className="tele__visits">
+        {/* Without a doctor there is nothing to book: the page is the way to invite one. */}
+        {visits.data && (first || onBook) && (
+          <section className="tele__sheet tele__next" aria-labelledby={`${id}-next`}>
+            <h2 id={`${id}-next`}>{t.next}</h2>
+            {first ? <NextVisit key={first.id} visit={first} today={today} onCancel={() => cancel(first)} onBook={onBook} /> : <NoVisit onBook={onBook} />}
+          </section>
+        )}
         {!!later.length && (
           <section className="tele__block" aria-labelledby={`${id}-later`}>
             <h2 id={`${id}-later`}>{t.later}</h2>
@@ -264,21 +276,16 @@ function NoVisit({ onBook }: { onBook?: () => void }) {
   const t = useCopy(copy);
   return (
     <>
-      <div className="tele__hero-text">
-        <h2>{t.noNext}</h2>
-        <p>{t.noNextHint}</p>
-        {onBook && (
-          <div className="tele__hero-actions">
-            <button type="button" className="button button--large" onClick={() => onBook()}>
-              <PlusIcon />
-              {t.book}
-            </button>
-          </div>
-        )}
-      </div>
-      <Ring value={0}>
-        <CalendarIcon />
-      </Ring>
+      <p className="tele__when">{t.noNext}</p>
+      <p>{t.noNextHint}</p>
+      {onBook && (
+        <div className="tele__next-actions">
+          <button type="button" className="button button--large" onClick={() => onBook()}>
+            <PlusIcon />
+            {t.book}
+          </button>
+        </div>
+      )}
     </>
   );
 }
@@ -290,62 +297,48 @@ function NextVisit({ visit: c, today, onCancel, onBook }: { visit: Consultation;
   const day = dayOf(c.scheduled_at);
   return (
     <>
-      <div className="tele__hero-text">
-        <h2>
-          {c.join_url ? (
-            t.ready
-          ) : (
-            <>
-              <span>{fromNowText(day, today, locale)},</span>{' '}
-              <span>
-                {t.at} {timeText(c.scheduled_at, locale)}
-              </span>
-            </>
-          )}
-        </h2>
-        <div className="tele__person">
-          <Avatar name={c.professional_full_name} />
-          <div>
-            <h3>{c.professional_full_name}</h3>
-            <span>{c.professional_specialty_label}</span>
-          </div>
-        </div>
-        <p className="tele__facts">
-          <span>
-            <CalendarIcon />
-            {dayText(day, locale)}
-          </span>
-          <time dateTime={c.scheduled_at}>
-            <ClockIcon />
-            {hoursText(c.scheduled_at, c.duration_minutes, locale)}
-          </time>
-          {!c.join_url && (
-            <span>
-              <VideoIcon />
-              {t.joinFrom} {timeText(c.join_opens_at, locale)}
-            </span>
-          )}
-        </p>
-        <div className="tele__hero-actions">
-          {c.join_url ? (
-            <a className="button button--large tele__join" href={c.join_url} target="_blank" rel="noopener noreferrer">
-              <VideoIcon />
-              {t.join}
-            </a>
-          ) : (
-            <>
-              {onBook && (
-                <button type="button" className="button button--large" onClick={() => onBook()}>
-                  <PlusIcon />
-                  {t.another}
-                </button>
-              )}
-              <CancelButton disabled={c.status !== 'scheduled'} onCancel={onCancel} />
-            </>
-          )}
+      <p className="tele__when">{c.join_url ? t.ready : `${fromNowText(day, today, locale)}, ${t.at} ${timeText(c.scheduled_at, locale)}`}</p>
+      <div className="tele__person">
+        <Avatar name={c.professional_full_name} />
+        <div>
+          <h3>{c.professional_full_name}</h3>
+          <span>{c.professional_specialty_label}</span>
         </div>
       </div>
-      <Countdown visit={c} who={c.professional_full_name} />
+      <ul className="tele__facts">
+        <li>
+          <CalendarIcon />
+          <span>{dayText(day, locale)}</span>
+        </li>
+        <li>
+          <ClockIcon />
+          <time dateTime={c.scheduled_at}>{hoursText(c.scheduled_at, c.duration_minutes, locale)}</time>
+        </li>
+        {!c.join_url && (
+          <li>
+            <VideoIcon />
+            {t.joinFrom} {timeText(c.join_opens_at, locale)}
+          </li>
+        )}
+      </ul>
+      <div className="tele__next-actions">
+        {c.join_url ? (
+          <a className="button button--large tele__join" href={c.join_url} target="_blank" rel="noopener noreferrer">
+            <VideoIcon />
+            {t.join}
+          </a>
+        ) : (
+          <>
+            {onBook && (
+              <button type="button" className="button button--large" onClick={() => onBook()}>
+                <PlusIcon />
+                {t.another}
+              </button>
+            )}
+            <CancelButton disabled={c.status !== 'scheduled'} onCancel={onCancel} />
+          </>
+        )}
+      </div>
     </>
   );
 }
