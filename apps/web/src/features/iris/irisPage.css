@@ -1,0 +1,17 @@
+.iris-page .page-head {
+  flex-direction: row-reverse;
+  justify-content: flex-end;
+}
+
+.iris-page .page-head h1 {
+  flex: 0 1 auto;
+}
+
+/* The page already shows this title. It stays for screen readers. */
+.iris-page .iris > header {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}

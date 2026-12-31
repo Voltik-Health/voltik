@@ -78,6 +78,9 @@ const (
 	MaxHeartRateBPM = 250
 	MaxBatchItems   = 500
 	MaxRangeDays    = 90
+	// Whole days in Portugal have one hour more when they include the change to
+	// winter time. A range may be that much longer than its limit.
+	clockChange = time.Hour
 
 	// A reading may be a little ahead of the server clock (phone clocks drift).
 	FutureTolerance = 5 * time.Minute
@@ -269,7 +272,7 @@ func CheckRange(from, to time.Time) error {
 	switch {
 	case !to.After(from):
 		return Invalid("to", "must be after from")
-	case to.Sub(from) > MaxRangeDays*24*time.Hour:
+	case to.Sub(from) > MaxRangeDays*24*time.Hour+clockChange:
 		return Invalid("to", fmt.Sprintf("the range can be at most %d days", MaxRangeDays))
 	}
 	return nil

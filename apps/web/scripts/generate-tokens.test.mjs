@@ -21,8 +21,8 @@ describe('generate-tokens', () => {
     expect(css).toContain(`--v-type-body-md-size: ${tokens.typography.scale.bodyMd.sizePx / 16}rem;`);
   });
 
-  it('matches the committed tokens.css (run `npm run tokens` if this fails)', () => {
-    const committed = readFileSync(resolve(import.meta.dirname, '../src/styles/tokens.css'), 'utf8');
+  it.each(['src/styles', 'public/apresentacao'])('matches the committed %s/tokens.css (run `npm run tokens` if this fails)', (folder) => {
+    const committed = readFileSync(resolve(import.meta.dirname, '..', folder, 'tokens.css'), 'utf8');
     expect(committed).toBe(css);
   });
 });

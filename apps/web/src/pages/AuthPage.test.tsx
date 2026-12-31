@@ -52,8 +52,8 @@ describe('/entrar', () => {
     expect(screen.getByRole('heading', { level: 1, name: 'Entrar na Voltik' })).toBeInTheDocument();
     expect(screen.queryByRole('radio')).toBeNull();
     expect(screen.getAllByRole('link', { name: 'Criar conta' }).some((l) => l.getAttribute('href') === '/registar')).toBe(true);
-    await user.click(screen.getByRole('button', { name: 'Continuar com Google' }));
-    expect(screen.getByRole('status')).toHaveTextContent('Entrar com Google encontra-se atualmente indisponível.');
+    await user.click(screen.getByRole('button', { name: 'Continuar com Facebook' }));
+    expect(screen.getByRole('status')).toHaveTextContent('Entrar com Facebook encontra-se atualmente indisponível.');
     expect(await axeViolations(container)).toEqual([]);
   });
 });
@@ -87,10 +87,10 @@ describe('legal pages', () => {
     expect(page).not.toMatch(/agregados e anónimos/);
   });
 
-  it('says what the site keeps in the browser: only the theme and the language', () => {
+  it('says everything the site keeps in the browser', () => {
     renderRoute('/cookies');
-    expect(screen.getByText('voltik-theme')).toBeInTheDocument();
-    expect(screen.getByText('voltik-locale')).toBeInTheDocument();
+    const names = [...document.querySelectorAll('code')].map((code) => code.textContent);
+    expect(names).toEqual(['voltik-theme', 'voltik-locale', 'voltik-session', 'voltik-area', 'voltik-choice', 'voltik-sign-in']);
   });
 
   it('links every legal document from each one, marking the current page', () => {

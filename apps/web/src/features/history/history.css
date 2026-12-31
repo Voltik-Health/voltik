@@ -1,0 +1,162 @@
+/* The period in one sentence with its figures, and beside it the time in each range. */
+.summary {
+  display: grid;
+  gap: var(--v-space-8) clamp(2rem, 6cqi, 5rem);
+}
+
+.summary h2 {
+  font-size: clamp(2rem, 4.4cqi, 3.25rem);
+  line-height: 1.06;
+  letter-spacing: -0.03em;
+}
+
+.summary[aria-busy='true'] {
+  opacity: 0.55;
+}
+
+.summary .figures {
+  margin-top: var(--v-space-3);
+}
+
+@container page (min-width: 56rem) {
+  .summary {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: center;
+  }
+}
+
+.dates {
+  display: grid;
+  align-items: start;
+  gap: var(--v-space-4);
+}
+
+@container page (min-width: 40rem) {
+  .dates {
+    grid-template-columns: repeat(2, 12rem) auto;
+    justify-content: start;
+  }
+
+  /* Level with the fields, which have a label above them. */
+  .dates .button {
+    margin-top: 2.25rem;
+  }
+}
+
+/* ---------- A report ---------- */
+.report__facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--v-space-3) var(--v-space-8);
+  margin: 0;
+}
+
+.report__facts dt {
+  color: var(--v-text-muted);
+  font-size: 1rem;
+}
+
+.report__facts dd {
+  margin: 0;
+  font-weight: 700;
+}
+
+.report__table {
+  max-width: 48rem;
+}
+
+.report__table :is(td, thead th:last-child) {
+  text-align: right;
+}
+
+.report__table td {
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.print-only {
+  display: none;
+}
+
+/* On paper: two A4 pages in black on white, whatever the theme on the screen. */
+@media print {
+  @page {
+    size: A4;
+    margin: 14mm;
+  }
+
+  .no-print,
+  .page-head__back,
+  .chart__table {
+    display: none;
+  }
+
+  .print-only {
+    display: block;
+  }
+
+  .block.print-only {
+    display: grid;
+  }
+
+  .report {
+    gap: 7mm;
+    font-size: 10.5pt;
+  }
+
+  .report > * {
+    animation: none; /* what is only on paper would still be coming in when the page is printed */
+  }
+
+  .report small {
+    font-size: 9pt;
+  }
+
+  .report .sheet {
+    padding: 6mm;
+    border: 1px solid #b9c7d2;
+    border-radius: 5mm;
+    box-shadow: none;
+  }
+
+  .report :is(section, tr, figure) {
+    break-inside: avoid;
+  }
+
+  .report h1 {
+    font-size: 20pt;
+  }
+
+  .report h2,
+  .summary h2 {
+    font-size: 14pt;
+  }
+
+  .report .figures dd strong {
+    font-size: 18pt;
+  }
+
+  .report .summary {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .report .figures {
+    grid-template-columns: repeat(3, 1fr);
+  }
+
+  .report__table :is(th, td) {
+    padding-block: 1.2mm;
+  }
+
+  /* Browsers leave backgrounds out of the paper to save ink, and here they carry the figures. */
+  .report :is(.ranges [data-band], .chart svg, .banner) {
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+
+  /* The chart was drawn for the width of the window, with its size written in the elements: on paper it shrinks to fit. */
+  .report .chart :is(.recharts-responsive-container, .recharts-responsive-container > div, .recharts-wrapper, svg) {
+    width: 100% !important;
+    height: auto !important;
+  }
+}

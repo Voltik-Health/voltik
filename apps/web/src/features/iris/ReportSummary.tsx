@@ -48,7 +48,7 @@ export function ReportSummary({ request, reportId, irisSummary, children }: { re
 
   return (
     <div className="iris">
-      <div className="iris__suggestions" role="group" aria-label={t.label}>
+      <div className="iris__languages" role="group" aria-label={t.label}>
         <button type="button" aria-pressed={!technical} onClick={() => setTechnical(false)}>
           {t.simple}
         </button>
@@ -57,7 +57,7 @@ export function ReportSummary({ request, reportId, irisSummary, children }: { re
         </button>
       </div>
       {technical && children}
-      {!technical && (summary ? <p>{summary}</p> : <p>{t.none}</p>)}
+      {!technical && (summary ? <p lang="pt-PT">{summary}</p> : <p>{t.none}</p>)}
       {!technical && !summary && (
         <button type="button" className="iris__primary" disabled={state === 'writing'} onClick={() => void explain()}>
           {t.explain}

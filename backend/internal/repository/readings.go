@@ -301,12 +301,14 @@ func (s *Store) LatestDeviceReadings(ctx context.Context, deviceID uuid.UUID, li
 		 WHERE device_id = $1 AND deleted_at IS NULL ORDER BY measured_at DESC LIMIT $2`, deviceID, limit))
 }
 
-// ExistingSlots returns the 5-minute slots of [from, to) where the device
-// already has a reading (the simulator fills only the others).
-func (s *Store) ExistingSlots(ctx context.Context, deviceID uuid.UUID, from, to time.Time) (map[int64]bool, error) {
+// CGMSlots returns the 5-minute slots of [from, to) where the patient already
+// has a reading of a CGM sensor, deleted ones included (the simulator fills
+// only the others).
+func (s *Store) CGMSlots(ctx context.Context, patientID uuid.UUID, from, to time.Time) (map[int64]bool, error) {
 	rows, err := s.pool.Query(ctx, `
 		SELECT DISTINCT (extract(epoch FROM measured_at)::bigint / 300)
-		  FROM glucose_readings WHERE device_id = $1 AND measured_at >= $2 AND measured_at < $3`, deviceID, from, to)
+		  FROM glucose_readings
+		 WHERE patient_id = $1 AND source = $2 AND measured_at >= $3 AND measured_at < $4`, patientID, domain.SourceCGM, from, to)
 	if err != nil {
 		return nil, err
 	}

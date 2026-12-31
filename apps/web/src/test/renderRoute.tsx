@@ -1,6 +1,7 @@
 import { render } from '@testing-library/react';
 import { createMemoryRouter, RouterProvider, type RouteObject } from 'react-router';
 
+import { SessionProvider } from '../features/session/SessionProvider';
 import { routes } from '../router';
 
 /**
@@ -23,5 +24,12 @@ const loadedRoutes = await loadLazy(routes);
 /** Renders the real route tree at `path`, in memory. */
 export function renderRoute(path = '/') {
   const router = createMemoryRouter(loadedRoutes, { initialEntries: [path] });
-  return { router, ...render(<RouterProvider router={router} />) };
+  return {
+    router,
+    ...render(
+      <SessionProvider>
+        <RouterProvider router={router} />
+      </SessionProvider>,
+    ),
+  };
 }

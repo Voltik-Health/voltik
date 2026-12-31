@@ -1,6 +1,7 @@
 import { createBrowserRouter, type RouteObject } from 'react-router';
 
 import { SiteLayout } from './components/SiteLayout';
+import { portalRoute } from './features/portal/routes';
 import { ErrorPage } from './pages/ErrorPage';
 import { LandingPage } from './pages/LandingPage';
 import { NotFoundPage } from './pages/NotFoundPage';
@@ -22,7 +23,7 @@ export const routes: RouteObject[] = [
     HydrateFallback: () => null,
     children: [
       { index: true, element: <LandingPage /> },
-      // Sign-up ("Começar agora") and sign-in. DVT-83 wires the real OIDC flow.
+      // Sign-up ("Começar agora") and sign-in.
       {
         path: 'registar',
         lazy: page(
@@ -50,6 +51,7 @@ export const routes: RouteObject[] = [
       { path: '*', element: <NotFoundPage /> },
     ],
   },
+  portalRoute,
 ];
 
 export const router = createBrowserRouter(routes);

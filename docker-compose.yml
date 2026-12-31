@@ -1,5 +1,7 @@
 # Local development only. Staging and production run from voltik-infra.
 # Passwords come from .env (copy .env.example). Commands: database/README.md.
+# The profile `app` starts everything that the web portal needs. `npm run api` in
+# apps/web does it, and writes the .env the first time.
 services:
   db:
     image: postgres:17-alpine
@@ -18,13 +20,15 @@ services:
       - ./database/init/01-roles.sh:/docker-entrypoint-initdb.d/01-roles.sh:ro
       - ./database/local/02-test-database.sh:/docker-entrypoint-initdb.d/02-test-database.sh:ro
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres -d voltik"]
+      # Over the network, as the others connect. On the first start, the scripts above run
+      # on a server that only listens inside the container, and this must not say yes yet.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres -d voltik"]
       interval: 5s
       timeout: 3s
       retries: 10
 
   # docker compose --profile tools run --rm migrate up
-  migrate:
+  migrate: &migrate
     image: migrate/migrate:v4.19.1
     profiles: [tools]
     depends_on:
@@ -36,6 +40,37 @@ services:
       - migrate
       - -path=/migrations
       - -database=postgres://voltik_migrations:${VOLTIK_MIGRATIONS_PASSWORD}@db:5432/voltik?sslmode=disable
+
+  # Profile app: applies the migrations once, before the API starts.
+  migrations:
+    <<: *migrate
+    profiles: [app]
+    command: [up]
+
+  # Profile app: the 30-minute forecast.
+  ml:
+    build: ml
+    profiles: [app]
+
+  # Profile app: the Go API, with the sensor simulator on. Only this computer reaches it.
+  api:
+    build: backend
+    profiles: [app]
+    depends_on:
+      migrations:
+        condition: service_completed_successfully
+    environment:
+      ENVIRONMENT: local
+      DATABASE_URL: postgres://voltik_api:${VOLTIK_API_PASSWORD}@db:5432/voltik?sslmode=disable
+      # Not `:?`: Compose reads this file whole, also to start only the database.
+      JWT_SECRET: ${JWT_SECRET:-}
+      GOOGLE_CLIENT_IDS: ${GOOGLE_CLIENT_IDS:-}
+      MICROSOFT_CLIENT_ID: ${MICROSOFT_CLIENT_ID:-}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      ML_SERVICE_URL: http://ml:5000
+      SIMULATOR_ENABLED: "true"
+    ports:
+      - "127.0.0.1:${PORT:-8080}:8080"
 
 volumes:
   db-data:

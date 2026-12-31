@@ -258,7 +258,7 @@ const pt: LandingCopy = {
   },
   closing: {
     title: 'Quando estiver pronto, a Voltik também está',
-    text: 'A app para Android chega primeiro e a de iPhone depois. O portal web para pessoas, famílias e clínicas abre em breve.',
+    text: 'O portal web para pessoas, famílias e clínicas já está aberto. A app para Android chega a seguir e a de iPhone depois.',
   },
   faqTitle: 'Perguntas frequentes',
   faqs: [
@@ -365,7 +365,7 @@ const pt: LandingCopy = {
       q: 'Como crio conta?',
       a: [
         'Carregue em "Começar agora", diga como vai usar a Voltik (tenho diabetes, cuido de alguém ou sou profissional de saúde) e escolha a conta com que quer entrar: Google, Microsoft, Apple ou Facebook. Não precisa de criar mais uma palavra-passe.',
-        'O portal web abre em breve; a app para Android chega primeiro e a de iPhone depois.',
+        'O portal web já está aberto; a app para Android chega a seguir e a de iPhone depois.',
       ],
     },
   ],
@@ -543,7 +543,7 @@ const en: LandingCopy = {
   },
   closing: {
     title: 'When you are ready, Voltik is too',
-    text: 'The Android app comes first and the iPhone app after. The web portal for people, families and clinics opens soon.',
+    text: 'The web portal for people, families and clinics is already open. The Android app comes next and the iPhone app after.',
   },
   faqTitle: 'Frequently asked questions',
   faqs: [
@@ -648,7 +648,7 @@ const en: LandingCopy = {
       q: 'How do I create an account?',
       a: [
         'Press "Get started", tell us how you will use Voltik (I have diabetes, I care for someone or I am a health professional) and choose the account you want to sign in with: Google, Microsoft, Apple or Facebook. You do not need yet another password.',
-        'The web portal opens soon; the Android app comes first and the iPhone app after.',
+        'The web portal is already open; the Android app comes next and the iPhone app after.',
       ],
     },
   ],

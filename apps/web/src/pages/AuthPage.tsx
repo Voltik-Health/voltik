@@ -1,33 +1,20 @@
-import { useId, useState, type ReactNode } from 'react';
-import { Link, useSearchParams } from 'react-router';
+import { lazy, Suspense, useId, useState, type ReactNode } from 'react';
+import { Link, Navigate, useLocation, useSearchParams } from 'react-router';
 
-import {
-  AppleIcon,
-  CheckIcon,
-  FacebookIcon,
-  GoogleIcon,
-  HeartPulseIcon,
-  InfoIcon,
-  MicrosoftIcon,
-  ShieldIcon,
-  StethoscopeIcon,
-  UsersIcon,
-  VoltikMark,
-} from '../components/icons';
+import { CheckIcon, HeartPulseIcon, InfoIcon, ShieldIcon, StethoscopeIcon, UsersIcon, VoltikMark } from '../components/icons';
 import { CONTACT_EMAIL } from '../components/SiteFooter';
+import { readChoice } from '../features/auth/choice';
+import { ProviderButtons } from '../features/auth/ProviderButtons';
 import { ROLE_IDS, roles, type RoleId } from '../features/auth/roles';
 import { useCopy, type Localized } from '../features/i18n/useLocale';
+import { useSession } from '../features/session/sessionContext';
 import './AuthPage.css';
 
 type Mode = 'signup' | 'signin';
-type Provider = 'Google' | 'Microsoft' | 'Apple' | 'Facebook';
 
-const providers: { name: Provider; icon: ReactNode }[] = [
-  { name: 'Google', icon: <GoogleIcon /> },
-  { name: 'Microsoft', icon: <MicrosoftIcon /> },
-  { name: 'Apple', icon: <AppleIcon /> },
-  { name: 'Facebook', icon: <FacebookIcon /> },
-];
+// Only in `npm run demo`: the people of the demo, to come in without an account.
+const DemoAccounts =
+  import.meta.env.VITE_DEMO === 'true' && lazy(() => import('../demo/DemoAccounts').then((m) => ({ default: m.DemoAccounts })));
 
 const roleIcons: Record<RoleId, ReactNode> = {
   paciente: <HeartPulseIcon />,
@@ -54,12 +41,11 @@ const pt = {
       '. Depois de a confirmarmos junto da Ordem, ativamos o perfil. Até lá, a conta não vê dados de nenhum doente.',
     learnMore: 'Saber mais',
   },
+  demo: 'Entrar como uma pessoa da demonstração',
+  providersDemo: 'Ou com a sua conta',
   providersSignup: 'Criar conta com',
   providersSignin: 'Entrar com',
-  continueWith: (p: string) => `Continuar com ${p}`,
-  unavailable: (signup: boolean, p: string) =>
-    `${signup ? 'Criar conta' : 'Entrar'} com ${p} encontra-se atualmente indisponível.`,
-  opensSoon: 'O portal da Voltik abre em breve.',
+  expired: 'A sua sessão terminou. Entre outra vez para continuar.',
   haveAccount: 'Já tem conta?',
   noAccount: 'Ainda não tem conta?',
   businessAsk: 'É uma empresa ou clínica?',
@@ -111,12 +97,11 @@ const en: typeof pt = {
       '. Once we confirm it with your professional council, we activate the profile. Until then, the account sees no patient data.',
     learnMore: 'Learn more',
   },
+  demo: 'Sign in as someone of the demo',
+  providersDemo: 'Or with your own account',
   providersSignup: 'Create account with',
   providersSignin: 'Sign in with',
-  continueWith: (p: string) => `Continue with ${p}`,
-  unavailable: (signup: boolean, p: string) =>
-    `${signup ? 'Creating an account' : 'Signing in'} with ${p} is not available yet.`,
-  opensSoon: 'The Voltik portal opens soon.',
+  expired: 'Your session has ended. Sign in again to continue.',
   haveAccount: 'Already have an account?',
   noAccount: 'No account yet?',
   businessAsk: 'Are you a company or clinic?',
@@ -154,8 +139,8 @@ const copy: Localized<typeof pt> = { pt, en };
 /**
  * /registar ("Começar agora") and /entrar. Accounts only use external
  * providers (Google, Microsoft, Apple, Facebook), so there is no password.
- * None is live yet: DVT-83 wires Google first. Until then each button says
- * so, and nothing typed here leaves the page.
+ * Signing in for the first time creates the account; what was picked here
+ * (the profile and a code) waits for the first page of the portal.
  */
 export function AuthPage({ mode }: { mode: Mode }) {
   const t = useCopy(copy);
@@ -169,12 +154,15 @@ export function AuthPage({ mode }: { mode: Mode }) {
   const role: RoleId = pickedRole?.key === requested ? pickedRole.role : defaultRole;
   const setRole = (next: RoleId) => setPickedRole({ key: requested, role: next });
 
-  const [chosenState, setChosenState] = useState<{ mode: Mode; provider: Provider } | null>(null);
-  const chosen: Provider | null = chosenState?.mode === mode ? chosenState.provider : null;
-  const setChosen = (provider: Provider | null) => setChosenState(provider ? { mode, provider } : null);
+  const [code, setCode] = useState('');
   const codeId = useId();
   const codeHintId = useId();
   const selected = roleList.find((r) => r.id === role)!;
+
+  // Where the person was going when the portal asked them to sign in.
+  const from = (useLocation().state as { from?: string } | null)?.from;
+  const { state } = useSession();
+  if (state.status === 'signedIn') return <Navigate to={readChoice().from ?? from ?? '/portal'} replace />;
 
   return (
     <>
@@ -207,7 +195,7 @@ export function AuthPage({ mode }: { mode: Mode }) {
                       checked={role === r.id}
                       onChange={() => {
                         setRole(r.id);
-                        setChosen(null);
+                        setCode('');
                       }}
                     />
                     <span className="role-option__icon" aria-hidden>
@@ -242,6 +230,8 @@ export function AuthPage({ mode }: { mode: Mode }) {
                   <input
                     id={codeId}
                     name="code"
+                    value={code}
+                    onChange={(e) => setCode(e.target.value)}
                     autoComplete="off"
                     autoCapitalize="characters"
                     spellCheck={false}
@@ -269,33 +259,22 @@ export function AuthPage({ mode }: { mode: Mode }) {
             </>
           )}
 
-          <p className="auth__providers-title">{signup ? t.providersSignup : t.providersSignin}</p>
-          <div className="auth__providers">
-            {providers.map((p) => (
-              <button
-                key={p.name}
-                type="button"
-                className="auth__provider"
-                aria-label={t.continueWith(p.name)}
-                aria-describedby={chosen === p.name ? 'auth-status' : undefined}
-                onClick={() => setChosen(p.name)}
-              >
-                {p.icon}
-                {p.name}
-              </button>
-            ))}
-          </div>
+          {state.status === 'expired' && (
+            <p className="auth__status">
+              <InfoIcon width={20} height={20} />
+              {t.expired}
+            </p>
+          )}
 
-          <div role="status" id="auth-status" className="auth__status-slot">
-            {chosen && (
-              <p className="auth__status">
-                <InfoIcon width={20} height={20} />
-                <span>
-                  <b>{t.unavailable(signup, chosen)}</b> {t.opensSoon}
-                </span>
-              </p>
-            )}
-          </div>
+          {DemoAccounts && !signup && (
+            <Suspense>
+              <h2 className="auth__providers-title">{t.demo}</h2>
+              <DemoAccounts />
+            </Suspense>
+          )}
+
+          <h2 className="auth__providers-title">{DemoAccounts && !signup ? t.providersDemo : signup ? t.providersSignup : t.providersSignin}</h2>
+          <ProviderButtons key={mode} signup={signup} choice={signup ? { role, code: code.trim() || undefined } : { from }} />
 
           <p className="auth__switch">
             {signup ? (

@@ -1,0 +1,363 @@
+/* The frame of the portal: the menu at the side, or at the bottom on a phone, over
+   a soft mist of the two colours of the brand. The pieces inside the pages are in
+   components/ui/ui.css. */
+.portal {
+  --bar: 15rem;
+  --tabs: 4.5rem;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+}
+
+.portal::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  background:
+    radial-gradient(60rem 36rem at 12% -8%, rgb(79 207 176 / 0.18), transparent 70%),
+    radial-gradient(56rem 34rem at 92% 4%, rgb(125 185 236 / 0.2), transparent 70%);
+  background-color: var(--v-background);
+}
+
+.portal__alone {
+  display: grid;
+  align-content: center;
+  width: min(100%, 40rem);
+  margin: 0 auto;
+  padding: var(--v-gutter);
+}
+
+.portal__frame {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+}
+
+.portal__main {
+  /* The pages answer to the width they have (container queries), not to the window. */
+  container: page / inline-size;
+  flex: 1;
+  width: 100%;
+  max-width: calc(78rem + 2 * var(--v-gutter));
+  margin: 0 auto;
+  padding: var(--v-space-4) var(--v-gutter) calc(var(--v-space-12) + env(safe-area-inset-bottom));
+}
+
+/* The first steps have no menu: a bar on top on every screen, and the page in the middle. */
+.portal__frame:not(.portal__frame--side) .page {
+  width: 100%;
+  margin-inline: auto;
+}
+
+@media (max-width: 27rem) {
+  .portal__frame:not(.portal__frame--side) .brand__name {
+    display: none; /* the logo is enough, and the buttons need the room */
+  }
+}
+
+/* ---------- Phone first: a bar on top, the menu at the bottom ---------- */
+.portal__bar {
+  display: flex;
+  align-items: center;
+  gap: var(--v-space-2);
+  padding: calc(var(--v-space-2) + env(safe-area-inset-top)) var(--v-gutter) 0;
+}
+
+.portal__bar .brand {
+  margin-right: auto;
+}
+
+.portal__tools {
+  display: flex;
+  gap: var(--v-space-2);
+  order: 1;
+}
+
+.portal__frame--side .portal__tools > .lang-menu {
+  display: none; /* on a phone it is in the profile */
+}
+
+.portal__nav {
+  order: 2;
+}
+
+.portal__nav ul {
+  position: fixed;
+  inset: auto 0 0;
+  z-index: 30;
+  display: flex;
+  justify-content: space-around;
+  margin: 0;
+  padding: 6px max(var(--v-space-2), env(safe-area-inset-right)) calc(6px + env(safe-area-inset-bottom)) max(var(--v-space-2), env(safe-area-inset-left));
+  border-top: 1px solid var(--v-border);
+  background: var(--v-surface);
+  list-style: none;
+}
+
+.portal__frame--side .portal__main {
+  padding-bottom: calc(var(--tabs) + var(--v-space-12) + env(safe-area-inset-bottom));
+}
+
+/* With the keyboard, the page scrolls until what has the focus is clear of the sections
+   at the bottom (and of the button of the demo, above them). */
+html:has(.portal) {
+  scroll-padding: 1rem 0 min(9rem, 60vh);
+}
+
+.portal__nav li {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.portal__nav li a {
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  padding: 4px 2px;
+  border-radius: var(--v-radius-md);
+  color: var(--v-text-secondary);
+  font: 700 0.8125rem/1.25 var(--v-font-display);
+  text-align: center;
+  text-decoration: none;
+}
+
+.portal__nav li svg {
+  box-sizing: content-box;
+  padding: 4px 16px;
+  border-radius: var(--v-radius-pill);
+}
+
+.portal__nav li a.active {
+  color: var(--v-text-primary);
+}
+
+.portal__nav li a.active svg {
+  background: linear-gradient(135deg, rgb(79 207 176 / 0.3), rgb(125 185 236 / 0.34));
+}
+
+/* How many alerts nobody saw yet: on the corner of the icon, or at the end of the line. */
+.portal__nav li a {
+  position: relative;
+}
+
+.portal__count {
+  position: absolute;
+  top: 0;
+  left: calc(50% + 8px);
+  min-width: 1.375rem;
+  padding: 0 6px;
+  border-radius: var(--v-radius-pill);
+  background: var(--v-glucose-low-bg);
+  color: var(--v-glucose-low-fg);
+  font-size: 0.875rem;
+  line-height: 1.375rem;
+  text-align: center;
+}
+
+.portal__me {
+  display: grid;
+  place-items: center;
+  min-width: var(--v-touch-min);
+  min-height: var(--v-touch-min);
+  border-radius: 50%;
+  text-decoration: none;
+}
+
+/* On a phone only the initials are drawn; the name is still there to be read out. */
+.portal__me > span:last-child {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.portal__me.active .avatar {
+  outline: 3px solid var(--v-brand-aqua);
+  outline-offset: 2px;
+}
+
+.portal__area select {
+  min-height: var(--v-touch-min);
+  max-width: 12rem;
+  padding: 0 var(--v-space-4);
+  border: 1px solid var(--v-border);
+  border-radius: var(--v-radius-pill);
+  background: var(--v-surface);
+  color: var(--v-text-primary);
+  font: 700 0.9375rem var(--v-font-display);
+  cursor: pointer;
+}
+
+/* ---------- With room: everything at the side ---------- */
+@media (min-width: 64rem) {
+  /* The menu at the side never leaves the screen: a margin in the whole page would push it
+     each time a button of the menu receives the focus. Here only the content has one. */
+  html:has(.portal) {
+    scroll-padding: 0;
+  }
+
+  .portal__main :is(a, button, input, select, textarea, summary) {
+    scroll-margin-block: 1rem 5rem;
+  }
+
+  .portal__frame--side {
+    display: grid;
+    grid-template-columns: var(--bar) minmax(0, 1fr);
+    align-items: start;
+  }
+
+  .portal__frame--side .portal__bar {
+    position: sticky;
+    top: 0;
+    flex-direction: column;
+    align-items: stretch;
+    gap: var(--v-space-5);
+    height: 100dvh;
+    overflow-y: auto;
+    padding: var(--v-space-6) var(--v-space-4) var(--v-space-4);
+  }
+
+  .portal__frame--side .brand {
+    margin: 0 0 var(--v-space-2) var(--v-space-3);
+  }
+
+  .portal__area select {
+    width: 100%;
+    max-width: none;
+  }
+
+  .portal__nav {
+    order: 0;
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: var(--v-space-6);
+  }
+
+  .portal__nav ul {
+    position: static;
+    flex-direction: column;
+    justify-content: start;
+    gap: var(--v-space-1);
+    padding: 0;
+    border: 0;
+    background: none;
+  }
+
+  .portal__nav li {
+    flex: none;
+  }
+
+  .portal__nav li a {
+    display: flex;
+    align-items: center;
+    gap: var(--v-space-3);
+    min-height: 52px;
+    padding: 0 var(--v-space-4);
+    border-radius: var(--v-radius-pill);
+    font-size: 1.0625rem;
+    text-align: left;
+  }
+
+  .portal__nav li svg {
+    padding: 0;
+  }
+
+  .portal__nav li a:hover {
+    background: color-mix(in srgb, var(--v-surface) 60%, transparent);
+    color: var(--v-text-primary);
+  }
+
+  .portal__nav li a.active {
+    background: var(--v-surface);
+    box-shadow: var(--v-shadow-card);
+  }
+
+  .portal__nav li a.active svg {
+    background: none;
+    color: var(--v-interactive);
+  }
+
+  .portal__count {
+    position: static;
+    margin-left: auto;
+  }
+
+  .portal__me {
+    display: flex;
+    gap: var(--v-space-3);
+    padding: var(--v-space-2) var(--v-space-4) var(--v-space-2) var(--v-space-2);
+    border-radius: var(--v-radius-pill);
+    color: var(--v-text-primary);
+  }
+
+  .portal__me:hover,
+  .portal__me.active {
+    background: var(--v-surface);
+    color: var(--v-text-primary);
+  }
+
+  .portal__me.active .avatar {
+    outline: 0;
+  }
+
+  .portal__me > span:last-child {
+    position: static;
+    display: grid;
+    width: auto;
+    height: auto;
+    min-width: 0;
+    clip-path: none;
+    line-height: 1.3;
+  }
+
+  .portal__me b {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .portal__me small {
+    color: var(--v-text-muted);
+    font-size: 0.875rem;
+  }
+
+  .portal__frame--side .portal__tools {
+    padding-left: var(--v-space-2);
+  }
+
+  .portal__frame--side .portal__tools > .lang-menu {
+    display: block;
+  }
+
+  /* At the bottom of the window the list of languages opens upwards. */
+  .portal__frame--side .lang-menu__panel {
+    inset: auto auto calc(100% + 8px) 0;
+  }
+
+  .portal__frame--side .portal__main {
+    padding: var(--v-space-8) clamp(1.5rem, 3vw, 3rem) var(--v-space-12);
+  }
+}
+
+/* ---------- Paper: only the page (reports) ---------- */
+@media print {
+  .portal__bar,
+  .portal::before,
+  .toasts,
+  .skip-link {
+    display: none;
+  }
+
+  .portal__frame {
+    display: block;
+  }
+
+  .portal__main,
+  .portal__frame--side .portal__main {
+    padding: 0;
+  }
+}

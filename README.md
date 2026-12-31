@@ -5,6 +5,8 @@ It warns people with diabetes **before** a hypoglycaemia, combining continuous g
 
 Rui Passos & Afonso Carvalho · CTeSP TPSI · IPMAIA · 2026
 
+**To try the web portal on your own computer**, with made-up people and a glucose simulator, and without our server: [apps/web/README.md](apps/web/README.md#run-it-on-a-mac).
+
 ---
 
 ## Environments

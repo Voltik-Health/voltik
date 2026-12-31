@@ -1,0 +1,1727 @@
+/* Messages and teleconsultations (DVT-89), in the language of the Android app:
+   the mist of the two brand colours, round buttons, large type and few boxes.
+   Each view has one raised surface at most. Only design tokens, so
+   it follows the light and dark themes. The layout answers to the width of the
+   page itself (container queries), whatever the portal puts around it. */
+.tele {
+  --ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --glass: color-mix(in srgb, var(--v-surface) 72%, transparent);
+  container-type: inline-size;
+  display: grid;
+  gap: var(--v-space-6);
+  width: 100%;
+  max-width: 78rem;
+  margin-inline: auto;
+  color: var(--v-text-primary);
+  font-size: var(--v-type-body-lg-size);
+  line-height: 1.5;
+}
+
+.tele > * {
+  min-width: 0;
+}
+
+.tele .tele {
+  max-width: none;
+}
+
+.tele h1 {
+  font-size: 1.75rem;
+  font-weight: 800;
+  line-height: 1.2;
+  letter-spacing: -0.02em;
+}
+
+.tele h2 {
+  font-size: 1.375rem;
+  font-weight: 800;
+  line-height: 1.25;
+  letter-spacing: -0.015em;
+}
+
+.tele h3 {
+  font-size: 1.125rem;
+  font-weight: 800;
+  line-height: 1.3;
+  letter-spacing: -0.005em;
+}
+
+.tele h2:focus:not(:focus-visible),
+.tele h3:focus:not(:focus-visible) {
+  outline: none;
+}
+
+.tele ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tele svg {
+  flex: 0 0 auto;
+}
+
+.tele strong {
+  font-weight: 700;
+}
+
+.tele time,
+.tele__days,
+.tele__slots {
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- Buttons ---------- */
+/* The site's buttons as pills, without the room their arrow takes. */
+.tele .button {
+  gap: 10px;
+  padding: 0 var(--v-space-6);
+  border-color: transparent;
+  border-radius: var(--v-radius-pill);
+  background: var(--v-action-primary-bg);
+  color: var(--v-action-primary-fg);
+  white-space: normal;
+}
+
+.tele .button:hover:enabled {
+  background: var(--v-action-primary-hover-bg);
+}
+
+.tele .button--large {
+  min-height: 60px;
+  padding: 0 var(--v-space-8);
+}
+
+.tele .button--soft {
+  border-color: var(--v-border);
+  background: var(--v-surface);
+  color: var(--v-text-primary);
+}
+
+.tele .button--soft:hover:enabled {
+  background: var(--v-surface);
+  border-color: var(--v-border-strong);
+}
+
+.tele .button--soft svg {
+  color: var(--v-interactive);
+}
+
+.tele button:disabled {
+  opacity: 0.48;
+  cursor: default;
+}
+
+.tele .tele__danger,
+.tele .tele__danger:hover:enabled {
+  border-color: var(--v-glucose-low-border);
+  background: var(--v-glucose-low-bg);
+  color: var(--v-glucose-low-fg);
+}
+
+.tele__quiet {
+  min-height: var(--v-touch-min);
+  padding: 0 var(--v-space-4);
+  border: 0;
+  border-radius: var(--v-radius-pill);
+  background: transparent;
+  color: var(--v-interactive);
+  font: 700 1rem var(--v-font-display);
+  cursor: pointer;
+}
+
+.tele__quiet:hover:enabled {
+  background: var(--glass);
+  color: var(--v-interactive-hover);
+}
+
+.tele__round {
+  display: grid;
+  place-items: center;
+  flex: 0 0 auto;
+  width: 52px;
+  height: 52px;
+  padding: 0;
+  border: 1px solid var(--v-border);
+  border-radius: 50%;
+  background: var(--v-surface);
+  color: var(--v-text-primary);
+  cursor: pointer;
+}
+
+.tele__round:hover:enabled {
+  border-color: var(--v-border-strong);
+}
+
+/* The way into the video room: the one button in the brand's colours. */
+.tele .tele__join,
+.tele .tele__join:hover {
+  background: var(--v-grad-brand);
+  color: var(--v-brand-navy-deep);
+  box-shadow: 0 10px 30px rgb(79 207 176 / 0.35);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .tele button,
+  .tele .button {
+    transition:
+      background-color 0.18s,
+      border-color 0.18s,
+      color 0.18s,
+      box-shadow 0.25s,
+      scale 0.25s var(--ease);
+  }
+
+  .tele button:active:enabled,
+  .tele a.button:active {
+    scale: 0.97;
+  }
+
+  .tele .tele__join:hover {
+    scale: 1.02;
+    box-shadow: 0 14px 40px rgb(79 207 176 / 0.5);
+  }
+}
+
+/* ---------- Page ---------- */
+.tele__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--v-space-3) var(--v-space-4);
+}
+
+.tele__head h1 {
+  flex: 1 1 auto;
+}
+
+.tele__block {
+  display: grid;
+  align-content: start;
+  gap: var(--v-space-4);
+  min-width: 0;
+}
+
+/* The one raised surface of a view. */
+.tele__sheet {
+  min-width: 0;
+  border-radius: 32px;
+  background: var(--v-surface);
+  box-shadow: 0 24px 70px -20px rgb(11 37 69 / 0.16);
+}
+
+:root[data-theme='dark'] .tele__sheet {
+  box-shadow: 0 24px 70px -20px rgb(0 0 0 / 0.5);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .tele__visits,
+  .tele__split,
+  .tele__week,
+  .tele__slots,
+  .tele__banner {
+    animation: tele-in 0.5s var(--ease);
+  }
+}
+
+@keyframes tele-in {
+  from {
+    opacity: 0;
+    translate: 0 10px;
+  }
+}
+
+/* One movement between views (motion.ts). */
+::view-transition-group(*) {
+  animation-duration: 0.45s;
+  animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: 0.25s;
+}
+
+/* ---------- Small pieces ---------- */
+.tele__avatar {
+  display: grid;
+  place-items: center;
+  flex: 0 0 auto;
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  background: var(--v-brand-navy);
+  color: #ffffff;
+  font-family: var(--v-font-display);
+  font-size: 1.1875rem;
+  font-weight: 800;
+}
+
+.tele__avatar--sm {
+  width: 44px;
+  height: 44px;
+  font-size: 0.9375rem;
+}
+
+:root[data-theme='dark'] .tele__avatar {
+  background: #24465f;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) .tele__avatar {
+    background: #24465f;
+  }
+
+  :root:not([data-theme='light']) .tele__sheet {
+    box-shadow: 0 24px 70px -20px rgb(0 0 0 / 0.5);
+  }
+}
+
+.tele__badge {
+  display: inline-grid;
+  place-items: center;
+  min-width: 1.5rem;
+  height: 1.5rem;
+  padding: 0 0.4375rem;
+  border-radius: var(--v-radius-pill);
+  background: var(--v-brand-aqua);
+  color: var(--v-brand-navy-deep);
+  font-size: 0.875rem;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.tele__chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  width: fit-content;
+  padding: 5px 12px;
+  border-radius: var(--v-radius-pill);
+  background: var(--v-glucose-stale-bg);
+  color: var(--v-glucose-stale-fg);
+  font-size: 0.875rem;
+  font-weight: 700;
+  line-height: 1.35;
+}
+
+.tele__chip--scheduled {
+  background: var(--v-feedback-info-bg);
+  color: var(--v-feedback-info-fg);
+}
+
+.tele__chip--in_progress,
+.tele__chip--completed {
+  background: var(--v-glucose-in-range-bg);
+  color: var(--v-glucose-in-range-fg);
+}
+
+.tele__chip--no_show {
+  background: var(--v-glucose-high-bg);
+  color: var(--v-glucose-high-fg);
+}
+
+.tele__seg {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(var(--n), minmax(0, 1fr));
+  width: 100%;
+  padding: 5px;
+  border-radius: var(--v-radius-pill);
+  background: var(--glass);
+  box-shadow: inset 0 0 0 1px var(--v-border);
+}
+
+.tele__seg::before {
+  content: '';
+  position: absolute;
+  inset: 5px auto 5px 5px;
+  width: calc((100% - 10px) / var(--n));
+  border-radius: var(--v-radius-pill);
+  background: var(--v-action-primary-bg);
+  translate: calc(100% * var(--at));
+  transition: translate 0.45s var(--ease);
+}
+
+.tele__seg button {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--v-space-2);
+  min-height: var(--v-touch-min);
+  padding: 0 var(--v-space-5);
+  border: 0;
+  border-radius: var(--v-radius-pill);
+  background: transparent;
+  color: var(--v-text-secondary);
+  font: 700 1rem var(--v-font-display);
+  cursor: pointer;
+}
+
+.tele__seg button:hover {
+  color: var(--v-text-primary);
+}
+
+.tele__seg button[aria-pressed='true'] {
+  color: var(--v-action-primary-fg);
+}
+
+@container (min-width: 40rem) {
+  .tele__seg {
+    width: auto;
+    min-width: 20rem;
+  }
+}
+
+.tele__banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--v-space-2) var(--v-space-3);
+  padding: 14px var(--v-space-6);
+  border-radius: 28px;
+}
+
+.tele__banner > p,
+.tele__banner > span {
+  flex: 1 1 12rem;
+}
+
+.tele__banner--ok {
+  background: var(--v-glucose-in-range-bg);
+  color: var(--v-glucose-in-range-fg);
+}
+
+.tele__banner--risk {
+  background: var(--v-glucose-low-bg);
+  color: var(--v-glucose-low-fg);
+}
+
+p.tele__banner {
+  flex-wrap: nowrap;
+}
+
+.tele__empty {
+  display: grid;
+  justify-items: center;
+  gap: var(--v-space-2);
+  margin: auto;
+  padding: var(--v-space-8) var(--v-space-3);
+  color: var(--v-text-secondary);
+  text-align: center;
+}
+
+.tele__empty > p {
+  max-width: 36ch;
+}
+
+.tele__empty > .button {
+  margin-top: var(--v-space-3);
+}
+
+.tele__empty-icon {
+  display: grid;
+  place-items: center;
+  width: 72px;
+  height: 72px;
+  margin-bottom: var(--v-space-2);
+  border-radius: 50%;
+  background: linear-gradient(135deg, rgb(79 207 176 / 0.22), rgb(125 185 236 / 0.26));
+  color: var(--v-interactive);
+}
+
+.tele__empty-title {
+  color: var(--v-text-primary);
+  font: 800 1.375rem/1.25 var(--v-font-display);
+  letter-spacing: -0.015em;
+}
+
+.tele__skeleton {
+  min-height: 7rem;
+  border-radius: 32px;
+  background: linear-gradient(100deg, transparent 30%, var(--glass) 50%, transparent 70%) 0 0 / 300% 100%;
+}
+
+.tele__skeleton--tall {
+  min-height: 24rem;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .tele__skeleton {
+    animation: tele-shimmer 1.6s linear infinite;
+  }
+}
+
+@keyframes tele-shimmer {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: 0 0;
+  }
+}
+
+.tele__facts,
+.tele__facts > * {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px var(--v-space-6);
+  color: var(--v-text-secondary);
+}
+
+.tele__facts > * {
+  flex-wrap: nowrap;
+  gap: 8px;
+}
+
+.tele__facts svg {
+  width: 20px;
+  height: 20px;
+  color: var(--v-interactive);
+}
+
+.tele__ask,
+.tele__actions,
+.tele__next-actions,
+.tele__pair {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--v-space-2);
+}
+
+.tele__actions:empty {
+  display: none;
+}
+
+.tele__ask > span {
+  margin-right: var(--v-space-1);
+  font-weight: 700;
+}
+
+.tele__ask .button {
+  padding: 0 var(--v-space-5);
+}
+
+.tele__person {
+  display: flex;
+  align-items: center;
+  gap: var(--v-space-3);
+}
+
+.tele__person > div {
+  display: grid;
+  line-height: 1.35;
+}
+
+.tele__person h3 {
+  font-size: 1.25rem;
+}
+
+.tele__person > div > span {
+  color: var(--v-text-muted);
+}
+
+/* ---------- Patient: the next consultation ---------- */
+.tele__visits {
+  display: grid;
+  gap: var(--v-space-10) clamp(2rem, 5cqi, 4rem);
+}
+
+.tele__next {
+  display: grid;
+  align-content: start;
+  gap: var(--v-space-5);
+  padding: clamp(1.25rem, 3.5cqi, 2rem);
+}
+
+.tele__when {
+  font: 800 clamp(1.875rem, 4.6cqi, 2.75rem) / 1.1 var(--v-font-display);
+  letter-spacing: -0.03em;
+}
+
+.tele__when::first-letter,
+.tele li > svg + span::first-letter,
+.tele__rows time::first-letter,
+.tele__day::first-letter,
+.tele__toolbar h2::first-letter {
+  text-transform: uppercase;
+}
+
+/* Only a box of its own has a first letter. */
+.tele li > svg + span {
+  display: inline-block;
+}
+
+.tele__when + p {
+  max-width: 44ch;
+  color: var(--v-text-secondary);
+}
+
+@container (max-width: 39.99rem) {
+  .tele__next-actions > .button {
+    width: 100%;
+  }
+}
+
+/* With room, who follows the person is beside the consultations. */
+@container (min-width: 54rem) {
+  .tele__visits {
+    grid-template: auto auto 1fr / minmax(0, 8fr) minmax(0, 5fr);
+  }
+
+  .tele__visits > * {
+    grid-column: 1;
+  }
+
+  .tele__visits > .tele__team:not(:only-child) {
+    grid-area: 1 / 2 / span 3;
+  }
+}
+
+.tele__rows > li,
+.tele__people > li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--v-space-3) var(--v-space-4);
+  padding: var(--v-space-4) 0;
+}
+
+.tele__rows > li:first-child,
+.tele__people > li:first-child {
+  padding-top: 0;
+}
+
+.tele__rows > li + li,
+.tele__people > li + li {
+  border-top: 1px solid var(--v-border);
+}
+
+.tele__row-text,
+.tele__people > li > div:not(.tele__pair) {
+  display: grid;
+  flex: 1 1 10rem;
+  min-width: 0;
+  line-height: 1.4;
+}
+
+.tele__people strong {
+  font: 800 1.125rem/1.3 var(--v-font-display);
+}
+
+.tele__row-text time,
+.tele__people > li > div > span {
+  color: var(--v-text-muted);
+  font-size: 1rem;
+}
+
+.tele__pair .button {
+  padding: 0 var(--v-space-5) 0 var(--v-space-4);
+}
+
+/* What does not fit beside the text goes under it, not under the date. */
+@container (max-width: 29.99rem) {
+  .tele__rows > li {
+    row-gap: 0;
+  }
+
+  .tele__rows > li > :is(.tele__quiet, .tele__ask, .tele__chip, .tele__notes) {
+    margin: 6px 0 0 76px;
+  }
+
+  .tele__rows > li > .tele__quiet {
+    margin: 0 0 0 60px;
+  }
+}
+
+.tele__tile {
+  display: grid;
+  flex: 0 0 auto;
+  justify-items: center;
+  align-content: center;
+  width: 60px;
+  height: 64px;
+  border-radius: 20px;
+  background: var(--v-surface);
+  color: var(--v-text-muted);
+  font-size: 0.875rem;
+  font-weight: 700;
+  line-height: 1.15;
+}
+
+.tele__tile strong {
+  color: var(--v-text-primary);
+  font: 800 1.5rem/1.05 var(--v-font-display);
+}
+
+.tele__notes {
+  flex: 1 1 100%;
+  margin-left: 76px;
+  padding-left: var(--v-space-4);
+  border-left: 3px solid var(--v-brand-aqua);
+}
+
+.tele__notes strong {
+  color: var(--v-text-muted);
+  font-size: 0.9375rem;
+}
+
+.tele__notes p,
+.tele__bubble > p:first-child {
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+/* ---------- Booking ---------- */
+.tele__booking {
+  display: grid;
+  gap: var(--v-space-8) clamp(2rem, 6cqi, 5rem);
+}
+
+.tele__stack {
+  display: grid;
+  align-content: start;
+  gap: var(--v-space-8);
+  min-width: 0;
+}
+
+.tele__stack > section {
+  display: grid;
+  gap: var(--v-space-4);
+  min-width: 0;
+}
+
+.tele__section-head {
+  display: flex;
+  align-items: center;
+  gap: var(--v-space-2);
+}
+
+.tele__section-head h2 {
+  flex: 1;
+}
+
+.tele__section-head > span {
+  margin-right: var(--v-space-1);
+  color: var(--v-text-secondary);
+}
+
+.tele__doctors {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--v-space-3);
+}
+
+.tele__doctors button,
+.tele__days button,
+.tele__slots button {
+  border: 0;
+  background: var(--v-surface);
+  box-shadow: inset 0 0 0 1px var(--v-border);
+  color: var(--v-text-primary);
+  font: inherit;
+  cursor: pointer;
+}
+
+.tele__doctors button:hover,
+.tele__days button:hover:enabled,
+.tele__slots button:hover {
+  box-shadow: inset 0 0 0 1.5px var(--v-border-strong);
+}
+
+.tele__doctors button {
+  display: flex;
+  align-items: center;
+  gap: var(--v-space-3);
+  padding: 10px var(--v-space-6) 10px 10px;
+  border-radius: 40px;
+  text-align: left;
+}
+
+.tele__doctors button > span:last-child {
+  display: grid;
+  line-height: 1.3;
+}
+
+.tele__doctors button > span > span {
+  color: var(--v-text-muted);
+  font-size: var(--v-type-label-size);
+}
+
+.tele .tele__doctors button[aria-pressed='true'] {
+  box-shadow: inset 0 0 0 2.5px var(--v-interactive);
+}
+
+.tele__days {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: clamp(6px, 1.2cqi, 12px);
+}
+
+.tele__days--week {
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+}
+
+.tele__days button {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  min-height: 92px;
+  padding: var(--v-space-2) 0;
+  border-radius: 26px;
+  color: var(--v-text-muted);
+  font-size: 0.9375rem;
+  font-weight: 700;
+  line-height: 1.3;
+}
+
+.tele__days--week button {
+  min-height: 76px;
+}
+
+.tele__days strong {
+  color: var(--v-text-primary);
+  font: 800 1.625rem/1.15 var(--v-font-display);
+}
+
+.tele .tele__days button[aria-pressed='true'],
+.tele .tele__slots button[aria-pressed='true'] {
+  background: var(--v-action-primary-bg);
+  box-shadow: 0 10px 24px -8px color-mix(in srgb, var(--v-action-primary-bg) 60%, transparent);
+  color: var(--v-action-primary-fg);
+}
+
+.tele__days button[aria-pressed='true'] strong {
+  color: inherit;
+}
+
+.tele__part {
+  display: grid;
+  gap: var(--v-space-2);
+}
+
+.tele .tele__part h3 {
+  color: var(--v-text-muted);
+  font: 700 1rem var(--v-font-body);
+}
+
+.tele__slots {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(6rem, 1fr));
+  gap: 10px;
+}
+
+.tele__slots button {
+  min-height: 56px;
+  border-radius: var(--v-radius-pill);
+  font: 700 1.0625rem var(--v-font-display);
+}
+
+.tele__summary {
+  display: grid;
+  align-self: start;
+  gap: var(--v-space-5);
+  padding: var(--v-space-6);
+}
+
+.tele__summary ul {
+  display: grid;
+  gap: 10px;
+}
+
+.tele__summary li {
+  display: flex;
+  align-items: center;
+  gap: var(--v-space-3);
+  color: var(--v-text-secondary);
+}
+
+.tele__summary li svg {
+  width: 20px;
+  height: 20px;
+  color: var(--v-interactive);
+}
+
+.tele__summary li strong {
+  color: var(--v-text-primary);
+}
+
+.tele__summary .button {
+  width: 100%;
+}
+
+.tele__fine {
+  color: var(--v-text-muted);
+  font-size: 0.9375rem;
+  text-align: center;
+}
+
+@container (min-width: 54rem) {
+  .tele__booking {
+    grid-template-columns: minmax(0, 1fr) 21rem;
+  }
+
+  .tele__summary {
+    position: sticky;
+    top: 6rem;
+  }
+}
+
+/* ---------- A list and what is open beside it (instead of it when narrow) ---------- */
+.tele__split {
+  display: grid;
+  gap: var(--v-space-6);
+  align-items: start;
+}
+
+@container (max-width: 47.99rem) {
+  .tele__split[data-open='true'] > :first-child,
+  .tele__split[data-open='false'] > :last-child,
+  /* What is open takes the whole page, as in the app. The titles stay, only to be read out. */
+  .tele:has(.tele__split[data-open='true']) > .tele__days,
+  .tele:has(.tele__split[data-open='true']) > :is(.tele__head, .tele__toolbar) > :not(h1, h2) {
+    display: none;
+  }
+
+  .tele:has(.tele__split[data-open='true']) > :is(.tele__head, .tele__toolbar) {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+}
+
+@container (min-width: 48rem) {
+  .tele__split {
+    grid-template-columns: minmax(17rem, 5fr) minmax(0, 8fr);
+  }
+
+  .tele .tele__back {
+    display: none;
+  }
+}
+
+.tele__threads,
+.tele__agenda {
+  display: grid;
+  gap: 4px;
+}
+
+.tele__threads button,
+.tele__agenda button {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  min-height: 84px;
+  padding: 14px var(--v-space-4);
+  border: 0;
+  border-radius: 28px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.tele__threads button:hover,
+.tele__agenda button:hover {
+  background: var(--glass);
+}
+
+@container (min-width: 48rem) {
+  .tele .tele__threads button[aria-current],
+  .tele .tele__agenda button[aria-current] {
+    background: var(--v-surface);
+    box-shadow: 0 12px 34px -14px rgb(11 37 69 / 0.22);
+  }
+}
+
+.tele__sheet > header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--v-space-2) var(--v-space-4);
+  padding: var(--v-space-5) var(--v-space-6);
+}
+
+.tele__sheet > header > div {
+  flex: 1 1 8rem;
+  min-width: 0;
+  line-height: 1.35;
+}
+
+.tele__sheet > header p {
+  color: var(--v-text-muted);
+}
+
+@container (max-width: 29.99rem) {
+  .tele__sheet {
+    border-radius: 28px;
+  }
+
+  .tele__sheet > header {
+    flex-wrap: nowrap;
+    gap: var(--v-space-3);
+    padding: var(--v-space-4);
+  }
+
+  .tele__detail > header {
+    flex-wrap: wrap;
+  }
+
+  .tele__detail .tele__facts {
+    font-size: 1rem;
+    white-space: nowrap;
+  }
+}
+
+/* ---------- Messages ---------- */
+.tele__split--chat {
+  align-items: stretch;
+}
+
+@container (min-width: 48rem) {
+  .tele__split--chat {
+    grid-template-columns: minmax(17rem, 23rem) minmax(0, 1fr);
+  }
+}
+
+.tele__threads {
+  align-content: start;
+}
+
+.tele__thread,
+.tele__nothing {
+  display: flex;
+  flex-direction: column;
+  height: clamp(28rem, calc(100dvh - 15rem), 56rem);
+  overflow: hidden;
+}
+
+@container (max-width: 47.99rem) {
+  .tele__thread {
+    height: clamp(26rem, calc(100dvh - 13rem), 56rem);
+  }
+}
+
+.tele__thread-text {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  line-height: 1.4;
+}
+
+.tele__thread-text > * {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tele__thread-text strong,
+.tele__agenda-text strong {
+  font: 800 1.0625rem/1.4 var(--v-font-display);
+}
+
+.tele__thread-text > span {
+  color: var(--v-text-muted);
+  font-size: 1rem;
+}
+
+.tele__thread-side {
+  display: grid;
+  justify-items: end;
+  align-self: start;
+  gap: 4px;
+  padding-top: 4px;
+  color: var(--v-text-muted);
+  font-size: 0.875rem;
+}
+
+.tele__log {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--v-space-3);
+  min-height: 0;
+  overflow-y: auto;
+  padding: var(--v-space-2) var(--v-space-6) var(--v-space-4);
+  scrollbar-width: thin;
+  scrollbar-color: var(--v-border-strong) transparent;
+}
+
+.tele__log:focus-visible {
+  outline-offset: -3px;
+}
+
+.tele__thread > .tele__skeleton {
+  flex: 1;
+}
+
+.tele__thread > .tele__banner {
+  margin: var(--v-space-2) var(--v-space-4) 0;
+}
+
+.tele__day {
+  align-self: center;
+  margin: var(--v-space-2) 0;
+  color: var(--v-text-muted);
+  font-size: 0.9375rem;
+}
+
+.tele__msg {
+  display: grid;
+  align-self: flex-start;
+  justify-items: start;
+  gap: 4px;
+  max-width: min(82%, 36rem);
+}
+
+.tele__msg--me {
+  align-self: flex-end;
+  justify-items: end;
+}
+
+.tele__bubble {
+  display: grid;
+  gap: var(--v-space-3);
+  min-width: 0;
+  padding: 14px 20px;
+  border-radius: 26px 26px 26px 8px;
+  background: var(--bubble);
+}
+
+.tele__msg--me .tele__bubble {
+  border-radius: 26px 26px 8px;
+  background: var(--v-action-primary-bg);
+  color: var(--v-action-primary-fg);
+}
+
+.tele__msg small,
+.tele__msg small span {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--v-text-muted);
+  font-size: 0.875rem;
+  line-height: 1.3;
+}
+
+.tele__msg small {
+  gap: 8px;
+  padding: 0 8px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .tele__msg--new {
+    transform-origin: 0 100%;
+    animation: tele-message 0.45s var(--ease);
+  }
+
+  .tele__msg--new.tele__msg--me {
+    transform-origin: 100% 100%;
+  }
+
+  .tele__log {
+    scroll-behavior: smooth;
+  }
+}
+
+@keyframes tele-message {
+  from {
+    opacity: 0;
+    translate: 0 24px;
+    scale: 0.9;
+  }
+}
+
+.tele__file {
+  display: flex;
+  align-items: center;
+  gap: var(--v-space-3);
+  min-height: 64px;
+  padding: var(--v-space-2) var(--v-space-5) var(--v-space-2) var(--v-space-4);
+  border: 0;
+  border-radius: 18px;
+  background: var(--v-surface);
+  color: var(--v-text-primary);
+  font: inherit;
+  line-height: 1.35;
+  text-align: left;
+}
+
+.tele__file > svg {
+  color: var(--v-interactive);
+}
+
+.tele__file > span,
+.tele__file > span > span:last-child {
+  display: grid;
+}
+
+.tele__file > span > span:last-child {
+  color: var(--v-text-muted);
+  font-size: 0.9375rem;
+}
+
+button.tele__file {
+  cursor: pointer;
+}
+
+button.tele__file:hover strong {
+  text-decoration: underline;
+  text-underline-offset: 0.18em;
+}
+
+.tele__urgent {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--v-space-2);
+  padding: 0 var(--v-space-5);
+  color: var(--v-text-muted);
+  font-size: 0.9375rem;
+  line-height: 1.4;
+}
+
+.tele__ended {
+  padding: var(--v-space-4) var(--v-space-6) var(--v-space-6);
+  color: var(--v-text-secondary);
+}
+
+.tele__compose {
+  display: grid;
+  gap: var(--v-space-2);
+  padding: var(--v-space-3) var(--v-space-4) var(--v-space-4);
+}
+
+.tele__pill {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--v-space-2);
+  padding: 6px;
+  border-radius: 34px;
+  background: var(--v-surface-muted);
+}
+
+.tele__pill .tele__round {
+  border: 0;
+}
+
+.tele__pill:focus-within {
+  box-shadow: 0 0 0 2.5px var(--v-focus-ring);
+}
+
+.tele__pill textarea {
+  field-sizing: content;
+  flex: 1;
+  min-width: 0;
+  min-height: 52px;
+  max-height: 9rem;
+  padding: 13px var(--v-space-3);
+  border: 0;
+  outline: none; /* the whole pill shows the focus */
+  resize: none;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  line-height: 1.45;
+}
+
+.tele textarea::placeholder {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--v-text-muted);
+  opacity: 1;
+}
+
+.tele .tele__send {
+  background: var(--v-action-primary-bg);
+  color: var(--v-action-primary-fg);
+}
+
+.tele__picker {
+  position: relative;
+}
+
+.tele__menu {
+  position: absolute;
+  bottom: calc(100% + 14px);
+  left: -6px;
+  z-index: 10;
+  width: max-content;
+  max-width: min(20rem, 76vw);
+  max-height: 18rem;
+  padding: var(--v-space-2);
+  overflow-y: auto;
+  border-radius: 26px;
+  background: var(--v-surface-elevated);
+  box-shadow: 0 20px 60px rgb(11 37 69 / 0.22);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .tele__menu {
+    transform-origin: 0 100%;
+    animation: tele-message 0.3s var(--ease);
+  }
+}
+
+.tele__menu > p {
+  padding: var(--v-space-2) var(--v-space-3);
+  color: var(--v-text-muted);
+  font-size: 1rem;
+}
+
+.tele__menu > p:first-child {
+  color: var(--v-text-primary);
+  font: 800 1.0625rem var(--v-font-display);
+}
+
+.tele__menu button {
+  display: flex;
+  align-items: center;
+  gap: var(--v-space-3);
+  width: 100%;
+  min-height: 52px;
+  padding: var(--v-space-2) var(--v-space-3);
+  border: 0;
+  border-radius: 18px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.tele__menu button:hover {
+  background: var(--v-surface-muted);
+}
+
+.tele__menu svg {
+  color: var(--v-interactive);
+}
+
+.tele__attached {
+  display: flex;
+  align-items: center;
+  gap: var(--v-space-2);
+  width: fit-content;
+  max-width: 100%;
+  padding-left: var(--v-space-4);
+  border-radius: var(--v-radius-pill);
+  background: var(--v-feedback-info-bg);
+  color: var(--v-feedback-info-fg);
+  font-size: 1rem;
+  font-weight: 700;
+}
+
+.tele__attached button {
+  display: grid;
+  place-items: center;
+  width: var(--v-touch-min);
+  height: var(--v-touch-min);
+  border: 0;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+
+/* ---------- Clinician: a day ---------- */
+.tele__toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--v-space-3);
+}
+
+.tele__toolbar h2 {
+  flex: 1 1 100%;
+  font-size: clamp(1.875rem, 4.2cqi, 3.25rem);
+  line-height: 1.08;
+  letter-spacing: -0.03em;
+}
+
+.tele__pager {
+  display: flex;
+  align-items: center;
+  gap: var(--v-space-2);
+}
+
+.tele__toolbar input {
+  flex: 1 1 7.5rem;
+  min-width: 0;
+  min-height: 52px;
+  padding: 0 var(--v-space-5);
+  border: 1px solid var(--v-border);
+  border-radius: var(--v-radius-pill);
+  background: var(--v-surface);
+  color: var(--v-text-primary);
+  font: inherit;
+  font-size: 1rem;
+}
+
+@container (min-width: 40rem) {
+  .tele__toolbar h2 {
+    flex: 1 1 18rem;
+  }
+
+  .tele__toolbar input {
+    flex: 0 0 auto;
+  }
+}
+
+/* The hours run along a line, with where the day is by now. */
+.tele__agenda {
+  position: relative;
+}
+
+.tele__agenda time {
+  flex: 0 0 3.5rem;
+  font: 800 1.125rem var(--v-font-display);
+}
+
+.tele__agenda-text {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.tele__done :is(time, strong) {
+  color: var(--v-text-muted);
+}
+
+.tele__now {
+  display: flex;
+  align-items: center;
+  gap: var(--v-space-3);
+  padding: 6px var(--v-space-4);
+  color: var(--v-interactive);
+  font-size: 0.9375rem;
+  font-weight: 700;
+}
+
+.tele__now::before {
+  content: '';
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--v-grad-brand);
+  box-shadow: 0 0 0 5px rgb(79 207 176 / 0.22);
+}
+
+.tele__now::after {
+  content: '';
+  flex: 1;
+  height: 2px;
+  border-radius: 1px;
+  background: linear-gradient(90deg, var(--v-brand-aqua), var(--v-brand-sky), transparent);
+}
+
+.tele__unsaved {
+  color: var(--v-glucose-high-fg);
+  font-size: 0.9375rem;
+  font-weight: 700;
+}
+
+.tele__detail {
+  display: grid;
+  gap: var(--v-space-5);
+  padding-bottom: var(--v-space-6);
+}
+
+.tele .tele__detail h3 {
+  font-size: clamp(1.5rem, 3cqi, 2.125rem);
+  letter-spacing: -0.025em;
+}
+
+.tele__detail > :not(header) {
+  margin: 0 var(--v-space-6);
+}
+
+.tele__detail > header {
+  padding-bottom: 0;
+  padding-top: var(--v-space-6);
+}
+
+.tele__room {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--v-space-3);
+  color: var(--v-text-secondary);
+}
+
+.tele__room > p {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.tele__room--open {
+  padding: 10px 10px 10px var(--v-space-6);
+  border-radius: 40px;
+  background: var(--v-glucose-in-range-bg);
+}
+
+.tele .tele__room--open > p {
+  color: var(--v-glucose-in-range-fg);
+  font: 800 1.125rem var(--v-font-display);
+}
+
+.tele__note-form {
+  display: grid;
+  gap: var(--v-space-2);
+}
+
+.tele__note-form label {
+  font: 800 1.125rem var(--v-font-display);
+}
+
+.tele__note-form textarea {
+  field-sizing: content;
+  width: 100%;
+  min-height: 11rem;
+  padding: var(--v-space-4) var(--v-space-5);
+  border: 1.5px solid transparent;
+  border-radius: 24px;
+  resize: vertical;
+  background: var(--v-surface-muted);
+  color: inherit;
+  font: inherit;
+}
+
+.tele__note-form textarea:hover {
+  border-color: var(--v-border-strong);
+}
+
+.tele__note-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--v-space-2);
+  color: var(--v-text-muted);
+  font-size: 1rem;
+}
+
+@container (max-width: 29.99rem) {
+  .tele__detail > :not(header) {
+    margin: 0 var(--v-space-4);
+  }
+
+  .tele__room--open {
+    padding: var(--v-space-4);
+    border-radius: 28px;
+  }
+
+  .tele__room--open > .button {
+    width: 100%;
+  }
+}
+
+/* ---------- Clinician: a week ---------- */
+.tele__week {
+  display: grid;
+  gap: var(--v-space-4);
+}
+
+.tele__gutter {
+  display: none;
+}
+
+.tele__col,
+.tele__col ul {
+  display: grid;
+  gap: var(--v-space-2);
+}
+
+.tele__col h3 button {
+  position: relative;
+  display: flex;
+  gap: 6px;
+  min-height: var(--v-touch-min);
+  align-items: center;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--v-text-muted);
+  font: inherit;
+  cursor: pointer;
+}
+
+.tele__col h3 strong {
+  color: var(--v-text-primary);
+  font-weight: 800;
+}
+
+.tele__col--today h3 strong {
+  color: var(--v-interactive);
+}
+
+.tele__col-none {
+  color: var(--v-text-muted);
+}
+
+.tele__event {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 10px;
+  width: 100%;
+  min-height: 56px;
+  padding: 6px var(--v-space-4);
+  border: 0;
+  border-radius: 18px;
+  background: var(--v-action-primary-bg);
+  color: var(--v-action-primary-fg);
+  font: inherit;
+  font-size: 1rem;
+  line-height: 1.3;
+  text-align: left;
+  cursor: pointer;
+}
+
+.tele__event--in_progress {
+  background: var(--v-grad-brand);
+  color: var(--v-brand-navy-deep);
+}
+
+.tele__event--no_show {
+  background: var(--v-glucose-high-bg);
+  color: var(--v-glucose-high-fg);
+}
+
+.tele__event--completed {
+  background: var(--v-glucose-in-range-bg);
+  color: var(--v-glucose-in-range-fg);
+}
+
+@container (min-width: 54rem) {
+  .tele__week {
+    --half: 3.5rem;
+    grid-template-columns: 4rem repeat(7, minmax(0, 1fr));
+    gap: 0;
+    padding: var(--v-space-3) var(--v-space-4) var(--v-space-5) 0;
+    border-radius: 32px;
+    background: var(--v-surface);
+    box-shadow: 0 24px 70px -20px rgb(11 37 69 / 0.16);
+  }
+
+  .tele__gutter {
+    display: grid;
+    grid-auto-rows: calc(var(--half) * 2);
+    padding-top: 6rem;
+    color: var(--v-text-muted);
+    font-size: 0.875rem;
+    font-variant-numeric: tabular-nums;
+    text-align: center;
+  }
+
+  .tele__gutter span {
+    margin-top: -0.7em;
+  }
+
+  .tele__col {
+    gap: 0;
+    grid-template-rows: 6rem 1fr;
+    position: relative;
+  }
+
+  .tele__col h3 {
+    padding: 0 4px 10px;
+  }
+
+  .tele__col h3 button {
+    display: grid;
+    justify-items: center;
+    align-content: center;
+    gap: 2px;
+    width: 100%;
+    height: 100%;
+    border-radius: 24px;
+    font: 700 0.9375rem/1.3 var(--v-font-body);
+  }
+
+  .tele__col h3 button:hover {
+    background: var(--v-surface-muted);
+  }
+
+  .tele__col h3 strong {
+    display: grid;
+    place-items: center;
+    min-width: 2.5rem;
+    height: 2.5rem;
+    border-radius: 50%;
+    font: 800 1.375rem var(--v-font-display);
+  }
+
+  .tele__col--today h3 strong {
+    background: var(--v-action-primary-bg);
+    color: var(--v-action-primary-fg);
+  }
+
+  .tele__col ul {
+    position: relative;
+    gap: 0;
+    grid-template-rows: repeat(var(--halves), var(--half));
+    background: linear-gradient(var(--v-chart-grid-line) 1.5px, transparent 1.5px) 0 0 / 100% calc(var(--half) * 2);
+  }
+
+  /* Where the day is by now. */
+  .tele__col-now::before {
+    content: '';
+    position: absolute;
+    inset: calc(var(--now) * var(--half) - 1px) 0 auto;
+    z-index: 1;
+    height: 3px;
+    border-radius: 2px;
+    background: var(--v-grad-brand);
+  }
+
+  .tele__col li {
+    grid-row: var(--row);
+    display: grid;
+    padding: 3px;
+    min-width: 0;
+  }
+
+  .tele__event {
+    position: relative;
+    display: block;
+    min-height: 0;
+    padding: 5px 10px;
+    border-radius: 14px;
+    overflow: hidden;
+    font-size: 0.9375rem;
+    line-height: 1.25;
+  }
+
+  .tele__event strong {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .tele__event svg {
+    position: absolute;
+    top: 7px;
+    right: 8px;
+  }
+
+  /* An empty column says it to the eye; the text stays for screen readers. */
+  .tele__col-none {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+}

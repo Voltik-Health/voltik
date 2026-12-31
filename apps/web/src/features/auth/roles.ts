@@ -13,7 +13,7 @@ export type Role = {
   /** What this account can do, shown once the role is picked. */
   details: string[];
   /** Optional code asked for this role. */
-  code?: { label: string; hint: string; placeholder: string; optional: boolean };
+  code?: { label: string; hint: string; placeholder: string };
 };
 
 const pt: Role[] = [
@@ -31,7 +31,6 @@ const pt: Role[] = [
       label: 'Código da empresa (opcional)',
       hint: 'Só se a sua empresa lhe deu um código do plano empresarial.',
       placeholder: 'Ex.: MVALE-7Q4K',
-      optional: true,
     },
   },
   {
@@ -47,8 +46,7 @@ const pt: Role[] = [
     code: {
       label: 'Código de convite',
       hint: 'A pessoa que vai acompanhar envia-lhe este código pela app Voltik. Também o pode introduzir depois.',
-      placeholder: 'Ex.: CUID-4F7K',
-      optional: true,
+      placeholder: 'Ex.: K7MQ 2XRP',
     },
   },
   {
@@ -79,7 +77,6 @@ const en: Role[] = [
       label: 'Company code (optional)',
       hint: 'Only if your employer gave you a business plan code.',
       placeholder: 'E.g. MVALE-7Q4K',
-      optional: true,
     },
   },
   {
@@ -95,8 +92,7 @@ const en: Role[] = [
     code: {
       label: 'Invitation code',
       hint: 'The person you will follow sends you this code from the Voltik app. You can also enter it later.',
-      placeholder: 'E.g. CUID-4F7K',
-      optional: true,
+      placeholder: 'E.g. K7MQ 2XRP',
     },
   },
   {

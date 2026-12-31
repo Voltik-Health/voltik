@@ -1,0 +1,45 @@
+.home__date::first-letter {
+  text-transform: uppercase;
+}
+
+/* The meal first, alone; the other three under it. */
+.now .actions {
+  display: grid;
+  grid-template-columns: repeat(3, max-content);
+  margin-top: var(--v-space-2);
+}
+
+.now .actions .button:first-child {
+  grid-column: 1 / -1;
+  justify-self: start;
+}
+
+@container page (max-width: 39.99rem) {
+  .now .actions {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .now .actions .button:first-child {
+    justify-self: stretch;
+  }
+
+  .now .actions .button:not(:first-child) {
+    flex-direction: column;
+    gap: 4px;
+    min-height: 76px;
+    padding: 0 var(--v-space-2);
+    border-radius: 24px;
+    font-size: 1rem;
+  }
+}
+
+.iris-tip {
+  display: flex;
+  align-items: center;
+  gap: var(--v-space-4);
+}
+
+.iris-tip p {
+  max-width: 60ch;
+  font-size: 1.125rem;
+}

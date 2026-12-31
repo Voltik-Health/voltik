@@ -44,8 +44,10 @@ describe('IrisChat', () => {
       'POST /v1/me/consents {"consent_type":"external_ai_processing","document_version":"1.0"}',
     ]);
 
-    await user.click(await screen.findByRole('button', { name: 'Como correu a semana?' }));
+    const ideas = within(await screen.findByRole('group', { name: 'Pode perguntar' }));
+    await user.click(ideas.getByRole('button', { name: 'Como correu a semana?' }));
     await screen.findByText('Esteve 72 % do tempo dentro do intervalo.');
+    expect(screen.getByText('10:30')).toBeInTheDocument(); // half past nine in UTC, in October
     expect(api.calls.at(-1)).toBe('POST /v1/me/iris/messages {"question":"Como correu a semana?","language":"pt"}');
 
     await user.click(within(screen.getByRole('group', { name: 'Esta resposta ajudou?' })).getByRole('button', { name: 'Não' }));

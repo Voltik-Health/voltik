@@ -1,5 +1,7 @@
-import { useEffect, useId, useState, type FormEvent } from 'react';
+import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 
+import { SendIcon, WarningIcon } from '../../components/icons';
+import { timeText } from '../../lib/dates';
 import { useCopy, useLocale } from '../i18n/useLocale';
 import { ask, hasConsent, IrisError, rate, setConsent, type IrisMessage, type IrisRating, type IrisRequest } from './api';
 import './iris.css';
@@ -19,6 +21,7 @@ const pt = {
     withdraw: 'Retirar autorização',
   },
   hello: 'Olá. Posso resumir os seus registos e responder a perguntas sobre eles. O que quer saber?',
+  ideas: 'Pode perguntar',
   suggestions: ['Como correu a semana?', 'Quando foi o último valor baixo?', 'Quando é a consulta?'],
   question: 'Escrever à Iris',
   send: 'Enviar',
@@ -50,6 +53,7 @@ const en: typeof pt = {
     withdraw: 'Take back consent',
   },
   hello: 'Hello. I can sum up your records and answer questions about them. What would you like to know?',
+  ideas: 'You can ask',
   suggestions: ['How was my week?', 'When was my last low value?', 'When is my appointment?'],
   question: 'Write to Iris',
   send: 'Send',
@@ -85,6 +89,13 @@ export function IrisChat({ request }: { request: IrisRequest }) {
   const [text, setText] = useState('');
   const [error, setError] = useState<'failed' | 'tooMany'>();
   const [attempt, setAttempt] = useState(0);
+  const log = useRef<HTMLDivElement>(null);
+
+  // The last question goes to the top, so that a long answer is read from its start.
+  useEffect(() => {
+    const last = log.current?.lastElementChild;
+    if (last instanceof HTMLElement) log.current!.scrollTop = last.offsetTop - 16;
+  }, [messages.length, pending]);
 
   useEffect(() => {
     let current = true;
@@ -148,8 +159,26 @@ export function IrisChat({ request }: { request: IrisRequest }) {
     void submit(text);
   }
 
+  const problem = error && (
+    <div className="iris__problem" role="alert">
+      <WarningIcon />
+      <p>{t[error]}</p>
+      {consent === undefined && (
+        <button
+          type="button"
+          onClick={() => {
+            setError(undefined);
+            setAttempt((n) => n + 1);
+          }}
+        >
+          {t.retry}
+        </button>
+      )}
+    </div>
+  );
+
   return (
-    <section className="iris" aria-labelledby={`${field}-title`}>
+    <section className={consent ? 'iris iris--chat' : 'iris'} aria-labelledby={`${field}-title`}>
       <header>
         <h2 id={`${field}-title`}>{t.title}</h2>
         <p>{t.subtitle}</p>
@@ -170,79 +199,83 @@ export function IrisChat({ request }: { request: IrisRequest }) {
           </button>
         </div>
       )}
+      {!consent && problem}
       {consent && (
         <>
-          <div className="iris__log" role="log">
-            <p className="iris__bubble">{t.hello}</p>
-            {messages.map((m) => (
-              <article key={m.id}>
-                <p className="iris__bubble iris__bubble--me">
-                  <span className="sr-only">{t.you}: </span>
-                  {m.question}
-                </p>
-                {m.urgent ? (
-                  <div className="iris__bubble iris__urgent">
-                    <p>{t.urgent}</p>
-                    <p>{t.worse}</p>
-                    <a href="tel:112">{t.call}</a>
-                  </div>
-                ) : (
-                  <>
-                    <p className="iris__bubble">{m.answer}</p>
-                    <fieldset className="iris__rate">
-                      <legend>{m.rating ? t.rated : t.rate}</legend>
-                      {RATINGS.map((r) => (
-                        <button key={r} type="button" aria-pressed={m.rating === r} onClick={() => onRate(m.id, r, m.rating)}>
-                          {t.ratings[r]}
-                        </button>
-                      ))}
-                    </fieldset>
-                  </>
-                )}
-              </article>
-            ))}
-            {pending && <p className="iris__bubble iris__bubble--me">{pending}</p>}
-            {pending && <p>{t.typing}</p>}
-          </div>
-          <div className="iris__suggestions">
+          <div className="iris__ideas" role="group" aria-labelledby={`${field}-ideas`}>
+            <p id={`${field}-ideas`}>{t.ideas}</p>
             {t.suggestions.map((q) => (
               <button key={q} type="button" disabled={!!pending} onClick={() => void submit(q)}>
                 {q}
               </button>
             ))}
           </div>
-          <form onSubmit={onSubmit}>
-            <label htmlFor={field}>{t.question}</label>
-            <div className="iris__compose">
-              <input id={field} value={text} maxLength={500} autoComplete="off" onChange={(e) => setText(e.target.value)} />
-              <button type="submit" className="iris__primary" disabled={!text.trim() || !!pending}>
-                {t.send}
-              </button>
+          <div className="iris__sheet">
+            {/* Focusable, so the keyboard can scroll it. */}
+            {/* eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex */}
+            <div className="iris__log" role="log" aria-labelledby={`${field}-title`} tabIndex={0} ref={log}>
+              <p className="iris__bubble">{t.hello}</p>
+              {messages.map((m) => (
+                <article key={m.id}>
+                  <Question text={m.question} />
+                  {m.urgent ? (
+                    <div className="iris__bubble iris__urgent">
+                      <p>{t.urgent}</p>
+                      <p>{t.worse}</p>
+                      <a href="tel:112">{t.call}</a>
+                    </div>
+                  ) : (
+                    <>
+                      <p className="iris__bubble">{m.answer}</p>
+                      <div className="iris__rate" role="group" aria-labelledby={`${field}-${m.id}`}>
+                        <time dateTime={m.created_at}>{timeText(m.created_at)}</time>
+                        <span id={`${field}-${m.id}`}>{m.rating ? t.rated : t.rate}</span>
+                        <span className="iris__ratings">
+                          {RATINGS.map((r) => (
+                            <button key={r} type="button" aria-pressed={m.rating === r} onClick={() => onRate(m.id, r, m.rating)}>
+                              {t.ratings[r]}
+                            </button>
+                          ))}
+                        </span>
+                      </div>
+                    </>
+                  )}
+                </article>
+              ))}
+              {pending && (
+                <article>
+                  <Question text={pending} />
+                  <p className="iris__typing">{t.typing}</p>
+                </article>
+              )}
             </div>
-          </form>
+            {problem}
+            <form className="iris__compose" onSubmit={onSubmit}>
+              <label htmlFor={field} className="sr-only">
+                {t.question}
+              </label>
+              <input id={field} value={text} maxLength={500} autoComplete="off" placeholder={t.question} onChange={(e) => setText(e.target.value)} />
+              <button type="submit" className="iris__send" aria-label={t.send} disabled={!text.trim() || !!pending}>
+                <SendIcon />
+              </button>
+            </form>
+          </div>
+          <button type="button" className="iris__withdraw" disabled={busy} onClick={() => void change(false)}>
+            {t.consent.withdraw}
+          </button>
         </>
       )}
-      {error && (
-        <div role="alert">
-          <p>{t[error]}</p>
-          {consent === undefined && (
-            <button
-              type="button"
-              onClick={() => {
-                setError(undefined);
-                setAttempt((n) => n + 1);
-              }}
-            >
-              {t.retry}
-            </button>
-          )}
-        </div>
-      )}
-      {consent && (
-        <button type="button" className="iris__withdraw" disabled={busy} onClick={() => void change(false)}>
-          {t.consent.withdraw}
-        </button>
-      )}
     </section>
+  );
+}
+
+/** What the person asked, on their side of the conversation. */
+function Question({ text }: { text: string }) {
+  const t = useCopy(copy);
+  return (
+    <p className="iris__bubble iris__bubble--me">
+      <span className="sr-only">{t.you}: </span>
+      {text}
+    </p>
   );
 }

@@ -49,6 +49,9 @@ jobs:
       # AGP signs with the debug.keystore of the Android folder and creates one when it is
       # missing: without the secrets (a pull request from a fork) the build still passes,
       # but that APK has no push and no Google sign-in.
+      # ANDROID_USER_HOME tells AGP which folder that is. Without it, AGP prefers
+      # $XDG_CONFIG_HOME/.android, which exists on GitHub's machines, finds no key there and
+      # signs with one that it creates, different in every run.
       - name: Firebase configuration and signing key
         env:
           GOOGLE_SERVICES_JSON_BASE64: ${{ secrets.VOLTIK_GOOGLE_SERVICES_JSON_BASE64 }}
@@ -63,14 +66,32 @@ jobs:
             android_dir="${ANDROID_USER_HOME:-$HOME/.android}"
             mkdir -p "$android_dir"
             printf %s "$DEBUG_KEYSTORE_BASE64" | base64 -d > "$android_dir/debug.keystore"
+            echo "ANDROID_USER_HOME=$android_dir" >> "$GITHUB_ENV"
           else
             echo "::warning::VOLTIK_DEBUG_KEYSTORE_BASE64 is not set: Google sign-in does not work in this APK"
           fi
 
-      - name: Debug APKs (staging and mock)
+      - name: Debug APKs (production, staging and mock)
         env:
           GOOGLE_WEB_CLIENT_ID: ${{ secrets.VOLTIK_GOOGLE_WEB_CLIENT_ID }}
-        run: ./gradlew --no-daemon assembleStagingDebug assembleMockDebug -PvoltikGoogleWebClientId="$GOOGLE_WEB_CLIENT_ID"
+        run: ./gradlew --no-daemon assembleProductionDebug assembleStagingDebug assembleMockDebug -PvoltikGoogleWebClientId="$GOOGLE_WEB_CLIENT_ID"
+
+      # An APK with another key installs and opens, and only fails on the phone, when someone
+      # signs in. The SHA-1 is public (every APK carries it); it is in the README too.
+      - name: The APKs have the registered key
+        if: env.ANDROID_USER_HOME != ''
+        env:
+          REGISTERED_SHA1: C3:27:53:E4:28:21:08:D4:9A:CE:F1:D4:24:A7:74:67:20:1D:60:3A
+        run: |
+          for apk in app/build/outputs/apk/*/debug/*.apk; do
+            sha1=$("$ANDROID_HOME/build-tools/37.0.0/apksigner" verify --print-certs "$apk" \
+              | sed -n 's/.*SHA-1 digest: //p' | sort -u | tr a-f A-F | sed 's/../&:/g; s/:$//')
+            echo "$(basename "$apk"): $sha1"
+            if [ "$sha1" != "$REGISTERED_SHA1" ]; then
+              echo "::error::$(basename "$apk") is signed with $sha1, but Google and Microsoft have $REGISTERED_SHA1"
+              exit 1
+            fi
+          done
 
       - name: Upload APKs
         uses: actions/upload-artifact@v4

@@ -1,0 +1,29 @@
+/* The code of an invitation, large enough to be read out on the phone. */
+.invite {
+  display: grid;
+  justify-items: start;
+  gap: var(--v-space-4);
+}
+
+.invite > p:first-child {
+  display: grid;
+}
+
+.invite__code {
+  font: 800 2.5rem/1.3 var(--v-font-display);
+  letter-spacing: 0.06em;
+  user-select: all;
+}
+
+.invite blockquote {
+  margin: 0;
+  padding: var(--v-space-4) var(--v-space-5);
+  border-radius: var(--v-radius-md);
+  background: var(--v-surface-muted);
+  overflow-wrap: anywhere;
+}
+
+/* ---------- Emergency contacts ---------- */
+.emergency-order {
+  font: 800 1.25rem/1 var(--v-font-display);
+}

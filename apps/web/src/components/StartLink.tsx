@@ -1,11 +1,12 @@
 import { Link } from 'react-router';
 
 import { useCopy, type Localized } from '../features/i18n/useLocale';
+import { useSession } from '../features/session/sessionContext';
 import { ArrowRightIcon } from './icons';
 
-const copy: Localized<{ start: string; signIn: string; signUp: string }> = {
-  pt: { start: 'Começar agora', signIn: 'Entrar', signUp: 'Criar conta' },
-  en: { start: 'Get started', signIn: 'Sign in', signUp: 'Create account' },
+const copy: Localized<{ start: string; signIn: string; signUp: string; portal: string }> = {
+  pt: { start: 'Começar agora', signIn: 'Entrar', signUp: 'Criar conta', portal: 'Abrir o portal' },
+  en: { start: 'Get started', signIn: 'Sign in', signUp: 'Create account', portal: 'Open the portal' },
 };
 
 type Props = {
@@ -18,12 +19,14 @@ type Props = {
 /**
  * "Começar agora": the one call to action across the site. It opens
  * /registar (create an account); /entrar is for people who already have one.
+ * Whoever is signed in goes to the portal.
  */
 export function StartLink({ size = 'large', className = '', onClick }: Props) {
   const t = useCopy(copy);
+  const signedIn = useSession().state.status === 'signedIn';
   return (
-    <Link to="/registar" onClick={onClick} className={`button button--start button--${size} ${className}`.trim()}>
-      {t.start}
+    <Link to={signedIn ? '/portal' : '/registar'} onClick={onClick} className={`button button--start button--${size} ${className}`.trim()}>
+      {signedIn ? t.portal : t.start}
       <span className="button__arrow" aria-hidden>
         <ArrowRightIcon width={16} height={16} />
       </span>

@@ -158,8 +158,10 @@ carries it. To use another Google project, set `voltikGoogleWebClientId` in
 "Início de sessão ainda não configurado": use its own button.
 
 A computer whose debug key is not registered gets an error from Google: add an
-Android client with its SHA-1. While the Google project is in testing, only the
-listed test users can sign in.
+Android client with its SHA-1. Any Google account can sign in, even while the Google
+project is in testing: its list of test users is for apps that ask for more than the
+name, the email and the profile
+([Google's help](https://support.google.com/cloud/answer/15549945)).
 
 ## Microsoft sign-in
 
@@ -341,7 +343,23 @@ app/src/main/java/com/voltikhealth/app/
 ## Continuous integration
 
 `.github/workflows/android.yml` runs on every push or pull request that touches
-`apps/android/`: unit, API and screenshot tests, lint, then the `stagingDebug` and
-`mockDebug` APKs, which are kept for 14 days as the run's artifact. It runs on GitHub
-Actions and not on Jenkins because the Oracle server is ARM and the Android build tools do
-not run well there (DVT-80). Jenkins' `deploy_config.json` keeps the Android module off.
+`apps/android/`: unit, API and screenshot tests, lint, then the `productionDebug`,
+`stagingDebug` and `mockDebug` APKs, which are kept for 14 days as the run's artifact. It
+runs on GitHub Actions and not on Jenkins because the Oracle server is ARM and the Android
+build tools do not run well there (DVT-80). Jenkins' `deploy_config.json` keeps the Android
+module off.
+
+**To put Voltik on a phone**, use the APK of the last run of `main` (Actions → Android →
+the run → Artifacts; the file `app-production-debug.apk` is the real app). Every run signs
+with the same key, already registered at Google and Microsoft for `com.voltikhealth.app` and
+`com.voltikhealth.app.staging`, so the sign-in works and the next version installs over the
+one before. An APK built on your computer has your own key and, without
+`google-services.json`, no notifications.
+
+The registered key is this one (it is public: every APK carries it), and the run fails if an
+APK has another. The APKs from before 30 December 2026 do: uninstall them first.
+
+| Where | Asks for | Value |
+|---|---|---|
+| Google Cloud, client of type Android | SHA-1 | `C3:27:53:E4:28:21:08:D4:9A:CE:F1:D4:24:A7:74:67:20:1D:60:3A` |
+| Microsoft Entra, Authentication → Android | Signature hash | `wydT5CghCNSazvHUJKd0ZyAdYDo=` |
