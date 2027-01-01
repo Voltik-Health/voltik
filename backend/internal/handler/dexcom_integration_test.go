@@ -470,6 +470,53 @@ func TestDexcomSavesTheNewTokensAgain(t *testing.T) {
 	}
 }
 
+// A stopped account is only back when Dexcom answers again, and its warning
+// ends with the sensor.
+func TestDexcomStoppedAccount(t *testing.T) {
+	api := newFullAPI(t)
+	dex := api.dexcomServer
+	rosa := signUpPatient(t, api, "rosa", "1955-07-19")
+	now := time.Now().UTC().Truncate(time.Minute)
+	pending := func() int {
+		return len(items(rosa.must(200, "GET", "/v1/me/alerts?alert_type=sensor_disconnected&ack_status=pending", "")))
+	}
+	stop := func() map[string]any {
+		t.Helper()
+		d := connectDexcom(rosa, dex, "")
+		syncNow(t, api)
+		dex.Revoke()
+		dbtest.Exec(t, `UPDATE external_data_connections SET expires_at = now() WHERE deleted_at IS NULL`)
+		syncNow(t, api)
+		if pending() != 1 {
+			t.Fatalf("%d warnings", pending())
+		}
+		return d
+	}
+
+	// Neither a reading nor a report from a phone brings the account back.
+	d := stop()
+	before := only(t, rosa.must(200, "GET", "/v1/me/devices", ""))["last_synced_at"]
+	rosa.must(200, "PATCH", "/v1/me/devices/"+id(d)+"/status", fmt.Sprintf(`{"last_reading_at":%q}`, now.Format(time.RFC3339)))
+	if s := only(t, rosa.must(200, "GET", "/v1/me/devices", "")); s["last_synced_at"] != before {
+		t.Fatalf("sensor: %v", s)
+	}
+	rosa.must(200, "POST", "/v1/me/glucose-readings/batch", fmt.Sprintf(
+		`{"readings":[{"idempotency_key":"old","device_id":%q,"measured_at":%q,"value_mg_dl":120,"source":"cgm_sensor"}]}`, id(d), now.Format(time.RFC3339)))
+	if s := only(t, rosa.must(200, "GET", "/v1/me/devices", "")); s["connection_status"] != "disconnected" || pending() != 1 {
+		t.Fatalf("sensor: %v, %d warnings", s, pending())
+	}
+
+	rosa.must(204, "DELETE", "/v1/me/devices/"+id(d), "")
+	if pending() != 0 {
+		t.Fatal("the sensor is gone, and so is its warning")
+	}
+	d = stop()
+	rosa.must(201, "POST", "/v1/me/devices/"+id(d)+"/replace", `{"device_type":"cgm_sensor","brand_model":"Libre"}`)
+	if pending() != 0 {
+		t.Fatal("the sensor was replaced")
+	}
+}
+
 // Who follows the patient knows it too, also without permission for the values.
 func TestDexcomSeenByTheFamily(t *testing.T) {
 	api := newFullAPI(t)

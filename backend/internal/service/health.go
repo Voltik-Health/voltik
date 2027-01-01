@@ -175,7 +175,7 @@ func (h *Health) UpdateDeviceStatus(ctx context.Context, a domain.Account, devic
 		if st.ConnectionStatus != nil && !final && d.ConnectedAccount == nil {
 			d.ConnectionStatus = *st.ConnectionStatus
 		}
-		if st.LastReadingAt != nil {
+		if st.LastReadingAt != nil && d.ConnectedAccount == nil {
 			at := *st.LastReadingAt
 			if at.After(now) {
 				at = now

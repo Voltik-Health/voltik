@@ -161,8 +161,9 @@ func (s *Store) SaveSync(ctx context.Context, connectionID uuid.UUID, lastReadin
 		    UPDATE external_data_connections SET last_synced_at = now(), last_reading_at = GREATEST(last_reading_at, $2)
 		     WHERE id = $1 AND deleted_at IS NULL AND refresh_token IS NOT NULL RETURNING device_id),
 		back AS (
-		    UPDATE devices d SET connection_status = 'active' FROM synced
-		     WHERE d.id = synced.device_id AND d.connection_status = 'disconnected' RETURNING d.id)
+		    UPDATE devices d SET last_synced_at = GREATEST(now(), d.last_synced_at),
+		           connection_status = CASE d.connection_status WHEN 'disconnected' THEN 'active' ELSE d.connection_status END
+		      FROM synced WHERE d.id = synced.device_id RETURNING d.id)
 		UPDATE alerts a SET ack_status = 'resolved', acknowledged_at = GREATEST(now(), a.triggered_at),
 		       resolution_notes = 'A conta voltou a dar os valores.', next_escalation_at = NULL
 		  FROM back WHERE a.device_id = back.id AND a.alert_type = 'sensor_disconnected' AND a.ack_status = 'pending'`, connectionID, lastReadingAt)

@@ -152,6 +152,9 @@ func (s *Store) ReplaceSensor(ctx context.Context, patientID, oldID uuid.UUID, d
 		if err := endConnection(ctx, tx, oldID); err != nil {
 			return err
 		}
+		if err := closeSensorAlerts(ctx, tx, oldID, "O sensor foi trocado."); err != nil {
+			return err
+		}
 		d.PatientID = patientID
 		out, err = insertDevice(ctx, tx, d)
 		return err
@@ -197,8 +200,22 @@ func (s *Store) RemoveDevice(ctx context.Context, patientID, deviceID uuid.UUID)
 		if tag.RowsAffected() == 0 {
 			return domain.ErrNotFound
 		}
-		return endConnection(ctx, tx, deviceID)
+		if err := endConnection(ctx, tx, deviceID); err != nil {
+			return err
+		}
+		return closeSensorAlerts(ctx, tx, deviceID, "O dispositivo foi removido.")
 	})
+}
+
+// closeSensorAlerts resolves the alerts that ask the patient to look at a
+// device that is not in use any more: nothing else would close them.
+func closeSensorAlerts(ctx context.Context, tx pgx.Tx, deviceID uuid.UUID, note string) error {
+	_, err := tx.Exec(ctx, `
+		UPDATE alerts SET ack_status = 'resolved', acknowledged_at = GREATEST(now(), triggered_at),
+		       resolution_notes = $2, next_escalation_at = NULL
+		 WHERE device_id = $1 AND alert_type IN ('sensor_disconnected', 'sensor_expiring') AND ack_status = 'pending'`,
+		deviceID, note)
+	return err
 }
 
 // SetNightscoutSecret stores the hash of a new upload secret for a CGM sensor.
