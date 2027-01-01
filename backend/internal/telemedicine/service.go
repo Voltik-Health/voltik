@@ -33,15 +33,17 @@ type Service struct {
 	store      Store
 	notifier   service.Notifier
 	background service.Background // sends the notifications
+	videoURL   string             // the Jitsi server of the video rooms
 	now        func() time.Time
 }
 
-func NewService(store Store, notifier service.Notifier, background service.Background) *Service {
-	return &Service{store: store, notifier: notifier, background: background, now: time.Now}
+func NewService(store Store, notifier service.Notifier, background service.Background, videoURL string) *Service {
+	return &Service{store: store, notifier: notifier, background: background, videoURL: videoURL, now: time.Now}
 }
 
-// tell sends a push to the user, in the background. It only carries ids: what
-// a message says never goes through Firebase nor shows on a locked screen.
+// tell sends a push to the user, in the background. It only carries ids and the
+// side the user is on: what a message says never goes through Firebase nor
+// shows on a locked screen.
 func (s *Service) tell(userID uuid.UUID, data map[string]string) {
 	s.background.Go(data["type"], func() {
 		s.notifier.Notify(context.Background(), []uuid.UUID{userID}, data)
@@ -68,7 +70,7 @@ func (s *Service) Send(ctx context.Context, a domain.Account, id uuid.UUID, body
 	if err != nil {
 		return domain.Message{}, err
 	}
-	s.tell(other, map[string]string{"type": "chat_message", "conversation_id": id.String()})
+	s.tell(other, map[string]string{"type": "chat_message", "conversation_id": id.String(), "recipient_role": domain.OtherSide(m.SenderRole)})
 	return m, nil
 }
 
@@ -83,14 +85,7 @@ func (s *Service) Slots(ctx context.Context, a domain.Account, professionalID uu
 	if a.PatientID == nil {
 		return nil, domain.ErrPatientProfileNotFound
 	}
-	now := s.now()
-	slots := []time.Time{}
-	for _, slot := range domain.ConsultationSlots(day) {
-		if slot.After(now) {
-			slots = append(slots, slot)
-		}
-	}
-	return s.store.FreeSlots(ctx, *a.PatientID, professionalID, slots)
+	return s.store.FreeSlots(ctx, *a.PatientID, professionalID, domain.BookableSlots(day, s.now()))
 }
 
 // Book takes a slot for the patient and tells the clinician.
@@ -141,8 +136,12 @@ func (s *Service) Cancel(ctx context.Context, a domain.Account, id uuid.UUID, me
 }
 
 func (s *Service) tellConsultation(t domain.Teleconsultation, event string) {
-	s.tell(t.FollowUp.OtherUserID, map[string]string{"type": "teleconsultation_changed", "event": event, "teleconsultation_id": t.ID.String()})
+	s.tell(t.FollowUp.OtherUserID, map[string]string{"type": "teleconsultation_changed", "event": event, "teleconsultation_id": t.ID.String(),
+		"recipient_role": domain.OtherSide(t.FollowUp.Role)})
 }
+
+// JoinURL is the video room of the consultation, or nil while it is closed.
+func (s *Service) JoinURL(t domain.Teleconsultation) *string { return t.JoinURL(s.videoURL, s.now()) }
 
 // newRoomToken is 128 random bits in 32 characters: whoever knows the token
 // enters the video room.

@@ -105,7 +105,7 @@ func (s *Server) MarkConversationRead(ctx context.Context, req api.MarkConversat
 
 // --- Teleconsultations --------------------------------------------------------
 
-func toTeleconsultation(t domain.Teleconsultation) api.Teleconsultation {
+func (s *Server) toTeleconsultation(t domain.Teleconsultation) api.Teleconsultation {
 	return api.Teleconsultation{
 		Id:                         t.ID,
 		AssignmentId:               t.FollowUp.ID,
@@ -121,7 +121,7 @@ func toTeleconsultation(t domain.Teleconsultation) api.Teleconsultation {
 		Status:                     api.TeleconsultationStatus(t.Status),
 		JoinOpensAt:                t.RoomOpensAt().UTC(),
 		JoinClosesAt:               t.RoomClosesAt().UTC(),
-		JoinUrl:                    nullableOf(t.JoinURL(time.Now())),
+		JoinUrl:                    nullableOf(s.telemedicine.JoinURL(t)),
 		ClinicalNotes:              nullableOf(t.ClinicalNotes),
 	}
 }
@@ -153,7 +153,7 @@ func (s *Server) ListTeleconsultations(ctx context.Context, req api.ListTelecons
 	}
 	out := api.TeleconsultationList{Items: make([]api.Teleconsultation, 0, len(list))}
 	for _, t := range list {
-		out.Items = append(out.Items, toTeleconsultation(t))
+		out.Items = append(out.Items, s.toTeleconsultation(t))
 	}
 	return api.ListTeleconsultations200JSONResponse(out), nil
 }
@@ -170,7 +170,7 @@ func (s *Server) BookTeleconsultation(ctx context.Context, req api.BookTeleconsu
 	if err != nil {
 		return nil, err
 	}
-	return api.BookTeleconsultation201JSONResponse(toTeleconsultation(t)), nil
+	return api.BookTeleconsultation201JSONResponse(s.toTeleconsultation(t)), nil
 }
 
 func (s *Server) UpdateTeleconsultation(ctx context.Context, req api.UpdateTeleconsultationRequestObject) (api.UpdateTeleconsultationResponseObject, error) {
@@ -193,7 +193,7 @@ func (s *Server) UpdateTeleconsultation(ctx context.Context, req api.UpdateTelec
 	if err != nil {
 		return nil, err
 	}
-	return api.UpdateTeleconsultation200JSONResponse(toTeleconsultation(t)), nil
+	return api.UpdateTeleconsultation200JSONResponse(s.toTeleconsultation(t)), nil
 }
 
 func (s *Server) CancelTeleconsultation(ctx context.Context, req api.CancelTeleconsultationRequestObject) (api.CancelTeleconsultationResponseObject, error) {

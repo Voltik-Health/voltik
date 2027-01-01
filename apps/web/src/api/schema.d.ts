@@ -2252,7 +2252,9 @@ export interface paths {
          * @description The patient or the clinician of an active follow-up sends a message, with
          *     one of the patient's reports attached if they want. The other side gets a
          *     `chat_message` push. A report that is not of the patient of the
-         *     conversation answers 400 `validation_failed`.
+         *     conversation answers 400 `validation_failed`. Each side can send 20
+         *     messages in a minute to a conversation (429 `rate_limited`, with
+         *     `Retry-After`).
          */
         post: operations["sendMessage"];
         delete?: never;
@@ -2292,7 +2294,8 @@ export interface paths {
          * The free slots of a clinician on a day
          * @description For the patient of an active follow-up with the clinician. Leaves out the
          *     slots that have started and those where the clinician or the patient
-         *     already has a consultation. Empty at weekends.
+         *     already has a consultation. Empty at weekends and more than 4 weeks (28
+         *     days) from today.
          */
         get: operations["listTeleconsultationSlots"];
         put?: never;
@@ -2324,7 +2327,9 @@ export interface paths {
          * Book a teleconsultation
          * @description The patient of an active follow-up takes one of the free slots. The
          *     clinician gets a `teleconsultation_changed` push. A clinician who does not
-         *     follow the patient answers 404 `not_found`.
+         *     follow the patient answers 404 `not_found`. A patient can have 3
+         *     consultations to come, with all their clinicians: the next one answers 409
+         *     `consultation_limit_reached`.
          */
         post: operations["bookTeleconsultation"];
         delete?: never;
@@ -3832,7 +3837,7 @@ export interface components {
             join_closes_at: string;
             /**
              * Format: uri
-             * @description The video room. `null` before `join_opens_at`, after `join_closes_at` and when the consultation is not `scheduled` or `in_progress`. Ask for the consultation again when the room opens.
+             * @description The video room. `null` before `join_opens_at`, after `join_closes_at` when the consultation is not `scheduled` or `in_progress`, and when the follow-up has ended. Ask for the consultation again when the room opens.
              */
             join_url: string | null;
             /** @description Written by the clinician. The patient sees them. */
@@ -3850,7 +3855,7 @@ export interface components {
             professional_id: string;
             /**
              * Format: date-time
-             * @description The start of a free slot.
+             * @description The start of a free slot, at most 4 weeks (28 days) from today.
              */
             scheduled_at: string;
         };
@@ -11213,6 +11218,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
+            429: components["responses"]["RateLimited"];
         };
     };
     markConversationRead: {
@@ -11384,7 +11390,11 @@ export interface operations {
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthenticated"];
             404: components["responses"]["NotFoundOrNoProfile"];
-            /** @description Someone took the slot first, or the patient has another consultation then. */
+            /**
+             * @description `slot_taken`: someone took the slot first, or the patient has another
+             *     consultation then. `consultation_limit_reached`: the patient already has
+             *     3 consultations to come.
+             */
             409: {
                 headers: {
                     [name: string]: unknown;

@@ -18,6 +18,14 @@ const (
 	SideProfessional = "professional"
 )
 
+// OtherSide is who receives what the side does.
+func OtherSide(side string) string {
+	if side == SidePatient {
+		return SideProfessional
+	}
+	return SidePatient
+}
+
 // --- Messages ----------------------------------------------------------------
 
 const (
@@ -26,6 +34,9 @@ const (
 
 	MessagePageSize  = 200
 	maxMessageLength = 2000
+
+	// Each message is a push to the other side.
+	MaxMessagesPerMinute = 20 // from one side of a conversation
 )
 
 // AttachedReport is what a message shows of the report sent with it.
@@ -102,12 +113,17 @@ const (
 	// shortcut: no holidays and no personal schedules, use professional_availability when clinicians need their own.
 	firstSlotHour, lastSlotHour = 9, 17
 
-	// shortcut: the public Jitsi server, only for the demo with fictitious data; real patients need one of ours in the EU (ADR 0013).
-	videoRoomURL = "https://meet.jit.si/voltik-"
+	// One patient cannot fill the agenda of a clinician.
+	BookingDays              = 28 // how far ahead a slot can be, counted in days in Portugal
+	MaxUpcomingConsultations = 3  // of a patient, with all their clinicians
 )
 
-// ErrSlotTaken: the clinician or the patient has a consultation at that time.
-var ErrSlotTaken = errors.New("the slot is no longer free")
+var (
+	// ErrSlotTaken: the clinician or the patient has a consultation at that time.
+	ErrSlotTaken = errors.New("the slot is no longer free")
+	// ErrConsultationLimitReached: the patient has MaxUpcomingConsultations still to come.
+	ErrConsultationLimitReached = errors.New("the patient has too many consultations booked")
+)
 
 // ConsultationSlots are the starts of the slots of a calendar day in Portugal.
 func ConsultationSlots(day time.Time) []time.Time {
@@ -122,10 +138,29 @@ func ConsultationSlots(day time.Time) []time.Time {
 	return slots
 }
 
+// BookableSlots are the slots of a day that have not started, in the next
+// BookingDays.
+func BookableSlots(day, now time.Time) []time.Time {
+	slots := []time.Time{}
+	for _, slot := range ConsultationSlots(day) {
+		if slot.After(now) && !tooFarAhead(slot, now) {
+			slots = append(slots, slot)
+		}
+	}
+	return slots
+}
+
+func tooFarAhead(at, now time.Time) bool {
+	return LisbonDate(at).After(LisbonDate(now).AddDate(0, 0, BookingDays))
+}
+
 // CheckSlot checks that a consultation can be booked at that time.
 func CheckSlot(at, now time.Time) error {
 	if !at.After(now) {
 		return Invalid("scheduled_at", "must be in the future")
+	}
+	if tooFarAhead(at, now) {
+		return Invalid("scheduled_at", "must be in the next 4 weeks")
 	}
 	if !slices.ContainsFunc(ConsultationSlots(at.In(Lisbon)), at.Equal) {
 		return Invalid("scheduled_at", "is not the start of a slot")
@@ -148,14 +183,15 @@ type Teleconsultation struct {
 func (t Teleconsultation) RoomOpensAt() time.Time  { return t.ScheduledAt.Add(-RoomOpensBefore) }
 func (t Teleconsultation) RoomClosesAt() time.Time { return t.ScheduledAt.Add(RoomClosesAfter) }
 
-// JoinURL is the video room, or nil while it is closed: the link is the only
-// key of the room, so it never leaves the server early.
-func (t Teleconsultation) JoinURL(now time.Time) *string {
-	live := t.Status == ConsultationScheduled || t.Status == ConsultationInProgress
+// JoinURL is the video room on the server at baseURL, or nil while it is
+// closed: the link is the only key of the room, so it never leaves the API
+// early. It closes for both sides when the follow-up ends.
+func (t Teleconsultation) JoinURL(baseURL string, now time.Time) *string {
+	live := t.FollowUp.Active && (t.Status == ConsultationScheduled || t.Status == ConsultationInProgress)
 	if t.RoomToken == nil || !live || now.Before(t.RoomOpensAt()) || !now.Before(t.RoomClosesAt()) {
 		return nil
 	}
-	url := videoRoomURL + *t.RoomToken
+	url := baseURL + "/voltik-" + *t.RoomToken
 	return &url
 }
 

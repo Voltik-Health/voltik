@@ -87,6 +87,22 @@ func TestProductionNeedsPushAndHTTPS(t *testing.T) {
 	}
 }
 
+func TestLoadVideoBaseURL(t *testing.T) {
+	setRequired(t)
+	for value, want := range map[string]string{"": "https://meet.ffmuc.net", " https://video.voltik.pt/ ": "https://video.voltik.pt", "https://voltik.pt/video": "https://voltik.pt/video"} {
+		t.Setenv("VIDEO_BASE_URL", value)
+		if c, err := Load(); err != nil || c.VideoBaseURL != want {
+			t.Errorf("VIDEO_BASE_URL=%q: %q %v, want %q", value, c.VideoBaseURL, err, want)
+		}
+	}
+	for _, value := range []string{"meet.ffmuc.net", "http://meet.ffmuc.net", "https://", "https://meet.ffmuc.net?x=1", "https://meet.ffmuc.net/#x"} {
+		t.Setenv("VIDEO_BASE_URL", value)
+		if _, err := Load(); err == nil || !strings.Contains(err.Error(), "VIDEO_BASE_URL") {
+			t.Errorf("VIDEO_BASE_URL=%q is accepted: %v", value, err)
+		}
+	}
+}
+
 func TestLoadDatabaseMaxConns(t *testing.T) {
 	setRequired(t)
 	for value, want := range map[string]int32{"": 10, "25": 25, " 4 ": 4, "40": 40} {

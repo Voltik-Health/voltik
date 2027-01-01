@@ -28,10 +28,16 @@ func TestConsultationSlots(t *testing.T) {
 	}{
 		"a slot": {slots[4], true}, "a slot in another zone": {slots[4].UTC(), true}, "now": {slots[3], false}, "the past": {slots[0], false},
 		"half a slot": {slots[4].Add(15 * time.Minute), false}, "17:00": {slots[15].Add(30 * time.Minute), false},
-		"Saturday": {slots[4].AddDate(0, 0, 5), false},
+		"Saturday": {slots[4].AddDate(0, 0, 5), false}, "4 weeks from now": {ConsultationSlots(monday.AddDate(0, 0, 28))[15], true},
+		"the day after the 4 weeks": {ConsultationSlots(monday.AddDate(0, 0, 29))[0], false}, "2099": {ConsultationSlots(time.Date(2099, 1, 5, 0, 0, 0, 0, time.UTC))[0], false},
 	} {
 		if err := CheckSlot(c.at, now); (err == nil) != c.ok {
 			t.Errorf("%s: %v", name, err)
+		}
+	}
+	for day, want := range map[int]int{0: 12, 1: 16, 5: 0, 28: 16, 29: 0, -1: 0} {
+		if n := len(BookableSlots(monday.AddDate(0, 0, day), now)); n != want {
+			t.Errorf("%d days from now: %d slots to book, want %d", day, n, want)
 		}
 	}
 }
@@ -48,9 +54,14 @@ func TestVideoRoomOpensTenMinutesBefore(t *testing.T) {
 		{ConsultationInProgress, 59 * time.Minute, true}, {ConsultationInProgress, time.Hour, false},
 		{ConsultationCancelled, 0, false}, {ConsultationCompleted, 0, false}, {ConsultationNoShow, 0, false},
 	} {
-		url := Teleconsultation{ScheduledAt: start, Status: c.status, RoomToken: &token}.JoinURL(start.Add(c.at))
-		if (url != nil) != c.open || (url != nil && *url != "https://meet.jit.si/voltik-"+token) {
+		x := Teleconsultation{ScheduledAt: start, Status: c.status, RoomToken: &token, FollowUp: FollowUp{Active: true}}
+		url := x.JoinURL("https://video.test", start.Add(c.at))
+		if (url != nil) != c.open || (url != nil && *url != "https://video.test/voltik-"+token) {
 			t.Errorf("%s at %v: %v", c.status, c.at, url)
+		}
+		x.FollowUp.Active = false
+		if url := x.JoinURL("https://video.test", start.Add(c.at)); url != nil {
+			t.Errorf("%s at %v, after the follow-up ended: %v", c.status, c.at, *url)
 		}
 	}
 }

@@ -202,6 +202,16 @@ func (s *Store) SendMessage(ctx context.Context, userID, id uuid.UUID, body stri
 			RETURNING id`, id).Scan(&conversation); err != nil {
 			return err
 		}
+		// After the lock, so messages sent at the same time are counted.
+		var recent int
+		if err := tx.QueryRow(ctx, `
+			SELECT count(*) FROM chat_messages
+			 WHERE conversation_id = $1 AND sender_role = $2 AND sent_at > clock_timestamp() - interval '1 minute'`, conversation, f.Role).Scan(&recent); err != nil {
+			return err
+		}
+		if recent >= domain.MaxMessagesPerMinute {
+			return domain.RateLimited("At most 20 messages can be sent in a minute.", time.Minute)
+		}
 		sent, err = scanMessage(tx.QueryRow(ctx, `
 			WITH m AS (
 			    INSERT INTO chat_messages (conversation_id, sender_role, body, attachment_type, attached_report_id, sent_at)
@@ -287,7 +297,8 @@ func (s *Store) FreeSlots(ctx context.Context, patientID, professionalID uuid.UU
 
 // BookTeleconsultation books the slot for the patient. The trigger
 // verify_teleconsultation_no_overlap lets only one of two bookings at the
-// same time through; the other is ErrSlotTaken.
+// same time through; the other is ErrSlotTaken. A patient with too many
+// consultations to come gets ErrConsultationLimitReached.
 func (s *Store) BookTeleconsultation(ctx context.Context, userID, patientID, professionalID uuid.UUID, at time.Time, roomToken string) (domain.Teleconsultation, error) {
 	var out domain.Teleconsultation
 	err := database.WithTx(ctx, s.pool, func(tx pgx.Tx) error {
@@ -304,6 +315,16 @@ func (s *Store) BookTeleconsultation(ctx context.Context, userID, patientID, pro
 		}
 		if err != nil {
 			return err
+		}
+		// The trigger locked the patient, so bookings at the same time are counted.
+		var upcoming int
+		if err := tx.QueryRow(ctx, `
+			SELECT count(*) FROM teleconsultations t JOIN patient_professional_assignments a ON a.id = t.assignment_id
+			 WHERE a.patient_id = $1 AND t.status = 'scheduled' AND t.scheduled_at > now()`, patientID).Scan(&upcoming); err != nil {
+			return err
+		}
+		if upcoming > domain.MaxUpcomingConsultations {
+			return domain.ErrConsultationLimitReached
 		}
 		out, err = scanTeleconsultation(tx.QueryRow(ctx, `SELECT `+teleconsultationColumns+teleconsultationsOfUser+` AND t.id = $2`, userID, id))
 		return err

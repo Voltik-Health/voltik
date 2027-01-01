@@ -114,6 +114,8 @@ func errorResponse(err error) (int, api.Error) {
 		status, code, message = http.StatusConflict, "already_licensed", "You already have a company licence."
 	case errors.Is(err, domain.ErrSlotTaken):
 		status, code, message = http.StatusConflict, "slot_taken", "This slot is no longer free."
+	case errors.Is(err, domain.ErrConsultationLimitReached):
+		status, code, message = http.StatusConflict, "consultation_limit_reached", "You can have at most 3 consultations booked."
 	case errors.Is(err, domain.ErrUnsupportedMediaType):
 		status, code, message = http.StatusUnsupportedMediaType, "unsupported_media_type", "Send a JPEG, PNG or WebP image."
 	case errors.Is(err, domain.ErrProviderUnavailable):

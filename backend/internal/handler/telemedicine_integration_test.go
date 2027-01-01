@@ -93,7 +93,7 @@ func TestConversation(t *testing.T) {
 		field(first["attached_report"], "id") != rep || first["read_at"] != nil {
 		t.Fatalf("message: %v", first)
 	}
-	f.api.pushes.expect(t, f.ritaID, map[string]string{"type": "chat_message", "conversation_id": f.assignment})
+	f.api.pushes.expect(t, f.ritaID, map[string]string{"type": "chat_message", "conversation_id": f.assignment, "recipient_role": "professional"})
 	second := f.rosa.must(201, "POST", thread, `{"body":"Obrigada."}`)
 	if second["attachment_type"] != "none" || second["attached_report"] != nil {
 		t.Fatalf("message: %v", second)
@@ -132,7 +132,7 @@ func TestConversation(t *testing.T) {
 
 	// Rosa sees that Rita read them, and has the answer to read.
 	f.rita.must(201, "POST", thread, `{"body":"Está melhor. Falamos na consulta."}`)
-	f.api.pushes.expect(t, rosaUser, map[string]string{"type": "chat_message", "conversation_id": f.assignment})
+	f.api.pushes.expect(t, rosaUser, map[string]string{"type": "chat_message", "conversation_id": f.assignment, "recipient_role": "patient"})
 	page = f.rosa.must(200, "GET", thread+"?after="+id(second), "")
 	if answer := only(t, page); answer["sender_role"] != "professional" || answer["read_at"] != nil || page["read_up_to"] != second["sent_at"] {
 		t.Fatalf("answer: %v", page)
@@ -256,12 +256,12 @@ func TestTeleconsultations(t *testing.T) {
 	for sunday.Weekday() != time.Sunday {
 		sunday = sunday.AddDate(0, 0, 1)
 	}
-	for _, empty := range []string{sunday.Format(time.DateOnly), "2020-01-06"} {
+	for _, empty := range []string{sunday.Format(time.DateOnly), "2020-01-06", "2099-01-05"} {
 		if n := len(items(f.rosa.must(200, "GET", free+empty, ""))); n != 0 {
 			t.Errorf("%s: %d slots", empty, n)
 		}
 	}
-	for _, wrong := range []time.Time{slots[0].Add(10 * time.Minute), slots[0].Add(-time.Hour), slots[0].AddDate(-1, 0, 0)} {
+	for _, wrong := range []time.Time{slots[0].Add(10 * time.Minute), slots[0].Add(-time.Hour), slots[0].AddDate(-1, 0, 0), slots[0].AddDate(0, 0, 28)} {
 		expectCode(t, f.rosa, 400, "validation_failed", "POST", list, book(wrong))
 	}
 
@@ -271,7 +271,7 @@ func TestTeleconsultations(t *testing.T) {
 		booked["join_url"] != nil || booked["join_opens_at"] != at(slots[2].Add(-10*time.Minute)) || booked["assignment_id"] != f.assignment {
 		t.Fatalf("booked: %v", booked)
 	}
-	f.api.pushes.expect(t, f.ritaID, map[string]string{"type": "teleconsultation_changed", "event": "booked", "teleconsultation_id": id(booked)})
+	f.api.pushes.expect(t, f.ritaID, map[string]string{"type": "teleconsultation_changed", "event": "booked", "teleconsultation_id": id(booked), "recipient_role": "professional"})
 	if n := len(items(f.rosa.must(200, "GET", free+day, ""))); n != 15 {
 		t.Fatalf("%d free slots, want 15", n)
 	}
@@ -303,7 +303,7 @@ func TestTeleconsultations(t *testing.T) {
 	expectCode(t, f.ana, 404, "not_found", "POST", "/v1/teleconsultations/"+id(booked)+"/cancel", "")
 	expectCode(t, f.manuel, 404, "not_found", "POST", "/v1/teleconsultations/"+id(booked)+"/cancel", "")
 	f.rita.must(204, "POST", "/v1/teleconsultations/"+id(booked)+"/cancel", "")
-	f.api.pushes.expect(t, userOf(f.rosa), map[string]string{"type": "teleconsultation_changed", "event": "cancelled", "teleconsultation_id": id(booked)})
+	f.api.pushes.expect(t, userOf(f.rosa), map[string]string{"type": "teleconsultation_changed", "event": "cancelled", "teleconsultation_id": id(booked), "recipient_role": "patient"})
 	expectCode(t, f.rosa, 409, "invalid_state", "POST", "/v1/teleconsultations/"+id(booked)+"/cancel", "")
 	f.rosa.must(201, "POST", list, book(slots[2]))
 
@@ -322,6 +322,73 @@ func TestTeleconsultations(t *testing.T) {
 	}
 }
 
+// The room closes for both sides when the follow-up ends in the middle of the
+// consultation.
+func TestVideoRoomClosesWithTheFollowUp(t *testing.T) {
+	f := newFollowedPatients(t)
+	slots, _ := nextSlots()
+	const list = "/v1/me/teleconsultations"
+	booked := f.rosa.must(201, "POST", list, `{"professional_id":"`+dbProfessional(t, f)+`","scheduled_at":"`+at(slots[0])+`"}`)
+	dbtest.Exec(t, `UPDATE teleconsultations SET scheduled_at = now() - interval '5 minutes'`)
+	f.rita.must(200, "PATCH", "/v1/teleconsultations/"+id(booked), `{"status":"in_progress"}`)
+	if x := only(t, f.rosa.must(200, "GET", list, "")); x["join_url"] == nil {
+		t.Fatalf("the room is open: %v", x)
+	}
+	f.rita.must(204, "POST", "/v1/assignments/"+f.assignment+"/end", "")
+	if x := only(t, f.rosa.must(200, "GET", list, "")); x["join_url"] != nil {
+		t.Fatalf("after the follow-up ended: %v", x)
+	}
+	if n := len(items(f.rita.must(200, "GET", list, ""))); n != 0 {
+		t.Fatal("rita still sees the consultation")
+	}
+}
+
+// A patient has at most 3 consultations to come, also when they are booked at
+// the same time. The ones that started or were cancelled do not count.
+func TestConsultationLimit(t *testing.T) {
+	f := newFollowedPatients(t)
+	rita := dbProfessional(t, f)
+	slots, _ := nextSlots()
+	const list = "/v1/me/teleconsultations"
+	book := func(i int) string { return `{"professional_id":"` + rita + `","scheduled_at":"` + at(slots[i]) + `"}` }
+
+	turn := make(chan int, 6)
+	for i := range 6 {
+		turn <- i
+	}
+	got := atOnce(6, func() int { status, _ := f.rosa.call("POST", list, book(<-turn)); return status })
+	if got[2] != 201 || got[3] != 409 || dbtest.Count(t, `SELECT count(*) FROM teleconsultations`) != 3 {
+		t.Fatalf("statuses = %v", got)
+	}
+	expectCode(t, f.rosa, 409, "consultation_limit_reached", "POST", list, book(10))
+	accept(f.rita, f.manuel, `{"invite_type":"health_professional"}`)
+	f.manuel.must(201, "POST", list, book(10)) // each patient has their own limit
+
+	first := id(items(f.rosa.must(200, "GET", list, ""))[0].(map[string]any))
+	f.rosa.must(204, "POST", "/v1/teleconsultations/"+first+"/cancel", "")
+	second := f.rosa.must(201, "POST", list, book(11))
+	expectCode(t, f.rosa, 409, "consultation_limit_reached", "POST", list, book(12))
+	dbtest.Exec(t, `UPDATE teleconsultations SET scheduled_at = now() - interval '5 minutes' WHERE id = '`+id(second)+`'`)
+	f.rosa.must(201, "POST", list, book(12))
+}
+
+// One side of a conversation sends at most 20 messages in a minute.
+func TestMessageLimit(t *testing.T) {
+	f := newFollowedPatients(t)
+	thread := "/v1/conversations/" + f.assignment + "/messages"
+	hello := `{"body":"Olá"}`
+	for range 19 {
+		f.rosa.must(201, "POST", thread, hello)
+	}
+	if got := atOnce(3, func() int { status, _ := f.rosa.call("POST", thread, hello); return status }); got[0] != 201 || got[1] != 429 {
+		t.Fatalf("statuses = %v", got)
+	}
+	expectCode(t, f.rosa, 429, "rate_limited", "POST", thread, hello)
+	f.rita.must(201, "POST", thread, hello) // the other side still answers
+	dbtest.Exec(t, `UPDATE chat_messages SET sent_at = sent_at - interval '1 minute'`)
+	f.rosa.must(201, "POST", thread, hello)
+}
+
 func dbProfessional(t *testing.T, f followedPatients) string {
 	t.Helper()
 	return only(t, f.rosa.must(200, "GET", "/v1/me/conversations", ""))["professional_id"].(string)
@@ -338,7 +405,7 @@ func TestTeleconsultationDay(t *testing.T) {
 
 	dbtest.Exec(t, `UPDATE teleconsultations SET scheduled_at = now() + interval '9 minutes'`)
 	url := only(t, f.rosa.must(200, "GET", "/v1/me/teleconsultations", ""))["join_url"]
-	if s, _ := url.(string); !regexp.MustCompile(`^https://meet\.jit\.si/voltik-[0-9a-f]{32}$`).MatchString(s) {
+	if s, _ := url.(string); !regexp.MustCompile(`^https://video\.test/voltik-[0-9a-f]{32}$`).MatchString(s) {
 		t.Fatalf("join_url = %v", url)
 	}
 	if same := only(t, f.rita.must(200, "GET", "/v1/me/teleconsultations", ""))["join_url"]; same != url {

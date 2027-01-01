@@ -144,7 +144,7 @@ func main() {
 		Care: care,
 		Iris: iris.NewService(store, ai, log),
 
-		Telemedicine: telemedicine.NewService(store, outbox, tasks),
+		Telemedicine: telemedicine.NewService(store, outbox, tasks, cfg.VideoBaseURL),
 	})
 
 	// The background work stops with ctx. On shutdown the API waits for it

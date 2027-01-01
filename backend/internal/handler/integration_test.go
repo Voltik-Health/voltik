@@ -104,7 +104,7 @@ func newFullAPI(t *testing.T) testAPI {
 		Care:        a.care,
 		Iris:        iris.NewService(store, ai, log),
 
-		Telemedicine: telemedicine.NewService(store, a.pushes, a.pushes),
+		Telemedicine: telemedicine.NewService(store, a.pushes, a.pushes, "https://video.test"),
 	})
 	return a
 }

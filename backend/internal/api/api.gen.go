@@ -2943,7 +2943,7 @@ type Teleconsultation struct {
 	// JoinOpensAt 10 minutes before the start.
 	JoinOpensAt time.Time `json:"join_opens_at"`
 
-	// JoinUrl The video room. `null` before `join_opens_at`, after `join_closes_at` and when the consultation is not `scheduled` or `in_progress`. Ask for the consultation again when the room opens.
+	// JoinUrl The video room. `null` before `join_opens_at`, after `join_closes_at` when the consultation is not `scheduled` or `in_progress`, and when the follow-up has ended. Ask for the consultation again when the room opens.
 	JoinUrl nullable.Nullable[string] `json:"join_url"`
 
 	// MyRole The side of a follow-up.
@@ -2964,7 +2964,7 @@ type TeleconsultationConsultationType string
 type TeleconsultationCreate struct {
 	ProfessionalId openapi_types.UUID `json:"professional_id"`
 
-	// ScheduledAt The start of a free slot.
+	// ScheduledAt The start of a free slot, at most 4 weeks (28 days) from today.
 	ScheduledAt time.Time `json:"scheduled_at"`
 }
 
@@ -9617,6 +9617,23 @@ func (response SendMessage409JSONResponse) VisitSendMessageResponse(w http.Respo
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SendMessage429JSONResponse struct{ RateLimitedJSONResponse }
+
+func (response SendMessage429JSONResponse) VisitSendMessageResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.RetryAfter != nil {
+		w.Header().Set("Retry-After", fmt.Sprint(*response.Headers.RetryAfter))
+	}
+	w.WriteHeader(429)
 	_, err := buf.WriteTo(w)
 	return err
 }

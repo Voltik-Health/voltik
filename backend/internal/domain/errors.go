@@ -105,7 +105,8 @@ func (e *StateError) Error() string { return e.Message }
 func InvalidState(message string) error { return &StateError{Message: message} }
 
 // RateLimitError is a quota the caller used up (429 rate_limited): the photos
-// of a day, the reports of a day, the barcode lookups of an hour.
+// of a day, the reports of a day, the barcode lookups of an hour, the messages
+// of a minute.
 type RateLimitError struct {
 	Message    string
 	RetryAfter time.Duration // when the quota frees up

@@ -98,8 +98,8 @@ info:
     | `meal_photo_analyzed` | `meal_id`, `photo_id`, `analysis_status` | The analysis of a meal photo finished. |
     | `report_ready` | `report_id` | The weekly report is ready. |
     | `care_team_changed` | `event`, `patient_id` | The care team changed: reload it, or the list of followed patients. `event` is `caregiver_joined` or `clinician_joined` (to the patient), `caregiver_left` or `follow_up_ended` (to the other side), `permission_changed` or `caregiver_revoked` (to the caregiver). |
-    | `chat_message` | `conversation_id` | The other side of a conversation sent a message. The push never has the text or the sender's name: the app shows a generic notice and reads the message from the API. |
-    | `teleconsultation_changed` | `event`, `teleconsultation_id` | `event` is `booked` (to the clinician) or `cancelled` (to the other side). |
+    | `chat_message` | `conversation_id`, `recipient_role` | The other side of a conversation sent a message. `recipient_role` is the side of who gets the push, `patient` or `professional`: one person can be both. The push never has the text or the sender's name: the app shows a generic notice and reads the message from the API. |
+    | `teleconsultation_changed` | `event`, `teleconsultation_id`, `recipient_role` | `event` is `booked` (to the clinician) or `cancelled` (to the other side). `recipient_role` as in `chat_message`. |
 
     ## Files
 
@@ -145,6 +145,7 @@ info:
     | 409 | `code_unavailable` | The company code was used or expired, or the company's contract is not in force |
     | 409 | `already_licensed` | The patient already redeemed a company code |
     | 409 | `slot_taken` | The clinician or the patient already has a consultation at that time: ask for the free slots again |
+    | 409 | `consultation_limit_reached` | The patient already has 3 consultations to come: cancel one to book another |
     | 413 | `payload_too_large` | The uploaded file is too large |
     | 415 | `unsupported_media_type` | The uploaded file type is not accepted |
     | 422 | `self_link` | A patient cannot follow themselves |
@@ -6124,7 +6125,9 @@ paths:
         The patient or the clinician of an active follow-up sends a message, with
         one of the patient's reports attached if they want. The other side gets a
         `chat_message` push. A report that is not of the patient of the
-        conversation answers 400 `validation_failed`.
+        conversation answers 400 `validation_failed`. Each side can send 20
+        messages in a minute to a conversation (429 `rate_limited`, with
+        `Retry-After`).
       parameters:
         - $ref: '#/components/parameters/ConversationId'
       requestBody:
@@ -6170,6 +6173,8 @@ paths:
                 code: invalid_state
                 message: This follow-up has ended.
                 details: []
+        '429':
+          $ref: '#/components/responses/RateLimited'
 
   /v1/conversations/{conversation_id}/read:
     post:
@@ -6197,7 +6202,8 @@ paths:
       description: |
         For the patient of an active follow-up with the clinician. Leaves out the
         slots that have started and those where the clinician or the patient
-        already has a consultation. Empty at weekends.
+        already has a consultation. Empty at weekends and more than 4 weeks (28
+        days) from today.
       parameters:
         - name: professional_id
           in: query
@@ -6292,7 +6298,9 @@ paths:
       description: |
         The patient of an active follow-up takes one of the free slots. The
         clinician gets a `teleconsultation_changed` push. A clinician who does not
-        follow the patient answers 404 `not_found`.
+        follow the patient answers 404 `not_found`. A patient can have 3
+        consultations to come, with all their clinicians: the next one answers 409
+        `consultation_limit_reached`.
       requestBody:
         required: true
         content:
@@ -6333,7 +6341,10 @@ paths:
         '404':
           $ref: '#/components/responses/NotFoundOrNoProfile'
         '409':
-          description: Someone took the slot first, or the patient has another consultation then.
+          description: |
+            `slot_taken`: someone took the slot first, or the patient has another
+            consultation then. `consultation_limit_reached`: the patient already has
+            3 consultations to come.
           content:
             application/json:
               schema:
@@ -9476,7 +9487,7 @@ components:
         join_url:
           type: [string, 'null']
           format: uri
-          description: The video room. `null` before `join_opens_at`, after `join_closes_at` and when the consultation is not `scheduled` or `in_progress`. Ask for the consultation again when the room opens.
+          description: The video room. `null` before `join_opens_at`, after `join_closes_at` when the consultation is not `scheduled` or `in_progress`, and when the follow-up has ended. Ask for the consultation again when the room opens.
         clinical_notes:
           type: [string, 'null']
           description: Written by the clinician. The patient sees them.
@@ -9509,7 +9520,7 @@ components:
         scheduled_at:
           type: string
           format: date-time
-          description: The start of a free slot.
+          description: The start of a free slot, at most 4 weeks (28 days) from today.
     TeleconsultationUpdate:
       type: object
       minProperties: 1
