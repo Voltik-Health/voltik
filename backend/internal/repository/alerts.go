@@ -131,7 +131,8 @@ func (s *Store) GetAlert(ctx context.Context, id uuid.UUID) (domain.Alert, error
 //   - a sensor alert while the same sensor has a pending one of the same type;
 //   - a glucose alert while the patient has one of the same type from the
 //     last 30 minutes (by reading time or by when it was raised) that is
-//     pending, acknowledged or resolved. A pending one gets the new message;
+//     pending, acknowledged or resolved. A pending one is then about the new
+//     reading: its value, its time and the texts still to send;
 //     a dismissed one (a false alarm) or one whose reading was deleted does
 //     not count;
 //   - a forecast alert (predicted_low) while one from the last 30 minutes is
@@ -198,10 +199,13 @@ func raiseAlert(ctx context.Context, tx pgx.Tx, n domain.NewAlert, now time.Time
 	switch {
 	case err == nil:
 		if status == domain.AlertPending {
-			// A forecast warning also moves to the newer forecast, whose time its text now shows.
+			// A forecast warning also moves to the newer forecast, whose time its text now
+			// shows, and a critical alert to the newer reading.
 			_, err = tx.Exec(ctx, `
-				UPDATE alerts SET message = $2, source_prediction_id = COALESCE($3, source_prediction_id)
-				 WHERE id = $1`, id, n.Message, n.SourcePredictionID)
+				UPDATE alerts SET message = $2, source_prediction_id = COALESCE($3, source_prediction_id),
+				       source_reading_id = COALESCE($4, source_reading_id),
+				       triggered_at = CASE WHEN $4::bigint IS NULL THEN triggered_at ELSE $5 END
+				 WHERE id = $1`, id, n.Message, n.SourcePredictionID, n.SourceReadingID, n.TriggeredAt)
 		}
 		return id, false, err
 	case !errors.Is(err, pgx.ErrNoRows):
@@ -953,6 +957,12 @@ func dismissReadingAlert(ctx context.Context, tx pgx.Tx, readingID int64, note s
 		                          OR (a.alert_type = 'critical_high' AND gr.value_mg_dl >= p.critical_high_mg_dl)))`,
 		readingID, note, onlyIfInside)
 	return err
+}
+
+// ReadingHasAlert says whether there is an alert, open or closed, about this reading.
+func (s *Store) ReadingHasAlert(ctx context.Context, readingID int64) (has bool, err error) {
+	err = s.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM alerts WHERE source_reading_id = $1)`, readingID).Scan(&has)
+	return has, err
 }
 
 // --- Sensor monitoring (UC092, UC078) ---------------------------------------

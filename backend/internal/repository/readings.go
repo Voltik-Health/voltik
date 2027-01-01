@@ -211,7 +211,7 @@ func (s *Store) UpdateManualReading(ctx context.Context, patientID uuid.UUID, id
 			r.ID, r.ValueMgDl, r.MeasuredAt); err != nil {
 			return err
 		}
-		return dismissReadingAlert(ctx, tx, r.ID, "A leitura foi corrigida e já não está fora dos limites críticos.", true)
+		return dismissReadingAlert(ctx, tx, r.ID, "A leitura foi corrigida.", true)
 	})
 	return r, err
 }

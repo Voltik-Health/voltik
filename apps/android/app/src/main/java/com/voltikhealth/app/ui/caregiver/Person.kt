@@ -266,7 +266,8 @@ private fun OpenAlert(a: Alert, name: String, now: Instant) {
         Body(inUnits(a.message))
         // Written for who has the glucose, not for who reads it here.
         a.suggestedAction?.let { Body(s(R.string.alert_for, name, inUnits(it)), bold = true) }
-        Seen(a)
+        // Only the person with the sensor answers an alert about it.
+        if (!a.type.startsWith("sensor")) Seen(a)
     }
 }
 

@@ -137,13 +137,14 @@ fun alertMessage(type: String, fromApi: String, own: Boolean = true): String {
     val value = glucoseIn(fromApi)
     // A reading that arrived late: the API says when it was ("Às 14:05 a glicemia esteve em 52 mg/dL.").
     val late = Regex("""^Às (\d{2}:\d{2}) """).find(fromApi)?.groupValues?.get(1)
+    val lateWord = { word: String -> late?.let { "At $it ${whose.replaceFirstChar { c -> c.lowercase() }} was very $word." } }
     val current = if (value == null) null else if (late != null) "At $late ${whose.replaceFirstChar { it.lowercase() }} was $value mg/dL." else "$whose is $value mg/dL."
     return when (type) {
-        "critical_low" -> current ?: "$whose is very low."
+        "critical_low" -> current ?: lateWord("low") ?: "$whose is very low."
         "predicted_low" -> if (value != null) "The experimental forecast for the next 30 minutes is about $value mg/dL." else "$whose may drop below $range in the next 30 minutes."
-        "critical_high" -> current ?: "$whose is very high."
+        "critical_high" -> current ?: lateWord("high") ?: "$whose is very high."
         "predicted_high" -> "$whose may rise above $range in the next 30 minutes."
-        "sensor_disconnected" -> if (DEXCOM in fromApi) "Dexcom stopped giving the readings to Voltik. Open Devices and connect your account again." else "There are no new readings from the sensor."
+        "sensor_disconnected" -> if (DEXCOM in fromApi) "Dexcom stopped giving the readings to Voltik. " + (if (own) "Open Devices and sign in to your account again." else "Only the person with the account can connect it again.") else "There are no new readings from the sensor."
         "sensor_expiring" -> "The sensor is about to expire. Keep a new one at hand."
         else -> "Open Voltik to see what happened."
     }

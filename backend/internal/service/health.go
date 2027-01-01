@@ -46,6 +46,7 @@ type HealthStore interface {
 	ListHeartRate(ctx context.Context, patientID uuid.UUID, from, to time.Time, limit int, cursor string) ([]domain.HeartRateSample, string, error)
 	LatestHeartRate(ctx context.Context, patientID uuid.UUID) (domain.HeartRateSample, error)
 
+	ReadingHasAlert(ctx context.Context, readingID int64) (bool, error)
 	RaiseAlert(ctx context.Context, n domain.NewAlert, now time.Time) (domain.Alert, bool, error)
 
 	RegisterPushToken(ctx context.Context, userID uuid.UUID, platform, token string) (domain.PushToken, bool, error)
@@ -392,6 +393,11 @@ func (h *Health) afterReadings(ctx context.Context, patientID uuid.UUID, inserte
 			break
 		}
 	}
+	h.checkCritical(ctx, patientID, inserted)
+}
+
+// checkCritical raises the critical alert of these readings, if they have one.
+func (h *Health) checkCritical(ctx context.Context, patientID uuid.UUID, readings []domain.GlucoseReading) {
 	card, err := h.store.PatientCard(ctx, patientID)
 	if err != nil {
 		h.log.Error("alerts: could not read the patient's limits", "error", err)
@@ -404,7 +410,7 @@ func (h *Health) afterReadings(ctx context.Context, patientID uuid.UUID, inserte
 		h.log.Warn("alerts: could not read the latest reading", "error", err)
 	}
 	now := h.now()
-	n, ok := domain.BatchAlert(inserted, latest, card.Thresholds, now)
+	n, ok := domain.BatchAlert(readings, latest, card.Thresholds, now)
 	if !ok {
 		return
 	}
@@ -439,7 +445,8 @@ func (h *Health) CreateManualReading(ctx context.Context, a domain.Account, in d
 	return r, created, err
 }
 
-// UpdateManualReading corrects a manual reading (UC084).
+// UpdateManualReading corrects a manual reading (UC084). The value it has now
+// may be critical too.
 func (h *Health) UpdateManualReading(ctx context.Context, a domain.Account, id int64, value *int, measuredAt *time.Time) (domain.GlucoseReading, error) {
 	pid, err := patientOf(a)
 	if err != nil {
@@ -456,7 +463,7 @@ func (h *Health) UpdateManualReading(ctx context.Context, a domain.Account, id i
 	if err := v.OrNil(); err != nil {
 		return domain.GlucoseReading{}, err
 	}
-	return h.store.UpdateManualReading(ctx, pid, id, func(r *domain.GlucoseReading) error {
+	r, err := h.store.UpdateManualReading(ctx, pid, id, func(r *domain.GlucoseReading) error {
 		if value != nil {
 			r.ValueMgDl = *value
 		}
@@ -465,6 +472,26 @@ func (h *Health) UpdateManualReading(ctx context.Context, a domain.Account, id i
 		}
 		return nil
 	})
+	if err == nil {
+		h.checkCritical(ctx, pid, []domain.GlucoseReading{r})
+	}
+	return r, err
+}
+
+// checkLatest looks again at the latest reading after another one was deleted:
+// the alert that went with it may have been about both. A reading with an alert
+// of its own, maybe dismissed, does not get another.
+func (h *Health) checkLatest(ctx context.Context, patientID uuid.UUID) {
+	latest, err := h.store.LatestReading(ctx, patientID)
+	warned := false
+	if err == nil {
+		warned, err = h.store.ReadingHasAlert(ctx, latest.ID)
+	}
+	if err == nil && !warned {
+		h.checkCritical(ctx, patientID, []domain.GlucoseReading{latest})
+	} else if err != nil && !errors.Is(err, domain.ErrNotFound) {
+		h.log.Error("alerts: could not read the latest reading", "error", err)
+	}
 }
 
 func (h *Health) DeleteManualReading(ctx context.Context, a domain.Account, id int64) error {
@@ -472,7 +499,11 @@ func (h *Health) DeleteManualReading(ctx context.Context, a domain.Account, id i
 	if err != nil {
 		return err
 	}
-	return h.store.DeleteManualReading(ctx, pid, id)
+	if err := h.store.DeleteManualReading(ctx, pid, id); err != nil {
+		return err
+	}
+	h.checkLatest(ctx, pid)
+	return nil
 }
 
 func (h *Health) ListReadings(ctx context.Context, a domain.Account, from, to time.Time, limit int, cursor string) ([]domain.GlucoseReading, string, error) {

@@ -139,6 +139,7 @@ class MappersTest {
         try {
             assertEquals("At 14:05 your glucose was 52 mg/dL.", com.voltikhealth.app.data.repo.alertMessage("critical_low", late))
             assertEquals("At 14:05 glucose was 52 mg/dL.", com.voltikhealth.app.data.repo.alertMessage("critical_low", late, own = false))
+            assertEquals("At 14:05 glucose was very low.", com.voltikhealth.app.data.repo.alertMessage("critical_low", "Às 14:05 a glicemia esteve muito baixa.", own = false))
             assertEquals("Your glucose is 48 mg/dL.", com.voltikhealth.app.data.repo.alertMessage("critical_low", "A glicemia está em 48 mg/dL e a descer."))
         } finally {
             com.voltikhealth.app.domain.AppLanguage.english = false
