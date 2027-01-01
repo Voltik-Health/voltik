@@ -126,16 +126,22 @@ fun alertTitle(type: String, fromApi: String): String = if (!AppLanguage.english
     else -> "Voltik alert"
 }
 
+/** The glucose that an alert talks about. The hour of a late reading comes before it, and is not it. */
+fun glucoseIn(message: String): Int? = Regex("""\d{2,3}(?=(?:\s|\u00A0)*mg/dL)""").find(message)?.value?.toInt()
+
 /** [own]: about the person reading it. A caregiver must never read "your glucose" about someone else. */
 fun alertMessage(type: String, fromApi: String, own: Boolean = true): String {
     if (!AppLanguage.english) return fromApi
     val whose = if (own) "Your glucose" else "Glucose"
     val range = if (own) "your range" else "range"
-    val value = Regex("""\d{2,3}(?=(?:\s| )*mg/dL)""").find(fromApi)?.value
+    val value = glucoseIn(fromApi)
+    // A reading that arrived late: the API says when it was ("Às 14:05 a glicemia esteve em 52 mg/dL.").
+    val late = Regex("""^Às (\d{2}:\d{2}) """).find(fromApi)?.groupValues?.get(1)
+    val current = if (value == null) null else if (late != null) "At $late ${whose.replaceFirstChar { it.lowercase() }} was $value mg/dL." else "$whose is $value mg/dL."
     return when (type) {
-        "critical_low" -> if (value != null) "$whose is $value mg/dL." else "$whose is very low."
+        "critical_low" -> current ?: "$whose is very low."
         "predicted_low" -> if (value != null) "The experimental forecast for the next 30 minutes is about $value mg/dL." else "$whose may drop below $range in the next 30 minutes."
-        "critical_high" -> if (value != null) "$whose is $value mg/dL." else "$whose is very high."
+        "critical_high" -> current ?: "$whose is very high."
         "predicted_high" -> "$whose may rise above $range in the next 30 minutes."
         "sensor_disconnected" -> if (DEXCOM in fromApi) "Dexcom stopped giving the readings to Voltik. Open Devices and connect your account again." else "There are no new readings from the sensor."
         "sensor_expiring" -> "The sensor is about to expire. Keep a new one at hand."
