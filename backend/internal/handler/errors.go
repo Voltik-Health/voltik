@@ -119,7 +119,7 @@ func errorResponse(err error) (int, api.Error) {
 	case errors.Is(err, domain.ErrUnsupportedMediaType):
 		status, code, message = http.StatusUnsupportedMediaType, "unsupported_media_type", "Send a JPEG, PNG or WebP image."
 	case errors.Is(err, domain.ErrProviderUnavailable):
-		status, code, message = http.StatusServiceUnavailable, "provider_unavailable", "Sign-in with this identity provider is not available."
+		status, code, message = http.StatusServiceUnavailable, "provider_unavailable", "This provider is not available on this server."
 	case errors.Is(err, domain.ErrServiceUnavailable), database.IsUnavailable(err):
 		status, code, message = http.StatusServiceUnavailable, "service_unavailable", "A service the API depends on is not reachable."
 	}

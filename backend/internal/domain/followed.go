@@ -127,6 +127,7 @@ type FollowedPatient struct {
 	LinkedAt              time.Time
 	LatestGlucose         *GlucoseSnapshot // nil with alerts_only, or without readings
 	RecentSeries          []SeriesPoint    // only when ShowsValues(PermissionLevel)
+	ConnectedAccount      *string          // ProviderDexcom when it feeds the sensor in use
 	PendingAlerts         int
 	PendingCriticalAlerts int
 }

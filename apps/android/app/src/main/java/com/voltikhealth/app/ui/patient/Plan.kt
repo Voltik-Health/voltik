@@ -166,6 +166,7 @@ fun WarningsScreen() {
     Page(s(R.string.warnings_title), { env.back() }) {
         val rings = rememberCanNotify()
         if (rings) DndAccessNote() else NotificationsOffNote()
+        DexcomNoAlerts(Modifier.padding(vertical = 8.dp))
         VList(Modifier.padding(top = 8.dp)) {
             row { Li(s(R.string.warn_critical, glucoseNumber(env.thresholds.criticalLow), glucoseNumber(env.thresholds.criticalHigh)), if (rings) s(R.string.warn_critical_sub) else s(R.string.warn_critical_off), lead = { Icon(VoltikIcons.Warn, null, Modifier.size(24.dp), tint = c.low.fg) }) { if (rememberCanNotify()) Tag(s(R.string.always)) } }
             row { Toggle(VoltikIcons.ArrowDR, s(R.string.warn_falling), s(R.string.home_forecast_experimental), p.warnFalling) { on -> env.updatePrefs { it.copy(warnFalling = on) } } }

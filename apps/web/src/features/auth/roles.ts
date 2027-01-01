@@ -23,7 +23,7 @@ const pt: Role[] = [
     summary: 'Quero acompanhar a minha glicemia e ser avisado a tempo.',
     details: [
       'Vê a glicemia de agora e a previsão experimental dos próximos 30 minutos.',
-      'Recebe os avisos no telemóvel e no relógio, mesmo sem internet.',
+      'Recebe os avisos no telemóvel, quando há internet.',
       'Pergunta à Iris o que se passa e partilha relatórios com o médico.',
       'Escolhe quem acompanha os seus valores e retira o acesso quando quiser.',
     ],
@@ -69,7 +69,7 @@ const en: Role[] = [
     summary: 'I want to keep track of my glucose and be warned in time.',
     details: [
       'See your glucose now and the experimental forecast for the next 30 minutes.',
-      'Get alerts on your phone and watch, even without internet.',
+      'Get alerts on your phone, when it is online.',
       'Ask Iris what is going on and share reports with your doctor.',
       'Choose who follows your values and remove their access whenever you want.',
     ],

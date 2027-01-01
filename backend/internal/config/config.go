@@ -10,6 +10,9 @@ import (
 	"os"
 	"strconv"
 	"strings"
+
+	"github.com/voltik/voltik/backend/internal/encryption"
+	"github.com/voltik/voltik/backend/internal/integrations/dexcom"
 )
 
 // Shortest JWT_SECRET accepted: HS256 needs at least 256 bits.
@@ -60,6 +63,13 @@ type Config struct {
 
 	// Messages and teleconsultations (DVT-89).
 	VideoBaseURL string // Jitsi server of the video consultations
+
+	// Dexcom accounts (DVT-85). Without DEXCOM_CLIENT_ID they are off.
+	DexcomClientID     string
+	DexcomClientSecret string
+	DexcomRedirectURI  string // registered at developer.dexcom.com
+	DexcomBaseURL      string
+	EncryptionKey      []byte // encrypts the tokens of the connected accounts
 }
 
 // Load reads the environment and reports every missing or invalid variable at once.
@@ -93,6 +103,9 @@ func Load() (Config, error) {
 	c.SimulatorEnabled = os.Getenv("SIMULATOR_ENABLED") == "true"
 
 	var errs []error
+	if err := c.loadDexcom(); err != nil {
+		errs = append(errs, err)
+	}
 	creds, err := firebaseCredentials()
 	if err != nil {
 		errs = append(errs, err)
@@ -151,6 +164,46 @@ func Load() (Config, error) {
 		}
 	}
 	return c, errors.Join(errs...)
+}
+
+// loadDexcom reads the app registered at developer.dexcom.com. The redirect
+// URI and the key may be there without it: then Dexcom is off.
+func (c *Config) loadDexcom() error {
+	c.DexcomClientID = strings.TrimSpace(os.Getenv("DEXCOM_CLIENT_ID"))
+	c.DexcomClientSecret = strings.TrimSpace(os.Getenv("DEXCOM_CLIENT_SECRET"))
+	if c.DexcomClientID == "" && c.DexcomClientSecret == "" {
+		return nil
+	}
+	var errs []error
+	if c.DexcomClientID == "" || c.DexcomClientSecret == "" {
+		errs = append(errs, errors.New("DEXCOM_CLIENT_ID and DEXCOM_CLIENT_SECRET go together"))
+	}
+	c.DexcomRedirectURI = strings.TrimSpace(getOr("DEXCOM_REDIRECT_URI", c.PublicURL+"/v1/integrations/dexcom/callback"))
+	if u, err := url.Parse(c.DexcomRedirectURI); err != nil || u.Host == "" || u.Path != "/v1/integrations/dexcom/callback" ||
+		(u.Scheme != "https" && (u.Scheme != "http" || c.Environment != "local")) {
+		errs = append(errs, fmt.Errorf("DEXCOM_REDIRECT_URI must be the https:// address of the API that ends in /v1/integrations/dexcom/callback, not %q", c.DexcomRedirectURI))
+	}
+	// Each region has its server. Production follows real patients in Portugal.
+	fallback := dexcom.Sandbox
+	if c.Environment == "production" {
+		fallback = dexcom.EU
+	}
+	c.DexcomBaseURL = strings.TrimRight(strings.TrimSpace(getOr("DEXCOM_BASE_URL", fallback)), "/")
+	switch c.DexcomBaseURL {
+	case dexcom.Sandbox:
+		if c.Environment == "production" {
+			errs = append(errs, errors.New("DEXCOM_BASE_URL cannot be the sandbox in production: its readings are fictitious"))
+		}
+	case dexcom.EU, dexcom.US, dexcom.Japan:
+	default:
+		errs = append(errs, fmt.Errorf("DEXCOM_BASE_URL must be %s, %s, %s or %s, not %q", dexcom.Sandbox, dexcom.EU, dexcom.US, dexcom.Japan, c.DexcomBaseURL))
+	}
+	key, err := encryption.ParseKey(os.Getenv("ENCRYPTION_KEY"))
+	if err != nil {
+		errs = append(errs, fmt.Errorf("ENCRYPTION_KEY, needed by Dexcom, %w", err))
+	}
+	c.EncryptionKey = key
+	return errors.Join(errs...)
 }
 
 // firebaseCredentials reads the service-account JSON from the file named by

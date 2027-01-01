@@ -16,6 +16,8 @@ import (
 	"github.com/voltik/voltik/backend/internal/database/dbtest"
 	"github.com/voltik/voltik/backend/internal/domain"
 	"github.com/voltik/voltik/backend/internal/handler"
+	"github.com/voltik/voltik/backend/internal/integrations/dexcom"
+	"github.com/voltik/voltik/backend/internal/integrations/dexcom/dexcomtest"
 	"github.com/voltik/voltik/backend/internal/iris"
 	"github.com/voltik/voltik/backend/internal/jobs"
 	"github.com/voltik/voltik/backend/internal/repository"
@@ -60,6 +62,9 @@ type testAPI struct {
 	care    *service.Care
 	pushes  *sentPushes // of the messages and teleconsultations
 	ai      *cannedAI
+
+	dexcom       *dexcom.Service
+	dexcomServer *dexcomtest.Server
 }
 
 const testSecret = "0123456789abcdef0123456789abcdef"
@@ -81,6 +86,8 @@ func newFullAPI(t *testing.T) testAPI {
 		pushes:  &sentPushes{},
 		ai:      ai,
 	}
+	a.dexcomServer = dexcomtest.New(t)
+	a.dexcom = dexcomService(store, a.dexcomServer.URL, dexcomKey)
 	a.Handler = handler.NewRouter(handler.Deps{
 		Log:         log,
 		Environment: "local",
@@ -105,6 +112,8 @@ func newFullAPI(t *testing.T) testAPI {
 		Iris:        iris.NewService(store, ai, log),
 
 		Telemedicine: telemedicine.NewService(store, a.pushes, a.pushes, "https://video.test"),
+
+		Dexcom: a.dexcom,
 	})
 	return a
 }

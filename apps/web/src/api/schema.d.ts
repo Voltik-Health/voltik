@@ -661,7 +661,8 @@ export interface paths {
         /**
          * Remove a device
          * @description The device stops syncing and leaves the list. Its readings stay in the
-         *     history: removing a device never deletes data.
+         *     history: removing a device never deletes data. Removing the sensor of a
+         *     connected account also ends the connection, and Voltik forgets its tokens.
          */
         delete: operations["removeDevice"];
         options?: never;
@@ -688,7 +689,8 @@ export interface paths {
          *     time of its latest reading. The API also updates the status by itself: a
          *     CGM sensor leaves `warming_up` with its first reading, becomes
          *     `disconnected` after 20 minutes without data and `expired` once
-         *     `sensor_expires_at` has passed.
+         *     `sensor_expires_at` has passed. The status of a sensor fed by a connected
+         *     account (`connected_account`) is only set by the API.
          */
         patch: operations["updateDeviceStatus"];
         trace?: never;
@@ -739,6 +741,92 @@ export interface paths {
          *     not certified medical devices: use them for testing only.
          */
         post: operations["createNightscoutSecret"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/me/integrations/dexcom/connect": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Start connecting a Dexcom account
+         * @description Returns the Dexcom page where the patient signs in and allows Voltik to
+         *     read the account. Open `authorization_url` in the browser (a Custom Tab),
+         *     never in a WebView. It works for 10 minutes, for this patient only.
+         *
+         *     Dexcom then sends the browser to `GET /v1/integrations/dexcom/callback`,
+         *     which opens the app, and the app finishes with
+         *     `POST /v1/me/integrations/dexcom`.
+         *
+         *     A patient has one CGM sensor in use at a time. With another one in use the
+         *     answer is 409 `active_sensor_exists`: ask the patient and call again with
+         *     `replace=true`, and the other sensor becomes `replaced` once the account is
+         *     connected. An account that is already connected can be connected again,
+         *     for example after Dexcom stopped accepting Voltik.
+         */
+        get: operations["startDexcomConnection"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/me/integrations/dexcom": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Finish connecting a Dexcom account
+         * @description Sends the `code` and the `state` that the browser brought back to the app.
+         *     The answer is the sensor fed by the account: a new one, or the same one
+         *     when the account was connected again. The last 30 days of readings arrive
+         *     in the next minutes, and then the new ones every 15 minutes. Outside the
+         *     US Dexcom gives each reading about 3 hours after it was measured, so they
+         *     raise no alerts and start no forecast.
+         *
+         *     To disconnect the account, remove the sensor
+         *     (`DELETE /v1/me/devices/{device_id}`).
+         */
+        post: operations["finishDexcomConnection"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/integrations/dexcom/callback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Way back from the Dexcom sign-in
+         * @description The redirect URI registered at Dexcom. The browser opens it after the
+         *     patient decides, and it opens the app with the same parameters, but
+         *     with the code encrypted together with the state, so another app that
+         *     takes the address can't use it for someone else:
+         *     `voltik://dexcom?code=...&state=...` in production and
+         *     `voltik-staging://dexcom?...` elsewhere. It connects nothing by itself,
+         *     because nobody is signed in there.
+         */
+        get: operations["dexcomCallback"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -2913,6 +3001,15 @@ export interface components {
              * @description Last time data from this device reached the server.
              */
             last_synced_at: string | null;
+            /**
+             * @description `dexcom` when the readings come from the patient's Dexcom account
+             *     (`GET /v1/me/integrations/dexcom/connect`), and `null` when a phone
+             *     sends them. Those readings arrive about 3 hours late and raise no
+             *     alerts, so the sensor is never `disconnected` for being quiet:
+             *     `disconnected` means that Dexcom no longer accepts Voltik and the
+             *     patient has to connect the account again. More providers may be added.
+             */
+            connected_account: string | null;
             /** Format: date-time */
             created_at: string;
             /** Format: date-time */
@@ -2920,6 +3017,15 @@ export interface components {
         };
         DeviceList: {
             items: components["schemas"]["Device"][];
+        };
+        DexcomAuthorization: {
+            /** Format: uri */
+            authorization_url: string;
+        };
+        DexcomConnectionCreate: {
+            /** @description As it came in the address that opened the app. It works only with this state and for the patient who asked. */
+            code: string;
+            state: string;
         };
         /** @description Only the fields sent are changed. */
         DeviceStatusUpdate: {
@@ -4076,6 +4182,12 @@ export interface components {
             latest_glucose: components["schemas"]["GlucoseSnapshot"] | null;
             /** @description The last 3 hours in 15-minute buckets, for a small chart. `null` with `alerts_only`. */
             recent_series: components["schemas"]["GlucoseSeriesPoint"][] | null;
+            /**
+             * @description `dexcom` when the sensor in use is a Dexcom account: its readings
+             *     arrive about 3 hours late and raise no alert. With every permission,
+             *     so nobody waits for an alert that does not come.
+             */
+            connected_account: string | null;
             pending_alerts: number;
             pending_critical_alerts: number;
         };
@@ -4355,6 +4467,15 @@ export interface components {
                  *       "details": []
                  *     }
                  */
+                "application/json": components["schemas"]["Error"];
+            };
+        };
+        /** @description This server has no Dexcom registration (`provider_unavailable`), or Dexcom or the database is not reachable (`service_unavailable`). */
+        DexcomUnavailable: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
                 "application/json": components["schemas"]["Error"];
             };
         };
@@ -6239,6 +6360,7 @@ export interface operations {
                      *           "first_reading_at": "2026-10-01T08:20:00Z",
                      *           "sensor_expires_at": "2026-10-15T08:20:00Z",
                      *           "last_synced_at": "2026-10-16T09:25:05Z",
+                     *           "connected_account": null,
                      *           "created_at": "2026-10-01T08:18:00Z",
                      *           "updated_at": "2026-10-16T09:25:05Z"
                      *         },
@@ -6252,6 +6374,7 @@ export interface operations {
                      *           "first_reading_at": "2026-10-02T07:05:00Z",
                      *           "sensor_expires_at": null,
                      *           "last_synced_at": "2026-10-16T09:30:12Z",
+                     *           "connected_account": null,
                      *           "created_at": "2026-10-02T07:01:00Z",
                      *           "updated_at": "2026-10-16T09:30:12Z"
                      *         }
@@ -6303,6 +6426,7 @@ export interface operations {
                      *       "first_reading_at": "2026-10-02T07:05:00Z",
                      *       "sensor_expires_at": null,
                      *       "last_synced_at": "2026-10-16T09:30:12Z",
+                     *       "connected_account": null,
                      *       "created_at": "2026-10-02T07:01:00Z",
                      *       "updated_at": "2026-10-16T09:30:12Z"
                      *     }
@@ -6327,6 +6451,7 @@ export interface operations {
                      *       "first_reading_at": null,
                      *       "sensor_expires_at": null,
                      *       "last_synced_at": null,
+                     *       "connected_account": null,
                      *       "created_at": "2026-10-02T07:01:00Z",
                      *       "updated_at": "2026-10-02T07:01:00Z"
                      *     }
@@ -6417,6 +6542,7 @@ export interface operations {
                      *       "first_reading_at": "2026-10-02T07:05:00Z",
                      *       "sensor_expires_at": null,
                      *       "last_synced_at": "2026-10-16T09:30:00Z",
+                     *       "connected_account": null,
                      *       "created_at": "2026-10-02T07:01:00Z",
                      *       "updated_at": "2026-10-16T09:30:04Z"
                      *     }
@@ -6469,6 +6595,7 @@ export interface operations {
                      *       "first_reading_at": null,
                      *       "sensor_expires_at": "2026-10-30T09:40:00Z",
                      *       "last_synced_at": null,
+                     *       "connected_account": null,
                      *       "created_at": "2026-10-16T09:40:00Z",
                      *       "updated_at": "2026-10-16T09:40:00Z"
                      *     }
@@ -6513,6 +6640,167 @@ export interface operations {
             401: components["responses"]["Unauthenticated"];
             404: components["responses"]["NotFound"];
             409: components["responses"]["InvalidState"];
+        };
+    };
+    startDexcomConnection: {
+        parameters: {
+            query?: {
+                /** @description The patient agreed to replace the CGM sensor in use. */
+                replace?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The page to open. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "authorization_url": "https://sandbox-api.dexcom.com/v3/oauth2/login?client_id=voltik&redirect_uri=https%3A%2F%2Fvoltik-cgm-staging.duckdns.org%2Fv1%2Fintegrations%2Fdexcom%2Fcallback&response_type=code&scope=offline_access&state=q83vEjRWeJC"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["DexcomAuthorization"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            404: components["responses"]["NoPatientProfile"];
+            /** @description The patient has another CGM sensor in use. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "code": "active_sensor_exists",
+                     *       "message": "Replace the CGM sensor in use with POST /v1/me/devices/{device_id}/replace.",
+                     *       "details": []
+                     *     }
+                     */
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            503: components["responses"]["DexcomUnavailable"];
+        };
+    };
+    finishDexcomConnection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "code": "5d41402abc4b2a76b9719d911017c592",
+                 *       "state": "q83vEjRWeJC"
+                 *     }
+                 */
+                "application/json": components["schemas"]["DexcomConnectionCreate"];
+            };
+        };
+        responses: {
+            /** @description The account is connected. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "id": "50000000-0000-4000-8000-000000000004",
+                     *       "device_type": "cgm_sensor",
+                     *       "brand_model": "Dexcom",
+                     *       "serial_or_mac": null,
+                     *       "connection_status": "active",
+                     *       "battery_percent": null,
+                     *       "first_reading_at": null,
+                     *       "sensor_expires_at": null,
+                     *       "last_synced_at": null,
+                     *       "connected_account": "dexcom",
+                     *       "created_at": "2027-01-04T10:00:00Z",
+                     *       "updated_at": "2027-01-04T10:00:00Z"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["Device"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            /**
+             * @description The sign-in at Dexcom is too old, was already used, or was started by
+             *     another patient. Start again.
+             */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "code": "link_expired",
+                     *       "message": "This link is not valid or has expired. Ask for a new one.",
+                     *       "details": []
+                     *     }
+                     */
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            404: components["responses"]["NoPatientProfile"];
+            /** @description The patient connected another CGM sensor meanwhile. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "code": "active_sensor_exists",
+                     *       "message": "Replace the CGM sensor in use with POST /v1/me/devices/{device_id}/replace.",
+                     *       "details": []
+                     *     }
+                     */
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            503: components["responses"]["DexcomUnavailable"];
+        };
+    };
+    dexcomCallback: {
+        parameters: {
+            query?: {
+                /** @description Single-use code, valid for 1 minute. */
+                code?: string;
+                state?: string;
+                /** @description `access_denied` when the patient did not allow Voltik. */
+                error?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Opens the app. */
+            302: {
+                headers: {
+                    /** @example voltik-staging://dexcom?code=5d41402abc4b2a76b9719d911017c592&state=q83vEjRWeJC */
+                    Location?: string;
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            503: components["responses"]["DexcomUnavailable"];
         };
     };
     listNightscoutEntries: {
@@ -10066,6 +10354,7 @@ export interface operations {
                      *               "readings_count": 3
                      *             }
                      *           ],
+                     *           "connected_account": null,
                      *           "pending_alerts": 0,
                      *           "pending_critical_alerts": 0
                      *         }

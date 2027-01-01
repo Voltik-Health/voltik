@@ -9,6 +9,9 @@ import androidx.activity.result.contract.ActivityResultContract
 import androidx.compose.foundation.layout.Column
 import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.UriHandler
 import androidx.compose.ui.test.assertIsOff
@@ -38,6 +41,7 @@ import com.voltikhealth.app.ui.patient.less
 import com.voltikhealth.app.ui.patient.more
 import com.voltikhealth.app.ui.patient.unitText
 import com.voltikhealth.app.domain.DeviceKind
+import com.voltikhealth.app.domain.DexcomAnswer
 import com.voltikhealth.app.domain.DeviceStatus
 import com.voltikhealth.app.domain.GlucoseStatus
 import com.voltikhealth.app.domain.HealthSupport
@@ -51,6 +55,7 @@ import com.voltikhealth.app.ui.kit.glucoseText
 import com.voltikhealth.app.ui.root.AppShell
 import com.voltikhealth.app.ui.root.DevicesRoute
 import com.voltikhealth.app.ui.root.RootState
+import com.voltikhealth.app.ui.root.ShellRequests
 import com.voltikhealth.app.ui.theme.ThemeMode
 import com.voltikhealth.app.data.repo.MeterRepository
 import com.voltikhealth.app.domain.FoundMeter
@@ -69,6 +74,8 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
@@ -98,7 +105,23 @@ class DevicesTest : ShotsBase() {
         override suspend fun syncNow(): Result<SyncResult> { syncs++; return Result.success(ended) }
         override suspend fun remove(device: Device): Result<Unit> { removed += device.id; devices = emptyList(); return Result.success(Unit) }
         override val sharingChanges = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+        /** What the API answers about the Dexcom account, and what it was asked. */
+        var page: Result<String> = Result.success("https://sandbox-api.dexcom.com/v2/oauth2/login?state=s")
+        var connected: Result<Device> = Result.success(dexcom())
+        val dexcomAsked = mutableListOf<Any>()
+        var waitFor: kotlinx.coroutines.Deferred<Result<Device>>? = null
+        override suspend fun startDexcom(replace: Boolean): Result<String> { dexcomAsked += replace; return page }
+        override suspend fun finishDexcom(answer: DexcomAnswer): Result<Device> {
+            dexcomAsked += answer
+            waitFor?.let { return it.await() }
+            return connected.onSuccess { devices = listOf(it) }
+        }
     }
+
+    private fun dexcom(status: DeviceStatus = DeviceStatus.Active) =
+        Device("d1", DeviceKind.CgmSensor, "Dexcom", status, null, NOW.minusSeconds(300), null, startedAt = NOW.minusSeconds(86_400 * 30), fromDexcom = true)
+    private val requests = ShellRequests()
+    private val opened: String? get() = shadowOf(RuntimeEnvironment.getApplication()).nextStartedActivity?.dataString
 
     private fun toggles(on: Set<ShareKind> = emptySet(), allowed: Set<ShareKind> = emptySet()) =
         all.map { ShareToggle(it, it in on, it in allowed) }
@@ -122,7 +145,9 @@ class DevicesTest : ShotsBase() {
     private var asked: Set<String>? = null
     private var answer: () -> Unit = {}
 
-    private fun open(state: WatchSharing, devices: List<Device> = emptyList(), down: Boolean = false): Repo {
+    private var shown by mutableStateOf(true)
+
+    private fun open(state: WatchSharing, devices: List<Device> = emptyList(), down: Boolean = false, start: Any = DevicesRoute): Repo {
         val data = DemoData(FIXED_CLOCK)
         val demo = demoRepositories(data)
         val repo = Repo(state, demo.devices).also { it.devices = devices; it.down = down }
@@ -135,10 +160,10 @@ class DevicesTest : ShotsBase() {
             }
         }
         val owner = object : ActivityResultRegistryOwner { override val activityResultRegistry = registry }
-        val ready = RootState.Ready(data.user, data.patient, Role.Patient, SessionMode.Api, demo.copy(devices = repo, meters = meters))
+        val ready = RootState.Ready(data.user, data.patient, Role.Patient, SessionMode.Api, demo.copy(devices = repo, meters = meters), requests = requests)
         set {
             CompositionLocalProvider(LocalActivityResultRegistryOwner provides owner) {
-                AppShell(ready, NoRoot, FIXED_CLOCK, true, ThemeMode.Light, DevicesRoute, alerts = false)
+                if (shown) AppShell(ready, NoRoot, FIXED_CLOCK, true, ThemeMode.Light, start, alerts = false)
             }
         }
         compose.waitForIdle()
@@ -307,6 +332,105 @@ class DevicesTest : ShotsBase() {
         newDevice("Sensor de glicemia")
         compose.onNodeWithText("ainda não se liga diretamente", substring = true).assertExists()
         shot("65_devices_new_sensor")
+    }
+
+    @Test fun `a Dexcom account - the person reads what it is, signs in there and comes back`() {
+        val repo = open(WatchSharing(HealthSupport.Available, toggles()))
+        newDevice("Conta Dexcom")
+        compose.onNodeWithText("Continue a usar os alarmes da app da Dexcom.", substring = true).assertExists()
+        compose.onNodeWithText("deixa de ser usado", substring = true).assertDoesNotExist()
+        shot("67_dexcom_new")
+        compose.onNodeWithText("Entrar na Dexcom").performClick()
+        compose.waitForIdle()
+        assertEquals(listOf<Any>(false), repo.dexcomAsked)
+        assertEquals("https://sandbox-api.dexcom.com/v2/oauth2/login?state=s", opened)
+        // The browser came back.
+        requests.dexcom = DexcomAnswer("c", "s")
+        compose.waitForIdle()
+        assertEquals(listOf(false, DexcomAnswer("c", "s")), repo.dexcomAsked)
+        assertEquals(null, requests.dexcom)
+        compose.onNodeWithText("Conta Dexcom ligada.", substring = true).assertExists()
+        compose.onNodeWithText("Conta ligada").assertExists()
+        shot("67_dexcom_connected")
+    }
+
+    @Test fun `a Dexcom account takes the place of another sensor only when the person agrees`() {
+        val sensor = DemoData(FIXED_CLOCK).devices.first { it.id == "s1" }
+        val repo = open(WatchSharing(HealthSupport.Available, toggles()), listOf(sensor))
+        newDevice("Conta Dexcom")
+        compose.onNodeWithText("deixa de ser usado", substring = true).assertExists()
+        shot("67_dexcom_replace")
+        compose.onNodeWithText("Trocar e entrar na Dexcom").performClick()
+        compose.waitForIdle()
+        assertEquals(listOf<Any>(true), repo.dexcomAsked)
+    }
+
+    @Test fun `the person said no at Dexcom, and nothing is sent`() {
+        val repo = open(WatchSharing(HealthSupport.Available, toggles()))
+        requests.dexcom = DexcomAnswer(null, "s")
+        compose.waitForIdle()
+        assertTrue(repo.dexcomAsked.isEmpty())
+        compose.onNodeWithText("A conta Dexcom não foi ligada.").assertExists()
+    }
+
+    @Test fun `turning the phone does not lose the account being connected`() {
+        val repo = open(WatchSharing(HealthSupport.Available, toggles()))
+        val answer = kotlinx.coroutines.CompletableDeferred<Result<Device>>()
+        repo.waitFor = answer
+        requests.dexcom = DexcomAnswer("c", "s")
+        compose.waitForIdle()
+        compose.onNodeWithText("A ligar a sua conta Dexcom…").assertExists()
+        shown = false // what Android does: the whole screen goes away and is built again
+        compose.waitForIdle()
+        shown = true
+        compose.waitForIdle()
+        compose.onNodeWithText("A ligar a sua conta Dexcom…").assertExists()
+        answer.complete(Result.success(dexcom()))
+        compose.waitForIdle()
+        compose.onNodeWithText("Conta Dexcom ligada.", substring = true).assertExists()
+        assertEquals(listOf<Any>(DexcomAnswer("c", "s")), repo.dexcomAsked)
+    }
+
+    @Test fun `where the app promises alerts, a Dexcom account says that none come from the sensor`() {
+        open(WatchSharing(HealthSupport.Available, toggles()), listOf(dexcom()), start = com.voltikhealth.app.ui.root.WarningsRoute)
+        compose.onNodeWithText("a Voltik não avisa dos valores do sensor", substring = true).assertExists()
+        shot("68_warnings_dexcom")
+    }
+
+    @Test fun `a server without Dexcom says that it is not available`() {
+        val repo = open(WatchSharing(HealthSupport.Available, toggles()))
+        repo.page = Result.failure(com.voltikhealth.app.data.api.httpError(503, """{"code":"provider_unavailable","message":"x","details":[]}"""))
+        newDevice("Conta Dexcom")
+        compose.onNodeWithText("Entrar na Dexcom").performClick()
+        compose.waitForIdle()
+        assertEquals(null, opened)
+        compose.onNodeWithText("ainda não está disponível", substring = true).assertExists()
+    }
+
+    @Test fun `Dexcom stopped letting Voltik in, and one button brings it back`() {
+        val repo = open(WatchSharing(HealthSupport.Available, toggles()), listOf(dexcom(DeviceStatus.Disconnected)))
+        compose.onNodeWithText("Conta desligada").assertExists()
+        shot("67_dexcom_again")
+        compose.onNodeWithText("Entrar na Dexcom outra vez").performClick()
+        compose.waitForIdle()
+        assertEquals(listOf<Any>(false), repo.dexcomAsked)
+        assertTrue(opened!!.startsWith("https://sandbox-api.dexcom.com/"))
+    }
+
+    @Test fun `the screen of a Dexcom account says how it works and disconnects it`() {
+        val repo = open(WatchSharing(HealthSupport.Available, toggles()), listOf(dexcom()))
+        compose.onNodeWithText("Conta ligada").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Bluetooth", substring = true).assertDoesNotExist()
+        shot("67_dexcom_sensor")
+        compose.onNodeWithText("Desligar a conta Dexcom").performScrollTo().performClick()
+        compose.waitForIdle()
+        assertTrue(repo.removed.isEmpty())
+        shot("67_dexcom_disconnect")
+        compose.onNodeWithText("Desligar").performClick()
+        compose.waitForIdle()
+        assertEquals(listOf("d1"), repo.removed)
+        compose.onNodeWithText("Ainda não há um sensor ligado").assertExists()
     }
 
     @Test fun `a phone without Health Connect gets the way to install it, not dead switches`() {

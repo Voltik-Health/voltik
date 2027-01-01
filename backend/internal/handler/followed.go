@@ -123,9 +123,10 @@ func (s *Server) ListFollowedPatients(ctx context.Context, req api.ListFollowedP
 		item := api.FollowedPatient{
 			LinkId: p.LinkID, PatientId: p.PatientID, FullName: p.FullName,
 			PermissionLevel: api.CarePermission(p.PermissionLevel), LinkedAt: p.LinkedAt.UTC(),
-			LatestGlucose: toGlucoseSnapshot(p.LatestGlucose),
-			RecentSeries:  nullable.NewNullNullable[[]api.GlucoseSeriesPoint](),
-			PendingAlerts: p.PendingAlerts, PendingCriticalAlerts: p.PendingCriticalAlerts,
+			LatestGlucose:    toGlucoseSnapshot(p.LatestGlucose),
+			RecentSeries:     nullable.NewNullNullable[[]api.GlucoseSeriesPoint](),
+			ConnectedAccount: nullableOf(p.ConnectedAccount),
+			PendingAlerts:    p.PendingAlerts, PendingCriticalAlerts: p.PendingCriticalAlerts,
 		}
 		if domain.ShowsValues(p.PermissionLevel) {
 			item.RecentSeries = nullable.NewNullableWithValue(toSeriesPoints(p.RecentSeries))

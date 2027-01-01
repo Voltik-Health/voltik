@@ -120,6 +120,8 @@ data class FollowedPerson(
     /** Alerts nobody confirmed yet, and how many of them are of a very low or very high value. */
     val pending: Int = 0,
     val pendingCritical: Int = 0,
+    /** Their sensor is a Dexcom account: no alert comes from it. */
+    val fromDexcom: Boolean = false,
     // Only in the example data: the API has no phone number, no summary and no messages.
     val phone: String? = null,
     val summary: String = "",

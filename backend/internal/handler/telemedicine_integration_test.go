@@ -373,6 +373,17 @@ func TestConsultationLimit(t *testing.T) {
 }
 
 // One side of a conversation sends at most 20 messages in a minute.
+// A patient who deletes the account leaves the hour of the clinician free.
+func TestDeletedPatientFreesTheSlot(t *testing.T) {
+	f := newFollowedPatients(t)
+	slots, _ := nextSlots()
+	f.rosa.must(201, "POST", "/v1/me/teleconsultations", `{"professional_id":"`+dbProfessional(t, f)+`","scheduled_at":"`+at(slots[0])+`"}`)
+	f.rosa.must(204, "DELETE", "/v1/me", "")
+	if n := dbtest.Count(t, `SELECT count(*) FROM teleconsultations WHERE status = 'cancelled'`); n != 1 {
+		t.Fatal("the consultation must be cancelled")
+	}
+}
+
 func TestMessageLimit(t *testing.T) {
 	f := newFollowedPatients(t)
 	thread := "/v1/conversations/" + f.assignment + "/messages"

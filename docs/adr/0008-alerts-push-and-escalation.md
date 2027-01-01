@@ -10,8 +10,8 @@ A critical reading must reach the patient and their caregivers in under a minute
 **Alerts are written first and sent afterwards.** In the same transaction as the alert, the API creates the rows of `alert_recipients`:
 - one `push` row (pending) and one `in_app` row (sent) per person: the patient, and the caregivers with an active link;
 - a batch of readings raises at most one alert: for its newest reading, when that reading is the patient's latest, critical and less than 2 hours old. A phone that sends an hour of readings at once does not raise one alert per reading, and a patient already back in range gets none. A reading more than 10 minutes late is told in the past tense ("Às 14:05 a glicemia esteve em 52 mg/dL.");
-- an alert of the same type from the last 30 minutes (by reading time, or by when it was raised) is not repeated: a pending one gets the latest value, and an acknowledged or resolved one stays as it is. A dismissed one (a false alarm) does not count;
-- deleting a manual reading, or correcting it to a value inside the critical limits, dismisses its pending alert and stops the escalation.
+- an alert of the same type from the last 30 minutes (by reading time, or by when it was raised) is not repeated: a pending one is from then on about the latest reading (value, time, and the texts still to send), and an acknowledged or resolved one stays as it is. A dismissed one (a false alarm) does not count;
+- deleting a manual reading, or correcting it to a value inside the critical limits, dismisses its pending alert and stops the escalation. What is left is checked again: a corrected value may be critical, and so may the latest reading after a deletion.
 
 **Who sees what.** Only people who still have access act on an alert: the patient, and caregivers whose link is still active. A caregiver whose link was revoked gets 404, no more pushes and no `alert_closed`. A caregiver with `alerts_only` permission learns that something happened, never the value: the push body, the SMS and the API answers leave it out. Emergency contacts get the value, because they may have to act without the app.
 

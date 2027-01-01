@@ -32,11 +32,13 @@ func AccountFrom(ctx context.Context) (domain.Account, bool) {
 // IsPublic reports whether the endpoint works without a session token, as
 // in the contract (security: []): GET /v1/health and the sign-in endpoints,
 // and the endpoints that check something else: signed file links, the
-// Nightscout secret and the SMS provider's signature.
+// Nightscout secret, the SMS provider's signature, and the way back from
+// Dexcom, which only takes the patient to the app.
 func IsPublic(r *http.Request) bool {
 	p := r.URL.Path
 	return p == "/v1/health" || strings.HasPrefix(p, "/v1/auth/") || strings.HasPrefix(p, "/v1/files/") ||
-		strings.HasPrefix(p, "/v1/nightscout/") || p == "/v1/webhooks/sms"
+		strings.HasPrefix(p, "/v1/nightscout/") || p == "/v1/webhooks/sms" ||
+		p == "/v1/integrations/dexcom/callback"
 }
 
 // Middleware lets a request through only with a valid session token of a live,

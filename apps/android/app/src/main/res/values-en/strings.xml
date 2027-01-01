@@ -405,7 +405,7 @@
     </plurals>
     <string-array name="signup_patient_details">
         <item>See your glucose now and the forecast for the next 30 minutes.</item>
-        <item>Get alerts on your phone and watch, even without internet.</item>
+        <item>Get alerts on your phone, when it is online.</item>
         <item>Ask Iris what is going on and share reports with your doctor.</item>
         <item>Choose who follows your values and remove their access whenever you want.</item>
     </string-array>
@@ -525,7 +525,7 @@
     <string name="warnings_per_person">Alerts per person</string>
     <string name="alert_measure">Finger-prick</string>
     <string name="plan_title">My plan</string>
-    <string name="low_title">Low glucose</string>
+    <string name="low_title">Very low glucose</string>
     <string name="low_at">at %1$s</string>
     <string name="low_treated">Done, remind me in 15 min</string>
     <string name="call_person">Call %1$s</string>
@@ -689,7 +689,7 @@
     <string name="test_title">Test alert</string>
     <string name="test_body">This is how an important alert sounds.</string>
     <string name="notif_blocked">Voltik notifications are turned off on this phone.</string>
-    <string name="warn_critical">Very low (under %1$s) or very high (over %2$s)</string>
+    <string name="warn_critical">Very low (%1$s or under) or very high (%2$s or over)</string>
     <string name="warn_critical_sub">Always sounds, even at night. It cannot be turned off.</string>
     <string name="warn_critical_family">Very low or very high</string>
     <string name="warn_falling">Risk of a low</string>
@@ -1108,7 +1108,7 @@
     <string name="new_wearable_sub">Heart rate, steps and exercise</string>
     <string name="new_meter_sub">By Bluetooth, so you do not type the values</string>
     <string name="new_sensor_has">You already have a sensor connected and its readings arrive by themselves. When it is time to change it, follow the manufacturer’s instructions.</string>
-    <string name="new_sensor_how">Voltik does not connect to the sensor directly yet. If the app of your sensor saves its readings in Health Connect, Voltik gets them from there.</string>
+    <string name="new_sensor_how">Voltik does not connect to the sensor directly yet. If the app of your sensor saves its readings in Health Connect, Voltik gets them from there. If you have a Dexcom sensor, choose “Dexcom account” instead.</string>
     <string name="new_sensor_late">They may arrive late. Keep using the alarms of the sensor’s app.</string>
     <string name="new_wearable_1">In the app of your watch or band, turn on sharing with Health Connect.</string>
     <string name="new_wearable_2">Tap Connect and allow Voltik to read the data.</string>
@@ -1117,6 +1117,46 @@
     <string name="new_connect">Connect</string>
     <string name="new_no_hc">This phone does not have Health Connect, so Voltik cannot receive this data.</string>
     <string name="new_unknown">It was not possible to check what is allowed on this phone. Try again in a while.</string>
+    <string name="dexcom_title">Dexcom account</string>
+    <string name="dexcom_sub">Brings the history of your Dexcom sensor</string>
+    <string name="dexcom_body">Sign in to your account on Dexcom’s page and allow Voltik to read your readings. Voltik never sees your password. The last 30 days arrive first, and then the new ones.</string>
+    <string name="dexcom_not_alarms">Readings arrive about 3 hours after they are measured, so Voltik does not warn you if they are low or high. Keep using the alarms of the Dexcom app.</string>
+    <string name="dexcom_replaces">The sensor you have connected now will no longer be used. You will no longer see your current reading in Voltik or get alerts from that sensor. Its readings stay in your history.</string>
+    <string name="dexcom_go">Sign in to Dexcom</string>
+    <string name="dexcom_replace">Change and sign in to Dexcom</string>
+    <string name="dexcom_has">Your Dexcom account is already connected. Readings arrive by themselves, about 3 hours after they are measured.</string>
+    <string name="dexcom_finishing">Connecting your Dexcom account…</string>
+    <string name="dexcom_connected">Dexcom account connected. The last 30 days of history arrive in the next few minutes.</string>
+    <string name="dexcom_refused">The Dexcom account was not connected.</string>
+    <string name="dexcom_expired">It took too long. Sign in to Dexcom again.</string>
+    <string name="dexcom_other_sensor">You already have another sensor connected. Check the list and try again.</string>
+    <string name="dexcom_unavailable">Connecting a Dexcom account is not available yet.</string>
+    <string name="dexcom_offline">No internet. Connect to a network and try again.</string>
+    <string name="dexcom_failed">It was not possible to connect the Dexcom account. Try again in a while.</string>
+    <string name="dexcom_no_browser">It was not possible to open the Dexcom page. Install or enable a web browser, such as Chrome, and try again.</string>
+    <string name="dexcom_demo">The example data has no Dexcom account to connect.</string>
+    <string name="dexcom_state_on">Account connected</string>
+    <string name="dexcom_state_off">Account disconnected</string>
+    <string name="dexcom_line_on">Dexcom account connected</string>
+    <string name="dexcom_late">Readings arrive about 3 hours after they are measured.</string>
+    <string name="dexcom_off_title">Connect your Dexcom account again</string>
+    <string name="dexcom_off_body">Dexcom stopped giving the readings to Voltik. Sign in to your account again to get them back.</string>
+    <string name="dexcom_again">Sign in to Dexcom again</string>
+    <string name="dexcom_stale_title">No current readings</string>
+    <string name="dexcom_stale_body">Dexcom only gives the readings to Voltik about 3 hours later. To know how you are now, check the Dexcom app or use a finger-prick.</string>
+    <string name="dexcom_how_title">How readings arrive</string>
+    <string name="dexcom_how_body">Voltik asks Dexcom every 15 minutes and keeps the new readings in your history.</string>
+    <string name="dexcom_remove">Disconnect the Dexcom account</string>
+    <string name="dexcom_remove_title">Disconnect the Dexcom account?</string>
+    <string name="dexcom_removed">Dexcom account disconnected</string>
+    <string name="dexcom_remove_there">Voltik deletes the access it had. To also remove the permission on Dexcom’s side, do it on the Dexcom website.</string>
+    <string name="dexcom_no_alerts">With a Dexcom account, Voltik does not alert you about sensor readings: they arrive about 3 hours late. It only alerts you about finger-pricks you log. Use the alarms of the Dexcom app.</string>
+    <string name="person_dexcom">The readings of %1$s come from Dexcom, about 3 hours late. Voltik does not alert you about low or high sensor readings, only about finger-pricks. Agree who gets the alarms of the Dexcom app.</string>
+    <string name="dexcom_off_meanwhile">Until then, check the Dexcom app or use a finger-prick.</string>
+    <string name="dexcom_differs_body">The sensor reading you see in Voltik is about 3 hours old. It does not tell you how you are now.</string>
+    <string name="dexcom_differs_do">If you feel unwell, use a finger-prick now.</string>
+    <string name="dexcom_synced">Watch and meter synced. Dexcom readings arrive by themselves.</string>
+    <string name="new_sensor_dexcom">You are using a Dexcom account. To use another sensor, disconnect it first in Devices, Glucose sensor.</string>
     <string name="device_sharing_on">Sharing is on</string>
     <string name="home_last_24h">Last 24 hours</string>
     <string name="hours_3">3 hours</string>

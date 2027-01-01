@@ -290,6 +290,24 @@ person reads it again with "Ler medições"; nothing connects in the background.
 - If the meter's own app also writes to Health Connect and "Glicemia" is on there, the same
   reading arrives twice, with two different keys.
 
+## Dexcom account
+
+*Dispositivos → Ligar novo dispositivo → Conta Dexcom* (DVT-85,
+[ADR 0015](../../docs/adr/0015-dexcom-accounts.md)). The person signs in on Dexcom's page in a Custom
+Tab; the password and the tokens never reach the app.
+
+- The way back is `GET /v1/integrations/dexcom/callback` of the API, which opens
+  `<scheme>://dexcom?code=…&state=…`. The scheme is of each flavor (`appScheme` in
+  `app/build.gradle.kts`): `voltik`, `voltik-staging` and `voltik-mock`. It has to be the same as in
+  `backend/internal/handler/dexcom.go`.
+- `DexcomReturnActivity` takes that address to the app that was open, `RootViewModel.openDexcom` keeps
+  it until the account is loaded (Android may have closed the app), and "Dispositivos" sends it to the API.
+- Any app can open that address. It is not trusted: the API only accepts the answer to a sign-in that
+  the same person started, in the last 10 minutes.
+- The values are about 3 hours old, so the sensor has its own states (`SensorState.Delayed` and
+  `SignIn` in `ui/patient/Sensor.kt`) and never looks lost. The alerts come from the Dexcom app.
+- The example data and a server without Dexcom keys say that it is not available.
+
 ## Differences from the SRS and the tickets
 
 | In the SRS or the ticket | In the app |

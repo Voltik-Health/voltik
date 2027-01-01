@@ -3,6 +3,7 @@ import { useParams } from 'react-router';
 import { isMissing } from '../../api/client';
 import type { AlertPage, CarePermission, FollowedPatientList, PatientDashboard } from '../../api/types';
 import { UsersIcon } from '../../components/icons';
+import { Banner } from '../../components/ui/Banner';
 import { MissingPage } from '../../components/ui/MissingPage';
 import { PageHead } from '../../components/ui/PageHead';
 import { Loaded } from '../../components/ui/states';
@@ -31,6 +32,8 @@ const pt = {
   pending: 'Alertas por ver',
   day: 'Últimas 24 horas',
   alerts: 'Alertas recentes',
+  dexcom: 'A Voltik não avisa dos valores do sensor',
+  dexcomAbout: 'Vêm da Dexcom, cerca de 3 horas depois. Só há alertas das picadas. Combinem quem recebe os alarmes da app da Dexcom.',
   noAlerts: 'Não houve mais alertas nas últimas 24 horas.',
   records: 'Registos das últimas 24 horas',
   missing: 'Não acompanha esta pessoa',
@@ -47,6 +50,8 @@ const en: typeof pt = {
   pending: 'Unseen alerts',
   day: 'Last 24 hours',
   alerts: 'Recent alerts',
+  dexcom: 'Voltik does not alert you about the sensor readings',
+  dexcomAbout: 'They come from Dexcom, about 3 hours late. Alerts come only from finger-pricks. Agree who gets the alarms of the Dexcom app.',
   noAlerts: 'There were no more alerts in the last 24 hours.',
   records: 'Logged in the last 24 hours',
   missing: 'You do not follow this person',
@@ -90,6 +95,11 @@ export function PersonPage() {
                   <AboutPending alerts={unseen} />
                   <AlertList items={unseen.map((alert) => ({ alert }))} />
                 </section>
+              )}
+              {link?.connected_account === 'dexcom' && (
+                <Banner tone="stale" title={t.dexcom}>
+                  {t.dexcomAbout}
+                </Banner>
               )}
               {limits && <PersonNow person={person} limits={limits} now={now} />}
               {limits && series && (

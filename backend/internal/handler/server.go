@@ -12,6 +12,7 @@ import (
 	"github.com/voltik/voltik/backend/internal/api"
 	"github.com/voltik/voltik/backend/internal/auth"
 	"github.com/voltik/voltik/backend/internal/domain"
+	"github.com/voltik/voltik/backend/internal/integrations/dexcom"
 	"github.com/voltik/voltik/backend/internal/iris"
 	"github.com/voltik/voltik/backend/internal/service"
 	"github.com/voltik/voltik/backend/internal/telemedicine"
@@ -81,6 +82,9 @@ type Deps struct {
 
 	// Messages and teleconsultations (DVT-89)
 	Telemedicine *telemedicine.Service
+
+	// Dexcom accounts (DVT-85); nil when they are off
+	Dexcom *dexcom.Service
 }
 
 // Server implements api.StrictServerInterface.
@@ -109,6 +113,7 @@ type Server struct {
 	iris *iris.Service
 
 	telemedicine *telemedicine.Service
+	dexcom       *dexcom.Service
 }
 
 var _ api.StrictServerInterface = (*Server)(nil)
@@ -142,6 +147,7 @@ func NewRouter(d Deps) http.Handler {
 		iris: d.Iris,
 
 		telemedicine: d.Telemedicine,
+		dexcom:       d.Dexcom,
 	}
 	badRequestHandler := func(w http.ResponseWriter, r *http.Request, err error) {
 		s.writeError(w, r, &badRequest{message: "The request is not valid: " + err.Error()})

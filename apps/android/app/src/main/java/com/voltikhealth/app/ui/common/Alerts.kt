@@ -45,6 +45,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.voltikhealth.app.R
+import com.voltikhealth.app.data.repo.glucoseIn
 import com.voltikhealth.app.domain.Alert
 import com.voltikhealth.app.domain.AlertItem
 import com.voltikhealth.app.domain.AlertLevel
@@ -179,7 +180,7 @@ fun AlertSheet(
 private fun LowAlert(alert: Alert, plan: List<String>, contact: EmergencyContact?, onTreated: () -> Unit, onFingerstick: () -> Unit, onDismiss: () -> Unit, aboutYou: Boolean) {
     val c = VoltikTheme.colors
     val context = LocalContext.current
-    val value = remember(alert.message) { Regex("""\d{2,3}""").find(alert.message)?.value }
+    val value = remember(alert.message) { glucoseIn(alert.message) }
     val shown = remember { Animatable(0f) }
     LaunchedEffect(Unit) { shown.animateTo(1f, tween(280)) }
     BackHandler { onDismiss() }
@@ -201,7 +202,7 @@ private fun LowAlert(alert: Alert, plan: List<String>, contact: EmergencyContact
                 if (aboutYou) Body(s(R.string.alert_about_you), size = 19, color = c.low.fg, bold = true)
                 if (value != null) {
                     Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Display(glucoseNumber(value.toInt()), 76, color = c.low.fg)
+                        Display(glucoseNumber(value), 76, color = c.low.fg)
                         Column(Modifier.padding(bottom = 14.dp)) {
                             Body(glucoseUnit(), color = c.low.fg, bold = true)
                             Body(s(R.string.low_at, timeOf(alert.triggeredAt)), color = c.low.fg)

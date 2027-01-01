@@ -3,7 +3,7 @@
 // It also runs the background jobs: the daily retention job
 // (internal/retention), the push and SMS outboxes, the alert escalation, the
 // sensor monitor, the photo analysis, the post-meal impact, the weekly
-// reports and, in staging, the CGM simulator.
+// reports, the Dexcom accounts and, in staging, the CGM simulator.
 package main
 
 import (
@@ -21,8 +21,10 @@ import (
 	"github.com/voltik/voltik/backend/internal/config"
 	"github.com/voltik/voltik/backend/internal/database"
 	"github.com/voltik/voltik/backend/internal/domain"
+	"github.com/voltik/voltik/backend/internal/encryption"
 	"github.com/voltik/voltik/backend/internal/gemini"
 	"github.com/voltik/voltik/backend/internal/handler"
+	"github.com/voltik/voltik/backend/internal/integrations/dexcom"
 	"github.com/voltik/voltik/backend/internal/iris"
 	"github.com/voltik/voltik/backend/internal/jobs"
 	"github.com/voltik/voltik/backend/internal/openfoodfacts"
@@ -117,6 +119,22 @@ func main() {
 	history := service.NewHistory(store, ai, outbox, files, log)
 	care := service.NewCare(store, history, outbox, tasks, log)
 
+	// Dexcom accounts (DVT-85). Without DEXCOM_CLIENT_ID the app is told that they are not available.
+	var dexcomAccounts *dexcom.Service
+	dexcomSync := jobs.NewTrigger()
+	if cfg.DexcomClientID != "" {
+		box, err := encryption.NewBox(cfg.EncryptionKey)
+		if err != nil {
+			log.Error("invalid encryption key", "error", err)
+			os.Exit(1)
+		}
+		client := dexcom.NewClient(cfg.DexcomBaseURL, cfg.DexcomClientID, cfg.DexcomClientSecret, cfg.DexcomRedirectURI)
+		dexcomAccounts = dexcom.NewService(store, client, box, cfg.JWTSecret, dexcomSync, outbox, log)
+		log.Info("Dexcom accounts on", "dexcom_url", cfg.DexcomBaseURL)
+	} else {
+		log.Warn("Dexcom accounts are off: set DEXCOM_CLIENT_ID, DEXCOM_CLIENT_SECRET and ENCRYPTION_KEY")
+	}
+
 	router := handler.NewRouter(handler.Deps{
 		Log:         log,
 		Environment: cfg.Environment,
@@ -145,6 +163,8 @@ func main() {
 		Iris: iris.NewService(store, ai, log),
 
 		Telemedicine: telemedicine.NewService(store, outbox, tasks, cfg.VideoBaseURL),
+
+		Dexcom: dexcomAccounts,
 	})
 
 	// The background work stops with ctx. On shutdown the API waits for it
@@ -173,6 +193,9 @@ func main() {
 	start(func() { jobs.Every(ctx, log, "post-meal-impact", 5*time.Minute, diary.ComputeImpacts) })
 	start(func() { jobs.Every(ctx, log, "weekly-reports", 10*time.Minute, history.WeeklyReports) })
 	start(func() { jobs.Every(ctx, log, "care-invites", time.Hour, care.ExpireInvites) })
+	if dexcomAccounts != nil {
+		start(func() { jobs.EveryOrWake(ctx, log, "dexcom-sync", time.Minute, dexcomSync, dexcomAccounts.Sync) })
+	}
 	if cfg.SimulatorEnabled {
 		traces, err := simulator.LoadTraces()
 		if err != nil {

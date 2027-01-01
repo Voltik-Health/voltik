@@ -119,6 +119,21 @@
             </intent-filter>
         </activity>
 
+        <!-- The Dexcom sign-in comes back here, through the API: voltik://dexcom?code=…&state=… -->
+        <activity
+            android:name=".DexcomReturnActivity"
+            android:exported="true"
+            android:theme="@android:style/Theme.NoDisplay">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data
+                    android:host="dexcom"
+                    android:scheme="${appScheme}" />
+            </intent-filter>
+        </activity>
+
         <service
             android:name=".push.VoltikMessagingService"
             android:exported="false">

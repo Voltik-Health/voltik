@@ -109,6 +109,7 @@ fun EmergencyScreen() {
     Page(s(R.string.profile_sos), { env.back() }) {
         Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Body(s(R.string.sos_note))
+            DexcomNoAlerts()
             if (load.state is Load.Failed) Note(VoltikIcons.Wifioff, s(R.string.sos_offline))
             VList(empty = { if (load.state !is Load.Loading) ListEmpty(s(R.string.sos_empty)) }) {
                 list.forEachIndexed { i, c ->

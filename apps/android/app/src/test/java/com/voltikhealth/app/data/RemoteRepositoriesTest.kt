@@ -21,6 +21,7 @@ import com.voltikhealth.app.data.repo.RemoteReportRepository
 import com.voltikhealth.app.data.repo.needsConsent
 import com.voltikhealth.app.data.session.SessionStore
 import com.voltikhealth.app.data.session.TokenCipher
+import com.voltikhealth.app.devices.DeviceSyncState
 import com.voltikhealth.app.devices.DeviceSyncStore
 import com.voltikhealth.app.devices.HealthShare
 import com.voltikhealth.app.devices.HealthSync
@@ -29,6 +30,7 @@ import com.voltikhealth.app.devices.MeterSync
 import com.voltikhealth.app.domain.Device
 import com.voltikhealth.app.domain.DeviceKind
 import com.voltikhealth.app.domain.DeviceStatus
+import com.voltikhealth.app.domain.DexcomAnswer
 import com.voltikhealth.app.domain.Food
 import com.voltikhealth.app.domain.HeartRate
 import com.voltikhealth.app.domain.IrisRating
@@ -290,6 +292,29 @@ class RemoteRepositoriesTest {
         assertEquals(AppError.Server, iris.insight().exceptionOrNull())
     }
 
+    @Test fun `a Dexcom account is connected with what the browser brought back`() = runTest {
+        val devices = deviceRepository(this)
+        fun device(account: String?) = """{"id":"d1","device_type":"cgm_sensor","brand_model":"Dexcom","connection_status":"active","connected_account":${account?.let { "\"$it\"" }}}"""
+        server.enqueue(json(200, """{"authorization_url":"https://sandbox-api.dexcom.com/login"}"""))
+        assertEquals("https://sandbox-api.dexcom.com/login", devices.startDexcom(replace = true).getOrThrow())
+        assertEquals("GET /v1/me/integrations/dexcom/connect?replace=true", server.takeRequest().let { "${it.method} ${it.url.encodedPath}?${it.url.encodedQuery}" })
+        val answer = DexcomAnswer("the-code", "the-state")
+        server.enqueue(json(200, device("dexcom")))
+        assertTrue(devices.finishDexcom(answer).getOrThrow().fromDexcom)
+        with(server.takeRequest()) {
+            assertEquals("POST /v1/me/integrations/dexcom", "$method ${url.encodedPath}")
+            assertEquals("""{"code":"the-code","state":"the-state"}""", body!!.utf8())
+        }
+        // The answer was lost on the way: the account is there all the same.
+        server.enqueue(json(502, "")); server.enqueue(json(200, """{"items":[${device("dexcom")}]}"""))
+        assertEquals("d1", devices.finishDexcom(answer).getOrThrow().id)
+        // Lost before it was connected, with another sensor in use.
+        server.enqueue(json(502, "")); server.enqueue(json(200, """{"items":[${device(null)}]}"""))
+        assertEquals(AppError.Server, devices.finishDexcom(answer).exceptionOrNull())
+        server.enqueue(json(409, """{"code":"active_sensor_exists","message":"m","details":[]}"""))
+        assertEquals("active_sensor_exists", (devices.finishDexcom(answer).exceptionOrNull() as AppError.Rejected).code)
+    }
+
     @Test fun `a report without the summary of Iris can ask for it`() = runTest {
         fun report(summary: String) = """{"id":"r1","period_type":"week","start_date":"2026-11-16","end_date":"2026-11-22","time_in_range_percent":72.0,
             "time_below_range_percent":4.0,"time_above_range_percent":24.0,"mean_glucose_mg_dl":150,"iris_summary":$summary}"""
@@ -314,18 +339,25 @@ class RemoteRepositoriesTest {
         assertTrue(server.takeRequest().body!!.utf8().contains("${FIXED_CLOCK.instant()}"))
     }
 
-    @Test fun `heart rate, removing a watch and the schedule`() = runTest {
-        val store = DeviceSyncStore(PreferenceDataStoreFactory.create(scope = CoroutineScope(Dispatchers.IO + SupervisorJob())) { tmp.newFile("d.preferences_pb").also { it.delete() } }) {}
+    private val store by lazy { DeviceSyncStore(PreferenceDataStoreFactory.create(scope = CoroutineScope(Dispatchers.IO + SupervisorJob())) { tmp.newFile("d.preferences_pb").also { it.delete() } }) {} }
+    private val sync by lazy {
         val noHealthConnect = AndroidHealthConnectSource(android.content.ContextWrapper(null)) // never asked here
-        val sync = HealthSync(noHealthConnect, HealthUploads(api), store, FIXED_CLOCK, { true }, { true }, { Result.success(null) }, { "" }, {})
+        HealthSync(noHealthConnect, HealthUploads(api), store, FIXED_CLOCK, { true }, { true }, { Result.success(null) }, { "" }, {})
+    }
+
+    private fun deviceRepository(scope: CoroutineScope, onShares: (DeviceSyncState) -> Unit = {}): RemoteDeviceRepository {
         val plain = object : TokenCipher {
             override fun encrypt(plain: String) = plain
             override fun decrypt(stored: String) = stored
         }
         val meterStore = MeterStore(PreferenceDataStoreFactory.create(scope = CoroutineScope(Dispatchers.IO + SupervisorJob())) { tmp.newFile("e.preferences_pb").also { it.delete() } }, plain) {}
         val meters = MeterSync(AndroidMeterSource(android.content.ContextWrapper(null)), HealthUploads(api), meterStore, FIXED_CLOCK, { true }, {}, {})
+        return RemoteDeviceRepository(api, sync, meters, scope, onShares)
+    }
+
+    @Test fun `heart rate, removing a watch and the schedule`() = runTest {
         val scheduled = mutableListOf<Set<HealthShare>>()
-        val devices = RemoteDeviceRepository(api, sync, meters, this) { scheduled += it.shares }
+        val devices = deviceRepository(this) { scheduled += it.shares }
 
         server.enqueue(json(204))
         assertNull(devices.latestHeartRate().getOrThrow())

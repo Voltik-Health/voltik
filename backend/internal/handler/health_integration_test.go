@@ -239,7 +239,7 @@ func TestCriticalAlertsAndEscalation(t *testing.T) {
 		t.Fatalf("one critical alert expected (repeat window, old readings ignored): %v", alerts)
 	}
 	alert := alerts[0].(map[string]any)
-	if alert["alert_type"] != "critical_low" || alert["ack_status"] != "pending" || alert["message"] != "A glicemia está em 48 mg/dL." || alert["source_value_mg_dl"] != 52.0 {
+	if alert["alert_type"] != "critical_low" || alert["ack_status"] != "pending" || alert["message"] != "A glicemia está em 48 mg/dL." || alert["source_value_mg_dl"] != 48.0 || alert["triggered_at"] != at(now) {
 		t.Fatalf("alert = %v", alert)
 	}
 	if n := len(alert["recipients"].([]any)); n != 4 {
@@ -264,7 +264,7 @@ func TestCriticalAlertsAndEscalation(t *testing.T) {
 		t.Fatal("the escalation ends when the contacts run out")
 	}
 	body := dbtest.Count(t, `SELECT count(*) FROM sms_messages WHERE body LIKE '%Test manuel%' AND body NOT LIKE '%dose%'`)
-	values := dbtest.Count(t, `SELECT count(*) FROM sms_messages WHERE body LIKE '%52 mg/dL%' AND emergency_contact_id IS NOT NULL`)
+	values := dbtest.Count(t, `SELECT count(*) FROM sms_messages WHERE body LIKE '%48 mg/dL%' AND emergency_contact_id IS NOT NULL`)
 	hidden := dbtest.Count(t, `SELECT count(*) FROM sms_messages WHERE body NOT LIKE '%mg/dL%' AND alert_recipient_id IS NOT NULL`)
 	if body != 2 || values != 1 || hidden != 1 {
 		t.Fatalf("the texts name the patient, never a dose; the value goes to the emergency contact, not to ines (alerts_only): %d %d %d", body, values, hidden)

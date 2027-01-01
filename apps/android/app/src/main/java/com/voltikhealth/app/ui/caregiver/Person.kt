@@ -164,6 +164,7 @@ private fun PersonDay(id: String, person: FollowedPerson?, day: FollowedDay, pen
     if (values) ValueNow(day, status, advice, now)
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         NotUpdated(since, now, offline = !env.online)
+        if (person?.fromDexcom == true) Note(VoltikIcons.Info, s(R.string.person_dexcom, name))
         val cards = open.filter { it != foreseen }
         (if (allOpen) cards else cards.take(OPEN_FIRST)).forEach { a -> key(a.id) { OpenAlert(a, name, now) } }
         if (!allOpen && cards.size > OPEN_FIRST) VButton(s(R.string.pro_all_alerts, cards.size), { allOpen = true }, variant = BtnVariant.Ghost, full = true, small = true)
@@ -266,7 +267,8 @@ private fun OpenAlert(a: Alert, name: String, now: Instant) {
         Body(inUnits(a.message))
         // Written for who has the glucose, not for who reads it here.
         a.suggestedAction?.let { Body(s(R.string.alert_for, name, inUnits(it)), bold = true) }
-        Seen(a)
+        // Only the person with the sensor answers an alert about it.
+        if (!a.type.startsWith("sensor")) Seen(a)
     }
 }
 

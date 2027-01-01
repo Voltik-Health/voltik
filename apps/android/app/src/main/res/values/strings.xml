@@ -124,7 +124,7 @@
     <string name="auth_terms">Termos e condições</string>
     <string name="auth_privacy">Política de privacidade</string>
     <string name="care_title">Como funciona o círculo de cuidado</string>
-    <string name="care_lede">A Voltik foi pensada para não estar sozinho. Quem tem diabetes decide quem acompanha os seus valores e que alertas cada pessoa recebe.</string>
+    <string name="care_lede">A Voltik foi pensada para que não esteja sozinho. Quem tem diabetes decide quem acompanha os seus valores e que alertas cada pessoa recebe.</string>
     <string name="care_business">No plano empresarial, a empresa vê apenas números agregados e anónimos. Os valores de cada pessoa nunca lhe aparecem.</string>
     <string name="care_device">**A Voltik não é um dispositivo médico** e não substitui o seu médico. Numa emergência, ligue 112.</string>
     <string name="register_title">Criar conta na Voltik</string>
@@ -407,7 +407,7 @@
     </plurals>
     <string-array name="signup_patient_details">
         <item>Vê a glicemia de agora e a previsão dos próximos 30 minutos.</item>
-        <item>Recebe os avisos no telemóvel e no relógio, mesmo sem internet.</item>
+        <item>Recebe os avisos no telemóvel, quando há internet.</item>
         <item>Pergunta à Iris o que se passa e partilha relatórios com o médico.</item>
         <item>Escolhe quem acompanha os seus valores e retira o acesso quando quiser.</item>
     </string-array>
@@ -528,7 +528,7 @@
     <string name="warnings_per_person">Alertas por pessoa</string>
     <string name="alert_measure">Fazer picada</string>
     <string name="plan_title">O meu plano</string>
-    <string name="low_title">Glicemia baixa</string>
+    <string name="low_title">Glicemia muito baixa</string>
     <string name="low_at">às %1$s</string>
     <string name="low_treated">Já tratei, avisar daqui a 15 min</string>
     <string name="call_person">Ligar a %1$s</string>
@@ -692,7 +692,7 @@
     <string name="test_title">Alerta de teste</string>
     <string name="test_body">É assim que toca um alerta importante.</string>
     <string name="notif_blocked">As notificações da Voltik estão desligadas no telemóvel.</string>
-    <string name="warn_critical">Muito baixo (menos de %1$s) ou muito alto (mais de %2$s)</string>
+    <string name="warn_critical">Muito baixo (%1$s ou menos) ou muito alto (%2$s ou mais)</string>
     <string name="warn_critical_sub">Toca sempre, mesmo de noite. Não se pode desligar.</string>
     <string name="warn_critical_family">Valor muito baixo ou muito alto</string>
     <string name="warn_falling">Risco de valor baixo</string>
@@ -1122,7 +1122,7 @@
     <string name="new_wearable_sub">Ritmo cardíaco, passos e exercício</string>
     <string name="new_meter_sub">Por Bluetooth, para não escrever os valores à mão</string>
     <string name="new_sensor_has">Já tem um sensor ligado e os valores chegam sozinhos. Quando chegar a altura de o trocar, siga as instruções da marca do sensor.</string>
-    <string name="new_sensor_how">A Voltik ainda não se liga diretamente ao sensor. Se a app do seu sensor guardar os valores no Health Connect, a Voltik vai buscá-los lá.</string>
+    <string name="new_sensor_how">A Voltik ainda não se liga diretamente ao sensor. Se a app do seu sensor guardar os valores no Health Connect, a Voltik vai buscá-los lá. Se o seu sensor é Dexcom, escolha antes «Conta Dexcom».</string>
     <string name="new_sensor_late">Podem chegar com atraso. Continue a usar os alarmes da app do sensor.</string>
     <string name="new_wearable_1">Na app do relógio ou da pulseira, ative a partilha com o Health Connect.</string>
     <string name="new_wearable_2">Toque em Ligar e autorize a Voltik a ler os dados.</string>
@@ -1131,6 +1131,46 @@
     <string name="new_connect">Ligar</string>
     <string name="new_no_hc">Este telemóvel não tem o Health Connect, por isso a Voltik não consegue receber estes dados.</string>
     <string name="new_unknown">Não foi possível ver o que está autorizado neste telemóvel. Tente daqui a pouco.</string>
+    <string name="dexcom_title">Conta Dexcom</string>
+    <string name="dexcom_sub">Traz o histórico do seu sensor Dexcom</string>
+    <string name="dexcom_body">Entre na sua conta na página da Dexcom e autorize a Voltik a ler os valores. A Voltik nunca vê a sua palavra-passe. Primeiro chegam os últimos 30 dias, e depois os valores novos.</string>
+    <string name="dexcom_not_alarms">Os valores chegam cerca de 3 horas depois de medidos, por isso a Voltik não avisa se estiverem baixos ou altos. Continue a usar os alarmes da app da Dexcom.</string>
+    <string name="dexcom_replaces">O sensor que tem ligado agora deixa de ser usado. Deixa de ver na Voltik o valor de agora e de receber alertas desse sensor. Os valores dele continuam no seu histórico.</string>
+    <string name="dexcom_go">Entrar na Dexcom</string>
+    <string name="dexcom_replace">Trocar e entrar na Dexcom</string>
+    <string name="dexcom_has">A sua conta Dexcom já está ligada. Os valores chegam sozinhos, cerca de 3 horas depois de medidos.</string>
+    <string name="dexcom_finishing">A ligar a sua conta Dexcom…</string>
+    <string name="dexcom_connected">Conta Dexcom ligada. O histórico dos últimos 30 dias chega nos próximos minutos.</string>
+    <string name="dexcom_refused">A conta Dexcom não foi ligada.</string>
+    <string name="dexcom_expired">Passou demasiado tempo. Entre na Dexcom outra vez.</string>
+    <string name="dexcom_other_sensor">Já tem outro sensor ligado. Veja a lista e tente outra vez.</string>
+    <string name="dexcom_unavailable">Ligar a conta Dexcom ainda não está disponível.</string>
+    <string name="dexcom_offline">Sem internet. Ligue a rede e tente outra vez.</string>
+    <string name="dexcom_failed">Não foi possível ligar a conta Dexcom. Tente daqui a pouco.</string>
+    <string name="dexcom_no_browser">Não foi possível abrir a página da Dexcom. Instale ou ative uma app de internet, como o Chrome, e tente outra vez.</string>
+    <string name="dexcom_demo">Nos dados de exemplo não há conta Dexcom para ligar.</string>
+    <string name="dexcom_state_on">Conta ligada</string>
+    <string name="dexcom_state_off">Conta desligada</string>
+    <string name="dexcom_line_on">Conta Dexcom ligada</string>
+    <string name="dexcom_late">Os valores chegam cerca de 3 horas depois de medidos.</string>
+    <string name="dexcom_off_title">Volte a ligar a conta Dexcom</string>
+    <string name="dexcom_off_body">A Dexcom deixou de dar os valores à Voltik. Entre outra vez na sua conta para voltarem a chegar.</string>
+    <string name="dexcom_again">Entrar na Dexcom outra vez</string>
+    <string name="dexcom_stale_title">Sem valores de agora</string>
+    <string name="dexcom_stale_body">A Dexcom só dá os valores à Voltik cerca de 3 horas depois. Para saber como está agora, veja a app da Dexcom ou meça com uma picada.</string>
+    <string name="dexcom_how_title">Como chegam os valores</string>
+    <string name="dexcom_how_body">A Voltik pergunta à Dexcom a cada 15 minutos e guarda os valores novos no seu histórico.</string>
+    <string name="dexcom_remove">Desligar a conta Dexcom</string>
+    <string name="dexcom_remove_title">Desligar a conta Dexcom?</string>
+    <string name="dexcom_removed">Conta Dexcom desligada</string>
+    <string name="dexcom_remove_there">A Voltik apaga o acesso que tinha. Para retirar também a autorização do lado da Dexcom, faça-o no site da Dexcom.</string>
+    <string name="dexcom_no_alerts">Com a conta Dexcom, a Voltik não avisa dos valores do sensor: chegam cerca de 3 horas depois. Só avisa das picadas que registar. Use os alarmes da app da Dexcom.</string>
+    <string name="person_dexcom">Os valores de %1$s vêm da Dexcom, cerca de 3 horas depois. A Voltik não avisa dos valores baixos ou altos do sensor, só das picadas. Combinem quem recebe os alarmes da app da Dexcom.</string>
+    <string name="dexcom_off_meanwhile">Até lá, veja a app da Dexcom ou meça com uma picada.</string>
+    <string name="dexcom_differs_body">O valor do sensor que vê na Voltik tem cerca de 3 horas. Não serve para saber como está agora.</string>
+    <string name="dexcom_differs_do">Se não se sente bem, meça já com uma picada.</string>
+    <string name="dexcom_synced">Relógio e medidor sincronizados. Os valores da Dexcom chegam sozinhos.</string>
+    <string name="new_sensor_dexcom">Está a usar a conta Dexcom. Para usar outro sensor, desligue-a primeiro em Dispositivos, Sensor de glicemia.</string>
     <string name="device_sharing_on">Partilha ligada</string>
     <string name="home_last_24h">Últimas 24 horas</string>
     <string name="hours_3">3 horas</string>

@@ -224,6 +224,7 @@ type Device struct {
 	FirstReadingAt   *time.Time
 	SensorExpiresAt  *time.Time
 	LastSyncedAt     *time.Time
+	ConnectedAccount *string // ProviderDexcom when an account feeds it, and not the phone
 	CreatedAt        time.Time
 	UpdatedAt        time.Time
 }

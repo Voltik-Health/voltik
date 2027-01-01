@@ -61,6 +61,7 @@ android {
             // speed of the app (debug builds of Compose are several times slower).
             signingConfig = signingConfigs.getByName("debug")
             resValue("string", "app_name", "Voltik Mock")
+            manifestPlaceholders["appScheme"] = "voltik-mock"
         }
         create("staging") {
             dimension = "environment"
@@ -72,6 +73,7 @@ android {
             buildConfigField("boolean", "DEMO_ALLOWED", "true")
             buildConfigField("boolean", "MOCK", "false")
             resValue("string", "app_name", "Voltik Staging")
+            manifestPlaceholders["appScheme"] = "voltik-staging"
             signingConfig = signingConfigs.getByName("debug")
         }
         create("production") {
@@ -81,6 +83,8 @@ android {
             buildConfigField("boolean", "DEMO_ALLOWED", "false")
             buildConfigField("boolean", "MOCK", "false")
             resValue("string", "app_name", "Voltik")
+            // What the API opens after the Dexcom sign-in (backend/internal/handler/dexcom.go).
+            manifestPlaceholders["appScheme"] = "voltik"
         }
     }
 
@@ -145,6 +149,8 @@ dependencies {
     implementation(libs.google.id)
     // Microsoft sign-in: OAuth with PKCE in the browser.
     implementation(libs.appauth)
+    // The Dexcom sign-in page, in a Custom Tab (DVT-85).
+    implementation(libs.androidx.browser)
 
     implementation(platform(libs.firebase.bom))
     implementation(libs.firebase.messaging)

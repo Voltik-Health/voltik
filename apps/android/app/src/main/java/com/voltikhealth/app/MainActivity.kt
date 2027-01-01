@@ -52,6 +52,7 @@ class MainActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         askedNotifications = savedInstanceState?.getBoolean(ASKED) == true
         Notifications.tapped(intent)?.let(root::openAlert)
+        dexcomAnswer(intent)?.let(root::openDexcom)
         setContent {
             val state by root.state.collectAsStateWithLifecycle()
             val theme = root.theme.collectAsStateWithLifecycle().value
@@ -98,5 +99,6 @@ class MainActivity : AppCompatActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         Notifications.tapped(intent)?.let(root::openAlert)
+        dexcomAnswer(intent)?.let(root::openDexcom)
     }
 }

@@ -280,6 +280,26 @@ func TestBatchAlertRaisesOneForTheLatestReading(t *testing.T) {
 	}
 }
 
+func TestWhatOthersReadOfAnAlert(t *testing.T) {
+	late := CriticalAlertMessage(44, TrendUnknown, time.Date(2027, 1, 4, 14, 5, 0, 0, time.UTC), time.Date(2027, 1, 4, 15, 0, 0, 0, time.UTC))
+	if got := AlertMessageFor(AccessAlertsOnly, AlertCriticalLow, late); got != "Às 14:05 a glicemia esteve muito baixa." {
+		t.Errorf("a late reading is told in the past to everyone: %s", got)
+	}
+	account := AccountDisconnectedAlert(uuid.New(), uuid.New(), time.Now())
+	if got := AlertMessageFor(AccessPatient, account.Type, account.Message); got != account.Message {
+		t.Errorf("patient: %s", got)
+	}
+	for _, access := range []string{AccessAlertsOnly, AccessFullAccess, AccessClinician} {
+		if got := AlertMessageFor(access, account.Type, account.Message); strings.Contains(got, "sua conta") {
+			t.Errorf("%s: %s", access, got)
+		}
+	}
+	note := "Estava a 50 mg/dL"
+	if a := (Alert{Type: AlertCriticalLow, ResolutionNotes: &note}).SeenWith(AccessAlertsOnly); a.ResolutionNotes != nil {
+		t.Error("the notes may have the value")
+	}
+}
+
 func TestAlertsOnlyCaregiversSeeNoValues(t *testing.T) {
 	value := 48
 	a := Alert{Type: AlertCriticalLow, Message: "A glicemia está em 48 mg/dL.", SourceValueMgDl: &value}

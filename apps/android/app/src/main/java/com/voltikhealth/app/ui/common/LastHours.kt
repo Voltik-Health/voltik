@@ -97,7 +97,9 @@ fun LastHoursCard(
     foot: @Composable ColumnScope.(wholeDay: Boolean) -> Unit,
 ) {
     val zone = LocalEnv.current.clock.zone
-    var wholeDay by rememberSaveable { mutableStateOf(false) }
+    var chosen by rememberSaveable { mutableStateOf<Boolean?>(null) }
+    // With nothing in 3 hours the day comes first: the values of a Dexcom account are always older than that.
+    val wholeDay = chosen ?: now.minus(Duration.ofHours(3)).let { start -> values.count { !it.at.isBefore(start) } < 2 && values.size > 1 }
     val from = now.minus(Duration.ofHours(if (wholeDay) 24 else 3))
     val curve = forecast?.curve?.takeIf { it.isNotEmpty() && !wholeDay }
     val total = Duration.between(from, now).seconds + (if (curve != null) forecast.minutesAhead * 60L else 0L)
@@ -113,7 +115,7 @@ fun LastHoursCard(
         .filter { it.isAfter(from) && x(it) < 0.86f && x(it) > 0.04f }
     VCard(padding = 16.dp) {
         CardHeader(if (wholeDay) s(R.string.home_last_24h) else s(R.string.home_last_3h), action)
-        Seg(listOf(s(R.string.hours_3), s(R.string.hours_24)), if (wholeDay) 1 else 0, { wholeDay = it == 1 }, Modifier.padding(top = 4.dp, bottom = 12.dp))
+        Seg(listOf(s(R.string.hours_3), s(R.string.hours_24)), if (wholeDay) 1 else 0, { chosen = it == 1 }, Modifier.padding(top = 4.dp, bottom = 12.dp))
         if (points.size > 1) {
             // A new period draws its own line.
             key(wholeDay) {

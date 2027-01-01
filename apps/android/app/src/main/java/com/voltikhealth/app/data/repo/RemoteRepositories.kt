@@ -5,6 +5,7 @@ import com.voltikhealth.app.data.api.ActivityUpdateDto
 import com.voltikhealth.app.data.api.AppError
 import com.voltikhealth.app.data.api.CodeDto
 import com.voltikhealth.app.data.api.ConsentAcceptanceDto
+import com.voltikhealth.app.data.api.DexcomConnectionDto
 import com.voltikhealth.app.data.api.GlucoseReadingBatchDto
 import com.voltikhealth.app.data.api.GlucoseReadingInputDto
 import com.voltikhealth.app.data.api.GoogleSignInRequest
@@ -37,6 +38,8 @@ import com.voltikhealth.app.domain.AlertItem
 import com.voltikhealth.app.domain.Clinical
 import com.voltikhealth.app.domain.DayParts
 import com.voltikhealth.app.domain.Device
+import com.voltikhealth.app.domain.DeviceStatus
+import com.voltikhealth.app.domain.DexcomAnswer
 import com.voltikhealth.app.domain.DiaryDay
 import com.voltikhealth.app.domain.DiaryItem
 import com.voltikhealth.app.domain.Food
@@ -281,6 +284,15 @@ class RemoteDeviceRepository(
             else -> Result.success(SyncResult.Nothing)
         }
     }
+
+    override suspend fun startDexcom(replace: Boolean): Result<String> = apiCall { api.startDexcom(replace).authorizationUrl }
+
+    /** The code works once. When the answer of the API was lost on the way, the account is connected all the same. */
+    override suspend fun finishDexcom(answer: DexcomAnswer): Result<Device> =
+        apiCall { api.finishDexcom(DexcomConnectionDto(answer.code.orEmpty(), answer.state.orEmpty())).toDevice() }.recoverCatching { e ->
+            if (e != AppError.Offline && e != AppError.Server) throw e
+            devices().getOrNull()?.firstOrNull { it.fromDexcom && it.status == DeviceStatus.Active } ?: throw e
+        }
 
     override val sharingChanges: Flow<Unit> = watch.state
         .map { listOf(it.shares, it.devices, it.removed, it.lastSyncAt, it.lastOutcome, it.lastRejected) }

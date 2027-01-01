@@ -123,7 +123,14 @@ data class DeviceDto(
     @SerialName("sensor_expires_at") val sensorExpiresAt: String? = null,
     @SerialName("first_reading_at") val firstReadingAt: String? = null,
     @SerialName("last_synced_at") val lastSyncedAt: String? = null,
+    @SerialName("connected_account") val connectedAccount: String? = null,
 )
+
+@Serializable
+data class DexcomAuthorizationDto(@SerialName("authorization_url") val authorizationUrl: String)
+
+@Serializable
+data class DexcomConnectionDto(val code: String, val state: String)
 
 @Serializable
 data class DeviceCreateDto(
@@ -538,6 +545,7 @@ data class FollowedPatientDto(
     @SerialName("permission_level") val permissionLevel: String,
     @SerialName("latest_glucose") val latestGlucose: GlucoseSnapshotDto? = null,
     @SerialName("recent_series") val recentSeries: List<GlucoseSeriesPointDto>? = null,
+    @SerialName("connected_account") val connectedAccount: String? = null,
     @SerialName("pending_alerts") val pendingAlerts: Int = 0,
     @SerialName("pending_critical_alerts") val pendingCriticalAlerts: Int = 0,
 )

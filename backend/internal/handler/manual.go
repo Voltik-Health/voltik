@@ -41,6 +41,7 @@ func (s *Server) mountManualRoutes(mux *http.ServeMux) {
 		mux.HandleFunc("POST "+p, s.nightscoutIgnore)
 	}
 	mux.HandleFunc("POST /v1/webhooks/sms", s.smsWebhook)
+	mux.HandleFunc("GET /v1/integrations/dexcom/callback", s.dexcomCallback)
 }
 
 // downloadFile serves a meal photo or a report PDF through a signed link (UC148).

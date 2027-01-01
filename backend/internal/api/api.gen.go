@@ -1719,8 +1719,16 @@ type ConversationList struct {
 
 // Device defines model for Device.
 type Device struct {
-	BatteryPercent   nullable.Nullable[int]       `json:"battery_percent"`
-	BrandModel       string                       `json:"brand_model"`
+	BatteryPercent nullable.Nullable[int] `json:"battery_percent"`
+	BrandModel     string                 `json:"brand_model"`
+
+	// ConnectedAccount `dexcom` when the readings come from the patient's Dexcom account
+	// (`GET /v1/me/integrations/dexcom/connect`), and `null` when a phone
+	// sends them. Those readings arrive about 3 hours late and raise no
+	// alerts, so the sensor is never `disconnected` for being quiet:
+	// `disconnected` means that Dexcom no longer accepts Voltik and the
+	// patient has to connect the account again. More providers may be added.
+	ConnectedAccount nullable.Nullable[string]    `json:"connected_account"`
 	ConnectionStatus DeviceConnectionStatus       `json:"connection_status"`
 	CreatedAt        time.Time                    `json:"created_at"`
 	DeviceType       DeviceType                   `json:"device_type"`
@@ -1771,6 +1779,18 @@ type DeviceStatusUpdateConnectionStatus string
 
 // DeviceType defines model for DeviceType.
 type DeviceType string
+
+// DexcomAuthorization defines model for DexcomAuthorization.
+type DexcomAuthorization struct {
+	AuthorizationUrl string `json:"authorization_url"`
+}
+
+// DexcomConnectionCreate defines model for DexcomConnectionCreate.
+type DexcomConnectionCreate struct {
+	// Code As it came in the address that opened the app. It works only with this state and for the patient who asked.
+	Code  string `json:"code"`
+	State string `json:"state"`
+}
 
 // DiabetesType defines model for DiabetesType.
 type DiabetesType string
@@ -1859,7 +1879,11 @@ type FileLink struct {
 
 // FollowedPatient defines model for FollowedPatient.
 type FollowedPatient struct {
-	FullName string `json:"full_name"`
+	// ConnectedAccount `dexcom` when the sensor in use is a Dexcom account: its readings
+	// arrive about 3 hours late and raise no alert. With every permission,
+	// so nobody waits for an alert that does not come.
+	ConnectedAccount nullable.Nullable[string] `json:"connected_account"`
+	FullName         string                    `json:"full_name"`
 
 	// LatestGlucose The patient's latest reading, however old. `null` with `alerts_only` or without readings.
 	LatestGlucose nullable.Nullable[GlucoseSnapshot] `json:"latest_glucose"`
@@ -3102,6 +3126,9 @@ type CategoryNameTaken = Error
 // ConsentRequired Body of every 4xx and 5xx response.
 type ConsentRequired = Error
 
+// DexcomUnavailable Body of every 4xx and 5xx response.
+type DexcomUnavailable = Error
+
 // DocumentOutdated Body of every 4xx and 5xx response.
 type DocumentOutdated = Error
 
@@ -3291,6 +3318,12 @@ type ListInsulinLogsParams struct {
 
 	// To End of the range, exclusive (RFC 3339). Must be after `from`.
 	To RangeTo `form:"to" json:"to"`
+}
+
+// StartDexcomConnectionParams defines parameters for StartDexcomConnection.
+type StartDexcomConnectionParams struct {
+	// Replace The patient agreed to replace the CGM sensor in use.
+	Replace *bool `form:"replace,omitempty" json:"replace,omitempty"`
 }
 
 // GetIrisInsightParams defines parameters for GetIrisInsight.
@@ -3518,6 +3551,9 @@ type CreateInsulinLogJSONRequestBody = InsulinLogCreate
 
 // UpdateInsulinLogJSONRequestBody defines body for UpdateInsulinLog for application/json ContentType.
 type UpdateInsulinLogJSONRequestBody = InsulinLogUpdate
+
+// FinishDexcomConnectionJSONRequestBody defines body for FinishDexcomConnection for application/json ContentType.
+type FinishDexcomConnectionJSONRequestBody = DexcomConnectionCreate
 
 // CreateIrisMessageJSONRequestBody defines body for CreateIrisMessage for application/json ContentType.
 type CreateIrisMessageJSONRequestBody = IrisMessageCreate
@@ -3803,6 +3839,12 @@ type ServerInterface interface {
 	// UpdateInsulinLog Correct an insulin dose
 	// (PATCH /v1/me/insulin-logs/{insulin_log_id})
 	UpdateInsulinLog(w http.ResponseWriter, r *http.Request, insulinLogId InsulinLogId)
+	// FinishDexcomConnection Finish connecting a Dexcom account
+	// (POST /v1/me/integrations/dexcom)
+	FinishDexcomConnection(w http.ResponseWriter, r *http.Request)
+	// StartDexcomConnection Start connecting a Dexcom account
+	// (GET /v1/me/integrations/dexcom/connect)
+	StartDexcomConnection(w http.ResponseWriter, r *http.Request, params StartDexcomConnectionParams)
 	// GetIrisInsight Get the tip of the day
 	// (GET /v1/me/iris/insight)
 	GetIrisInsight(w http.ResponseWriter, r *http.Request, params GetIrisInsightParams)
@@ -6028,6 +6070,53 @@ func (siw *ServerInterfaceWrapper) UpdateInsulinLog(w http.ResponseWriter, r *ht
 	handler.ServeHTTP(w, r)
 }
 
+// FinishDexcomConnection operation middleware
+func (siw *ServerInterfaceWrapper) FinishDexcomConnection(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.FinishDexcomConnection(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// StartDexcomConnection operation middleware
+func (siw *ServerInterfaceWrapper) StartDexcomConnection(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params StartDexcomConnectionParams
+
+	// ------------- Optional query parameter "replace" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "replace", r.URL.Query(), &params.Replace, runtime.BindQueryParameterOptions{Type: "boolean", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "replace"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "replace", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.StartDexcomConnection(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // GetIrisInsight operation middleware
 func (siw *ServerInterfaceWrapper) GetIrisInsight(w http.ResponseWriter, r *http.Request) {
 
@@ -7563,6 +7652,8 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/v1/me/devices/{device_id}/status", wrapper.UpdateDeviceStatus)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/me/devices/{device_id}/replace", wrapper.ReplaceSensor)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/me/devices/{device_id}/nightscout-secret", wrapper.CreateNightscoutSecret)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/me/integrations/dexcom/connect", wrapper.StartDexcomConnection)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/me/integrations/dexcom", wrapper.FinishDexcomConnection)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/me/activities", wrapper.ListActivities)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/me/activities", wrapper.CreateActivity)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/me/activities/batch", wrapper.IngestActivities)
@@ -7655,6 +7746,8 @@ type BadRequestJSONResponse Error
 type CategoryNameTakenJSONResponse Error
 
 type ConsentRequiredJSONResponse Error
+
+type DexcomUnavailableJSONResponse Error
 
 type DocumentOutdatedJSONResponse Error
 
@@ -13008,6 +13101,204 @@ func (response UpdateInsulinLog404JSONResponse) VisitUpdateInsulinLogResponse(w 
 	return err
 }
 
+type FinishDexcomConnectionRequestObject struct {
+	Body *FinishDexcomConnectionJSONRequestBody
+}
+
+type FinishDexcomConnectionResponseObject interface {
+	VisitFinishDexcomConnectionResponse(w http.ResponseWriter) error
+}
+
+type FinishDexcomConnection200JSONResponse Device
+
+func (response FinishDexcomConnection200JSONResponse) VisitFinishDexcomConnectionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type FinishDexcomConnection400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response FinishDexcomConnection400JSONResponse) VisitFinishDexcomConnectionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type FinishDexcomConnection401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response FinishDexcomConnection401JSONResponse) VisitFinishDexcomConnectionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type FinishDexcomConnection403JSONResponse Error
+
+func (response FinishDexcomConnection403JSONResponse) VisitFinishDexcomConnectionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type FinishDexcomConnection404JSONResponse struct{ NoPatientProfileJSONResponse }
+
+func (response FinishDexcomConnection404JSONResponse) VisitFinishDexcomConnectionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type FinishDexcomConnection409JSONResponse Error
+
+func (response FinishDexcomConnection409JSONResponse) VisitFinishDexcomConnectionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type FinishDexcomConnection503JSONResponse struct{ DexcomUnavailableJSONResponse }
+
+func (response FinishDexcomConnection503JSONResponse) VisitFinishDexcomConnectionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type StartDexcomConnectionRequestObject struct {
+	Params StartDexcomConnectionParams
+}
+
+type StartDexcomConnectionResponseObject interface {
+	VisitStartDexcomConnectionResponse(w http.ResponseWriter) error
+}
+
+type StartDexcomConnection200JSONResponse DexcomAuthorization
+
+func (response StartDexcomConnection200JSONResponse) VisitStartDexcomConnectionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type StartDexcomConnection400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response StartDexcomConnection400JSONResponse) VisitStartDexcomConnectionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type StartDexcomConnection401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response StartDexcomConnection401JSONResponse) VisitStartDexcomConnectionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type StartDexcomConnection404JSONResponse struct{ NoPatientProfileJSONResponse }
+
+func (response StartDexcomConnection404JSONResponse) VisitStartDexcomConnectionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type StartDexcomConnection409JSONResponse Error
+
+func (response StartDexcomConnection409JSONResponse) VisitStartDexcomConnectionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type StartDexcomConnection503JSONResponse struct{ DexcomUnavailableJSONResponse }
+
+func (response StartDexcomConnection503JSONResponse) VisitStartDexcomConnectionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type GetIrisInsightRequestObject struct {
 	Params GetIrisInsightParams
 }
@@ -16433,6 +16724,12 @@ type StrictServerInterface interface {
 	// UpdateInsulinLog Correct an insulin dose
 	// (PATCH /v1/me/insulin-logs/{insulin_log_id})
 	UpdateInsulinLog(ctx context.Context, request UpdateInsulinLogRequestObject) (UpdateInsulinLogResponseObject, error)
+	// FinishDexcomConnection Finish connecting a Dexcom account
+	// (POST /v1/me/integrations/dexcom)
+	FinishDexcomConnection(ctx context.Context, request FinishDexcomConnectionRequestObject) (FinishDexcomConnectionResponseObject, error)
+	// StartDexcomConnection Start connecting a Dexcom account
+	// (GET /v1/me/integrations/dexcom/connect)
+	StartDexcomConnection(ctx context.Context, request StartDexcomConnectionRequestObject) (StartDexcomConnectionResponseObject, error)
 	// GetIrisInsight Get the tip of the day
 	// (GET /v1/me/iris/insight)
 	GetIrisInsight(ctx context.Context, request GetIrisInsightRequestObject) (GetIrisInsightResponseObject, error)
@@ -18799,6 +19096,63 @@ func (sh *strictHandler) UpdateInsulinLog(w http.ResponseWriter, r *http.Request
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(UpdateInsulinLogResponseObject); ok {
 		if err := validResponse.VisitUpdateInsulinLogResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// FinishDexcomConnection operation middleware
+func (sh *strictHandler) FinishDexcomConnection(w http.ResponseWriter, r *http.Request) {
+	var request FinishDexcomConnectionRequestObject
+
+	var body FinishDexcomConnectionJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.FinishDexcomConnection(ctx, request.(FinishDexcomConnectionRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "FinishDexcomConnection")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(FinishDexcomConnectionResponseObject); ok {
+		if err := validResponse.VisitFinishDexcomConnectionResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// StartDexcomConnection operation middleware
+func (sh *strictHandler) StartDexcomConnection(w http.ResponseWriter, r *http.Request, params StartDexcomConnectionParams) {
+	var request StartDexcomConnectionRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.StartDexcomConnection(ctx, request.(StartDexcomConnectionRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "StartDexcomConnection")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(StartDexcomConnectionResponseObject); ok {
+		if err := validResponse.VisitStartDexcomConnectionResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

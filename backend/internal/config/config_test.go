@@ -118,3 +118,51 @@ func TestLoadDatabaseMaxConns(t *testing.T) {
 		}
 	}
 }
+
+func TestLoadDexcom(t *testing.T) {
+	setRequired(t)
+	const key = "00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff"
+
+	// What voltik-infra always sets, without the registration: off, and the API starts.
+	t.Setenv("DEXCOM_REDIRECT_URI", "https://voltik.test/v1/integrations/dexcom/callback")
+	t.Setenv("ENCRYPTION_KEY", "not a key")
+	if c, err := Load(); err != nil || c.DexcomClientID != "" {
+		t.Fatalf("off: %+v %v", c, err)
+	}
+
+	t.Setenv("DEXCOM_CLIENT_ID", " id ")
+	t.Setenv("DEXCOM_CLIENT_SECRET", "secret")
+	t.Setenv("ENCRYPTION_KEY", key)
+	c, err := Load()
+	if err != nil || c.DexcomClientID != "id" || c.DexcomBaseURL != "https://sandbox-api.dexcom.com" || len(c.EncryptionKey) != 32 {
+		t.Fatalf("on: %+v %v", c, err)
+	}
+	t.Setenv("DEXCOM_REDIRECT_URI", "")
+	if c, err := Load(); err != nil || c.DexcomRedirectURI != "http://localhost:8080/v1/integrations/dexcom/callback" {
+		t.Fatalf("local redirect: %q %v", c.DexcomRedirectURI, err)
+	}
+
+	for name, value := range map[string]string{
+		"ENCRYPTION_KEY": "short", "DEXCOM_CLIENT_SECRET": "", "DEXCOM_BASE_URL": "https://dexcom.evil.test",
+		"DEXCOM_REDIRECT_URI": "https://voltik.test/elsewhere",
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Setenv(name, value)
+			if _, err := Load(); err == nil || !strings.Contains(err.Error(), name) {
+				t.Errorf("%s=%q: %v", name, value, err)
+			}
+		})
+	}
+
+	// Production: real readings, from the server of Europe unless it says another.
+	t.Setenv("ENVIRONMENT", "production")
+	t.Setenv("FIREBASE_CREDENTIALS_BASE64", "e30=")
+	t.Setenv("PUBLIC_URL", "https://api.voltik.test")
+	if c, err := Load(); err != nil || c.DexcomBaseURL != "https://api.dexcom.eu" || c.DexcomRedirectURI != "https://api.voltik.test/v1/integrations/dexcom/callback" {
+		t.Fatalf("production: %q %q %v", c.DexcomBaseURL, c.DexcomRedirectURI, err)
+	}
+	t.Setenv("DEXCOM_BASE_URL", "https://sandbox-api.dexcom.com")
+	if _, err := Load(); err == nil || !strings.Contains(err.Error(), "fictitious") {
+		t.Fatalf("the sandbox in production: %v", err)
+	}
+}

@@ -13,14 +13,17 @@ import (
 
 const deviceColumns = `
 	d.id, d.patient_id, dt.code, d.brand_model, d.serial_or_mac, d.connection_status, d.battery_percent,
-	d.first_reading_at, d.sensor_expires_at, d.last_synced_at, d.created_at, d.updated_at`
+	d.first_reading_at, d.sensor_expires_at, d.last_synced_at,
+	(SELECT c.provider FROM external_data_connections c WHERE c.device_id = d.id AND c.deleted_at IS NULL),
+	d.created_at, d.updated_at`
 
 const deviceFrom = ` FROM devices d JOIN device_types dt ON dt.id = d.device_type_id`
 
 func scanDevice(row pgx.Row) (domain.Device, error) {
 	var d domain.Device
 	err := row.Scan(&d.ID, &d.PatientID, &d.DeviceType, &d.BrandModel, &d.SerialOrMAC, &d.ConnectionStatus,
-		&d.BatteryPercent, &d.FirstReadingAt, &d.SensorExpiresAt, &d.LastSyncedAt, &d.CreatedAt, &d.UpdatedAt)
+		&d.BatteryPercent, &d.FirstReadingAt, &d.SensorExpiresAt, &d.LastSyncedAt, &d.ConnectedAccount,
+		&d.CreatedAt, &d.UpdatedAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return domain.Device{}, domain.ErrNotFound
 	}
@@ -146,6 +149,12 @@ func (s *Store) ReplaceSensor(ctx context.Context, patientID, oldID uuid.UUID, d
 			UPDATE devices SET connection_status = 'replaced', nightscout_secret_hash = NULL WHERE id = $1`, oldID); err != nil {
 			return err
 		}
+		if err := endConnection(ctx, tx, oldID); err != nil {
+			return err
+		}
+		if err := closeSensorAlerts(ctx, tx, oldID, "O sensor foi trocado."); err != nil {
+			return err
+		}
 		d.PatientID = patientID
 		out, err = insertDevice(ctx, tx, d)
 		return err
@@ -175,14 +184,37 @@ func (s *Store) UpdateDeviceStatus(ctx context.Context, patientID, deviceID uuid
 	return d, err
 }
 
-// RemoveDevice removes a device logically (UC080). Its readings stay.
+// RemoveDevice removes a device logically (UC080), and ends the account that
+// fed it. Its readings stay.
 func (s *Store) RemoveDevice(ctx context.Context, patientID, deviceID uuid.UUID) error {
-	tag, err := s.pool.Exec(ctx, `
-		UPDATE devices SET deleted_at = now(), connection_status = 'disconnected', nightscout_secret_hash = NULL
-		 WHERE id = $1 AND patient_id = $2 AND deleted_at IS NULL`, deviceID, patientID)
-	if err == nil && tag.RowsAffected() == 0 {
-		return domain.ErrNotFound
-	}
+	return database.WithTx(ctx, s.pool, func(tx pgx.Tx) error {
+		if err := lockPatient(ctx, tx, patientID); err != nil {
+			return err
+		}
+		tag, err := tx.Exec(ctx, `
+			UPDATE devices SET deleted_at = now(), connection_status = 'disconnected', nightscout_secret_hash = NULL
+			 WHERE id = $1 AND patient_id = $2 AND deleted_at IS NULL`, deviceID, patientID)
+		if err != nil {
+			return err
+		}
+		if tag.RowsAffected() == 0 {
+			return domain.ErrNotFound
+		}
+		if err := endConnection(ctx, tx, deviceID); err != nil {
+			return err
+		}
+		return closeSensorAlerts(ctx, tx, deviceID, "O dispositivo foi removido.")
+	})
+}
+
+// closeSensorAlerts resolves the alerts that ask the patient to look at a
+// device that is not in use any more: nothing else would close them.
+func closeSensorAlerts(ctx context.Context, tx pgx.Tx, deviceID uuid.UUID, note string) error {
+	_, err := tx.Exec(ctx, `
+		UPDATE alerts SET ack_status = 'resolved', acknowledged_at = GREATEST(now(), triggered_at),
+		       resolution_notes = $2, next_escalation_at = NULL
+		 WHERE device_id = $1 AND alert_type IN ('sensor_disconnected', 'sensor_expiring') AND ack_status = 'pending'`,
+		deviceID, note)
 	return err
 }
 
@@ -196,6 +228,9 @@ func (s *Store) SetNightscoutSecret(ctx context.Context, patientID, deviceID uui
 		}
 		if d.DeviceType != domain.DeviceCGM || !d.InUse() {
 			return domain.InvalidState("Only a CGM sensor in use can receive Nightscout uploads.")
+		}
+		if d.ConnectedAccount != nil {
+			return domain.InvalidState("The readings of this sensor come from a connected account.")
 		}
 		_, err = tx.Exec(ctx, `UPDATE devices SET nightscout_secret_hash = $2 WHERE id = $1`, deviceID, hash)
 		return err

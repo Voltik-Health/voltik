@@ -116,6 +116,43 @@ func TestManualReadingChangesDismissTheirAlert(t *testing.T) {
 	}
 }
 
+// Two values typed one after the other, and the first was wrong: the alert is about the one that stays.
+func TestAlertFollowsTheReadingThatStays(t *testing.T) {
+	api := newFullAPI(t)
+	rosa := signUpPatient(t, api, "rosa", "1955-07-19")
+	now := time.Now().UTC().Truncate(time.Second)
+	prick := func(key string, at_ time.Time, value int) string {
+		r := rosa.must(201, "POST", "/v1/me/glucose-readings", fmt.Sprintf(`{"idempotency_key":%q,"measured_at":%q,"value_mg_dl":%d}`, key, at(at_), value))
+		return fmt.Sprintf("/v1/me/glucose-readings/%.0f", r["id"].(float64))
+	}
+	pending := func(value int) {
+		t.Helper()
+		if n := dbtest.Count(t, `SELECT count(*) FROM alerts a JOIN glucose_readings g ON g.id = a.source_reading_id
+			WHERE a.ack_status = 'pending' AND a.next_escalation_at IS NOT NULL AND g.value_mg_dl = $1`, value); n != 1 ||
+			dbtest.Count(t, `SELECT count(*) FROM alerts WHERE ack_status = 'pending'`) != 1 {
+			t.Fatalf("one alert about %d expected", value)
+		}
+	}
+	wrong := prick("a", now.Add(-2*time.Minute), 52)
+	prick("b", now.Add(-time.Minute), 38)
+	pending(38)
+	rosa.must(204, "DELETE", wrong, "")
+	pending(38)
+	last := prick("c", now, 35)
+	pending(35)
+	rosa.must(204, "DELETE", last, "")
+	pending(38)
+	// A normal value that was in fact very low, and a very high one that was very low.
+	normal := prick("d", now, 145)
+	dbtest.Exec(t, `UPDATE alerts SET ack_status = 'dismissed', next_escalation_at = NULL, acknowledged_at = now()`)
+	rosa.must(200, "PATCH", normal, `{"value_mg_dl":45}`)
+	pending(45)
+	rosa.must(200, "PATCH", normal, `{"value_mg_dl":410}`)
+	pending(410)
+	rosa.must(200, "PATCH", normal, `{"value_mg_dl":41}`)
+	pending(41)
+}
+
 func TestEscalationStopsForADeletedPatient(t *testing.T) {
 	api := newFullAPI(t)
 	manuel := signUpPatient(t, api, "manuel", "1968-03-02")

@@ -59,7 +59,7 @@ const ago = (days: number) => new Date(Date.now() - days * DAY).toISOString();
 export const FREE: License = { source: 'free', plan_label: 'Voltik Base', company: null, subscription: null };
 
 export const newDevice = (patient_id: string, device_type: Device['device_type'], brand_model: string, more: Partial<Device> = {}): Owned<Device> => ({
-  id: idOf(`device ${patient_id} ${brand_model} ${more.created_at ?? ''}`), patient_id, device_type, brand_model, serial_or_mac: null, connection_status: 'active', battery_percent: null,
+  id: idOf(`device ${patient_id} ${brand_model} ${more.created_at ?? ''}`), patient_id, device_type, brand_model, serial_or_mac: null, connection_status: 'active', connected_account: null, battery_percent: null,
   first_reading_at: ago(30), sensor_expires_at: null, last_synced_at: null, created_at: ago(30), updated_at: ago(30), ...more,
 });
 

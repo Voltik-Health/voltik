@@ -73,6 +73,12 @@ interface VoltikApi {
     @DELETE("v1/me/devices/{id}")
     suspend fun removeDevice(@Path("id") id: String): Response<Unit>
 
+    @GET("v1/me/integrations/dexcom/connect")
+    suspend fun startDexcom(@Query("replace") replace: Boolean): DexcomAuthorizationDto
+
+    @POST("v1/me/integrations/dexcom")
+    suspend fun finishDexcom(@Body body: DexcomConnectionDto): DeviceDto
+
     @PATCH("v1/me/devices/{id}/status")
     suspend fun updateDeviceStatus(@Path("id") id: String, @Body body: DeviceStatusUpdateDto): DeviceDto
 

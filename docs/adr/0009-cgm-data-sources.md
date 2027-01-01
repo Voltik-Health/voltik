@@ -28,5 +28,5 @@ The ticket asked for a separate simulator binary in its own container. That mean
 - **No Dockerfile or voltik-infra change.** Staging only needs `SIMULATOR_ENABLED=true`.
 - **No real highs from the traces.** They have real hypoglycaemias (down to 40 mg/dL) but stay below 245 mg/dL, so a `critical_high` alert needs a lower limit on the demo patient (e.g. 220).
 - **Not certified.** Juggluco and xDrip+ are not certified medical devices: they are for tests only, never for treatment decisions. On a Libre 3, once Juggluco holds the sensor, Abbott's app can only scan it.
-- **Dexcom later.** The official Dexcom API (DVT-85) would add a third source with its 3-hour delay. Its readings would be stored without alerts, as UC082 A1 says.
+- **Dexcom accounts.** The official Dexcom API is a third source since DVT-85, 3 hours late and without alerts ([ADR 0015](0015-dexcom-accounts.md)).
 - **Moving the simulator out.** If it ever needs its own container, `internal/simulator` moves as it is behind a `cmd/simulator` main.

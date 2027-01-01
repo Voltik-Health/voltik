@@ -157,11 +157,13 @@ fun sensorLine(d: DevicesData, now: Instant): String {
         SensorState.None, SensorState.Unknown -> s(R.string.sensor_line_none)
         SensorState.Lost -> s(R.string.sensor_line_lost)
         SensorState.Ended -> s(R.string.sensor_line_ended)
+        SensorState.Delayed -> s(R.string.dexcom_line_on)
+        SensorState.SignIn -> s(R.string.dexcom_off_title)
     }
 }
 
 /** What "Ligar novo dispositivo" can connect. */
-enum class NewDevice { Sensor, Wearable, Meter }
+enum class NewDevice { Sensor, Dexcom, Wearable, Meter }
 
 /** What was chosen in "Ligar novo dispositivo", until the part of the screen that connects it takes it. */
 class ConnectRequest { var asked by mutableStateOf<NewDevice?>(null) }
@@ -182,13 +184,15 @@ fun DevicesScreen() {
     val reload = { load.reload(); sharing.reload() }
     // Permissions can change in the phone's settings while the app is behind.
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { sharing.reload() }
+    val connectingDexcom = dexcomAnswered()
     // A sync ended, maybe the background one: there may be a new watch.
     LaunchedEffect(repo) { repo.sharingChanges.collect { reload() } }
     Page(s(R.string.devices_title), { env.back() }, foot = {
         VButton(s(R.string.devices_add), { choosing = true }, full = true, icon = VoltikIcons.Plus)
     }) {
+        if (connectingDexcom) Note(VoltikIcons.Clock, s(R.string.dexcom_finishing), Modifier.padding(bottom = 12.dp))
         Loaded(load) { d -> if (d.sensor != null) SensorCard(d.sensor, d.reading, now) { env.go(SensorRoute) } else NoSensorCard() }
-        SyncBlock(sharing.value, now, reload)
+        SyncBlock(sharing.value, load.value?.sensor?.fromDexcom == true, now, reload)
         val d = load.value
         if (d != null) {
             Sect(s(R.string.devices_wearables))
@@ -209,7 +213,7 @@ fun DevicesScreen() {
         }
     }
     removing?.let { d -> RemoveSheet(d, glucoseShared = sharing.value?.toggles?.any { it.kind == ShareKind.Glucose && it.on } == true, { removing = null }) { env.changed() } }
-    if (choosing) NewDeviceSheet(hasSensor = load.value?.sensor != null, sharing.value, { choosing = false }) { choosing = false; request.asked = it }
+    if (choosing) NewDeviceSheet(load.value?.sensor, sharing.value, { choosing = false }) { choosing = false; request.asked = it }
 }
 
 /** "Relógio", "Pulseira"… the word for the kind of device. */
@@ -224,12 +228,13 @@ internal fun deviceName(d: Device): String = when (d.kind) {
 
 /** When everything was last brought up to date, and "Sincronizar agora". */
 @Composable
-private fun SyncBlock(sharing: WatchSharing?, now: Instant, reload: () -> Unit) {
+private fun SyncBlock(sharing: WatchSharing?, dexcom: Boolean, now: Instant, reload: () -> Unit) {
     val env = LocalEnv.current
     val toaster = LocalToaster.current
     var syncing by remember { mutableStateOf(false) }
-    val done = s(R.string.devices_synced)
-    val updated = s(R.string.devices_updated)
+    // This button asks the watch and the meter. The API is who asks Dexcom.
+    val done = s(if (dexcom) R.string.dexcom_synced else R.string.devices_synced)
+    val updated = s(if (dexcom) R.string.dexcom_synced else R.string.devices_updated)
     val running = s(R.string.devices_syncing)
     val failed = s(R.string.devices_sync_failed)
     Column(Modifier.padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -287,11 +292,13 @@ private fun RemoveSheet(d: Device, glucoseShared: Boolean, onDismiss: () -> Unit
     val toaster = LocalToaster.current
     var busy by remember { mutableStateOf(false) }
     val title = when (d.kind) {
+        DeviceKind.CgmSensor -> s(R.string.dexcom_remove_title)
         DeviceKind.Smartband -> s(R.string.device_off_band)
         DeviceKind.Glucometer -> s(R.string.device_off_meter)
         else -> s(R.string.device_off_watch)
     }
     val done = when (d.kind) {
+        DeviceKind.CgmSensor -> s(R.string.dexcom_removed)
         DeviceKind.Smartband -> s(R.string.device_off_band_done)
         DeviceKind.Glucometer -> s(R.string.device_off_meter_done)
         else -> s(R.string.device_off_watch_done)
@@ -299,6 +306,7 @@ private fun RemoveSheet(d: Device, glucoseShared: Boolean, onDismiss: () -> Unit
     val failed = s(R.string.device_remove_failed)
     Sheet(onDismiss, title) {
         Body(s(R.string.device_off_body))
+        if (d.fromDexcom) Body(s(R.string.dexcom_remove_there), Modifier.padding(top = 8.dp))
         if (d.kind.isWearable && glucoseShared) Body(s(R.string.device_off_glucose), Modifier.padding(top = 8.dp))
         Column(Modifier.padding(top = 18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             VButton(s(R.string.device_remove), {
@@ -315,7 +323,7 @@ private fun RemoveSheet(d: Device, glucoseShared: Boolean, onDismiss: () -> Unit
 
 /** "Ligar novo dispositivo": which one, and what has to be done for it. */
 @Composable
-private fun NewDeviceSheet(hasSensor: Boolean, sharing: WatchSharing?, onDismiss: () -> Unit, onConnect: (NewDevice) -> Unit) {
+private fun NewDeviceSheet(current: Device?, sharing: WatchSharing?, onDismiss: () -> Unit, onConnect: (NewDevice) -> Unit) {
     val context = LocalContext.current
     val toaster = LocalToaster.current
     val cannotOpen = s(R.string.devices_cannot_open)
@@ -323,6 +331,7 @@ private fun NewDeviceSheet(hasSensor: Boolean, sharing: WatchSharing?, onDismiss
     val title = when (kind) {
         null -> s(R.string.new_title)
         NewDevice.Sensor -> s(R.string.sensor_title)
+        NewDevice.Dexcom -> s(R.string.dexcom_title)
         NewDevice.Wearable -> s(R.string.new_wearable)
         NewDevice.Meter -> s(R.string.device_meter)
     }
@@ -331,14 +340,16 @@ private fun NewDeviceSheet(hasSensor: Boolean, sharing: WatchSharing?, onDismiss
         if (chosen == null) {
             VList(Modifier.padding(top = 6.dp)) {
                 row { Li(s(R.string.sensor_title), s(R.string.new_sensor_sub), lead = { LeadIcon(VoltikIcons.Sensor) }, onClick = { kind = NewDevice.Sensor }) }
+                row { Li(s(R.string.dexcom_title), s(R.string.dexcom_sub), lead = { LeadIcon(VoltikIcons.Globe) }, onClick = { kind = NewDevice.Dexcom }) }
                 row { Li(s(R.string.new_wearable), s(R.string.new_wearable_sub), lead = { LeadIcon(VoltikIcons.Watch) }, onClick = { kind = NewDevice.Wearable }) }
                 row { Li(s(R.string.device_meter), s(R.string.new_meter_sub), lead = { LeadIcon(VoltikIcons.Drop) }, onClick = { onConnect(NewDevice.Meter) }) }
             }
             return@Sheet
         }
+        if (chosen == NewDevice.Dexcom) return@Sheet DexcomPage(current, onDismiss)
         val sensor = chosen == NewDevice.Sensor
-        if (sensor && hasSensor) {
-            Body(s(R.string.new_sensor_has))
+        if (sensor && current != null && (current.fromDexcom || current.status == DeviceStatus.Active || current.status == DeviceStatus.WarmingUp)) {
+            Body(s(if (current.fromDexcom) R.string.new_sensor_dexcom else R.string.new_sensor_has))
             VButton(s(R.string.action_ok), onDismiss, Modifier.padding(top = 18.dp), full = true)
             return@Sheet
         }
@@ -429,7 +440,7 @@ private fun WatchSharingSection(sh: WatchSharing, noWatch: Boolean, request: Con
         val kinds = when (request.asked) {
             NewDevice.Wearable -> setOf(ShareKind.HeartRate, ShareKind.Steps, ShareKind.Effort)
             NewDevice.Sensor -> setOf(ShareKind.Glucose)
-            NewDevice.Meter, null -> return@LaunchedEffect
+            NewDevice.Meter, NewDevice.Dexcom, null -> return@LaunchedEffect
         }
         request.asked = null
         if (sh.support == HealthSupport.Available) change(kinds, on = true, tell = true)
@@ -523,11 +534,20 @@ fun SensorScreen() {
     val env = LocalEnv.current
     val context = LocalContext.current
     val (load, now) = rememberDevices()
+    var removing by remember { mutableStateOf<Device?>(null) }
+    removing?.let { d -> RemoveSheet(d, glucoseShared = false, { removing = null }) { env.changed(); env.back() } }
     Page(s(R.string.sensor_title), { env.back() }) {
         Loaded(load) { d ->
             Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 if (d.sensor != null) SensorCard(d.sensor, d.reading, now) else NoSensorCard(button = false)
-                VCard {
+                // Nothing near the phone brings back the values of an account.
+                if (d.sensor?.fromDexcom == true) VCard {
+                    Display(s(R.string.dexcom_how_title), 19, Modifier.padding(bottom = 8.dp).semantics { heading() })
+                    Body(s(R.string.dexcom_how_body))
+                    Body(s(R.string.dexcom_not_alarms), Modifier.padding(top = 8.dp), bold = true)
+                    VButton(s(R.string.log_fingerstick), { env.go(FingerstickRoute) }, Modifier.padding(top = 14.dp), variant = BtnVariant.Soft, small = true, full = true, icon = VoltikIcons.Drop)
+                    VButton(s(R.string.dexcom_remove), { removing = d.sensor }, Modifier.padding(top = 8.dp), variant = BtnVariant.Soft, small = true, full = true)
+                } else VCard {
                     Display(s(R.string.sensor_lost_title), 19, Modifier.padding(bottom = 12.dp).semantics { heading() })
                     Steps(
                         listOf(
@@ -543,8 +563,8 @@ fun SensorScreen() {
                 }
                 VCard {
                     Display(s(R.string.sensor_differs_title), 19, Modifier.padding(bottom = 8.dp).semantics { heading() })
-                    Body(s(R.string.sensor_differs_body))
-                    Body(s(R.string.sensor_differs_do), Modifier.padding(top = 8.dp), bold = true)
+                    Body(s(if (d.sensor?.fromDexcom == true) R.string.dexcom_differs_body else R.string.sensor_differs_body))
+                    Body(s(if (d.sensor?.fromDexcom == true) R.string.dexcom_differs_do else R.string.sensor_differs_do), Modifier.padding(top = 8.dp), bold = true)
                 }
                 VCard {
                     Display(s(R.string.sensor_when_title), 19, Modifier.padding(bottom = 8.dp).semantics { heading() })
@@ -580,7 +600,8 @@ private fun SensorCard(d: Device, reading: GlucoseReading?, now: Instant, onClic
                     SensorState.Connected -> Chip(sensorWord(state), ChipKind.Ok, icon = VoltikIcons.Check, compact = true)
                     SensorState.WarmingUp, SensorState.NoData -> Chip(sensorWord(state), ChipKind.Plain, icon = VoltikIcons.Clock, compact = true)
                     SensorState.Lost -> Chip(sensorWord(state), ChipKind.Warn, icon = VoltikIcons.Wifioff, compact = true)
-                    SensorState.Ended -> Chip(sensorWord(state), ChipKind.Warn, icon = VoltikIcons.Warn, compact = true)
+                    SensorState.Ended, SensorState.SignIn -> Chip(sensorWord(state), ChipKind.Warn, icon = VoltikIcons.Warn, compact = true)
+                    SensorState.Delayed -> Chip(sensorWord(state), ChipKind.Ok, icon = VoltikIcons.Check, compact = true)
                     SensorState.None, SensorState.Unknown -> Unit
                 }
             }
@@ -592,6 +613,9 @@ private fun SensorCard(d: Device, reading: GlucoseReading?, now: Instant, onClic
             SensorState.NoData -> if (!env.online) CardText(s(R.string.home_sensor_offline))
             SensorState.Lost -> if (onClick != null) CardText(s(R.string.sensor_lost_body))
             SensorState.Ended -> CardText(s(R.string.sensor_ended_body))
+            // On its own screen the card below explains it.
+            SensorState.Delayed -> if (onClick != null) CardText(s(R.string.dexcom_late))
+            SensorState.SignIn -> DexcomAgain()
             SensorState.Connected, SensorState.None, SensorState.Unknown -> Unit
         }
         if (reading != null) LastValue(reading, now, live = state == SensorState.Connected)

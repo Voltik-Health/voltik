@@ -12,6 +12,7 @@ import com.voltikhealth.app.data.session.SessionMode
 import com.voltikhealth.app.devices.HealthSyncWorker
 import com.voltikhealth.app.devices.MeterUploadWorker
 import com.voltikhealth.app.devices.SyncOutcome
+import com.voltikhealth.app.domain.DexcomAnswer
 import com.voltikhealth.app.domain.JoinedPatient
 import com.voltikhealth.app.domain.NewPatient
 import com.voltikhealth.app.domain.Patient
@@ -120,6 +121,8 @@ class RootViewModel(private val container: AppContainer) : ViewModel(), RootActi
     private var signup: SignupChoice? = null
     /** A tapped notification, until there is an account to open it in. */
     private var tapped: OpenAlert? = null
+    /** The answer of Dexcom, until the account is loaded: Android may have closed the app meanwhile. */
+    private var dexcom: DexcomAnswer? = null
     private val push = PushRegistrar(container)
     private val startedAt = System.currentTimeMillis()
 
@@ -174,7 +177,7 @@ class RootViewModel(private val container: AppContainer) : ViewModel(), RootActi
         if (mode == SessionMode.Api) viewModelScope.launch { push.sync() }
         // The choices on this phone belong to one account: someone else starts without them.
         val before = container.session.prefs.first().owner
-        if (before != null && before != user.id) tapped = null
+        if (before != null && before != user.id) { tapped = null; dexcom = null }
         container.session.updatePrefs { p -> if (p.owner == null || p.owner == user.id) p.copy(owner = user.id) else UserPrefs(owner = user.id) }
         val demoAs = session.demoRole.takeIf { mode == SessionMode.Demo }
         val patient = if (Role.Patient == demoAs || demoAs == null && Role.Patient in user.roles) repos.account.patient().getOrElse { return fail(it) } else null
@@ -188,7 +191,7 @@ class RootViewModel(private val container: AppContainer) : ViewModel(), RootActi
         if (ready != null) keep(ready, role = ready.role.takeIf { next is RootState.Ready })
         if (ready?.patient != null && mode == SessionMode.Api) attachDevices(user)
         holdSplash()
-        _state.value = opening(next)
+        _state.value = withDexcom(opening(next))
         if (ready != null) startWork(ready)
     }
 
@@ -454,6 +457,22 @@ class RootViewModel(private val container: AppContainer) : ViewModel(), RootActi
         }
     }
 
+    /** The browser came back from the Dexcom sign-in. */
+    fun openDexcom(answer: DexcomAnswer) {
+        dexcom = answer
+        _state.value = withDexcom(_state.value)
+    }
+
+    /** [state] in "Dispositivos", which connects the account. It is the patient's own, whatever profile was open. */
+    private fun withDexcom(state: RootState): RootState {
+        val answer = dexcom ?: return state
+        val ready = state.ready() ?: return state
+        dexcom = null
+        if (Role.Patient !in ready.roles) return state
+        ready.requests.dexcom = answer
+        return ready.copy(role = Role.Patient, open = DevicesRoute)
+    }
+
     /** Whether the account behind the state is known: an alert can open, or not be for it. */
     private val RootState.known: Boolean get() = ready() != null || choosing() != null
 
@@ -520,7 +539,7 @@ class RootViewModel(private val container: AppContainer) : ViewModel(), RootActi
     private suspend fun endSession(notice: Notice?, why: End) {
         signup = null
         // Only expired: the alert opens once they sign in again.
-        if (why != End.Expired) tapped = null
+        if (why != End.Expired) { tapped = null; dexcom = null }
         val wasApi = container.session.session.first()?.mode == SessionMode.Api
         // First of all: no upload may still be running when the next person signs in.
         stopDevices(forget = wasApi && why != End.Expired)

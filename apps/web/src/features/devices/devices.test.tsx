@@ -54,6 +54,20 @@ test('connects a simulated sensor, which starts sending values', async () => {
   expect(screen.getByText('Ligado')).toBeInTheDocument();
 });
 
+test('a Dexcom account is late and not lost, and has no app to connect', async () => {
+  change((db) => {
+    db.devices = [newDevice(manuel.id, 'cgm_sensor', 'Dexcom', { connected_account: 'dexcom' })];
+    db.sensors = {};
+  });
+  const { container } = await openAs('manuel', PAGE);
+  const sensor = screen.getByRole('region', { name: 'Sensor de glicemia' });
+  expect(sensor).toHaveTextContent('Conta ligada');
+  expect(sensor).toHaveTextContent('cerca de 3 horas depois');
+  expect(sensor).not.toHaveTextContent('Aproxime o telemóvel');
+  expect(within(sensor).queryByRole('button', { name: 'Ligar a app do telemóvel' })).not.toBeInTheDocument();
+  expect(await axeViolations(container)).toEqual([]);
+});
+
 test('has no simulated sensor in production', async () => {
   change((db) => {
     db.devices = [];

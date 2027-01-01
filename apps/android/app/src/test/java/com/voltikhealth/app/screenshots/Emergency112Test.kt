@@ -47,7 +47,7 @@ class Emergency112Test : ShotsBase() {
     @Test fun `going back leaves the low alert on screen`() {
         openLow()
         compose.onNodeWithText("Voltar").performClick()
-        compose.onNodeWithText("Glicemia baixa").assertIsDisplayed()
+        compose.onNodeWithText("Glicemia muito baixa").assertIsDisplayed()
         assertNull(started())
     }
 

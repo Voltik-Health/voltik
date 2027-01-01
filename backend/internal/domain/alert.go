@@ -2,6 +2,7 @@ package domain
 
 import (
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -94,21 +95,34 @@ type Alert struct {
 
 // SeenWith is the alert as someone with this access sees it: a caregiver
 // with alerts_only permission learns that something happened, not the
-// glucose value.
+// glucose value, which whoever closed it may have written in the notes.
 func (a Alert) SeenWith(access string) Alert {
 	if access == AccessAlertsOnly {
 		a.SourceValueMgDl = nil
-		a.Message = AlertMessageFor(access, a.Type, a.Message)
+		a.ResolutionNotes = nil
 	}
+	a.Message = AlertMessageFor(access, a.Type, a.Message)
 	return a
 }
 
 // AlertMessageFor is the text of an alert for someone with this access. For
 // a caregiver with alerts_only permission, glucose alerts get a text without
-// the value; the other alerts have none.
+// the value, which still says when a late reading was; the other alerts have
+// none. Only the patient can connect a Dexcom account again.
 func AlertMessageFor(access, alertType, message string) string {
+	if message == accountDisconnected && access != AccessPatient {
+		return "A Dexcom deixou de dar os valores à Voltik. Só quem tem a conta pode voltar a ligá-la."
+	}
 	if access != AccessAlertsOnly {
 		return message
+	}
+	if at, _, late := strings.Cut(message, " a glicemia esteve em "); late {
+		switch alertType {
+		case AlertCriticalLow:
+			return at + " a glicemia esteve muito baixa."
+		case AlertCriticalHigh:
+			return at + " a glicemia esteve muito alta."
+		}
 	}
 	switch alertType {
 	case AlertCriticalLow:
@@ -256,6 +270,22 @@ func SensorDisconnectedAlert(d Device, now time.Time) NewAlert {
 		Message:     "O sensor não envia leituras há mais de 20 minutos. Confirme que está perto do telemóvel e com o Bluetooth ligado.",
 		TriggeredAt: now,
 		DeviceID:    &id,
+	}
+}
+
+const accountDisconnected = "A Dexcom deixou de dar os valores à Voltik. Abra Dispositivos e entre outra vez na sua conta."
+
+// AccountDisconnectedAlert is the warning for a Dexcom account that stopped
+// accepting Voltik (UC082 A2): only the patient can allow it again.
+func AccountDisconnectedAlert(patientID, deviceID uuid.UUID, now time.Time) NewAlert {
+	return NewAlert{
+		PatientID:   patientID,
+		Type:        AlertSensorDisconnected,
+		Severity:    SeverityWarning,
+		Title:       "Conta Dexcom desligada",
+		Message:     accountDisconnected,
+		TriggeredAt: now,
+		DeviceID:    &deviceID,
 	}
 }
 

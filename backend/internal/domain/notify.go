@@ -78,7 +78,7 @@ const (
 
 // EscalationText is the SMS of an escalation, in Portuguese. It has only the
 // value, the time and the patient's name: never a diagnosis or a dose. With
-// a nil value (caregivers with alerts_only permission) it has no reading.
+// a nil value (caregivers with alerts_only permission) it has only the time.
 func EscalationText(patientName, alertType string, value *int, at time.Time, toCaregiver bool) string {
 	patientName = smsName(patientName)
 	what := "a glicemia fora dos limites"
@@ -88,7 +88,7 @@ func EscalationText(patientName, alertType string, value *int, at time.Time, toC
 	case AlertCriticalHigh:
 		what = "a glicemia muito alta"
 	}
-	reading := ""
+	reading := fmt.Sprintf(" (às %s)", at.In(Lisbon).Format("15:04"))
 	if value != nil {
 		reading = fmt.Sprintf(" (%d mg/dL às %s)", *value, at.In(Lisbon).Format("15:04"))
 	}

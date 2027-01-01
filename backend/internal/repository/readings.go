@@ -35,7 +35,8 @@ func collectReadings(rows pgx.Rows, err error) ([]domain.GlucoseReading, error) 
 
 // IngestGlucose stores readings that the service already checked, for one
 // patient, in one transaction (UC081). For each input it says whether it was
-// inserted, was already stored (same idempotency_key), or names a device the
+// inserted, was already stored (same idempotency_key, or the same moment of a
+// Dexcom account that Health Connect also gives), or names a device the
 // patient does not have. It also updates the devices that sent data and
 // resolves their "sensor without data" alerts (UC092 A1).
 func (s *Store) IngestGlucose(ctx context.Context, patientID uuid.UUID, in []domain.ReadingInput) ([]int, []domain.GlucoseReading, error) {
@@ -78,6 +79,10 @@ func (s *Store) IngestGlucose(ctx context.Context, patientID uuid.UUID, in []dom
 			SELECT $1, NULLIF(u.device_id, '')::uuid, u.measured_at, u.value, u.trend, u.source, NULLIF(u.quality, -1), u.key
 			  FROM unnest($2::text[], $3::timestamptz[], $4::int[], $5::text[], $6::text[], $7::int[], $8::text[])
 			       AS u(device_id, measured_at, value, trend, source, quality, key)
+			 WHERE NOT (u.source = 'health_connect_sync' AND EXISTS (
+			       SELECT 1 FROM glucose_readings gr
+			        WHERE gr.patient_id = $1 AND gr.deleted_at IS NULL AND gr.idempotency_key LIKE 'dexcom:%'
+			          AND gr.measured_at BETWEEN u.measured_at - interval '2 minutes' AND u.measured_at + interval '2 minutes'))
 			ON CONFLICT (patient_id, idempotency_key) DO NOTHING
 			RETURNING `+readingColumns,
 			patientID, devices, times, values, trends, sources, qualities, keys))
@@ -132,7 +137,8 @@ func patientDevices(ctx context.Context, tx pgx.Tx, patientID uuid.UUID, ids []u
 }
 
 // touchDevices records that data arrived from these devices: the sync time,
-// the first reading and, for a sensor, that it is active again.
+// the first reading and, for a sensor, that it is active again. Only a sync
+// (SaveSync) says that of a sensor fed by a connected account.
 func touchDevices(ctx context.Context, tx pgx.Tx, devices []string, times []time.Time, sensor bool) error {
 	rows, err := tx.Query(ctx, `
 		UPDATE devices d SET
@@ -142,6 +148,8 @@ func touchDevices(ctx context.Context, tx pgx.Tx, devices []string, times []time
 		           WHEN d.sensor_expires_at IS NULL OR x.min_at <= d.sensor_expires_at THEN x.min_at
 		       END,
 		       connection_status = CASE WHEN d.connection_status IN ('warming_up', 'disconnected')
+		                                 AND NOT EXISTS (SELECT 1 FROM external_data_connections c
+		                                                  WHERE c.device_id = d.id AND c.deleted_at IS NULL)
 		                                THEN 'active' ELSE d.connection_status END
 		  FROM (SELECT u.device_id::uuid AS id, min(u.measured_at) AS min_at, max(u.measured_at) AS max_at
 		          FROM unnest($1::text[], $2::timestamptz[]) AS u(device_id, measured_at)
@@ -158,7 +166,8 @@ func touchDevices(ctx context.Context, tx pgx.Tx, devices []string, times []time
 	_, err = tx.Exec(ctx, `
 		UPDATE alerts SET ack_status = 'resolved', acknowledged_at = GREATEST(now(), triggered_at),
 		       resolution_notes = 'O sensor voltou a enviar leituras.', next_escalation_at = NULL
-		 WHERE device_id = ANY($1) AND alert_type = 'sensor_disconnected' AND ack_status = 'pending'`, touched)
+		 WHERE device_id IN (SELECT id FROM devices WHERE id = ANY($1) AND connection_status <> 'disconnected')
+		   AND alert_type = 'sensor_disconnected' AND ack_status = 'pending'`, touched)
 	return err
 }
 
@@ -206,7 +215,7 @@ func (s *Store) UpdateManualReading(ctx context.Context, patientID uuid.UUID, id
 			r.ID, r.ValueMgDl, r.MeasuredAt); err != nil {
 			return err
 		}
-		return dismissReadingAlert(ctx, tx, r.ID, "A leitura foi corrigida e já não está fora dos limites críticos.", true)
+		return dismissReadingAlert(ctx, tx, r.ID, "A leitura foi corrigida.", true)
 	})
 	return r, err
 }

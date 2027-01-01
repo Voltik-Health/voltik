@@ -498,6 +498,13 @@ class FollowingTest : PeopleShots() {
         compose.waitUntil(5_000) { compose.onAllNodesWithText("Já vi").fetchSemanticsNodes().isEmpty() }
     }
 
+    @Test fun `who follows someone with a Dexcom account knows that no alert comes from the sensor`() {
+        val family = Family(listOf(person("a", "Ana").copy(fromDexcom = true)), mapOf("a" to Result.success(day())))
+        open(Role.Caregiver, FollowedPersonRoute("a"), change = family.change)
+        waitFor("Os valores de Ana vêm da Dexcom, cerca de 3 horas depois. A Voltik não avisa dos valores baixos ou altos do sensor, só das picadas. Combinem quem recebe os alarmes da app da Dexcom.")
+        shot("people_person_dexcom")
+    }
+
     @Test fun `the page of one person leaves the data of the others alone`() {
         val family = Family(listOf(person("a", "Ana", pending = 1, critical = 1), person("b", "Bento")), mapOf("a" to Result.success(day(listOf(alert("x1", 2))))))
         open(Role.Caregiver, FollowedPersonRoute("a"), change = family.change)

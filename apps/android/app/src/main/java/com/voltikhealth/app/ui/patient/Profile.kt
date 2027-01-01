@@ -174,7 +174,7 @@ fun TargetScreen() {
                 saving = false
             }
         }, full = true, loading = saving)
-    }) { LimitCards(lo, hi, (env.thresholds.criticalHigh - 5).coerceAtLeast(lo + 20)) { a, b -> lo = a; hi = b } }
+    }) { DexcomNoAlerts(Modifier.padding(bottom = 14.dp)); LimitCards(lo, hi, (env.thresholds.criticalHigh - 5).coerceAtLeast(lo + 20)) { a, b -> lo = a; hi = b } }
 }
 
 /** The two limits with big buttons. Shared with the first set-up. */
