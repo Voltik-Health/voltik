@@ -7,7 +7,7 @@ import type { Tone } from '../../components/ui/Chip';
 import { timeText, whenText } from '../../lib/dates';
 import { currentSensor, isLow, type ForecastAdvice, type GlucoseState } from '../../lib/glucose';
 import { useAcknowledge } from '../alerts/useAcknowledge';
-import { glucoseTexts } from '../glucose/texts';
+import { alertName, glucoseTexts } from '../glucose/texts';
 import { useCopy, useLocale } from '../i18n/useLocale';
 import { LISTS, useGet } from '../portal/data';
 
@@ -92,7 +92,7 @@ function whatHappens({ limits, state, shown, held, advice }: Props): Happening |
 export function Warnings(props: Props) {
   const { limits, state, held, latest, forecast, alert } = props;
   const t = useCopy({ pt, en });
-  const names = useCopy(glucoseTexts).alerts;
+  const texts = useCopy(glucoseTexts);
   const locale = useLocale();
   const { acknowledge, busy } = useAcknowledge();
 
@@ -156,7 +156,7 @@ export function Warnings(props: Props) {
         </Banner>
       )}
       {alert && !sameThing && (
-        <Banner tone={alert.severity === 'critical' ? 'low' : 'high'} title={names[alert.alert_type]} actions={seen}>
+        <Banner tone={alert.severity === 'critical' ? 'low' : 'high'} title={alertName(texts, alert)} actions={seen}>
           {about}
         </Banner>
       )}

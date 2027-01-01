@@ -22,7 +22,10 @@ type Props = { limits: GlucoseLimits; forecast: GlucosePrediction | null; now: n
 
 export function LastHours({ limits, forecast, now }: Props) {
   const t = useCopy(copy);
-  const [span, setSpan] = useState<'3' | '24'>('3');
+  const [chosen, setChosen] = useState<'3' | '24' | null>(null);
+  // With nothing in 3 hours the day comes first: the values of a Dexcom account are always older than that.
+  const recent = useRecentReadings(3, now).data?.items;
+  const span = chosen ?? (recent && !recent.some((r) => Date.parse(r.measured_at) >= now - 3 * HOUR) ? '24' : '3');
   const readings = useRecentReadings(Number(span), now);
   const from = now - Number(span) * HOUR;
   return (
@@ -33,7 +36,7 @@ export function LastHours({ limits, forecast, now }: Props) {
           label={t.span}
           options={(['3', '24'] as const).map((id) => ({ id, label: t.hours(id) }))}
           value={span}
-          onChange={setSpan}
+          onChange={setChosen}
         />
       </header>
       <Loaded query={readings} tall>

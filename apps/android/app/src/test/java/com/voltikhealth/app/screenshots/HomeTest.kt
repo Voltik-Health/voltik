@@ -74,6 +74,8 @@ abstract class HomeShots : ShotsBase() {
         prefs: UserPrefs? = null,
         theme: ThemeMode = ThemeMode.Light,
         pricks: List<GlucoseReading> = emptyList(),
+        /** The last 24 hours, instead of the example ones. */
+        recent: List<GlucoseReading>? = null,
         online: Boolean = true,
         fontScale: Float = 1f,
     ) {
@@ -83,6 +85,7 @@ abstract class HomeShots : ShotsBase() {
             glucose = object : GlucoseRepository by base.glucose {
                 override suspend fun latest() = if (serverDown) Result.failure(AppError.Server) else latest
                 override suspend fun prediction() = Result.success(prediction)
+                override suspend fun range(from: Instant, to: Instant) = recent?.let { Result.success(it) } ?: base.glucose.range(from, to)
                 override suspend fun manual(from: Instant, to: Instant) = Result.success(pricks)
             },
             devices = object : DeviceRepository by base.devices {
@@ -206,6 +209,10 @@ class HomeTest : HomeShots() {
         compose.waitForIdle()
         shows("Últimas 24 horas"); hides("Últimas 3 horas"); shows("O seu intervalo: 70 a 180\u00A0mg/dL")
         shot("home_24h")
+    }
+    @Test fun `with nothing in the last 3 hours the day comes first`() {
+        home(Result.success(reading(118, 185)), recent = listOf(reading(118, 185), reading(112, 200)))
+        shows("Últimas 24 horas"); hides("Últimas 3 horas")
     }
     @Test fun `today shows the next planned meal and opens the diary`() {
         app()

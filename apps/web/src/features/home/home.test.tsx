@@ -4,6 +4,7 @@ import { expect, test } from 'vitest';
 
 import { change, newDevice } from '../../demo/db';
 import { manuel } from '../../demo/people';
+import { HOUR } from '../../lib/dates';
 import { axeViolations } from '../../test/axe';
 import { openAs, startDemoApi } from '../../test/portal';
 
@@ -39,13 +40,16 @@ test('an old value is never shown as fine', async () => {
 });
 
 test('values that always come late from a Dexcom account are not a sensor that stopped', async () => {
-  simulate('silent');
+  simulate('normal');
   change((db) => {
     db.devices = [newDevice(manuel.id, 'cgm_sensor', 'Dexcom', { connected_account: 'dexcom' })];
+    db.sensors[manuel.id] = { from: db.sensors[manuel.id]!.from, until: Date.now() - 4 * HOUR };
   });
   await openAs('manuel', '/portal/paciente');
   expect(await screen.findByRole('heading', { name: 'Sem valores de agora' })).toBeInTheDocument();
   expect(screen.queryByRole('heading', { name: 'O sensor deixou de responder' })).not.toBeInTheDocument();
+  // Nothing in the last 3 hours: the chart opens on the day.
+  expect(await screen.findByRole('button', { name: '24 horas', pressed: true })).toBeInTheDocument();
 });
 
 test('an alert leaves the page once it was seen', async () => {

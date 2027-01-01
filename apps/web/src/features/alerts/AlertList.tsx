@@ -4,7 +4,7 @@ import type { Alert } from '../../api/types';
 import { BellIcon, SensorIcon, TrendDownIcon, WarningIcon } from '../../components/icons';
 import { Button } from '../../components/ui/Button';
 import { whenText } from '../../lib/dates';
-import { glucoseTexts } from '../glucose/texts';
+import { alertName, glucoseTexts } from '../glucose/texts';
 import { useCopy, useLocale } from '../i18n/useLocale';
 import { useMe } from '../session/sessionContext';
 import { canConfirm } from './canConfirm';
@@ -32,12 +32,14 @@ const icons: Record<Alert['alert_type'], ReactNode> = {
   sensor_expiring: <SensorIcon />,
 };
 
+const lowerFirst = (text: string) => text.charAt(0).toLowerCase() + text.slice(1);
+
 export type AlertItem = { alert: Alert; /** Whose it is, when the list is of several people. */ who?: string };
 
 export function AlertList({ items }: { items: AlertItem[] }) {
   const t = useCopy({ pt, en });
   const me = useMe();
-  const names = useCopy(glucoseTexts).alerts;
+  const texts = useCopy(glucoseTexts);
   const locale = useLocale();
   const { acknowledge, busy } = useAcknowledge();
   return (
@@ -46,7 +48,7 @@ export function AlertList({ items }: { items: AlertItem[] }) {
         <li key={alert.id} className="row">
           <span className="badge">{icons[alert.alert_type] ?? <BellIcon />}</span>
           <span className="row__text">
-            <strong>{who ? `${who}: ${names[alert.alert_type].toLowerCase()}` : names[alert.alert_type]}</strong>
+            <strong>{who ? `${who}: ${lowerFirst(alertName(texts, alert))}` : alertName(texts, alert)}</strong>
             <span>
               {whenText(alert.triggered_at, locale)}
               {alert.source_value_mg_dl !== null && ` · ${alert.source_value_mg_dl} mg/dL`}
@@ -61,7 +63,7 @@ export function AlertList({ items }: { items: AlertItem[] }) {
             <Button look="soft" busy={busy} onClick={() => acknowledge(alert)}>
               {t.acknowledge}
               <span className="sr-only">
-                : {names[alert.alert_type]} {who}
+                : {alertName(texts, alert)} {who}
               </span>
             </Button>
           )}
