@@ -6,6 +6,7 @@ import com.voltikhealth.app.data.api.AppError
 import com.voltikhealth.app.data.repo.RemoteCareRepository
 import com.voltikhealth.app.data.repo.RemoteReportRepository
 import com.voltikhealth.app.data.repo.slotTaken
+import com.voltikhealth.app.data.repo.tooManyVisits
 import com.voltikhealth.app.domain.OWN_REPORT
 import com.voltikhealth.app.domain.PeriodStats
 import com.voltikhealth.app.domain.Professional
@@ -117,10 +118,31 @@ class RemoteTelemedicineTest {
         care.send("a1", "Segue", report("r1")).getOrThrow()
         assertEquals("""{"body":"Segue","attached_report_id":"r1"}""", asked.last().second)
 
-        answers["POST /v1/me/reports"] = 201 to """{"id":"r2","period_type":"custom","start_date":"2026-11-14","end_date":"2026-11-27","time_in_range_percent":70,"time_below_range_percent":3,"time_above_range_percent":27,"mean_glucose_mg_dl":140}"""
+        answers["GET /v1/me/reports"] = 200 to """{"items":[]}"""
+        answers["POST /v1/me/reports"] = 201 to made("r2", "2026-11-14", "2026-11-27", "2026-11-27T14:05:00Z")
         assertEquals("a1", reports.share(report("${OWN_REPORT}20771:20784"), rita).getOrThrow())
         assertEquals("""{"period_type":"custom","start_date":"2026-11-14","end_date":"2026-11-27"}""", asked[asked.size - 2].second)
         assertEquals("""{"body":"Envio o relatório.","attached_report_id":"r2"}""", asked.last().second)
+    }
+
+    private fun made(id: String, from: String, to: String, at: String) =
+        """{"id":"$id","period_type":"custom","start_date":"$from","end_date":"$to","time_in_range_percent":70,"time_below_range_percent":3,"time_above_range_percent":27,"mean_glucose_mg_dl":140,"created_at":"$at"}"""
+
+    @Test fun `sending a report again uses the one on the server, unless its last day had not ended`() = runTest {
+        answers["POST /v1/conversations/a1/messages"] = 201 to message("m1", "patient", "Segue")
+        answers["POST /v1/me/reports"] = 201 to made("new", "2026-11-14", "2026-11-26", "2026-11-27T14:05:00Z")
+        val mine = report("${OWN_REPORT}20771:20783").copy(to = LocalDate.of(2026, 11, 26))
+        suspend fun sent(vararg onServer: String): String {
+            answers["GET /v1/me/reports"] = 200 to """{"items":[${onServer.joinToString()}]}"""
+            asked.clear()
+            care.send("a1", "Segue", mine).getOrThrow()
+            return asked.last().second.substringAfter("attached_report_id\":\"").substringBefore('"')
+        }
+        assertEquals("r5", sent(made("r4", "2026-11-13", "2026-11-26", "2026-11-27T09:00:00Z"), made("r5", "2026-11-14", "2026-11-26", "2026-11-27T09:00:00Z")))
+        assertTrue("no other is made", asked.none { it.first == "POST /v1/me/reports" })
+        // Made at 18:00 of the last day: the numbers of that evening are missing.
+        assertEquals("new", sent(made("r6", "2026-11-14", "2026-11-26", "2026-11-26T18:00:00Z")))
+        assertEquals("new", sent())
     }
 
     @Test fun `next appointments, the one going on included, and the past ones`() = runTest {
@@ -153,6 +175,9 @@ class RemoteTelemedicineTest {
 
         answers["POST /v1/me/teleconsultations"] = 409 to """{"code":"slot_taken","message":"x"}"""
         assertTrue(care.book(rita, Instant.parse("2026-11-30T09:00:00Z")).exceptionOrNull()!!.slotTaken)
+        answers["POST /v1/me/teleconsultations"] = 409 to """{"code":"consultation_limit_reached","message":"x"}"""
+        val limit = care.book(rita, Instant.parse("2026-11-30T09:00:00Z")).exceptionOrNull()!!
+        assertTrue(limit.tooManyVisits && !limit.slotTaken)
     }
 
     @Test fun `far from Portugal, an hour is on the day of the phone it falls on`() = runTest {
@@ -171,14 +196,19 @@ class RemoteTelemedicineTest {
         assertTrue("the old one stays", asked.none { it.first.endsWith("/cancel") })
 
         answers["POST /v1/me/teleconsultations"] = 201 to visit("v2", "2026-12-01T10:00:00Z")
-        assertEquals("v2", care.reschedule("v1", at).getOrThrow().id)
+        val moved = care.reschedule("v1", at).getOrThrow()
+        assertEquals("v2", moved.visit.id)
+        assertFalse(moved.oldStays)
         assertEquals(listOf("POST /v1/me/teleconsultations", "POST /v1/teleconsultations/v1/cancel"), asked.takeLast(2).map { it.first })
+
+        answers["POST /v1/teleconsultations/v1/cancel"] = 503 to ""
+        assertTrue("the person is told that there are two", care.reschedule("v1", at).getOrThrow().oldStays)
     }
 
     @Test fun `the link of the room is asked for when it opens`() = runTest {
-        answers["GET /v1/me/teleconsultations"] = 200 to """{"items":[${visit("v1", "2026-11-27T14:10:00Z", more = ""","join_url":"https://meet.jit.si/voltik-abc"""")}]}"""
+        answers["GET /v1/me/teleconsultations"] = 200 to """{"items":[${visit("v1", "2026-11-27T14:10:00Z", more = ""","join_url":"https://meet.ffmuc.net/voltik-abc"""")}]}"""
         val v = care.upcoming().getOrThrow().single()
-        assertEquals("https://meet.jit.si/voltik-abc", care.joinLink(v).getOrThrow())
+        assertEquals("https://meet.ffmuc.net/voltik-abc", care.joinLink(v).getOrThrow())
         answers["GET /v1/me/teleconsultations"] = 200 to """{"items":[${visit("v1", "2026-11-27T14:10:00Z", "cancelled", more = ""","join_url":null""")}]}"""
         assertEquals(AppError.NotFound, care.joinLink(v).exceptionOrNull())
     }

@@ -454,6 +454,9 @@
     </plurals>
     <string name="look_time_below">%1$d%% do tempo abaixo de %2$s em 14 dias</string>
     <string name="agenda_soon">As consultas por vídeo chegam em breve.</string>
+    <string name="portal_title">No portal web</string>
+    <string name="portal_messages">Leia e responda às mensagens dos seus doentes no portal web da Voltik.</string>
+    <string name="portal_visits">As consultas por vídeo e as suas notas estão no portal web da Voltik.</string>
     <string name="pro_report_none">Sem leituras nestes dias: não há nada para o relatório.</string>
     <string name="pro_report_quota">Este doente já tem muitos relatórios de hoje. Tente amanhã.</string>
     <string name="thread_tir">%1$d%% no intervalo em 14 dias</string>
@@ -1306,6 +1309,7 @@
     <string name="days_after">Dias seguintes</string>
     <string name="book_full">Não há horas livres neste dia. Escolha outro.</string>
     <string name="book_taken">Essa hora já não está livre. Escolha outra.</string>
+    <string name="book_limit">Já tem 3 consultas marcadas. Desmarque uma para marcar outra.</string>
     <string name="join_failed">Não foi possível abrir a consulta. Tente outra vez.</string>
     <string name="visit_missed">não compareceu</string>
     <string name="visit_notes">Notas: %1$s</string>
@@ -1316,6 +1320,7 @@
     <string name="thread_unread">Por ler: %1$d</string>
     <string name="report_not_sent">O relatório não foi enviado. Tente outra vez.</string>
     <string name="visit_moved">Consulta reagendada</string>
+    <string name="visit_moved_old_stays">A nova hora ficou marcada, mas a consulta antiga não foi desmarcada. Desmarque-a em Médico.</string>
     <string name="chart_period">Glicemia de %1$s</string>
     <string name="history_readings">Leituras</string>
     <string name="history_meals">Refeições</string>

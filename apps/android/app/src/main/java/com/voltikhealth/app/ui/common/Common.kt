@@ -59,6 +59,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.os.LocaleListCompat
 import androidx.lifecycle.compose.LifecycleResumeEffect
+import androidx.lifecycle.compose.LifecycleStartEffect
 import com.voltikhealth.app.BuildConfig
 import com.voltikhealth.app.R
 import com.voltikhealth.app.domain.Alert
@@ -82,6 +83,7 @@ import com.voltikhealth.app.domain.number
 import com.voltikhealth.app.domain.text
 import com.voltikhealth.app.push.CareNotice
 import com.voltikhealth.app.push.Notifications
+import com.voltikhealth.app.push.OpenConversation
 import com.voltikhealth.app.ui.auth.roleIcon
 import com.voltikhealth.app.ui.icons.IrisMark
 import com.voltikhealth.app.ui.icons.VoltikIcons
@@ -92,6 +94,7 @@ import com.voltikhealth.app.ui.kit.BtnVariant
 import com.voltikhealth.app.ui.kit.Chip
 import com.voltikhealth.app.ui.kit.ChipKind
 import com.voltikhealth.app.ui.kit.Display
+import com.voltikhealth.app.ui.kit.EmptyState
 import com.voltikhealth.app.ui.kit.IconCircle
 import com.voltikhealth.app.ui.kit.LeadIcon
 import com.voltikhealth.app.ui.kit.Li
@@ -238,7 +241,11 @@ fun ThreadScreen(id: String) {
     var shown by remember(load.value) { mutableStateOf(load.value) }
     // What the other side writes appears while the conversation is on screen. The example data has no one writing.
     val scope = rememberCoroutineScope()
-    LaunchedEffect(id) { Notifications.cancel(context, CareNotice.CHAT + id) }
+    LifecycleStartEffect(id) {
+        OpenConversation.opened(id)
+        Notifications.cancel(context, CareNotice.CHAT + id)
+        onStopOrDispose { OpenConversation.closed(id) }
+    }
     if (!env.isDemo) RefreshEvery(POLL_MS, id) {
         shown?.let { known -> scope.launch { repos.care.thread(id, known).onSuccess { shown = it } } }
     }
@@ -366,6 +373,7 @@ private fun RoundAction(icon: ImageVector, label: String, soft: Boolean = false,
 @Composable
 fun MessagesScreen() {
     val env = LocalEnv.current
+    if (env.role == UserRole.Professional && !env.isDemo) return OnWebPortal(s(R.string.tab_messages), s(R.string.portal_messages), VoltikIcons.Msg)
     val load = rememberLoad(env.requests.version) {
         if (env.role == UserRole.Caregiver) env.repos.caregiver.threads() else env.repos.professional.threads()
     }
@@ -374,6 +382,13 @@ fun MessagesScreen() {
         TopBar(s(R.string.tab_messages), if (waiting > 0) s(R.string.to_answer, waiting) else null)
         ScrollBody { Loaded(load) { threads -> ThreadList(threads.sortedByDescending { it.messages.lastOrNull()?.at ?: java.time.Instant.MIN }) { env.go(ThreadRoute(it.id)) } } }
     }
+}
+
+/** A tab of the professional that only the web portal has (DVT-89). */
+@Composable
+fun OnWebPortal(title: String, text: String, icon: ImageVector) = Column(Modifier.fillMaxSize()) {
+    TopBar(title, null)
+    ScrollBody { VCard { EmptyState(s(R.string.portal_title), text, icon = icon) } }
 }
 
 /** The last word is the other person's, and nobody read it yet. */

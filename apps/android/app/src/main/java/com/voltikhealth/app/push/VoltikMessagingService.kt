@@ -72,14 +72,17 @@ class VoltikMessagingService : FirebaseMessagingService() {
                 return container.onPushed(Pushed.Alerts)
             }
         }
-        container.onPushed(Pushed.Alerts)
+        container.onPushed(Pushed.Alerts) // the screen that is open loads again
         // The API writes in Portuguese; with the app in English the notification is in English too.
         val chosen = AppCompatDelegate.getApplicationLocales().takeIf { !it.isEmpty }?.get(0) ?: resources.configuration.locales[0]
         AppLanguage.english = chosen?.language == "en"
         val prefs = runBlocking { withTimeoutOrNull(1_000) { container.session.prefs.first() } } ?: UserPrefs()
         val hour = LocalTime.now(container.clock).hour
         val quiet = prefs.quietNights && (hour >= 23 || hour < 7)
-        CareNotice.of(data)?.let { return Notifications.showAlert(this, it.id, it.title, it.body, critical = false, hideOnLockScreen = prefs.hideOnLockScreen, quiet = quiet) }
+        CareNotice.of(data)?.let {
+            if (OpenConversation.shows(it)) return // onPushed already asked for the new messages
+            return Notifications.showAlert(this, it.id, it.title, it.body, critical = false, hideOnLockScreen = prefs.hideOnLockScreen, quiet = quiet)
+        }
         val title = data["title"] ?: message.notification?.title ?: return
         // Turned off by the person ("Avisos"): the alert is still in the app.
         val alert = pushedAlert(data, prefs, title, data["body"] ?: message.notification?.body ?: "") ?: return

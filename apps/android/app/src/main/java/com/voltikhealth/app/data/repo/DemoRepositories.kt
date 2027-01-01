@@ -1166,7 +1166,7 @@ fun demoRepositories(data: DemoData = DemoData()): Repositories {
             override suspend fun thread(id: String, known: Thread?) = Result.success(data.thread(id))
             override suspend fun send(threadId: String, text: String, attachment: Report?) = Result.success(data.send(threadId, text, attachment?.title).let { })
             override suspend fun slots(professional: Professional, date: LocalDate) = Result.success(data.slots(professional, date))
-            override suspend fun reschedule(id: String, at: Instant): Result<Appointment> = data.move(id, at)?.let { Result.success(it) } ?: gone()
+            override suspend fun reschedule(id: String, at: Instant): Result<Moved> = data.move(id, at)?.let { Result.success(Moved(it)) } ?: gone()
             override suspend fun cancel(id: String): Result<Unit> = if (data.cancel(id)) Result.success(ok()) else gone()
             override suspend fun threadWith(professional: Professional) = Result.success(data.threadOf(professional))
         },

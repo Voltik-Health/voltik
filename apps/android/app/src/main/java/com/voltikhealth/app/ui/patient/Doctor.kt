@@ -54,6 +54,7 @@ import com.voltikhealth.app.R
 import com.voltikhealth.app.data.api.AppError
 import com.voltikhealth.app.data.repo.needsConsent
 import com.voltikhealth.app.data.repo.slotTaken
+import com.voltikhealth.app.data.repo.tooManyVisits
 import com.voltikhealth.app.data.session.SessionMode
 import com.voltikhealth.app.domain.Appointment
 import com.voltikhealth.app.domain.ChatLink
@@ -314,6 +315,8 @@ fun BookScreen(first: Int = 0, move: String? = null) {
     val moved = s(R.string.visit_moved)
     val failed = s(R.string.error_rejected_title)
     val taken = s(R.string.book_taken)
+    val limit = s(R.string.book_limit)
+    val oldStays = s(R.string.visit_moved_old_stays)
     var tries by remember { mutableIntStateOf(0) }
     val load = rememberLoad(Unit) {
         env.repos.care.professionals().mapCatching { pros -> pros to move?.let { id -> env.repos.care.upcoming().getOrThrow().firstOrNull { it.id == id } } }
@@ -329,9 +332,10 @@ fun BookScreen(first: Int = 0, move: String? = null) {
                 val p = old?.professional ?: pros?.getOrNull(pro) ?: return@VButton
                 saving = true
                 env.scope.launch {
-                    (if (move != null) env.repos.care.reschedule(move, at) else env.repos.care.book(p, at, reason.trim().ifEmpty { null }))
-                        .onSuccess { env.changed(); toaster.show(if (move != null) moved else booked); env.back() }
-                        .onFailure { toaster.show(if (it.slotTaken) taken else failed); if (it.slotTaken) { slot = null; tries++ } }
+                    (if (move != null) env.repos.care.reschedule(move, at).map { if (it.oldStays) oldStays else moved }
+                    else env.repos.care.book(p, at, reason.trim().ifEmpty { null }).map { booked })
+                        .onSuccess { env.changed(); toaster.show(it); env.back() }
+                        .onFailure { toaster.show(if (it.slotTaken) taken else if (it.tooManyVisits) limit else failed); if (it.slotTaken) { slot = null; tries++ } }
                     saving = false
                 }
             },

@@ -142,14 +142,18 @@ there is no access (any more): their data leaves the screen.
 ### Messages and teleconsultations
 
 - An open conversation asks for new messages every 10 seconds. Tapping the notification of a
-  message opens the conversation; the notification has no name and no text.
+  message opens the conversation; the notification has no name and no text. With that
+  conversation on screen there is no notification: the message shows at once.
 - **Entrar na consulta** works from 10 minutes before and opens the Jitsi link of the API in
   the browser. The example data keeps its own call screen.
 - A report made in **Histórico** lives on the phone. Sending it to the doctor makes the same
-  report on the server first (`POST /v1/me/reports`), so the doctor can open it.
+  report on the server first (`POST /v1/me/reports`), so the doctor can open it. Sent again,
+  the one already there is used, unless it was made before its last day ended.
 - Rescheduling books the new hour and then cancels the old one: the API has no single step for it.
+  If the old one could not be cancelled, the app says that both are booked.
 - The reason of the appointment is only asked for in the example data: the API does not keep it.
-- Sessions of health professionals use the web portal for this; here it is only for the patient.
+- Health professionals use the web portal for this: here *Consultas* and *Mensagens* say so, and
+  the notifications open them.
 
 ## Google sign-in
 

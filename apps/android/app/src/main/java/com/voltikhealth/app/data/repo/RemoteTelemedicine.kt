@@ -28,6 +28,9 @@ private val LISBON: ZoneId = ZoneId.of("Europe/Lisbon")
 /** Someone took the hour first, or the person has another appointment then. */
 val Throwable.slotTaken: Boolean get() = this is AppError.Rejected && code == "slot_taken"
 
+/** The person has all the appointments to come that the API allows (3). */
+val Throwable.tooManyVisits: Boolean get() = this is AppError.Rejected && code == "consultation_limit_reached"
+
 /**
  * The patient's teleconsultations and messages (DVT-89). There is one conversation with each
  * doctor who follows the person, so the list of conversations is also the list of doctors.
@@ -76,13 +79,12 @@ class RemoteCareRepository(private val api: VoltikApi, private val clock: Clock)
 
     /**
      * Books the new hour first, so the person never ends up with none. If the old one then fails to
-     * be cancelled, both show in the list and it can be cancelled there.
+     * be cancelled, the screen says so: both show in the list and it can be cancelled there.
      */
-    override suspend fun reschedule(id: String, at: Instant): Result<Appointment> = apiCall {
+    override suspend fun reschedule(id: String, at: Instant): Result<Moved> = apiCall {
         val old = visits(from = clock.instant()).firstOrNull { it.id == id } ?: throw AppError.NotFound
         val new = api.bookTeleconsultation(TeleconsultationCreateDto(old.professionalId, at.toString())).toAppointment()
-        cancel(id)
-        new
+        Moved(new, oldStays = cancel(id).isFailure)
     }
 
     override suspend fun cancel(id: String): Result<Unit> = apiCall { api.cancelTeleconsultation(id).orThrow().let { } }
@@ -131,9 +133,16 @@ class RemoteCareRepository(private val api: VoltikApi, private val clock: Clock)
         api.sendMessage(threadId, MessageCreateDto(text, attachment?.let { onServer(it) })).let { }
     }
 
-    /** A report the person made lives on this phone: the server makes the same one, for the doctor to open. */
+    /**
+     * A report the person made lives on this phone: the server makes the same one, for the doctor to open.
+     * Sent again, the one already there is used, unless it was made before its last day ended: its numbers still changed.
+     */
     private suspend fun onServer(report: Report): String {
         if (!report.id.startsWith(OWN_REPORT)) return report.id
-        return api.createReport(ReportCreateDto("custom", report.from.toString(), report.to.toString())).id
+        val (from, to) = report.from.toString() to report.to.toString()
+        val made = api.reports(limit = 100).items.firstOrNull { r ->
+            r.startDate == from && r.endDate == to && r.createdAt?.let { Instant.parse(it).atZone(LISBON).toLocalDate().isAfter(report.to) } == true
+        }
+        return made?.id ?: api.createReport(ReportCreateDto("custom", from, to)).id
     }
 }

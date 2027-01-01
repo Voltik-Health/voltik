@@ -451,6 +451,9 @@
     </plurals>
     <string name="look_time_below">%1$d%% of the time under %2$s in 14 days</string>
     <string name="agenda_soon">Video appointments are coming soon.</string>
+    <string name="portal_title">On the web portal</string>
+    <string name="portal_messages">Read and answer your patients\' messages on the Voltik web portal.</string>
+    <string name="portal_visits">Video appointments and your notes are on the Voltik web portal.</string>
     <string name="pro_report_none">No readings on these days: there is nothing to report.</string>
     <string name="pro_report_quota">This patient already has many reports today. Try again tomorrow.</string>
     <string name="thread_tir">%1$d%% in range over 14 days</string>
@@ -1292,6 +1295,7 @@
     <string name="days_after">Later days</string>
     <string name="book_full">No free times on this day. Choose another.</string>
     <string name="book_taken">That time is no longer free. Choose another one.</string>
+    <string name="book_limit">You already have 3 appointments booked. Cancel one to book another.</string>
     <string name="join_failed">The appointment could not be opened. Try again.</string>
     <string name="visit_missed">missed</string>
     <string name="visit_notes">Notes: %1$s</string>
@@ -1302,6 +1306,7 @@
     <string name="thread_unread">Unread: %1$d</string>
     <string name="report_not_sent">The report was not sent. Try again.</string>
     <string name="visit_moved">Appointment rescheduled</string>
+    <string name="visit_moved_old_stays">The new time is booked, but the old appointment was not cancelled. Cancel it in Doctor.</string>
     <string name="chart_period">Glucose from %1$s</string>
     <string name="history_readings">Readings</string>
     <string name="history_meals">Meals</string>

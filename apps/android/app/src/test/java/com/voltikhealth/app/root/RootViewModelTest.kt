@@ -13,11 +13,13 @@ import com.voltikhealth.app.push.CareNotice
 import com.voltikhealth.app.push.Notifications
 import com.voltikhealth.app.push.OpenAlert
 import com.voltikhealth.app.push.Pushed
+import com.voltikhealth.app.ui.root.AgendaRoute
 import com.voltikhealth.app.ui.root.AlertsRoute
 import com.voltikhealth.app.ui.root.CaregiverAlertsRoute
 import com.voltikhealth.app.ui.root.DoctorRoute
 import com.voltikhealth.app.ui.root.FollowedPersonRoute
 import com.voltikhealth.app.ui.root.JoinRoute
+import com.voltikhealth.app.ui.root.MessagesRoute
 import com.voltikhealth.app.ui.root.Notice
 import com.voltikhealth.app.ui.root.PatientFileRoute
 import com.voltikhealth.app.ui.root.RecheckRoute
@@ -466,6 +468,18 @@ class RootViewModelTest : PhoneTest() {
         assertEquals(ThreadRoute("c1"), ready.open)
         root.openAlert(OpenAlert(CareNotice.VISIT + "v1"))
         assertEquals(DoctorRoute, state<RootState.Ready>().open)
+    }
+
+    @Test fun `the message of a patient opens the tab of the professional, also when they are a patient too`() {
+        signedInBefore("health_professional", "patient", saved = Role.Patient)
+        launch()
+        state<RootState.Ready>()
+        root.openAlert(OpenAlert(CareNotice.PRO + CareNotice.CHAT + "c1"))
+        val ready = state<RootState.Ready>()
+        assertEquals(Role.Professional, ready.role)
+        assertEquals(MessagesRoute, ready.open)
+        root.openAlert(OpenAlert(CareNotice.PRO + CareNotice.VISIT + "v1"))
+        assertEquals(AgendaRoute, state<RootState.Ready>().open)
     }
 
     @Test fun `a message never opens the alerts of a caregiver`() {

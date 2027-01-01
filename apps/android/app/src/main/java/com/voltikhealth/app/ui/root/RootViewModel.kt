@@ -469,8 +469,11 @@ class RootViewModel(private val container: AppContainer) : ViewModel(), RootActi
         val roles = ready?.roles.orEmpty()
         val mine = alert.personId == null || alert.personId == ready?.patient?.id
         val opened = when {
-            // Messages and appointments (DVT-89) are of the patient: no other profile of the app has them yet.
-            CareNotice.isOne(alert.alertId) -> if (Role.Patient in roles) ready?.copy(role = Role.Patient, open = careRoute(alert.alertId)) else null
+            // Messages and appointments (DVT-89): one person can be the patient of one and the professional of another.
+            CareNotice.isOne(alert.alertId) -> {
+                val role = if (alert.alertId.startsWith(CareNotice.PRO)) Role.Professional else Role.Patient
+                if (role in roles) ready?.copy(role = role, open = careRoute(alert.alertId)) else null
+            }
             mine && Role.Patient in roles -> ready?.copy(role = Role.Patient, open = if (alert.alertId == Notifications.RECHECK_ID) RecheckRoute else AlertsRoute)
             Role.Caregiver !in roles -> null
             alert.personId == null -> ready?.copy(role = Role.Caregiver, open = CaregiverAlertsRoute)
@@ -480,8 +483,13 @@ class RootViewModel(private val container: AppContainer) : ViewModel(), RootActi
         return opened ?: state
     }
 
-    /** The conversation of a message, or "Médico" for an appointment that changed. */
-    private fun careRoute(id: String): Any = if (id.startsWith(CareNotice.CHAT)) ThreadRoute(id.removePrefix(CareNotice.CHAT)) else DoctorRoute
+    /** The conversation of a message, or "Médico" for an appointment that changed. For the professional, the tab of each. */
+    private fun careRoute(id: String): Any = when {
+        id.startsWith(CareNotice.PRO + CareNotice.CHAT) -> MessagesRoute
+        id.startsWith(CareNotice.PRO) -> AgendaRoute
+        id.startsWith(CareNotice.CHAT) -> ThreadRoute(id.removePrefix(CareNotice.CHAT))
+        else -> DoctorRoute
+    }
 
     /** The target range changed in the profile: the home screen and charts follow it. */
     override fun patientUpdated(patient: Patient) {

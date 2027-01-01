@@ -83,6 +83,11 @@ class AlertNotificationsTest {
         assertEquals("Consulta marcada", CareNotice.of(mapOf("type" to "teleconsultation_changed", "event" to "booked", "teleconsultation_id" to "v1"))!!.title)
         assertEquals("Consulta desmarcada", CareNotice.of(mapOf("type" to "teleconsultation_changed", "event" to "cancelled", "teleconsultation_id" to "v1"))!!.title)
         assertNull(CareNotice.of(mapOf("type" to "alert", "alert_id" to "a1")))
+        // For a professional both are on the web portal.
+        val professional = CareNotice.of(mapOf("type" to "chat_message", "conversation_id" to "a1", "recipient_role" to "professional"))!!
+        assertEquals(CareNotice("pro:chat:a1", "Nova mensagem", "Veja no portal web da Voltik."), professional)
+        assertTrue(CareNotice.isOne(professional.id))
+        assertEquals(message, CareNotice.of(mapOf("type" to "chat_message", "conversation_id" to "a1", "recipient_role" to "patient")))
 
         Notifications.createChannels(app)
         Notifications.showAlert(app, message.id, message.title, message.body, critical = false)

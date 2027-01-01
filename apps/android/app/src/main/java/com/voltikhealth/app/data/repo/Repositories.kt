@@ -176,6 +176,9 @@ interface ReportRepository {
     suspend fun createFor(patientId: String, from: LocalDate, to: LocalDate): Result<Report>
 }
 
+/** An appointment at its new hour. [oldStays]: the one before could not be cancelled, and the person has both. */
+data class Moved(val visit: Appointment, val oldStays: Boolean = false)
+
 /** Teleconsultations and messages with the Voltik clinical team. */
 interface CareRepository {
     suspend fun professionals(): Result<List<Professional>>
@@ -188,7 +191,7 @@ interface CareRepository {
     suspend fun send(threadId: String, text: String, attachment: Report? = null): Result<Unit>
     /** The hours still free for an appointment with [professional]. */
     suspend fun slots(professional: Professional, date: LocalDate): Result<List<LocalTime>>
-    suspend fun reschedule(id: String, at: Instant): Result<Appointment>
+    suspend fun reschedule(id: String, at: Instant): Result<Moved>
     suspend fun cancel(id: String): Result<Unit>
     /** The video room, to open in the browser; null in the example data, which has its own screen. */
     suspend fun joinLink(visit: Appointment): Result<String?> = Result.success(null)
