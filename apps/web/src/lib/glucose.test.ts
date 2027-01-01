@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 
 import type { Alert, Device, GlucosePrediction, GlucoseReading } from '../api/types';
 import { MINUTE } from './dates';
-import { classify, currentForecast, currentSensor, forecastAdvice, heldPrick, mostUrgent, sensorState, stateOf } from './glucose';
+import { classify, currentForecast, currentSensor, forecastAdvice, heldPrick, mostUrgent, sensorInfo, sensorState, stateOf } from './glucose';
 
 const limits = { target_min_mg_dl: 70, target_max_mg_dl: 180, critical_low_mg_dl: 55, critical_high_mg_dl: 250 };
 const now = Date.parse('2026-12-29T12:00:00Z');
@@ -103,6 +103,15 @@ describe('the sensor', () => {
     expect(sensorState(sensor({ connection_status: 'warming_up' }), ago(1), now)).toBe('warming_up');
     expect(sensorState(sensor({ sensor_expires_at: ago(5) }), ago(40), now)).toBe('ended');
     expect(sensorState(sensor({ connection_status: 'expired' }), ago(1), now)).toBe('ended');
+  });
+
+  it('of a Dexcom account is never lost: its values are always late', () => {
+    const account = { connected_account: 'dexcom', last_synced_at: ago(2) } as const;
+    expect(sensorState(sensor(account), ago(190), now)).toBe('delayed');
+    expect(sensorState(sensor(account), null, now)).toBe('delayed');
+    expect(sensorState(sensor({ ...account, connection_status: 'disconnected' }), ago(600), now)).toBe('signed_out');
+    // When it was asked is not when a value was measured.
+    expect(sensorInfo([sensor(account)], null, now).last).toBeNull();
   });
 
   it('is the one in use, not the one it replaced', () => {

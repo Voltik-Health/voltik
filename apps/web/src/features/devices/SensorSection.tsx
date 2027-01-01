@@ -29,6 +29,8 @@ const pt = {
     waiting: 'Ainda não chegou nenhum valor. Até lá, meça com uma picada.',
     lost: 'Aproxime o telemóvel do sensor. Se não voltar, meça com uma picada.',
     ended: 'Este sensor chegou ao fim. Troque-o e, até o novo dar valores, meça com uma picada.',
+    delayed: 'Os valores vêm da sua conta Dexcom, cerca de 3 horas depois de medidos. Por isso a Voltik não avisa se estiverem baixos ou altos: continue a usar os alarmes da app da Dexcom.',
+    signed_out: 'A Dexcom deixou de dar os valores à Voltik. Para voltarem a chegar, abra Dispositivos na app Voltik do telemóvel e entre outra vez na sua conta Dexcom.',
   } satisfies Record<SensorState, string>,
 };
 const en: typeof pt = {
@@ -45,6 +47,8 @@ const en: typeof pt = {
     waiting: 'No reading has arrived yet. Until then, use a finger-prick.',
     lost: 'Bring the phone close to the sensor. If it does not come back, use a finger-prick.',
     ended: 'This sensor has reached its end. Change it and use a finger-prick until the new one sends readings.',
+    delayed: 'Readings come from your Dexcom account, about 3 hours after they are measured. So Voltik does not warn you if they are low or high: keep using the alarms of the Dexcom app.',
+    signed_out: 'Dexcom stopped giving the readings to Voltik. To get them back, open Devices in the Voltik app on your phone and sign in to your Dexcom account again.',
   },
 };
 
@@ -81,7 +85,7 @@ export function SensorSection({ sensor, state, last, days }: ReturnType<typeof s
           </ul>
           {t.about[state] && <p>{t.about[state]}</p>}
           <div className="actions">
-            {state !== 'connected' && state !== 'ended' && sensor.brand_model !== SIMULATOR && <Button onClick={() => setOpen('app')}>{t.app}</Button>}
+            {state !== 'connected' && state !== 'ended' && !sensor.connected_account && sensor.brand_model !== SIMULATOR && <Button onClick={() => setOpen('app')}>{t.app}</Button>}
             <Button look="soft" onClick={() => setOpen('connect')}>
               {t.change}
             </Button>

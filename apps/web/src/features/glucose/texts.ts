@@ -12,6 +12,7 @@ const pt = {
   } satisfies Record<GlucoseTrend, string>,
   sensor: {
     none: 'Ainda sem sensor', connected: 'Ligado', warming_up: 'A aquecer', waiting: 'À espera de valores', lost: 'Sem ligação', ended: 'Terminou',
+    delayed: 'Conta ligada', signed_out: 'Conta desligada',
   } satisfies Record<SensorState, string>,
   alerts: {
     predicted_low: 'Risco de valor baixo', predicted_high: 'Risco de valor alto', critical_low: 'Valor muito baixo', critical_high: 'Valor muito alto',
@@ -35,6 +36,7 @@ const en: typeof pt = {
   },
   sensor: {
     none: 'No sensor yet', connected: 'Connected', warming_up: 'Warming up', waiting: 'Waiting for readings', lost: 'Disconnected', ended: 'Ended',
+    delayed: 'Account connected', signed_out: 'Account disconnected',
   },
   alerts: {
     predicted_low: 'Risk of a low', predicted_high: 'Risk of a high', critical_low: 'Very low value', critical_high: 'Very high value',
@@ -55,5 +57,5 @@ export const toneOf: Record<GlucoseState, Tone> = {
 };
 
 export const sensorToneOf: Record<SensorState, Tone> = {
-  none: 'stale', connected: 'ok', warming_up: 'stale', waiting: 'stale', lost: 'high', ended: 'high',
+  none: 'stale', connected: 'ok', warming_up: 'stale', waiting: 'stale', lost: 'high', ended: 'high', delayed: 'ok', signed_out: 'high',
 };

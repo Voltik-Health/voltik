@@ -131,6 +131,11 @@ const pt: LegalCopy = {
               <strong>Open Food Facts</strong>: apenas o código de barras dos produtos que procurar.
             </li>
           </ul>
+          <p>
+            Se ligar a sua conta <strong>Dexcom</strong>, entra na página da própria Dexcom e a Voltik vai lá buscar os
+            valores do seu sensor, sem lhe enviar dados de saúde. Guardamos cifrada a autorização que nos der, nunca a
+            sua palavra-passe, e apagamo-la quando desligar a conta. Os valores já recebidos ficam no seu histórico.
+          </p>
           <h2>4. Durante quanto tempo guardamos os dados</h2>
           <ul>
             <li>Os seus dados ficam guardados enquanto tiver conta.</li>
@@ -348,6 +353,12 @@ const en: LegalCopy = {
               <strong>Open Food Facts</strong>: only the barcode of the products you look up.
             </li>
           </ul>
+          <p>
+            If you connect your <strong>Dexcom</strong> account, you sign in on Dexcom’s own page and Voltik gets the
+            readings of your sensor from there, without sending it any health data. We store the permission you give us
+            encrypted, never your password, and delete it when you disconnect the account. Readings already received
+            stay in your history.
+          </p>
           <h2>4. How long we keep data</h2>
           <ul>
             <li>Your data is kept for as long as you have an account.</li>

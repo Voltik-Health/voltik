@@ -106,7 +106,8 @@ export function mostUrgent(alerts: Alert[], now: number): Alert | null {
 /** The name of the simulated sensor: the API sends a value every 5 minutes for a sensor with it. Never in production. */
 export const SIMULATOR = 'Voltik CGM simulator';
 
-export type SensorState = 'none' | 'connected' | 'warming_up' | 'waiting' | 'lost' | 'ended';
+/** 'delayed' and 'signed_out' are of a Dexcom account (DVT-85), whose values are always about 3 hours old. */
+export type SensorState = 'none' | 'connected' | 'warming_up' | 'waiting' | 'lost' | 'ended' | 'delayed' | 'signed_out';
 
 /** The sensor in use, or the last one that reached its end. One that was changed for another is only history. */
 export function currentSensor(devices: Device[]): Device | null {
@@ -118,6 +119,7 @@ export function currentSensor(devices: Device[]): Device | null {
 /** 'connected' needs a recent value: a sensor that says it is on and sends nothing is not fine. */
 export function sensorState(sensor: Device | null, lastFromSensor: string | null, now: number): SensorState {
   if (!sensor) return 'none';
+  if (sensor.connected_account) return sensor.connection_status === 'disconnected' ? 'signed_out' : 'delayed';
   if (sensor.connection_status === 'expired') return 'ended';
   if (sensor.connection_status === 'warming_up') return 'warming_up';
   const recent = lastFromSensor !== null && age(lastFromSensor, now) <= STALE_AFTER;
@@ -133,7 +135,8 @@ export const daysToChange = (sensor: Device, now: number): number | null =>
 /** Everything that the pages say about the sensor. The latest value only counts if it is its own: not a finger-prick, nor the sensor before. */
 export function sensorInfo(devices: Device[], latest: GlucoseReading | null | undefined, now: number) {
   const sensor = currentSensor(devices);
-  const last = sensor && latest?.device_id === sensor.id ? latest.measured_at : (sensor?.last_synced_at ?? null);
+  // Of an account, the last sync says when Voltik asked and not when a value was measured.
+  const last = sensor && latest?.device_id === sensor.id ? latest.measured_at : sensor?.connected_account ? null : (sensor?.last_synced_at ?? null);
   const state = sensorState(sensor, last, now);
   return { sensor, state, last, days: sensor && state !== 'ended' ? daysToChange(sensor, now) : null };
 }
