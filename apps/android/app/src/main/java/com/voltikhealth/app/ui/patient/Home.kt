@@ -479,7 +479,7 @@ private fun StaleCard(none: Boolean, sensor: SensorState?, reload: () -> Unit) {
                 s(R.string.dexcom_stale_body)
         sensor == SensorState.SignIn ->
             s(R.string.dexcom_off_title) to
-                s(R.string.dexcom_off_body)
+                s(R.string.dexcom_off_body) + " " + s(R.string.dexcom_off_meanwhile)
         none ->
             s(R.string.stale_none_title) to
                 s(R.string.stale_none_body)
@@ -494,8 +494,12 @@ private fun StaleCard(none: Boolean, sensor: SensorState?, reload: () -> Unit) {
         Display(title, 19)
         Body(body, Modifier.padding(top = 6.dp, bottom = 12.dp))
         val finger = s(R.string.log_fingerstick)
+        if (sensor == SensorState.SignIn) return@VCard Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            DexcomAgainButton()
+            VButton(finger, { env.go(FingerstickRoute) }, variant = BtnVariant.Soft, small = true, full = true)
+        }
         // Trying again does not help a sensor that is warming up or has ended, nor values that always come late.
-        if (none || sensor in setOf(SensorState.WarmingUp, SensorState.Ended, SensorState.Delayed, SensorState.SignIn)) VButton(finger, { env.go(FingerstickRoute) }, small = true, full = true)
+        if (none || sensor in setOf(SensorState.WarmingUp, SensorState.Ended, SensorState.Delayed)) VButton(finger, { env.go(FingerstickRoute) }, small = true, full = true)
         else ButtonPair(
             { VButton(s(R.string.stale_retry), reload, it, small = true) },
             { VButton(finger, { env.go(FingerstickRoute) }, it, variant = BtnVariant.Soft, small = true) },

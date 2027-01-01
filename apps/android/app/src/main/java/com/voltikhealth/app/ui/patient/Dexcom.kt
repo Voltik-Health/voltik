@@ -28,6 +28,7 @@ import com.voltikhealth.app.ui.kit.BtnVariant
 import com.voltikhealth.app.ui.kit.LocalToaster
 import com.voltikhealth.app.ui.kit.Note
 import com.voltikhealth.app.ui.kit.VButton
+import com.voltikhealth.app.ui.kit.rememberLoad
 import com.voltikhealth.app.ui.kit.s
 import com.voltikhealth.app.ui.root.LocalEnv
 import kotlinx.coroutines.launch
@@ -68,24 +69,46 @@ private fun openPage(context: Context, address: String): Boolean = try {
 @Composable
 internal fun dexcomAnswered(): Boolean {
     val env = LocalEnv.current
-    val res = LocalResources.current
-    val toaster = LocalToaster.current
-    var connecting by remember { mutableStateOf(false) }
-    val answer = env.requests.dexcom
+    val requests = env.requests
+    val answer = requests.dexcom
     LaunchedEffect(answer) {
         if (answer == null) return@LaunchedEffect
-        env.requests.dexcom = null
-        connecting = true
-        env.scope.launch { // goes on when the screen is left: the code works only once
-            val message = if (answer.code == null || answer.state == null) R.string.dexcom_refused
-            else env.repos.devices.finishDexcom(answer).fold({ R.string.dexcom_connected }, ::dexcomError)
-            connecting = false
-            toaster.show(res.getString(message))
-            env.changed()
+        requests.dexcom = null
+        requests.dexcomConnecting = true
+        val devices = env.repos.devices
+        requests.work.launch { // not of this screen: the code works only once
+            requests.dexcomMessage = if (answer.code == null || answer.state == null) R.string.dexcom_refused
+            else devices.finishDexcom(answer).fold({ R.string.dexcom_connected }, ::dexcomError)
+            requests.dexcomConnecting = false
+            requests.changed()
         }
     }
-    return connecting
+    return requests.dexcomConnecting
 }
+
+/** Says how it ended, on any screen. */
+@Composable
+internal fun DexcomMessage() {
+    val requests = LocalEnv.current.requests
+    val toaster = LocalToaster.current
+    val res = LocalResources.current
+    val message = requests.dexcomMessage
+    LaunchedEffect(message) {
+        if (message == null) return@LaunchedEffect
+        requests.dexcomMessage = null
+        toaster.show(res.getString(message))
+    }
+}
+
+/** With a Dexcom account no alert comes from the sensor. Where the app promises alerts, this says it. */
+@Composable
+internal fun DexcomNoAlerts(modifier: Modifier = Modifier) {
+    val env = LocalEnv.current
+    val devices = rememberLoad(env.requests.version) { env.repos.devices.devices() }.value
+    if (devices?.any { it.fromDexcom && it.status in IN_USE } == true) Note(VoltikIcons.Info, s(R.string.dexcom_no_alerts), modifier)
+}
+
+private val IN_USE = setOf(DeviceStatus.Active, DeviceStatus.WarmingUp, DeviceStatus.Disconnected)
 
 internal fun dexcomError(e: Throwable): Int = when {
     e == AppError.Offline -> R.string.dexcom_offline
@@ -116,5 +139,8 @@ internal fun DexcomPage(current: Device?, onDismiss: () -> Unit) {
 @Composable
 internal fun DexcomAgain() {
     Body(s(R.string.dexcom_off_body), Modifier.padding(top = 12.dp))
-    DexcomButton(s(R.string.dexcom_again), replace = false, Modifier.padding(top = 12.dp))
+    DexcomAgainButton(Modifier.padding(top = 12.dp))
 }
+
+@Composable
+internal fun DexcomAgainButton(modifier: Modifier = Modifier) = DexcomButton(s(R.string.dexcom_again), replace = false, modifier)

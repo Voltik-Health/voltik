@@ -283,6 +283,11 @@ class ShellRequests {
     var irisTyping by mutableStateOf(false)
     /** What the Dexcom page brought back, until "Dispositivos" connects the account with it. */
     var dexcom by mutableStateOf<com.voltikhealth.app.domain.DexcomAnswer?>(null)
+    var dexcomConnecting by mutableStateOf(false)
+    /** What to say about it, when it ends. */
+    var dexcomMessage by mutableStateOf<Int?>(null)
+    /** For what must end even when the screen is built again (the phone was turned): a Dexcom code works only once. */
+    val work = kotlinx.coroutines.MainScope()
 }
 
 val LocalEnv = staticCompositionLocalOf<AppEnv> { error("AppEnv missing") }
@@ -398,6 +403,7 @@ fun AppShell(
     }
 
     CompositionLocalProvider(LocalEnv provides env, LocalToaster provides toaster, com.voltikhealth.app.ui.kit.LocalUnits provides env.prefs.units) {
+        com.voltikhealth.app.ui.patient.DexcomMessage()
         ToastHost(toaster, bottom = if (current != null) 108.dp else 32.dp) {
             Wash(entry?.destination?.let { d -> WASHED.any { d.hasRoute(it) } } == true)
             // The keyboard covers the tab bar: a screen only makes room for what is left of it.

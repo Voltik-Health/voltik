@@ -55,7 +55,7 @@ class PatientAlertsTest : ShotsBase() {
         openWithWarning()
         answer = { listOf(critical, warning) }
         compose.mainClock.advanceTimeBy(61_000)
-        compose.onNodeWithText("Glicemia baixa").assertIsDisplayed() // the full screen with the plan and 112
+        compose.onNodeWithText("Glicemia muito baixa").assertIsDisplayed() // the full screen with the plan and 112
         compose.onNodeWithText("Ligar 112").assertIsDisplayed()
         compose.onNodeWithText("Aviso de teste").assertDoesNotExist()
         compose.onNodeWithText("Já tratei, avisar daqui a 15 min").performClick()
@@ -66,9 +66,9 @@ class PatientAlertsTest : ShotsBase() {
     @Test fun `the forecast never covers a very low glucose already on screen`() {
         app(start = com.voltikhealth.app.ui.root.AlertsRoute, alerts = true)
         compose.onNodeWithText("Ver um exemplo de valor muito baixo").performScrollTo().performClick()
-        compose.onNodeWithText("Glicemia baixa").assertIsDisplayed()
+        compose.onNodeWithText("Glicemia muito baixa").assertIsDisplayed()
         compose.mainClock.advanceTimeBy(16_000) // the forecast warning arrives
-        compose.onNodeWithText("Glicemia baixa").assertIsDisplayed()
+        compose.onNodeWithText("Glicemia muito baixa").assertIsDisplayed()
         compose.onNodeWithText("Ligar 112").assertIsDisplayed()
     }
 

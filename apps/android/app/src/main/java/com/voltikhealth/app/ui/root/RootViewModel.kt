@@ -177,7 +177,7 @@ class RootViewModel(private val container: AppContainer) : ViewModel(), RootActi
         if (mode == SessionMode.Api) viewModelScope.launch { push.sync() }
         // The choices on this phone belong to one account: someone else starts without them.
         val before = container.session.prefs.first().owner
-        if (before != null && before != user.id) tapped = null
+        if (before != null && before != user.id) { tapped = null; dexcom = null }
         container.session.updatePrefs { p -> if (p.owner == null || p.owner == user.id) p.copy(owner = user.id) else UserPrefs(owner = user.id) }
         val demoAs = session.demoRole.takeIf { mode == SessionMode.Demo }
         val patient = if (Role.Patient == demoAs || demoAs == null && Role.Patient in user.roles) repos.account.patient().getOrElse { return fail(it) } else null
@@ -539,7 +539,7 @@ class RootViewModel(private val container: AppContainer) : ViewModel(), RootActi
     private suspend fun endSession(notice: Notice?, why: End) {
         signup = null
         // Only expired: the alert opens once they sign in again.
-        if (why != End.Expired) tapped = null
+        if (why != End.Expired) { tapped = null; dexcom = null }
         val wasApi = container.session.session.first()?.mode == SessionMode.Api
         // First of all: no upload may still be running when the next person signs in.
         stopDevices(forget = wasApi && why != End.Expired)

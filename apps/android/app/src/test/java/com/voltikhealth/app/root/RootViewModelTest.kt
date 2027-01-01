@@ -500,6 +500,18 @@ class RootViewModelTest : PhoneTest() {
         assertEquals("next time it opens as before", Role.Caregiver, prefs.role)
     }
 
+    @Test fun `the answer of Dexcom never passes to the next person who signs in`() {
+        signedInBefore("patient")
+        answers["GET /v1/me"] = 503 to ""
+        launch()
+        root.openDexcom(DexcomAnswer("c", "s"))
+        root.signOut()
+        state<RootState.SignedOut>()
+        profiles("patient")
+        signIn()
+        assertNull(state<RootState.Ready>().requests.dexcom)
+    }
+
     @Test fun `who is not a patient has no Dexcom account to connect`() {
         signedInBefore("caregiver")
         launch()

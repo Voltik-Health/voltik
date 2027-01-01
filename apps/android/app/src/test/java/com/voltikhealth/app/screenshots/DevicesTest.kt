@@ -9,6 +9,9 @@ import androidx.activity.result.contract.ActivityResultContract
 import androidx.compose.foundation.layout.Column
 import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.UriHandler
 import androidx.compose.ui.test.assertIsOff
@@ -106,9 +109,11 @@ class DevicesTest : ShotsBase() {
         var page: Result<String> = Result.success("https://sandbox-api.dexcom.com/v2/oauth2/login?state=s")
         var connected: Result<Device> = Result.success(dexcom())
         val dexcomAsked = mutableListOf<Any>()
+        var waitFor: kotlinx.coroutines.Deferred<Result<Device>>? = null
         override suspend fun startDexcom(replace: Boolean): Result<String> { dexcomAsked += replace; return page }
         override suspend fun finishDexcom(answer: DexcomAnswer): Result<Device> {
             dexcomAsked += answer
+            waitFor?.let { return it.await() }
             return connected.onSuccess { devices = listOf(it) }
         }
     }
@@ -140,7 +145,9 @@ class DevicesTest : ShotsBase() {
     private var asked: Set<String>? = null
     private var answer: () -> Unit = {}
 
-    private fun open(state: WatchSharing, devices: List<Device> = emptyList(), down: Boolean = false): Repo {
+    private var shown by mutableStateOf(true)
+
+    private fun open(state: WatchSharing, devices: List<Device> = emptyList(), down: Boolean = false, start: Any = DevicesRoute): Repo {
         val data = DemoData(FIXED_CLOCK)
         val demo = demoRepositories(data)
         val repo = Repo(state, demo.devices).also { it.devices = devices; it.down = down }
@@ -156,7 +163,7 @@ class DevicesTest : ShotsBase() {
         val ready = RootState.Ready(data.user, data.patient, Role.Patient, SessionMode.Api, demo.copy(devices = repo, meters = meters), requests = requests)
         set {
             CompositionLocalProvider(LocalActivityResultRegistryOwner provides owner) {
-                AppShell(ready, NoRoot, FIXED_CLOCK, true, ThemeMode.Light, DevicesRoute, alerts = false)
+                if (shown) AppShell(ready, NoRoot, FIXED_CLOCK, true, ThemeMode.Light, start, alerts = false)
             }
         }
         compose.waitForIdle()
@@ -366,9 +373,33 @@ class DevicesTest : ShotsBase() {
         compose.onNodeWithText("A conta Dexcom não foi ligada.").assertExists()
     }
 
+    @Test fun `turning the phone does not lose the account being connected`() {
+        val repo = open(WatchSharing(HealthSupport.Available, toggles()))
+        val answer = kotlinx.coroutines.CompletableDeferred<Result<Device>>()
+        repo.waitFor = answer
+        requests.dexcom = DexcomAnswer("c", "s")
+        compose.waitForIdle()
+        compose.onNodeWithText("A ligar a sua conta Dexcom…").assertExists()
+        shown = false // what Android does: the whole screen goes away and is built again
+        compose.waitForIdle()
+        shown = true
+        compose.waitForIdle()
+        compose.onNodeWithText("A ligar a sua conta Dexcom…").assertExists()
+        answer.complete(Result.success(dexcom()))
+        compose.waitForIdle()
+        compose.onNodeWithText("Conta Dexcom ligada.", substring = true).assertExists()
+        assertEquals(listOf<Any>(DexcomAnswer("c", "s")), repo.dexcomAsked)
+    }
+
+    @Test fun `where the app promises alerts, a Dexcom account says that none come from the sensor`() {
+        open(WatchSharing(HealthSupport.Available, toggles()), listOf(dexcom()), start = com.voltikhealth.app.ui.root.WarningsRoute)
+        compose.onNodeWithText("a Voltik não avisa dos valores do sensor", substring = true).assertExists()
+        shot("68_warnings_dexcom")
+    }
+
     @Test fun `a server without Dexcom says that it is not available`() {
         val repo = open(WatchSharing(HealthSupport.Available, toggles()))
-        repo.page = Result.failure(AppError.Rejected(503, "provider_unavailable"))
+        repo.page = Result.failure(com.voltikhealth.app.data.api.httpError(503, """{"code":"provider_unavailable","message":"x","details":[]}"""))
         newDevice("Conta Dexcom")
         compose.onNodeWithText("Entrar na Dexcom").performClick()
         compose.waitForIdle()

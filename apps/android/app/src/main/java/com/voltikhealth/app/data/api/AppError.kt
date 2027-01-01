@@ -53,6 +53,8 @@ internal fun httpError(status: Int, body: String?): AppError {
     if (status == 404 && body.isNullOrBlank()) return AppError.NotFound
     val parsed = body?.let { runCatching { errorJson.decodeFromString(ErrorDto.serializer(), it) }.getOrNull() }
     return when {
+        // Not a failure that passes: this server does not have it.
+        status == 503 && parsed?.code == "provider_unavailable" -> AppError.Rejected(status, parsed.code)
         status >= 500 -> AppError.Server
         parsed == null -> if (status == 404) AppError.NotFound else AppError.Server
         status == 404 && parsed.code !in WRONG_CODES -> AppError.NotFound

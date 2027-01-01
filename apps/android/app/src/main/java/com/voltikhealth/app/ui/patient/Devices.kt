@@ -192,7 +192,7 @@ fun DevicesScreen() {
     }) {
         if (connectingDexcom) Note(VoltikIcons.Clock, s(R.string.dexcom_finishing), Modifier.padding(bottom = 12.dp))
         Loaded(load) { d -> if (d.sensor != null) SensorCard(d.sensor, d.reading, now) { env.go(SensorRoute) } else NoSensorCard() }
-        SyncBlock(sharing.value, now, reload)
+        SyncBlock(sharing.value, load.value?.sensor?.fromDexcom == true, now, reload)
         val d = load.value
         if (d != null) {
             Sect(s(R.string.devices_wearables))
@@ -228,12 +228,13 @@ internal fun deviceName(d: Device): String = when (d.kind) {
 
 /** When everything was last brought up to date, and "Sincronizar agora". */
 @Composable
-private fun SyncBlock(sharing: WatchSharing?, now: Instant, reload: () -> Unit) {
+private fun SyncBlock(sharing: WatchSharing?, dexcom: Boolean, now: Instant, reload: () -> Unit) {
     val env = LocalEnv.current
     val toaster = LocalToaster.current
     var syncing by remember { mutableStateOf(false) }
-    val done = s(R.string.devices_synced)
-    val updated = s(R.string.devices_updated)
+    // This button asks the watch and the meter. The API is who asks Dexcom.
+    val done = s(if (dexcom) R.string.dexcom_synced else R.string.devices_synced)
+    val updated = s(if (dexcom) R.string.dexcom_synced else R.string.devices_updated)
     val running = s(R.string.devices_syncing)
     val failed = s(R.string.devices_sync_failed)
     Column(Modifier.padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -347,8 +348,8 @@ private fun NewDeviceSheet(current: Device?, sharing: WatchSharing?, onDismiss: 
         }
         if (chosen == NewDevice.Dexcom) return@Sheet DexcomPage(current, onDismiss)
         val sensor = chosen == NewDevice.Sensor
-        if (sensor && current != null) {
-            Body(s(R.string.new_sensor_has))
+        if (sensor && current != null && (current.fromDexcom || current.status == DeviceStatus.Active || current.status == DeviceStatus.WarmingUp)) {
+            Body(s(if (current.fromDexcom) R.string.new_sensor_dexcom else R.string.new_sensor_has))
             VButton(s(R.string.action_ok), onDismiss, Modifier.padding(top = 18.dp), full = true)
             return@Sheet
         }
@@ -562,8 +563,8 @@ fun SensorScreen() {
                 }
                 VCard {
                     Display(s(R.string.sensor_differs_title), 19, Modifier.padding(bottom = 8.dp).semantics { heading() })
-                    Body(s(R.string.sensor_differs_body))
-                    Body(s(R.string.sensor_differs_do), Modifier.padding(top = 8.dp), bold = true)
+                    Body(s(if (d.sensor?.fromDexcom == true) R.string.dexcom_differs_body else R.string.sensor_differs_body))
+                    Body(s(if (d.sensor?.fromDexcom == true) R.string.dexcom_differs_do else R.string.sensor_differs_do), Modifier.padding(top = 8.dp), bold = true)
                 }
                 VCard {
                     Display(s(R.string.sensor_when_title), 19, Modifier.padding(bottom = 8.dp).semantics { heading() })
