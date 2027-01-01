@@ -59,7 +59,8 @@ func toDevice(d domain.Device) api.Device {
 		Id: d.ID, DeviceType: api.DeviceType(d.DeviceType), BrandModel: d.BrandModel, SerialOrMac: nullableOf(d.SerialOrMAC),
 		ConnectionStatus: api.DeviceConnectionStatus(d.ConnectionStatus), BatteryPercent: nullableOf(d.BatteryPercent),
 		FirstReadingAt: nullableOf(utc(d.FirstReadingAt)), SensorExpiresAt: nullableOf(utc(d.SensorExpiresAt)),
-		LastSyncedAt: nullableOf(utc(d.LastSyncedAt)), CreatedAt: d.CreatedAt.UTC(), UpdatedAt: d.UpdatedAt.UTC(),
+		LastSyncedAt: nullableOf(utc(d.LastSyncedAt)), ConnectedAccount: nullableOf(d.ConnectedAccount),
+		CreatedAt: d.CreatedAt.UTC(), UpdatedAt: d.UpdatedAt.UTC(),
 	}
 }
 

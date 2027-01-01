@@ -151,8 +151,8 @@ type DeviceStatus struct {
 }
 
 // UpdateDeviceStatus applies the app's report. A sensor that was replaced or
-// expired keeps that status; a sensor warming up becomes active with its
-// first reading.
+// expired keeps that status, and so does one fed by a connected account; a
+// sensor warming up becomes active with its first reading.
 func (h *Health) UpdateDeviceStatus(ctx context.Context, a domain.Account, deviceID uuid.UUID, st DeviceStatus) (domain.Device, error) {
 	pid, err := patientOf(a)
 	if err != nil {
@@ -170,7 +170,8 @@ func (h *Health) UpdateDeviceStatus(ctx context.Context, a domain.Account, devic
 			d.BatteryPercent = st.BatteryPercent
 		}
 		final := d.ConnectionStatus == domain.DeviceReplaced || d.ConnectionStatus == domain.DeviceExpired
-		if st.ConnectionStatus != nil && !final {
+		// Only the API knows whether a connected account still answers, not the phone.
+		if st.ConnectionStatus != nil && !final && d.ConnectedAccount == nil {
 			d.ConnectionStatus = *st.ConnectionStatus
 		}
 		if st.LastReadingAt != nil {

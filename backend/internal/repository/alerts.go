@@ -146,83 +146,8 @@ func (s *Store) RaiseAlert(ctx context.Context, n domain.NewAlert, now time.Time
 	var id uuid.UUID
 	created := false
 	err := database.WithTx(ctx, s.pool, func(tx pgx.Tx) error {
-		if err := lockPatient(ctx, tx, n.PatientID); err != nil {
-			return err
-		}
-		var status string
 		var err error
-		if n.DeviceID != nil {
-			err = tx.QueryRow(ctx, `
-				SELECT id, ack_status FROM alerts WHERE device_id = $1 AND alert_type = $2 AND ack_status = 'pending'
-				 ORDER BY triggered_at DESC LIMIT 1`, *n.DeviceID, n.Type).Scan(&id, &status)
-		} else if n.SourcePredictionID != nil {
-			err = tx.QueryRow(ctx, `
-				SELECT a.id, a.ack_status FROM alerts a
-				 WHERE a.patient_id = $1 AND a.alert_type = 'critical_low' AND a.ack_status = 'pending'
-				   AND (a.triggered_at >= $2 OR a.created_at >= $3)
-				 ORDER BY a.triggered_at DESC LIMIT 1`,
-				n.PatientID, n.TriggeredAt.Add(-domain.AlertRepeatWindow), now.Add(-domain.AlertRepeatWindow)).Scan(&id, &status)
-			if err == nil {
-				return nil // the critical alert keeps its own message
-			}
-			if !errors.Is(err, pgx.ErrNoRows) {
-				return err
-			}
-			err = tx.QueryRow(ctx, `
-				SELECT a.id, a.ack_status FROM alerts a
-				 WHERE a.patient_id = $1 AND a.source_prediction_id IS NOT NULL AND a.alert_type = $2
-				   AND (a.triggered_at >= $3 OR a.created_at >= $4)
-				 ORDER BY a.triggered_at DESC LIMIT 1`,
-				n.PatientID, n.Type, n.TriggeredAt.Add(-domain.AlertRepeatWindow), now.Add(-domain.AlertRepeatWindow)).Scan(&id, &status)
-		} else {
-			err = tx.QueryRow(ctx, `
-				SELECT a.id, a.ack_status FROM alerts a JOIN glucose_readings gr ON gr.id = a.source_reading_id
-				 WHERE gr.patient_id = $1 AND gr.deleted_at IS NULL AND a.alert_type = $2
-				   AND a.ack_status IN ('pending', 'acknowledged', 'resolved')
-				   AND (a.triggered_at >= $3 OR a.created_at >= $4)
-				 ORDER BY a.triggered_at DESC LIMIT 1`,
-				n.PatientID, n.Type, n.TriggeredAt.Add(-domain.AlertRepeatWindow), now.Add(-domain.AlertRepeatWindow)).Scan(&id, &status)
-		}
-		switch {
-		case err == nil:
-			if status == domain.AlertPending {
-				// A forecast warning also moves to the newer forecast, whose time its text now shows.
-				_, err = tx.Exec(ctx, `
-					UPDATE alerts SET message = $2, source_prediction_id = COALESCE($3, source_prediction_id)
-					 WHERE id = $1`, id, n.Message, n.SourcePredictionID)
-			}
-			return err
-		case !errors.Is(err, pgx.ErrNoRows):
-			return err
-		}
-
-		var escalateAt *time.Time
-		if n.Escalate {
-			t := now.Add(domain.EscalationDelay)
-			escalateAt = &t
-		}
-		if err := tx.QueryRow(ctx, `
-			INSERT INTO alerts (source_reading_id, source_prediction_id, device_id, alert_type, severity, title, message,
-			                    iris_suggested_action, triggered_at, next_escalation_at)
-			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING id`,
-			n.SourceReadingID, n.SourcePredictionID, n.DeviceID, n.Type, n.Severity, n.Title, n.Message,
-			n.SuggestedAction, n.TriggeredAt, escalateAt).Scan(&id); err != nil {
-			return err
-		}
-		created = true
-		_, err = tx.Exec(ctx, `
-			WITH people AS (
-			    SELECT p.user_id FROM patients p WHERE p.id = $2
-			    UNION
-			    SELECT cl.caregiver_user_id FROM caregiver_links cl
-			      JOIN users u ON u.id = cl.caregiver_user_id AND u.deleted_at IS NULL AND u.account_status = 'active'
-			     WHERE cl.patient_id = $2 AND cl.status = 'active' AND $3::boolean)
-			INSERT INTO alert_recipients (alert_id, user_id, channel, delivery_status, sent_at, next_attempt_at)
-			SELECT $1, people.user_id, c.channel, c.status, c.sent_at, c.next_at
-			  FROM people
-			 CROSS JOIN (VALUES ('push', 'pending', NULL::timestamptz, NULL::timestamptz),
-			                    ('in_app', 'sent', now(), NULL::timestamptz)) AS c (channel, status, sent_at, next_at)`,
-			id, n.PatientID, n.DeviceID == nil)
+		id, created, err = raiseAlert(ctx, tx, n, now)
 		return err
 	})
 	if err != nil {
@@ -230,6 +155,86 @@ func (s *Store) RaiseAlert(ctx context.Context, n domain.NewAlert, now time.Time
 	}
 	a, err := alertByID(ctx, s.pool, id)
 	return a, created, err
+}
+
+// raiseAlert is RaiseAlert inside a transaction.
+func raiseAlert(ctx context.Context, tx pgx.Tx, n domain.NewAlert, now time.Time) (id uuid.UUID, created bool, err error) {
+	if err = lockPatient(ctx, tx, n.PatientID); err != nil {
+		return id, false, err
+	}
+	var status string
+	if n.DeviceID != nil {
+		err = tx.QueryRow(ctx, `
+			SELECT id, ack_status FROM alerts WHERE device_id = $1 AND alert_type = $2 AND ack_status = 'pending'
+			 ORDER BY triggered_at DESC LIMIT 1`, *n.DeviceID, n.Type).Scan(&id, &status)
+	} else if n.SourcePredictionID != nil {
+		err = tx.QueryRow(ctx, `
+			SELECT a.id, a.ack_status FROM alerts a
+			 WHERE a.patient_id = $1 AND a.alert_type = 'critical_low' AND a.ack_status = 'pending'
+			   AND (a.triggered_at >= $2 OR a.created_at >= $3)
+			 ORDER BY a.triggered_at DESC LIMIT 1`,
+			n.PatientID, n.TriggeredAt.Add(-domain.AlertRepeatWindow), now.Add(-domain.AlertRepeatWindow)).Scan(&id, &status)
+		if err == nil {
+			return id, false, nil // the critical alert keeps its own message
+		}
+		if !errors.Is(err, pgx.ErrNoRows) {
+			return id, false, err
+		}
+		err = tx.QueryRow(ctx, `
+			SELECT a.id, a.ack_status FROM alerts a
+			 WHERE a.patient_id = $1 AND a.source_prediction_id IS NOT NULL AND a.alert_type = $2
+			   AND (a.triggered_at >= $3 OR a.created_at >= $4)
+			 ORDER BY a.triggered_at DESC LIMIT 1`,
+			n.PatientID, n.Type, n.TriggeredAt.Add(-domain.AlertRepeatWindow), now.Add(-domain.AlertRepeatWindow)).Scan(&id, &status)
+	} else {
+		err = tx.QueryRow(ctx, `
+			SELECT a.id, a.ack_status FROM alerts a JOIN glucose_readings gr ON gr.id = a.source_reading_id
+			 WHERE gr.patient_id = $1 AND gr.deleted_at IS NULL AND a.alert_type = $2
+			   AND a.ack_status IN ('pending', 'acknowledged', 'resolved')
+			   AND (a.triggered_at >= $3 OR a.created_at >= $4)
+			 ORDER BY a.triggered_at DESC LIMIT 1`,
+			n.PatientID, n.Type, n.TriggeredAt.Add(-domain.AlertRepeatWindow), now.Add(-domain.AlertRepeatWindow)).Scan(&id, &status)
+	}
+	switch {
+	case err == nil:
+		if status == domain.AlertPending {
+			// A forecast warning also moves to the newer forecast, whose time its text now shows.
+			_, err = tx.Exec(ctx, `
+				UPDATE alerts SET message = $2, source_prediction_id = COALESCE($3, source_prediction_id)
+				 WHERE id = $1`, id, n.Message, n.SourcePredictionID)
+		}
+		return id, false, err
+	case !errors.Is(err, pgx.ErrNoRows):
+		return id, false, err
+	}
+
+	var escalateAt *time.Time
+	if n.Escalate {
+		t := now.Add(domain.EscalationDelay)
+		escalateAt = &t
+	}
+	if err = tx.QueryRow(ctx, `
+		INSERT INTO alerts (source_reading_id, source_prediction_id, device_id, alert_type, severity, title, message,
+		                    iris_suggested_action, triggered_at, next_escalation_at)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING id`,
+		n.SourceReadingID, n.SourcePredictionID, n.DeviceID, n.Type, n.Severity, n.Title, n.Message,
+		n.SuggestedAction, n.TriggeredAt, escalateAt).Scan(&id); err != nil {
+		return id, false, err
+	}
+	_, err = tx.Exec(ctx, `
+		WITH people AS (
+		    SELECT p.user_id FROM patients p WHERE p.id = $2
+		    UNION
+		    SELECT cl.caregiver_user_id FROM caregiver_links cl
+		      JOIN users u ON u.id = cl.caregiver_user_id AND u.deleted_at IS NULL AND u.account_status = 'active'
+		     WHERE cl.patient_id = $2 AND cl.status = 'active' AND $3::boolean)
+		INSERT INTO alert_recipients (alert_id, user_id, channel, delivery_status, sent_at, next_attempt_at)
+		SELECT $1, people.user_id, c.channel, c.status, c.sent_at, c.next_at
+		  FROM people
+		 CROSS JOIN (VALUES ('push', 'pending', NULL::timestamptz, NULL::timestamptz),
+		                    ('in_app', 'sent', now(), NULL::timestamptz)) AS c (channel, status, sent_at, next_at)`,
+		id, n.PatientID, n.DeviceID == nil)
+	return id, err == nil, err
 }
 
 // alertPage narrows a WHERE on alerts to one page, newest first: the filters
@@ -953,7 +958,8 @@ func dismissReadingAlert(ctx context.Context, tx pgx.Tx, readingID int64, note s
 // --- Sensor monitoring (UC092, UC078) ---------------------------------------
 
 // DisconnectSilentSensors marks disconnected the active CGM sensors without
-// data for 20 minutes and returns them, so each gets one alert.
+// data for 20 minutes and returns them, so each gets one alert. One fed by a
+// connected account is always hours behind: its job says when it stops.
 func (s *Store) DisconnectSilentSensors(ctx context.Context, now time.Time) ([]domain.Device, error) {
 	// Also the sensors already disconnected, silent for less than a day, whose warning
 	// was never raised: the job marks a sensor disconnected first and raises the alert
@@ -963,12 +969,12 @@ func (s *Store) DisconnectSilentSensors(ctx context.Context, now time.Time) ([]d
 		    UPDATE devices d SET connection_status = 'disconnected'
 		      FROM device_types t
 		     WHERE t.id = d.device_type_id AND t.code = 'cgm_sensor' AND d.deleted_at IS NULL
-		       AND d.connection_status = 'active' AND d.last_synced_at < $1
+		       AND d.connection_status = 'active' AND d.last_synced_at < $1 AND NOT `+accountFed+`
 		    RETURNING d.id),
 		unwarned AS (
 		    SELECT d.id FROM devices d JOIN device_types t ON t.id = d.device_type_id
 		     WHERE t.code = 'cgm_sensor' AND d.deleted_at IS NULL AND d.connection_status = 'disconnected'
-		       AND d.last_synced_at < $1 AND d.last_synced_at > $2
+		       AND d.last_synced_at < $1 AND d.last_synced_at > $2 AND NOT `+accountFed+`
 		       AND NOT EXISTS (SELECT 1 FROM alerts a WHERE a.device_id = d.id
 		                          AND a.alert_type = 'sensor_disconnected' AND a.triggered_at >= d.last_synced_at))
 		SELECT `+deviceColumns+deviceFrom+` JOIN (SELECT id FROM silent UNION SELECT id FROM unwarned) due ON due.id = d.id`,

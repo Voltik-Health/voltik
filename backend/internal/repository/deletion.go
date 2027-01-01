@@ -48,6 +48,8 @@ func (s *Store) RequestDeletion(ctx context.Context, userID uuid.UUID, patientID
 		for _, stmt := range []string{
 			`UPDATE patients SET deleted_at = now() WHERE user_id = $1 AND deleted_at IS NULL`,
 			`UPDATE notification_tokens SET is_active = FALSE WHERE user_id = $1 AND is_active`,
+			`UPDATE external_data_connections SET deleted_at = now(), access_token = NULL, refresh_token = NULL, expires_at = NULL
+			  WHERE deleted_at IS NULL AND patient_id IN (SELECT id FROM patients WHERE user_id = $1)`,
 			`UPDATE b2c_subscriptions SET auto_renew = FALSE WHERE payer_user_id = $1 AND auto_renew`,
 		} {
 			if _, err := tx.Exec(ctx, stmt, userID); err != nil {

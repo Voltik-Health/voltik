@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Voltik API
-  version: 0.8.0
+  version: 0.9.0
   summary: REST contract between the Voltik apps and the Go API.
   description: |
     Contract between the Voltik clients (Android app and web portal) and the Go API.
@@ -13,9 +13,8 @@ info:
     (devices, readings, the food diary, insulin, activity, history, reports and
     alerts), the 30-minute glucose forecast of DVT-81, the care team of DVT-87
     (caregivers, clinicians, emergency contacts and the company licence), the
-    Iris assistant of DVT-84, and the messages and teleconsultations of DVT-89.
-    The rest of group 3 (Dexcom) is added in a later pull request, before the
-    ticket that uses it starts.
+    Iris assistant of DVT-84, the messages and teleconsultations of DVT-89, and
+    the Dexcom accounts of DVT-85.
 
     ## Conventions
 
@@ -121,7 +120,7 @@ info:
     | 403 | `forbidden` | The user's profile does not allow this action |
     | 403 | `consent_required` | The patient has not accepted the consent the feature needs (`external_ai_processing` for meal photos and Iris) |
     | 403 | `reading_immutable` | Only manual readings can be corrected or deleted |
-    | 403 | `link_expired` | The signed file link is not valid or has expired |
+    | 403 | `link_expired` | The signed file link, or the sign-in at Dexcom, is not valid or has expired |
     | 404 | `not_found` | The resource does not exist or belongs to someone else |
     | 404 | `patient_profile_not_found` | Patient onboarding not completed |
     | 404 | `invite_not_found` | The invite code is wrong, used, cancelled or expired |
@@ -152,7 +151,7 @@ info:
     | 429 | `rate_limited` | Too many requests; retry after the `Retry-After` header |
     | 500 | `internal_error` | Unexpected server error |
     | 503 | `service_unavailable` | The database or another dependency is down |
-    | 503 | `provider_unavailable` | Sign-in with this identity provider is not available |
+    | 503 | `provider_unavailable` | Sign-in with this identity provider, or connecting a Dexcom account, is not available on this server |
 
 servers:
   - url: https://voltik-cgm.duckdns.org
@@ -265,7 +264,7 @@ tags:
   - name: Webhooks
     description: Calls from external providers. Not for the apps.
   - name: Integrations
-    description: Uploads from other apps (Juggluco, xDrip+) through the Nightscout API. Not for the Voltik apps.
+    description: Uploads from other apps (Juggluco, xDrip+) through the Nightscout API, and the way back from the Dexcom sign-in. The Voltik apps do not call them.
 
 paths:
   /v1/health:
@@ -1664,6 +1663,7 @@ paths:
                     first_reading_at: '2026-10-01T08:20:00Z'
                     sensor_expires_at: '2026-10-15T08:20:00Z'
                     last_synced_at: '2026-10-16T09:25:05Z'
+                    connected_account: null
                     created_at: '2026-10-01T08:18:00Z'
                     updated_at: '2026-10-16T09:25:05Z'
                   - id: 50000000-0000-4000-8000-000000000002
@@ -1675,6 +1675,7 @@ paths:
                     first_reading_at: '2026-10-02T07:05:00Z'
                     sensor_expires_at: null
                     last_synced_at: '2026-10-16T09:30:12Z'
+                    connected_account: null
                     created_at: '2026-10-02T07:01:00Z'
                     updated_at: '2026-10-16T09:30:12Z'
         '401':
@@ -1722,6 +1723,7 @@ paths:
                 first_reading_at: '2026-10-02T07:05:00Z'
                 sensor_expires_at: null
                 last_synced_at: '2026-10-16T09:30:12Z'
+                connected_account: null
                 created_at: '2026-10-02T07:01:00Z'
                 updated_at: '2026-10-16T09:30:12Z'
         '201':
@@ -1740,6 +1742,7 @@ paths:
                 first_reading_at: null
                 sensor_expires_at: null
                 last_synced_at: null
+                connected_account: null
                 created_at: '2026-10-02T07:01:00Z'
                 updated_at: '2026-10-02T07:01:00Z'
         '400':
@@ -1766,7 +1769,8 @@ paths:
       summary: Remove a device
       description: |
         The device stops syncing and leaves the list. Its readings stay in the
-        history: removing a device never deletes data.
+        history: removing a device never deletes data. Removing the sensor of a
+        connected account also ends the connection, and Voltik forgets its tokens.
       parameters:
         - $ref: '#/components/parameters/DeviceId'
       responses:
@@ -1789,7 +1793,8 @@ paths:
         time of its latest reading. The API also updates the status by itself: a
         CGM sensor leaves `warming_up` with its first reading, becomes
         `disconnected` after 20 minutes without data and `expired` once
-        `sensor_expires_at` has passed.
+        `sensor_expires_at` has passed. The status of a sensor fed by a connected
+        account (`connected_account`) is only set by the API.
       parameters:
         - $ref: '#/components/parameters/DeviceId'
       requestBody:
@@ -1819,6 +1824,7 @@ paths:
                 first_reading_at: '2026-10-02T07:05:00Z'
                 sensor_expires_at: null
                 last_synced_at: '2026-10-16T09:30:00Z'
+                connected_account: null
                 created_at: '2026-10-02T07:01:00Z'
                 updated_at: '2026-10-16T09:30:04Z'
         '400':
@@ -1868,6 +1874,7 @@ paths:
                 first_reading_at: null
                 sensor_expires_at: '2026-10-30T09:40:00Z'
                 last_synced_at: null
+                connected_account: null
                 created_at: '2026-10-16T09:40:00Z'
                 updated_at: '2026-10-16T09:40:00Z'
         '400':
@@ -1916,6 +1923,173 @@ paths:
           $ref: '#/components/responses/NotFound'
         '409':
           $ref: '#/components/responses/InvalidState'
+
+  /v1/me/integrations/dexcom/connect:
+    get:
+      tags: [Devices]
+      operationId: startDexcomConnection
+      summary: Start connecting a Dexcom account
+      description: |
+        Returns the Dexcom page where the patient signs in and allows Voltik to
+        read the account. Open `authorization_url` in the browser (a Custom Tab),
+        never in a WebView. It works for 10 minutes, for this patient only.
+
+        Dexcom then sends the browser to `GET /v1/integrations/dexcom/callback`,
+        which opens the app, and the app finishes with
+        `POST /v1/me/integrations/dexcom`.
+
+        A patient has one CGM sensor in use at a time. With another one in use the
+        answer is 409 `active_sensor_exists`: ask the patient and call again with
+        `replace=true`, and the other sensor becomes `replaced` once the account is
+        connected. An account that is already connected can be connected again,
+        for example after Dexcom stopped accepting Voltik.
+      parameters:
+        - name: replace
+          in: query
+          description: The patient agreed to replace the CGM sensor in use.
+          schema:
+            type: boolean
+            default: false
+      responses:
+        '200':
+          description: The page to open.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DexcomAuthorization'
+              example:
+                authorization_url: https://sandbox-api.dexcom.com/v3/oauth2/login?client_id=voltik&redirect_uri=https%3A%2F%2Fvoltik-cgm-staging.duckdns.org%2Fv1%2Fintegrations%2Fdexcom%2Fcallback&response_type=code&scope=offline_access&state=q83vEjRWeJC
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '404':
+          $ref: '#/components/responses/NoPatientProfile'
+        '409':
+          description: The patient has another CGM sensor in use.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: active_sensor_exists
+                message: Replace the CGM sensor in use with POST /v1/me/devices/{device_id}/replace.
+                details: []
+        '503':
+          $ref: '#/components/responses/DexcomUnavailable'
+
+  /v1/me/integrations/dexcom:
+    post:
+      tags: [Devices]
+      operationId: finishDexcomConnection
+      summary: Finish connecting a Dexcom account
+      description: |
+        Sends the `code` and the `state` that the browser brought back to the app.
+        The answer is the sensor fed by the account: a new one, or the same one
+        when the account was connected again. The last 30 days of readings arrive
+        in the next minutes, and then the new ones every 15 minutes. Outside the
+        US Dexcom gives each reading about 3 hours after it was measured, so they
+        raise no alerts and start no forecast.
+
+        To disconnect the account, remove the sensor
+        (`DELETE /v1/me/devices/{device_id}`).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DexcomConnectionCreate'
+            example:
+              code: 5d41402abc4b2a76b9719d911017c592
+              state: q83vEjRWeJC
+      responses:
+        '200':
+          description: The account is connected.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Device'
+              example:
+                id: 50000000-0000-4000-8000-000000000004
+                device_type: cgm_sensor
+                brand_model: Dexcom
+                serial_or_mac: null
+                connection_status: active
+                battery_percent: null
+                first_reading_at: null
+                sensor_expires_at: null
+                last_synced_at: null
+                connected_account: dexcom
+                created_at: '2027-01-04T10:00:00Z'
+                updated_at: '2027-01-04T10:00:00Z'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          description: |
+            The sign-in at Dexcom is too old, was already used, or was started by
+            another patient. Start again.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: link_expired
+                message: This link is not valid or has expired. Ask for a new one.
+                details: []
+        '404':
+          $ref: '#/components/responses/NoPatientProfile'
+        '409':
+          description: The patient connected another CGM sensor meanwhile.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: active_sensor_exists
+                message: Replace the CGM sensor in use with POST /v1/me/devices/{device_id}/replace.
+                details: []
+        '503':
+          $ref: '#/components/responses/DexcomUnavailable'
+
+  /v1/integrations/dexcom/callback:
+    get:
+      tags: [Integrations]
+      operationId: dexcomCallback
+      summary: Way back from the Dexcom sign-in
+      description: |
+        The redirect URI registered at Dexcom. The browser opens it after the
+        patient decides, and it opens the app with the same parameters:
+        `voltik://dexcom?code=...&state=...` in production and
+        `voltik-staging://dexcom?...` elsewhere. It connects nothing by itself,
+        because nobody is signed in there.
+      security: []
+      parameters:
+        - name: code
+          in: query
+          description: Single-use code, valid for 1 minute.
+          schema:
+            type: string
+        - name: state
+          in: query
+          schema:
+            type: string
+        - name: error
+          in: query
+          description: "`access_denied` when the patient did not allow Voltik."
+          schema:
+            type: string
+      responses:
+        '302':
+          description: Opens the app.
+          headers:
+            Location:
+              schema:
+                type: string
+              example: voltik-staging://dexcom?code=5d41402abc4b2a76b9719d911017c592&state=q83vEjRWeJC
+        '400':
+          $ref: '#/components/responses/BadRequest'
 
   /v1/nightscout/api/v1/entries:
     post:
@@ -6860,6 +7034,25 @@ components:
             code: patient_profile_not_found
             message: Complete onboarding with POST /v1/me/patient first.
             details: []
+    DexcomUnavailable:
+      description: This server has no Dexcom registration (`provider_unavailable`), or Dexcom or the database is not reachable (`service_unavailable`).
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          examples:
+            provider_unavailable:
+              summary: Not available on this server
+              value:
+                code: provider_unavailable
+                message: This provider is not available on this server.
+                details: []
+            service_unavailable:
+              summary: Try again later
+              value:
+                code: service_unavailable
+                message: A service the API depends on is not reachable.
+                details: []
     SignedIn:
       description: Signed in. Send `access_token` on every request.
       content:
@@ -7835,6 +8028,7 @@ components:
         - first_reading_at
         - sensor_expires_at
         - last_synced_at
+        - connected_account
         - created_at
         - updated_at
       properties:
@@ -7863,6 +8057,15 @@ components:
           type: [string, 'null']
           format: date-time
           description: Last time data from this device reached the server.
+        connected_account:
+          type: [string, 'null']
+          description: |
+            `dexcom` when the readings come from the patient's Dexcom account
+            (`GET /v1/me/integrations/dexcom/connect`), and `null` when a phone
+            sends them. Those readings arrive about 3 hours late and raise no
+            alerts, so the sensor is never `disconnected` for being quiet:
+            `disconnected` means that Dexcom no longer accepts Voltik and the
+            patient has to connect the account again. More providers may be added.
         created_at:
           type: string
           format: date-time
@@ -7877,6 +8080,25 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/Device'
+    DexcomAuthorization:
+      type: object
+      required: [authorization_url]
+      properties:
+        authorization_url:
+          type: string
+          format: uri
+    DexcomConnectionCreate:
+      type: object
+      required: [code, state]
+      properties:
+        code:
+          type: string
+          minLength: 1
+          maxLength: 2048
+        state:
+          type: string
+          minLength: 1
+          maxLength: 512
     DeviceStatusUpdate:
       type: object
       minProperties: 1

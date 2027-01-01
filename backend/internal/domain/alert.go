@@ -259,6 +259,20 @@ func SensorDisconnectedAlert(d Device, now time.Time) NewAlert {
 	}
 }
 
+// AccountDisconnectedAlert is the warning for a Dexcom account that stopped
+// accepting Voltik (UC082 A2): only the patient can allow it again.
+func AccountDisconnectedAlert(patientID, deviceID uuid.UUID, now time.Time) NewAlert {
+	return NewAlert{
+		PatientID:   patientID,
+		Type:        AlertSensorDisconnected,
+		Severity:    SeverityWarning,
+		Title:       "Conta Dexcom desligada",
+		Message:     "A Dexcom deixou de dar as leituras à Voltik. Abra Dispositivos e volte a ligar a sua conta.",
+		TriggeredAt: now,
+		DeviceID:    &deviceID,
+	}
+}
+
 // SensorExpiringAlert is the notice for a sensor about to expire.
 func SensorExpiringAlert(d Device, now time.Time) NewAlert {
 	id := d.ID

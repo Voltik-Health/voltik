@@ -66,6 +66,7 @@ docker compose down -v
 | `000006_prediction_service` | DVT-81. `glucose_predictions.based_on_measured_at` (the sensor reading a forecast starts from), an index on `created_at` for the weekly pruning, and drops the duplicate index on `patient_id`. |
 | `000007_care_team` | DVT-87. Notice texts to new emergency contacts through `sms_messages` (`purpose`, `patient_id`); one emergency contact per number; the caregiver's relationship label on invites and links; `failed_code_attempts`, which limits wrong invite and company codes; company codes unique whatever their case; indexes for a patient's pending alerts and for the last read of the same person in the audit log. |
 | `000008_iris_insights` | DVT-84. `iris_daily_insights`: the tip of the day, one row per patient, replaced each day. The chat uses the tables of `000002`. |
+| `000009_external_data_connections` | DVT-85. `external_data_connections`: the Dexcom account that feeds a sensor, with its tokens encrypted by the API. One per patient and provider, one per sensor. |
 
 ## Creating a new migration
 

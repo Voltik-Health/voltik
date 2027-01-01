@@ -22,6 +22,8 @@ Clean Architecture: each layer only calls the one below it.
 | `internal/prediction/` | 30-minute glucose forecast (DVT-81): after each new sensor reading, asks the ML service (`ml/`) and saves the result; raises `predicted_low` when a drop below the range is likely. See [docs/prediction.md](../docs/prediction.md). |
 | `internal/telemedicine/` | Messages between patients and clinicians, and video consultations on Jitsi ([ADR 0013](../docs/adr/0013-telemedicine.md)). The public Jitsi server is for the demo only, with fictitious data. |
 | `internal/gemini/` | Gemini client (official Go SDK): meal photos, report summaries and Iris. |
+| `internal/integrations/dexcom/` | Dexcom accounts (DVT-85): sign-in, tokens and the sync of the readings ([ADR 0015](../docs/adr/0015-dexcom-accounts.md)). `dexcomtest/` is a fake Dexcom for the tests. |
+| `internal/encryption/` | AES-256-GCM for the secrets that the API must read again (the Dexcom tokens). |
 | `internal/iris/` | The Iris assistant (DVT-84): anonymous context, clinical rules, chat and tip of the day ([ADR 0012](../docs/adr/0012-iris-assistant.md)). |
 | `internal/openfoodfacts/` | Packaged products by barcode. |
 | `internal/reportpdf/` | PDF of a clinical report, with the AGP chart. |
@@ -71,6 +73,10 @@ Without the provider variables, every sign-in answers 503 `provider_unavailable`
 | `SIMULATOR_ENABLED` | | `true` feeds the demo sensors (staging only; refused in production) |
 | `ML_SERVICE_URL` | | Address of the forecast service, e.g. `http://voltik-ml-staging:5000` (must start with `http://` or `https://`). Empty: no forecasts; `GET /v1/me/predictions/latest` answers 204 and the app hides the card |
 | `VIDEO_BASE_URL` | | Jitsi server of the video consultations (must start with `https://`). Default: `https://meet.ffmuc.net`, a public one that asks for no account, for the demo only; `https://kmeet.infomaniak.com` is the one in reserve |
+| `DEXCOM_CLIENT_ID`, `DEXCOM_CLIENT_SECRET` | | App registered at [developer.dexcom.com](https://developer.dexcom.com). Without them, connecting an account answers 503 and nothing else changes |
+| `ENCRYPTION_KEY` | with Dexcom | 32 random bytes in hexadecimal or base64 (`openssl rand -hex 32`), different in every environment. Changing it makes every patient connect again |
+| `DEXCOM_REDIRECT_URI` | | The same as in the registration. Default `<PUBLIC_URL>/v1/integrations/dexcom/callback` |
+| `DEXCOM_BASE_URL` | | Dexcom server. Default: the sandbox (`https://sandbox-api.dexcom.com`), and in production the European one (`https://api.dexcom.eu`), where the sandbox is refused |
 
 The values for staging and production live in each server's `.env` (voltik-infra), never in Git.
 
@@ -90,6 +96,7 @@ The API also runs these jobs. Each one is safe with several instances: the work 
 | Forecast warnings | 5 min | Resolves the `predicted_low` warnings nobody handled once their forecast time has passed, and hides them on the phones |
 | Weekly reports | 10 min | On Mondays from 06:00 (Portugal), last week's report for each patient who has readings. The report is saved first (which claims it), then Iris writes its summary |
 | Care invites | 1 h | Removes the invites not accepted within 72 hours, which frees their codes, and forgets the wrong codes older than a day |
+| Dexcom accounts | 1 min, and at once after connecting; each account every 15 min | Brings the new readings, renews the tokens, and warns the patient when Dexcom no longer accepts them |
 | Simulator | 1 min | Readings of the demo sensors (only with `SIMULATOR_ENABLED=true`) |
 | Retention | daily, 03:00 UTC | Erases the accounts deleted 30 days ago |
 
@@ -118,6 +125,14 @@ A 429 carries `Retry-After` in seconds.
 3. In Juggluco's Nightscout settings, put the `nightscout_url` and the `api_secret` of the answer, and turn the upload on.
 
 Each reading reaches Voltik within a minute, with alerts and push. These apps are not certified medical devices: tests only ([ADR 0009](../docs/adr/0009-cgm-data-sources.md)).
+
+## Testing with a Dexcom account
+
+1. At [developer.dexcom.com](https://developer.dexcom.com), create an app with the redirect URI `https://voltik-cgm-staging.duckdns.org/v1/integrations/dexcom/callback`.
+2. Put `DEXCOM_CLIENT_ID`, `DEXCOM_CLIENT_SECRET` and `ENCRYPTION_KEY` in the server's `.env` and restart the API. The log says `Dexcom accounts on`.
+3. In the staging app, with a patient who has no readings: *Dispositivos → Ligar novo dispositivo → Conta Dexcom*. The sandbox asks for no password: choose one of its users.
+
+Use a patient without the simulated sensor: a moment that already has a reading is left out, so its history would hide the one of the sandbox. Real accounts need `DEXCOM_BASE_URL=https://api.dexcom.eu`, and the 5 of the limited access.
 
 ## Tests
 
