@@ -18,11 +18,11 @@ import (
 // accountFed is true for the device d when a connected account feeds it.
 const accountFed = `EXISTS (SELECT 1 FROM external_data_connections c WHERE c.device_id = d.id AND c.deleted_at IS NULL)`
 
-const connectionColumns = `c.id, c.patient_id, c.device_id, c.access_token, c.refresh_token, c.expires_at, c.last_reading_at`
+const connectionColumns = `c.id, c.patient_id, c.device_id, c.access_token, c.refresh_token, c.expires_at, c.last_reading_at, c.last_synced_at`
 
 func scanConnection(row pgx.Row) (domain.AccountConnection, error) {
 	var c domain.AccountConnection
-	err := row.Scan(&c.ID, &c.PatientID, &c.DeviceID, &c.Tokens.Access, &c.Tokens.Refresh, &c.Tokens.ExpiresAt, &c.LastReadingAt)
+	err := row.Scan(&c.ID, &c.PatientID, &c.DeviceID, &c.Tokens.Access, &c.Tokens.Refresh, &c.Tokens.ExpiresAt, &c.LastReadingAt, &c.LastSyncedAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return c, domain.ErrNotFound
 	}
@@ -41,8 +41,9 @@ func endConnection(ctx context.Context, tx pgx.Tx, deviceID uuid.UUID) error {
 // ConnectAccount saves the tokens of an account the patient has just allowed,
 // to be synced at once. The first time it adds a sensor with the name of the
 // provider. Another sensor in use is replaced, or answers
-// ErrActiveSensorExists when replace is false. An account already connected
-// keeps its sensor and gets the new tokens.
+// ErrActiveSensorExists when replace is false. Who connects again keeps the
+// sensor but gets a new connection, which starts with the last 30 days: it may
+// be another account.
 func (s *Store) ConnectAccount(ctx context.Context, patientID uuid.UUID, provider, brandModel string, t domain.SealedTokens, replace bool) (domain.Device, error) {
 	var out domain.Device
 	err := database.WithTx(ctx, s.pool, func(tx pgx.Tx) error {
@@ -52,9 +53,9 @@ func (s *Store) ConnectAccount(ctx context.Context, patientID uuid.UUID, provide
 		var deviceID uuid.UUID
 		err := tx.QueryRow(ctx, `
 			UPDATE external_data_connections
-			   SET access_token = $3, refresh_token = $4, expires_at = $5, next_sync_at = now()
+			   SET deleted_at = now(), access_token = NULL, refresh_token = NULL, expires_at = NULL
 			 WHERE patient_id = $1 AND provider = $2 AND deleted_at IS NULL RETURNING device_id`,
-			patientID, provider, t.Access, t.Refresh, t.ExpiresAt).Scan(&deviceID)
+			patientID, provider).Scan(&deviceID)
 		switch {
 		case err == nil:
 			if _, err := tx.Exec(ctx, `
@@ -64,10 +65,15 @@ func (s *Store) ConnectAccount(ctx context.Context, patientID uuid.UUID, provide
 				return err
 			}
 		case errors.Is(err, pgx.ErrNoRows):
-			if deviceID, err = addAccountSensor(ctx, tx, patientID, provider, brandModel, t, replace); err != nil {
+			if deviceID, err = addAccountSensor(ctx, tx, patientID, brandModel, replace); err != nil {
 				return err
 			}
 		default:
+			return err
+		}
+		if _, err := tx.Exec(ctx, `
+			INSERT INTO external_data_connections (patient_id, device_id, provider, access_token, refresh_token, expires_at)
+			VALUES ($1, $2, $3, $4, $5, $6)`, patientID, deviceID, provider, t.Access, t.Refresh, t.ExpiresAt); err != nil {
 			return err
 		}
 		// Not warming up: what the account has was already measured.
@@ -80,7 +86,7 @@ func (s *Store) ConnectAccount(ctx context.Context, patientID uuid.UUID, provide
 	return out, err
 }
 
-func addAccountSensor(ctx context.Context, tx pgx.Tx, patientID uuid.UUID, provider, brandModel string, t domain.SealedTokens, replace bool) (uuid.UUID, error) {
+func addAccountSensor(ctx context.Context, tx pgx.Tx, patientID uuid.UUID, brandModel string, replace bool) (uuid.UUID, error) {
 	const inUse = `
 		  FROM device_types dt
 		 WHERE dt.id = d.device_type_id AND dt.code = 'cgm_sensor' AND d.patient_id = $1 AND d.deleted_at IS NULL
@@ -93,12 +99,6 @@ func addAccountSensor(ctx context.Context, tx pgx.Tx, patientID uuid.UUID, provi
 		return uuid.Nil, domain.ErrActiveSensorExists // the transaction undoes the update
 	}
 	d, err := insertDevice(ctx, tx, domain.Device{PatientID: patientID, DeviceType: domain.DeviceCGM, BrandModel: brandModel})
-	if err != nil {
-		return uuid.Nil, err
-	}
-	_, err = tx.Exec(ctx, `
-		INSERT INTO external_data_connections (patient_id, device_id, provider, access_token, refresh_token, expires_at)
-		VALUES ($1, $2, $3, $4, $5, $6)`, patientID, d.ID, provider, t.Access, t.Refresh, t.ExpiresAt)
 	return d.ID, err
 }
 
@@ -154,10 +154,18 @@ func (s *Store) LoseAuthorisation(ctx context.Context, c domain.AccountConnectio
 }
 
 // SaveSync records that the provider answered, and the newest reading it gave.
+// An account that had stopped (DisconnectSilentSensors) is working again.
 func (s *Store) SaveSync(ctx context.Context, connectionID uuid.UUID, lastReadingAt *time.Time) error {
 	_, err := s.pool.Exec(ctx, `
-		UPDATE external_data_connections SET last_synced_at = now(), last_reading_at = GREATEST(last_reading_at, $2)
-		 WHERE id = $1 AND deleted_at IS NULL`, connectionID, lastReadingAt)
+		WITH synced AS (
+		    UPDATE external_data_connections SET last_synced_at = now(), last_reading_at = GREATEST(last_reading_at, $2)
+		     WHERE id = $1 AND deleted_at IS NULL AND refresh_token IS NOT NULL RETURNING device_id),
+		back AS (
+		    UPDATE devices d SET connection_status = 'active' FROM synced
+		     WHERE d.id = synced.device_id AND d.connection_status = 'disconnected' RETURNING d.id)
+		UPDATE alerts a SET ack_status = 'resolved', acknowledged_at = GREATEST(now(), a.triggered_at),
+		       resolution_notes = 'A conta voltou a dar os valores.', next_escalation_at = NULL
+		  FROM back WHERE a.device_id = back.id AND a.alert_type = 'sensor_disconnected' AND a.ack_status = 'pending'`, connectionID, lastReadingAt)
 	return err
 }
 
@@ -167,8 +175,9 @@ func (s *Store) SaveSync(ctx context.Context, connectionID uuid.UUID, lastReadin
 // Another source may already have given the same moments (a phone that reads
 // the sensor itself, Health Connect): a reading within 2 minutes of one of
 // another sensor source is left out, or the statistics would count it twice.
-// The impact of a meal is computed again once the readings of its two hours are
-// all here: 2 hours after the meal there were none, or only some.
+// The impact of a meal is computed again once there are readings from after its
+// two hours: when they ended there were none, or only some. The two hours may
+// end between the readings of one sync and the next, or get a late one in the middle.
 func (s *Store) IngestHistory(ctx context.Context, patientID uuid.UUID, in []domain.ReadingInput) (int, error) {
 	if len(in) == 0 {
 		return 0, nil
@@ -214,10 +223,15 @@ func (s *Store) IngestHistory(ctx context.Context, patientID uuid.UUID, in []dom
 		}
 	}
 	_, err = s.pool.Exec(ctx, `
-		UPDATE meals SET postprandial_computed_at = NULL
+		WITH here AS (
+		    SELECT COALESCE(max(measured_at) FILTER (WHERE measured_at < $2), $2) AS before, max(measured_at) AS newest
+		      FROM glucose_readings WHERE patient_id = $1 AND deleted_at IS NULL AND source <> 'manual_fingerstick')
+		UPDATE meals SET postprandial_computed_at = NULL FROM here
 		 WHERE patient_id = $1 AND status = 'eaten' AND deleted_at IS NULL
 		   AND postprandial_computed_at IS NOT NULL
-		   AND eaten_at > $2::timestamptz - interval '2 hours' AND eaten_at <= $3::timestamptz - interval '2 hours'`,
+		   AND eaten_at > here.before - interval '2 hours' AND eaten_at <= here.newest - interval '2 hours'
+		   AND eaten_at <= $3::timestamptz + interval '30 minutes' -- a value from just before the meal counts too
+		   AND eaten_at > now() - interval '30 days' -- older ones are not computed any more (MealsDueForImpact)`,
 		patientID, first, last)
 	return len(inserted), err
 }

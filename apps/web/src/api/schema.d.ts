@@ -817,7 +817,9 @@ export interface paths {
         /**
          * Way back from the Dexcom sign-in
          * @description The redirect URI registered at Dexcom. The browser opens it after the
-         *     patient decides, and it opens the app with the same parameters:
+         *     patient decides, and it opens the app with the same parameters, but
+         *     with the code encrypted together with the state, so another app that
+         *     takes the address can't use it for someone else:
          *     `voltik://dexcom?code=...&state=...` in production and
          *     `voltik-staging://dexcom?...` elsewhere. It connects nothing by itself,
          *     because nobody is signed in there.
@@ -3021,6 +3023,7 @@ export interface components {
             authorization_url: string;
         };
         DexcomConnectionCreate: {
+            /** @description As it came in the address that opened the app. It works only with this state and for the patient who asked. */
             code: string;
             state: string;
         };
@@ -6791,6 +6794,7 @@ export interface operations {
                 content?: never;
             };
             400: components["responses"]["BadRequest"];
+            503: components["responses"]["DexcomUnavailable"];
         };
     };
     listNightscoutEntries: {

@@ -48,7 +48,7 @@ func (s *Server) appScheme() string {
 
 // dexcomCallback is where Dexcom sends the browser after the patient decides.
 // Nobody is signed in there, so it connects nothing: it hands the answer to
-// the app, which finishes as the patient who asked.
+// the app, with the code sealed, and the app finishes as the patient who asked.
 func (s *Server) dexcomCallback(w http.ResponseWriter, r *http.Request) {
 	in, out := r.URL.Query(), url.Values{}
 	for _, k := range []string{"code", "state", "error"} {
@@ -59,6 +59,14 @@ func (s *Server) dexcomCallback(w http.ResponseWriter, r *http.Request) {
 	if !out.Has("code") && !out.Has("error") {
 		s.writeError(w, r, &badRequest{message: "Dexcom sends a code or an error to this address."})
 		return
+	}
+	if out.Has("code") {
+		sealed, err := s.dexcom.Seal(out.Get("code"), out.Get("state"))
+		if err != nil {
+			s.writeError(w, r, err)
+			return
+		}
+		out.Set("code", sealed)
 	}
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("Referrer-Policy", "no-referrer") // the address has the code

@@ -2,6 +2,7 @@ package dexcom
 
 import (
 	"context"
+	"encoding/base64"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -18,16 +19,17 @@ const (
 	SyncEvery = 15 * time.Minute
 
 	// A phone without internet sends its readings to Dexcom later, out of order:
-	// each sync asks again for the last day. A reading already stored is not
-	// stored twice.
+	// each sync asks again for the last day, and the first of each day for the
+	// last 30. A reading already stored is not stored twice.
 	overlap = 24 * time.Hour
 	// The access token is renewed a little before it expires.
 	renewBefore = 2 * time.Minute
 	// One account must finish well before another instance could take it.
 	syncTimeout  = 10 * time.Minute
 	renewTimeout = time.Minute
+	saveAgain    = 2 * time.Second
 
-	maxCodeLength = 2048
+	maxCodeLength = 4096 // sealed
 )
 
 // Store is what the integration needs from the database (internal/repository).
@@ -86,9 +88,21 @@ func (s *Service) Start(ctx context.Context, a domain.Account, replace bool) (st
 	return s.client.authorizeURL(st.encode(s.stateKey)), nil
 }
 
-// Finish connects the account with the code that Dexcom gave. The state has to
-// be one that Start made for this same patient, less than 10 minutes ago.
-func (s *Service) Finish(ctx context.Context, a domain.Account, code, stateText string) (domain.Device, error) {
+// Seal protects the code that Dexcom gave with this state, on its way to the
+// app through the browser. Another app may take that address: what it gets does
+// not open with the state of anyone else, so it can't bring this account to them.
+func (s *Service) Seal(code, stateText string) (string, error) {
+	if s == nil {
+		return "", domain.ErrProviderUnavailable
+	}
+	return base64.RawURLEncoding.EncodeToString(s.box.Seal(code, codeContext(stateText))), nil
+}
+
+func codeContext(stateText string) string { return "dexcom code " + stateText }
+
+// Finish connects the account with the code that Dexcom gave, sealed. The state
+// has to be one that Start made for this same patient, less than 10 minutes ago.
+func (s *Service) Finish(ctx context.Context, a domain.Account, sealedCode, stateText string) (domain.Device, error) {
 	if s == nil {
 		return domain.Device{}, domain.ErrProviderUnavailable
 	}
@@ -96,7 +110,15 @@ func (s *Service) Finish(ctx context.Context, a domain.Account, code, stateText 
 		return domain.Device{}, domain.ErrPatientProfileNotFound
 	}
 	st, ok := parseState(s.stateKey, stateText, s.now())
-	if !ok || st.patient != *a.PatientID || code == "" || len(code) > maxCodeLength {
+	if !ok || st.patient != *a.PatientID || len(sealedCode) > maxCodeLength {
+		return domain.Device{}, domain.ErrLinkExpired
+	}
+	sealed, err := base64.RawURLEncoding.DecodeString(sealedCode)
+	if err != nil {
+		return domain.Device{}, domain.ErrLinkExpired
+	}
+	code, err := s.box.Open(sealed, codeContext(stateText))
+	if err != nil || code == "" {
 		return domain.Device{}, domain.ErrLinkExpired
 	}
 	// The code works only once. The patient may close the app, but the account gets connected.
@@ -183,10 +205,14 @@ func (s *Service) syncAccount(ctx context.Context, c domain.AccountConnection) (
 		return 0, s.store.SaveSync(ctx, c.ID, nil)
 	}
 	end = end.Truncate(time.Second).Add(time.Second) // the end of a range is not part of it
-	// The first time, the last 30 days there are. Then, what is new.
+	// The first time, and once a day, the last 30 days there are. Otherwise, what is new.
 	from := end.Add(-maxWindow)
 	if c.LastReadingAt != nil {
-		from = c.LastReadingAt.Add(-overlap)
+		recent := c.LastReadingAt.Add(-overlap)
+		today := c.LastSyncedAt != nil && !c.LastSyncedAt.Before(s.now().UTC().Truncate(24*time.Hour))
+		if today || recent.Before(from) {
+			from = recent
+		}
 	}
 	if from.Before(start) {
 		from = start
@@ -275,8 +301,14 @@ func (s *Service) renew(ctx context.Context, c *domain.AccountConnection) (strin
 	}
 	sealed := s.seal(c.PatientID, t)
 	saved, err := s.store.RenewTokens(ctx, c.ID, c.Tokens, sealed)
-	if err != nil {
-		return "", err
+	for err != nil { // the old token is spent: without these the patient would have to sign in again
+		s.log.Warn("dexcom: could not save the new tokens", "connection_id", c.ID, "error", err)
+		select {
+		case <-ctx.Done():
+			return "", err
+		case <-time.After(saveAgain):
+			saved, err = s.store.RenewTokens(ctx, c.ID, c.Tokens, sealed)
+		}
 	}
 	if !saved {
 		return "", errEnded

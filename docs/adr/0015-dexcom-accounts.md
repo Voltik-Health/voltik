@@ -15,16 +15,16 @@ DVT-85 lets patients with a Dexcom sensor connect their account, so their histor
 
 **The app finishes the connection, not the callback.** The ticket had the callback exchange the code. The callback has no session, so anyone could send a patient the last address of *their own* sign-in, and that patient's Voltik would show another person's glucose, or the other way round. Instead:
 1. `GET /v1/me/integrations/dexcom/connect` gives the Dexcom page, with a signed `state` that names the patient and lasts 10 minutes;
-2. the callback only opens the app (`voltik://dexcom`, `voltik-staging://dexcom`) with what Dexcom sent;
+2. the callback only opens the app (`voltik://dexcom`, `voltik-staging://dexcom`) with what Dexcom sent, the code encrypted together with its `state`;
 3. the app sends it to `POST /v1/me/integrations/dexcom` with its session, and the API exchanges the code only when the `state` is of that same patient.
 
-Another app that took the same address would get a code it cannot use: the exchange needs our secret and the session of that patient.
+Another app that took the same address would get a code it cannot use: it opens only with that `state`, which the API accepts only from that patient. Without the encryption, someone could bring the code to their own account with a `state` of their own, and read the glucose of another person. The Dexcom documentation does not mention PKCE, which would be the usual protection.
 
 **A connected account is a sensor.** It appears in the devices as `Dexcom`, with `connected_account: dexcom`. There is still one CGM sensor in use at a time: the patient agrees before another one is replaced. Removing it ends the connection, and its readings stay.
 
-**A job every 15 minutes, in the API.** It asks `dataRange` and then the readings: the last 30 days the first time, then from 24 hours before the newest one, because phones without internet send theirs later. The key is `dexcom:<recordId>`, so nothing is stored twice. Accounts are claimed with row locks, as in the other jobs.
+**A job every 15 minutes, in the API.** It asks `dataRange` and then the readings: the last 30 days the first time and once a day, otherwise from 24 hours before the newest one, because phones without internet send theirs later. The key is `dexcom:<recordId>`, so nothing is stored twice. Accounts are claimed with row locks, as in the other jobs.
 
-**No alert and no forecast from these readings** (UC082 A1). They are hours old: "A glicemia está em 52" would be false. For the same reason the monitor of silent sensors leaves these out.
+**No alert and no forecast from these readings** (UC082 A1). They are hours old: "A glicemia está em 52" would be false. For the same reason the monitor of silent sensors leaves these out until a whole day goes by without an answer from Dexcom. Then the sensor is `disconnected` and the patient is warned, as when Dexcom refuses the account, but the tokens stay: if it was our fault (another key, a registration that ended), the next sync that works undoes it.
 - A moment that another sensor source already gave (2 minutes around it) is left out, or the statistics would count it twice.
 - The impact of a meal is computed again when its readings arrive.
 

@@ -35,7 +35,8 @@ func collectReadings(rows pgx.Rows, err error) ([]domain.GlucoseReading, error) 
 
 // IngestGlucose stores readings that the service already checked, for one
 // patient, in one transaction (UC081). For each input it says whether it was
-// inserted, was already stored (same idempotency_key), or names a device the
+// inserted, was already stored (same idempotency_key, or the same moment of a
+// Dexcom account that Health Connect also gives), or names a device the
 // patient does not have. It also updates the devices that sent data and
 // resolves their "sensor without data" alerts (UC092 A1).
 func (s *Store) IngestGlucose(ctx context.Context, patientID uuid.UUID, in []domain.ReadingInput) ([]int, []domain.GlucoseReading, error) {
@@ -78,6 +79,10 @@ func (s *Store) IngestGlucose(ctx context.Context, patientID uuid.UUID, in []dom
 			SELECT $1, NULLIF(u.device_id, '')::uuid, u.measured_at, u.value, u.trend, u.source, NULLIF(u.quality, -1), u.key
 			  FROM unnest($2::text[], $3::timestamptz[], $4::int[], $5::text[], $6::text[], $7::int[], $8::text[])
 			       AS u(device_id, measured_at, value, trend, source, quality, key)
+			 WHERE NOT (u.source = 'health_connect_sync' AND EXISTS (
+			       SELECT 1 FROM glucose_readings gr
+			        WHERE gr.patient_id = $1 AND gr.deleted_at IS NULL AND gr.idempotency_key LIKE 'dexcom:%'
+			          AND gr.measured_at BETWEEN u.measured_at - interval '2 minutes' AND u.measured_at + interval '2 minutes'))
 			ON CONFLICT (patient_id, idempotency_key) DO NOTHING
 			RETURNING `+readingColumns,
 			patientID, devices, times, values, trends, sources, qualities, keys))

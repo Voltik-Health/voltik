@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"net/http"
 	"net/url"
 	"strings"
@@ -135,7 +136,8 @@ func (c *Client) dataRange(ctx context.Context, accessToken string) (start, end 
 type record struct {
 	ID         string     `json:"recordId"`
 	SystemTime systemTime `json:"systemTime"`
-	Value      *int       `json:"value"`
+	Value      *float64   `json:"value"`
+	Unit       string     `json:"unit"`
 	Status     *string    `json:"status"`
 	Trend      *string    `json:"trend"`
 }
@@ -221,7 +223,12 @@ func (r record) reading(deviceID uuid.UUID) (domain.ReadingInput, bool) {
 	value := 0
 	switch {
 	case r.Value != nil:
-		value = *r.Value
+		v := *r.Value
+		// An account may use mmol/L. No sensor goes above 30 mmol/L, nor below 39 mg/dL.
+		if r.Unit == "mmol/L" && v < 39 {
+			v *= 18.018
+		}
+		value = int(math.Round(v))
 	case r.Status != nil && *r.Status == "low":
 		value = lowValue
 	case r.Status != nil && *r.Status == "high":

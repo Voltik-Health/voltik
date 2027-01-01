@@ -59,6 +59,8 @@ func TestReadingFromRecord(t *testing.T) {
 		{`{"recordId":"a","systemTime":"2027-01-04T10:00:00Z","value":null,"status":"low","trend":"notComputable"}`, 39, domain.TrendUnknown},
 		{`{"recordId":"a","systemTime":"2027-01-04T10:00:00Z","value":null,"status":"high","trend":"none"}`, 401, domain.TrendUnknown},
 		{`{"recordId":"a","systemTime":"2027-01-04T10:00:00Z","value":null,"status":"unknown","trend":"somethingNew"}`, 0, ""},
+		{`{"recordId":"a","systemTime":"2027-01-04T10:00:00Z","value":5.6,"unit":"mmol/L"}`, 101, domain.TrendUnknown},
+		{`{"recordId":"a","systemTime":"2027-01-04T10:00:00Z","value":112,"unit":"mmol/L"}`, 112, domain.TrendUnknown},
 		{`{"recordId":"","systemTime":"2027-01-04T10:00:00Z","value":112}`, 0, ""},
 	} {
 		var rec record

@@ -164,7 +164,11 @@ func (s *Alerts) CheckSensors(ctx context.Context) {
 	}
 	raised := 0
 	for _, d := range silent {
-		if _, created, err := s.store.RaiseAlert(ctx, domain.SensorDisconnectedAlert(d, now), now); err != nil {
+		alert := domain.SensorDisconnectedAlert(d, now)
+		if d.ConnectedAccount != nil {
+			alert = domain.AccountDisconnectedAlert(d.PatientID, d.ID, now)
+		}
+		if _, created, err := s.store.RaiseAlert(ctx, alert, now); err != nil {
 			s.log.Warn("sensor monitor: could not raise an alert", "error", err)
 		} else if created {
 			raised++

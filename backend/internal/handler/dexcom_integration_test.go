@@ -3,6 +3,7 @@ package handler_test
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -12,17 +13,19 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
+
 	"github.com/voltik/voltik/backend/internal/database/dbtest"
+	"github.com/voltik/voltik/backend/internal/domain"
 	"github.com/voltik/voltik/backend/internal/encryption"
 	"github.com/voltik/voltik/backend/internal/integrations/dexcom"
 	"github.com/voltik/voltik/backend/internal/integrations/dexcom/dexcomtest"
-	"github.com/voltik/voltik/backend/internal/repository"
 )
 
 // Dexcom accounts (DVT-85): the whole API against a Dexcom with the rules of
 // the real one.
 
-func dexcomService(store *repository.Store, serverURL string, key byte) *dexcom.Service {
+func dexcomService(store dexcom.Store, serverURL string, key byte) *dexcom.Service {
 	box, err := encryption.NewBox(bytes.Repeat([]byte{key}, encryption.KeySize))
 	if err != nil {
 		panic(err)
@@ -30,6 +33,8 @@ func dexcomService(store *repository.Store, serverURL string, key byte) *dexcom.
 	client := dexcom.NewClient(serverURL, dexcomtest.ClientID, dexcomtest.ClientSecret, dexcomtest.RedirectURI)
 	return dexcom.NewService(store, client, box, []byte(testSecret), quiet{}, quiet{}, slog.New(slog.NewTextHandler(io.Discard, nil)))
 }
+
+const dexcomKey = 1 // what fills the key of the tests
 
 const connectPath, finishPath = "/v1/me/integrations/dexcom/connect", "/v1/me/integrations/dexcom"
 
@@ -42,7 +47,14 @@ func stateOf(c *client, query string) string {
 	return u.Query().Get("state")
 }
 
-func finishBody(code, state string) string { return fmt.Sprintf(`{"code":%q,"state":%q}`, code, state) }
+// finishBody is what the app sends, with the code as the callback gives it.
+func finishBody(code, state string) string {
+	sealed, err := dexcomService(nil, "", dexcomKey).Seal(code, state)
+	if err != nil {
+		panic(err)
+	}
+	return fmt.Sprintf(`{"code":%q,"state":%q}`, sealed, state)
+}
 
 func connectDexcom(c *client, dex *dexcomtest.Server, query string) map[string]any {
 	c.t.Helper()
@@ -224,7 +236,7 @@ func TestDexcomTokens(t *testing.T) {
 
 	// Dexcom down is not the patient's problem.
 	dex.SetDown(true)
-	dbtest.Exec(t, `UPDATE external_data_connections SET expires_at = now()`)
+	dbtest.Exec(t, `UPDATE external_data_connections SET expires_at = now() WHERE deleted_at IS NULL`)
 	syncNow(t, api)
 	dex.SetDown(false)
 	// Nor is another key in the server: the tokens stay for when the right one is back.
@@ -301,7 +313,7 @@ func TestDexcomRaces(t *testing.T) {
 	}
 
 	// Connected again while the old tokens are being refused: no warning, and the new ones stay.
-	dbtest.Exec(t, `UPDATE external_data_connections SET expires_at = now()`)
+	dbtest.Exec(t, `UPDATE external_data_connections SET expires_at = now() WHERE deleted_at IS NULL`)
 	dex.Revoke()
 	code, state := dex.Approve(), stateOf(rosa, "")
 	during("/v3/oauth2/token", func() { rosa.must(200, "POST", finishPath, finishBody(code, state)) })
@@ -314,7 +326,7 @@ func TestDexcomRaces(t *testing.T) {
 	}
 
 	// Removed while new tokens arrive, and while readings arrive: nothing comes back to life.
-	dbtest.Exec(t, `UPDATE external_data_connections SET expires_at = now()`)
+	dbtest.Exec(t, `UPDATE external_data_connections SET expires_at = now() WHERE deleted_at IS NULL`)
 	during("/v3/oauth2/token", func() { rosa.must(204, "DELETE", "/v1/me/devices/"+id(d), "") })
 	d = connectDexcom(rosa, dex, "")
 	dbtest.Exec(t, `DELETE FROM glucose_readings`)
@@ -374,6 +386,126 @@ func TestDexcomFillsWhatIsMissing(t *testing.T) {
 	}
 }
 
+// The readings come a few at a time, and the two hours of a meal may end between two syncs.
+func TestDexcomMealsBetweenSyncs(t *testing.T) {
+	api := newFullAPI(t)
+	dex := api.dexcomServer
+	rosa := signUpPatient(t, api, "rosa", "1955-07-19")
+	start := time.Now().UTC().Truncate(time.Minute).Add(-7 * time.Hour)
+	// Eaten 2 minutes after a reading: the two hours end between the 13th and the 14th reading after it.
+	dbtest.Exec(t, `INSERT INTO meals (patient_id, meal_type_id, meal_date, status, eaten_at, postprandial_computed_at)
+		VALUES ($1, (SELECT min(id) FROM meal_types), current_date, 'eaten', $2, now())`, patientID(rosa), start.Add(32*time.Minute))
+	connectDexcom(rosa, dex, "")
+	dex.Add(start, start.Add(30*time.Minute), 100)
+	dex.Add(start.Add(35*time.Minute), start.Add(150*time.Minute), 160)
+	syncNow(t, api)
+	api.diary.ComputeImpacts(context.Background())
+	if n := dbtest.Count(t, `SELECT count(*) FROM meals WHERE postprandial_delta_mg_dl IS NULL`); n != 1 {
+		t.Fatal("not with only a part of the two hours")
+	}
+	dex.Add(start.Add(155*time.Minute), start.Add(165*time.Minute), 150)
+	syncNow(t, api)
+	api.diary.ComputeImpacts(context.Background())
+	if n := dbtest.Count(t, `SELECT count(*) FROM meals WHERE postprandial_delta_mg_dl = 60`); n != 1 {
+		t.Fatal("the meal must have its impact")
+	}
+	// A reading from the middle of the two hours, which the phone sent later.
+	dex.Add(start.Add(61*time.Minute), start.Add(61*time.Minute), 190)
+	syncNow(t, api)
+	api.diary.ComputeImpacts(context.Background())
+	if n := dbtest.Count(t, `SELECT count(*) FROM meals WHERE postprandial_delta_mg_dl = 90`); n != 1 {
+		t.Fatal("the late reading counts too")
+	}
+}
+
+// Nobody refused the account, but nothing comes any more: another key, a registration that ended.
+func TestDexcomSilentAccount(t *testing.T) {
+	api := newFullAPI(t)
+	dex := api.dexcomServer
+	rosa := signUpPatient(t, api, "rosa", "1955-07-19")
+	connectDexcom(rosa, dex, "")
+	syncNow(t, api)
+	status := func() any { return only(t, rosa.must(200, "GET", "/v1/me/devices", ""))["connection_status"] }
+	dbtest.Exec(t, `UPDATE external_data_connections SET last_synced_at = now() - interval '23 hours'`)
+	api.alerts.CheckSensors(context.Background())
+	if status() != "active" {
+		t.Fatal("a few hours without an answer are not the patient's problem")
+	}
+	dbtest.Exec(t, `UPDATE external_data_connections SET last_synced_at = now() - interval '25 hours'`)
+	api.alerts.CheckSensors(context.Background())
+	api.alerts.CheckSensors(context.Background())
+	if a := only(t, rosa.must(200, "GET", "/v1/me/alerts", "")); status() != "disconnected" || !strings.Contains(a["message"].(string), "Dexcom") {
+		t.Fatalf("one alert about the account: %v", a)
+	}
+	// It answers again, even without anything new.
+	syncNow(t, api)
+	if a := only(t, rosa.must(200, "GET", "/v1/me/alerts", "")); status() != "active" || a["ack_status"] != "resolved" {
+		t.Fatalf("alert: %v", a)
+	}
+}
+
+// failingStore loses the first tokens it is given.
+type failingStore struct {
+	dexcom.Store
+	failed bool
+}
+
+func (s *failingStore) RenewTokens(ctx context.Context, id uuid.UUID, old, renewed domain.SealedTokens) (bool, error) {
+	if !s.failed {
+		s.failed = true
+		return false, errors.New("the database is restarting")
+	}
+	return s.Store.RenewTokens(ctx, id, old, renewed)
+}
+
+func TestDexcomSavesTheNewTokensAgain(t *testing.T) {
+	api := newFullAPI(t)
+	rosa := signUpPatient(t, api, "rosa", "1955-07-19")
+	connectDexcom(rosa, api.dexcomServer, "")
+	dbtest.Exec(t, `UPDATE external_data_connections SET expires_at = now() WHERE deleted_at IS NULL`)
+	store := &failingStore{Store: api.store}
+	dexcomService(store, api.dexcomServer.URL, dexcomKey).Sync(context.Background())
+	if n := dbtest.Count(t, `SELECT count(*) FROM external_data_connections WHERE last_synced_at IS NOT NULL AND expires_at > now()`); n != 1 || !store.failed {
+		t.Fatal("the new tokens must be saved in the second try")
+	}
+}
+
+// What the phone sends from Health Connect may be what Dexcom already gave.
+func TestDexcomAndHealthConnect(t *testing.T) {
+	api := newFullAPI(t)
+	dex := api.dexcomServer
+	rosa := signUpPatient(t, api, "rosa", "1955-07-19")
+	at := time.Now().UTC().Truncate(time.Minute).Add(-4 * time.Hour)
+	dex.Add(at, at, 110)
+	connectDexcom(rosa, dex, "")
+	syncNow(t, api)
+	reading := func(key string, at time.Time) string {
+		return fmt.Sprintf(`{"idempotency_key":%q,"measured_at":%q,"value_mg_dl":111,"source":"health_connect_sync"}`, key, at.Format(time.RFC3339))
+	}
+	rosa.must(200, "POST", "/v1/me/glucose-readings/batch", `{"readings":[`+reading("hc-1", at.Add(time.Minute))+`,`+reading("hc-2", at.Add(time.Hour))+`]}`)
+	if stored(t) != 2 {
+		t.Fatalf("%d readings", stored(t))
+	}
+}
+
+// Readings of weeks ago may reach Dexcom after newer ones: once a day the whole month is asked for.
+func TestDexcomLateReadings(t *testing.T) {
+	api := newFullAPI(t)
+	dex := api.dexcomServer
+	rosa := signUpPatient(t, api, "rosa", "1955-07-19")
+	now := time.Now().UTC().Truncate(time.Minute)
+	dex.Add(now.Add(-4*time.Hour), now.Add(-4*time.Hour), 110)
+	dex.Add(now.Add(-20*24*time.Hour), now.Add(-20*24*time.Hour), 120)
+	connectDexcom(rosa, dex, "")
+	syncNow(t, api)
+	dex.Add(now.Add(-3*24*time.Hour), now.Add(-3*24*time.Hour), 130)
+	dbtest.Exec(t, `UPDATE external_data_connections SET last_synced_at = now() - interval '1 day'`)
+	syncNow(t, api)
+	if stored(t) != 3 {
+		t.Fatalf("%d readings", stored(t))
+	}
+}
+
 func TestDexcomAndTheAccount(t *testing.T) {
 	api := newFullAPI(t)
 	dex := api.dexcomServer
@@ -407,15 +539,30 @@ func TestDexcomCallback(t *testing.T) {
 		return rec.Code, rec.Header().Get("Location")
 	}
 	for query, want := range map[string]string{
-		"?code=a%26b&state=s":              "voltik-staging://dexcom?code=a%26b&state=s",
-		"?error=access_denied&state=s":     "voltik-staging://dexcom?error=access_denied&state=s",
-		"?code=a&next=https%3A%2F%2Fevil/": "voltik-staging://dexcom?code=a",
-		"?code=a%0d%0aSet-Cookie%3A+x%3Dy": "voltik-staging://dexcom?code=a%0D%0ASet-Cookie%3A+x%3Dy",
+		"?error=access_denied&state=s":      "voltik-staging://dexcom?error=access_denied&state=s",
+		"?error=a&next=https%3A%2F%2Fevil/": "voltik-staging://dexcom?error=a",
+		"?error=a%0d%0aSet-Cookie%3A+x%3Dy": "voltik-staging://dexcom?error=a%0D%0ASet-Cookie%3A+x%3Dy",
 	} {
 		if status, location := get(query); status != 302 || location != want {
 			t.Errorf("%s: %d %s", query, status, location)
 		}
 	}
+
+	// Another app may take the address that opens ours. The code in it works only for who asked for it.
+	rosa, ana := signUpPatient(t, api, "rosa", "1955-07-19"), signUpPatient(t, api, "ana", "1970-01-02")
+	hers, other := stateOf(rosa, ""), stateOf(ana, "")
+	code := api.dexcomServer.Approve()
+	_, location := get("?code=" + code + "&state=" + hers)
+	u, err := url.Parse(location)
+	if err != nil || u.Scheme != "voltik-staging" || u.Query().Get("state") != hers || strings.Contains(location, code) {
+		t.Fatalf("%s: %v", location, err)
+	}
+	body := func(code, state string) string { return fmt.Sprintf(`{"code":%q,"state":%q}`, code, state) }
+	ana.must(403, "POST", finishPath, body(u.Query().Get("code"), other))
+	ana.must(403, "POST", finishPath, body(u.Query().Get("code"), hers))
+	rosa.must(403, "POST", finishPath, body(code, hers)) // not one that came through the callback
+	rosa.must(200, "POST", finishPath, body(u.Query().Get("code"), hers))
+
 	if status, _ := get("?state=s"); status != 400 {
 		t.Errorf("without code or error: %d", status)
 	}

@@ -2060,7 +2060,9 @@ paths:
       summary: Way back from the Dexcom sign-in
       description: |
         The redirect URI registered at Dexcom. The browser opens it after the
-        patient decides, and it opens the app with the same parameters:
+        patient decides, and it opens the app with the same parameters, but
+        with the code encrypted together with the state, so another app that
+        takes the address can't use it for someone else:
         `voltik://dexcom?code=...&state=...` in production and
         `voltik-staging://dexcom?...` elsewhere. It connects nothing by itself,
         because nobody is signed in there.
@@ -2090,6 +2092,8 @@ paths:
               example: voltik-staging://dexcom?code=5d41402abc4b2a76b9719d911017c592&state=q83vEjRWeJC
         '400':
           $ref: '#/components/responses/BadRequest'
+        '503':
+          $ref: '#/components/responses/DexcomUnavailable'
 
   /v1/nightscout/api/v1/entries:
     post:
@@ -8093,8 +8097,9 @@ components:
       properties:
         code:
           type: string
+          description: As it came in the address that opened the app. It works only with this state and for the patient who asked.
           minLength: 1
-          maxLength: 2048
+          maxLength: 4096
         state:
           type: string
           minLength: 1

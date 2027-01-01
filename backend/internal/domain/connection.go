@@ -25,5 +25,6 @@ type AccountConnection struct {
 	PatientID     uuid.UUID
 	DeviceID      uuid.UUID
 	Tokens        SealedTokens
-	LastReadingAt *time.Time // nil: never synced
+	LastReadingAt *time.Time // nil: no reading yet
+	LastSyncedAt  *time.Time // nil: never synced
 }

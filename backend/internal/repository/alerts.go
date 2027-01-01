@@ -959,24 +959,34 @@ func dismissReadingAlert(ctx context.Context, tx pgx.Tx, readingID int64, note s
 
 // DisconnectSilentSensors marks disconnected the active CGM sensors without
 // data for 20 minutes and returns them, so each gets one alert. One fed by a
-// connected account is always hours behind: its job says when it stops.
+// connected account is always hours behind: its job says when the provider
+// refuses it, and here it is silent after a day without any answer (another
+// ENCRYPTION_KEY, a registration that ended, Dexcom no longer configured).
 func (s *Store) DisconnectSilentSensors(ctx context.Context, now time.Time) ([]domain.Device, error) {
 	// Also the sensors already disconnected, silent for less than a day, whose warning
 	// was never raised: the job marks a sensor disconnected first and raises the alert
 	// after, so an alert that failed (a database error, a restart) is raised next time.
+	const accountSilent = `EXISTS (
+		    SELECT 1 FROM external_data_connections c
+		     WHERE c.device_id = d.id AND c.deleted_at IS NULL AND c.refresh_token IS NOT NULL
+		       AND COALESCE(c.last_synced_at, c.created_at) < $2`
 	rows, err := s.pool.Query(ctx, `
 		WITH silent AS (
 		    UPDATE devices d SET connection_status = 'disconnected'
 		      FROM device_types t
 		     WHERE t.id = d.device_type_id AND t.code = 'cgm_sensor' AND d.deleted_at IS NULL
-		       AND d.connection_status = 'active' AND d.last_synced_at < $1 AND NOT `+accountFed+`
+		       AND d.connection_status = 'active'
+		       AND ((d.last_synced_at < $1 AND NOT `+accountFed+`) OR `+accountSilent+`))
 		    RETURNING d.id),
 		unwarned AS (
 		    SELECT d.id FROM devices d JOIN device_types t ON t.id = d.device_type_id
 		     WHERE t.code = 'cgm_sensor' AND d.deleted_at IS NULL AND d.connection_status = 'disconnected'
-		       AND d.last_synced_at < $1 AND d.last_synced_at > $2 AND NOT `+accountFed+`
-		       AND NOT EXISTS (SELECT 1 FROM alerts a WHERE a.device_id = d.id
-		                          AND a.alert_type = 'sensor_disconnected' AND a.triggered_at >= d.last_synced_at))
+		       AND ((d.last_synced_at < $1 AND d.last_synced_at > $2 AND NOT `+accountFed+`
+		             AND NOT EXISTS (SELECT 1 FROM alerts a WHERE a.device_id = d.id
+		                                AND a.alert_type = 'sensor_disconnected' AND a.triggered_at >= d.last_synced_at))
+		            OR `+accountSilent+`
+		                AND NOT EXISTS (SELECT 1 FROM alerts a WHERE a.device_id = d.id AND a.alert_type = 'sensor_disconnected'
+		                                   AND a.triggered_at >= COALESCE(c.last_synced_at, c.created_at)))))
 		SELECT `+deviceColumns+deviceFrom+` JOIN (SELECT id FROM silent UNION SELECT id FROM unwarned) due ON due.id = d.id`,
 		now.Add(-domain.SensorSilence), now.Add(-24*time.Hour))
 	return collectDevices(rows, err)

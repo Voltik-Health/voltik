@@ -1787,6 +1787,7 @@ type DexcomAuthorization struct {
 
 // DexcomConnectionCreate defines model for DexcomConnectionCreate.
 type DexcomConnectionCreate struct {
+	// Code As it came in the address that opened the app. It works only with this state and for the patient who asked.
 	Code  string `json:"code"`
 	State string `json:"state"`
 }

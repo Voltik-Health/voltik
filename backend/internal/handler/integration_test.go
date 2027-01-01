@@ -87,7 +87,7 @@ func newFullAPI(t *testing.T) testAPI {
 		ai:      ai,
 	}
 	a.dexcomServer = dexcomtest.New(t)
-	a.dexcom = dexcomService(store, a.dexcomServer.URL, 1)
+	a.dexcom = dexcomService(store, a.dexcomServer.URL, dexcomKey)
 	a.Handler = handler.NewRouter(handler.Deps{
 		Log:         log,
 		Environment: "local",
