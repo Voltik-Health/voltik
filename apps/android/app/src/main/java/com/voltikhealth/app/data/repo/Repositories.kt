@@ -1,5 +1,6 @@
 package com.voltikhealth.app.data.repo
 
+import com.voltikhealth.app.domain.DexcomAnswer
 import java.time.LocalTime
 import com.voltikhealth.app.domain.Availability
 import com.voltikhealth.app.domain.SyncResult
@@ -122,6 +123,10 @@ interface DeviceRepository {
     /** Watches that were removed may send again. */
     suspend fun reconnectWatches(): Result<Unit>
     suspend fun syncNow(): Result<SyncResult>
+    /** The page where the person allows Voltik to read their Dexcom account. [replace]: instead of the sensor in use. */
+    suspend fun startDexcom(replace: Boolean): Result<String>
+    /** Connects the account with what that page brought back. */
+    suspend fun finishDexcom(answer: DexcomAnswer): Result<Device>
     /** Emits when [sharing] changed, also when a sync in the background ended. */
     val sharingChanges: Flow<Unit>
 }

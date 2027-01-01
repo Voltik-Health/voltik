@@ -117,4 +117,12 @@ data class Device(
     /** When the first reading of this sensor arrived. */
     val startedAt: Instant? = null,
     val serial: String? = null,
+    /**
+     * Its values come from the person's Dexcom account, hours late, and not from a sensor near the
+     * phone. [DeviceStatus.Disconnected] then means that they have to sign in at Dexcom again.
+     */
+    val fromDexcom: Boolean = false,
 )
+
+/** What the Dexcom page brought back. Without a [code], the person said no. */
+data class DexcomAnswer(val code: String?, val state: String?)

@@ -6,6 +6,7 @@ import com.voltikhealth.app.domain.CareInvite
 import com.voltikhealth.app.domain.CareTeam
 import com.voltikhealth.app.domain.DayChart
 import com.voltikhealth.app.domain.DayRecord
+import com.voltikhealth.app.domain.DexcomAnswer
 import com.voltikhealth.app.domain.FollowedAlert
 import com.voltikhealth.app.domain.FollowedDay
 import com.voltikhealth.app.domain.InviteKind
@@ -1119,6 +1120,9 @@ fun demoRepositories(data: DemoData = DemoData()): Repositories {
                 return Result.success(ok())
             }
             override suspend fun syncNow() = Result.success(data.sync())
+            // The example data has no account anywhere. The screen says so.
+            override suspend fun startDexcom(replace: Boolean) = Result.failure<String>(AppError.NotFound)
+            override suspend fun finishDexcom(answer: DexcomAnswer) = Result.failure<Device>(AppError.NotFound)
             override val sharingChanges = emptyFlow<Unit>()
         },
         diary = object : DiaryRepository {

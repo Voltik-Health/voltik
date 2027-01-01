@@ -474,6 +474,12 @@ private fun StaleCard(none: Boolean, sensor: SensorState?, reload: () -> Unit) {
         sensor == SensorState.Ended ->
             s(R.string.stale_ended_title) to
                 s(R.string.stale_ended_body)
+        sensor == SensorState.Delayed ->
+            s(R.string.dexcom_stale_title) to
+                s(R.string.dexcom_stale_body)
+        sensor == SensorState.SignIn ->
+            s(R.string.dexcom_off_title) to
+                s(R.string.dexcom_off_body)
         none ->
             s(R.string.stale_none_title) to
                 s(R.string.stale_none_body)
@@ -488,8 +494,8 @@ private fun StaleCard(none: Boolean, sensor: SensorState?, reload: () -> Unit) {
         Display(title, 19)
         Body(body, Modifier.padding(top = 6.dp, bottom = 12.dp))
         val finger = s(R.string.log_fingerstick)
-        // Trying again does not help a sensor that is warming up or has ended.
-        if (none || sensor == SensorState.WarmingUp || sensor == SensorState.Ended) VButton(finger, { env.go(FingerstickRoute) }, small = true, full = true)
+        // Trying again does not help a sensor that is warming up or has ended, nor values that always come late.
+        if (none || sensor in setOf(SensorState.WarmingUp, SensorState.Ended, SensorState.Delayed, SensorState.SignIn)) VButton(finger, { env.go(FingerstickRoute) }, small = true, full = true)
         else ButtonPair(
             { VButton(s(R.string.stale_retry), reload, it, small = true) },
             { VButton(finger, { env.go(FingerstickRoute) }, it, variant = BtnVariant.Soft, small = true) },
@@ -668,7 +674,8 @@ private fun SensorBlock(sensor: SensorInfo, now: Instant) {
         SensorState.WarmingUp -> Triple(VoltikIcons.Clock, sensorWord(sensor.state), c.textSecondary)
         SensorState.NoData -> Triple(VoltikIcons.Clock, sensorWord(sensor.state), c.textSecondary)
         SensorState.Lost -> Triple(VoltikIcons.Warn, sensorWord(sensor.state), c.high.fg)
-        SensorState.Ended -> Triple(VoltikIcons.Warn, sensorWord(sensor.state), c.high.fg)
+        SensorState.Ended, SensorState.SignIn -> Triple(VoltikIcons.Warn, sensorWord(sensor.state), c.high.fg)
+        SensorState.Delayed -> Triple(VoltikIcons.Check, sensorWord(sensor.state), c.inRange.fg)
         SensorState.None, SensorState.Unknown -> null
     }
     val last = sensor.lastData?.takeIf { sensor.state != SensorState.WarmingUp && sensor.state != SensorState.Ended }
@@ -681,6 +688,8 @@ private fun SensorBlock(sensor: SensorInfo, now: Instant) {
         SensorState.NoData -> if (env.online) null else s(R.string.home_sensor_offline)
         SensorState.Lost -> s(R.string.home_sensor_near)
         SensorState.Ended -> s(R.string.home_sensor_ended_body)
+        SensorState.Delayed -> s(R.string.dexcom_late)
+        SensorState.SignIn -> s(R.string.dexcom_off_body)
     }
     Column(Modifier.fillMaxWidth().clickable(role = Role.Button) { env.go(DevicesRoute) }.padding(16.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {

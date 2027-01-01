@@ -121,7 +121,7 @@ fun alertTitle(type: String, fromApi: String): String = if (!AppLanguage.english
     "predicted_low" -> "Risk of low glucose"
     "critical_high" -> "Very high glucose"
     "predicted_high" -> "Risk of high glucose"
-    "sensor_disconnected" -> "Sensor disconnected"
+    "sensor_disconnected" -> if (DEXCOM in fromApi) "Dexcom account disconnected" else "Sensor disconnected"
     "sensor_expiring" -> "Sensor about to expire"
     else -> "Voltik alert"
 }
@@ -137,11 +137,14 @@ fun alertMessage(type: String, fromApi: String, own: Boolean = true): String {
         "predicted_low" -> if (value != null) "The experimental forecast for the next 30 minutes is about $value mg/dL." else "$whose may drop below $range in the next 30 minutes."
         "critical_high" -> if (value != null) "$whose is $value mg/dL." else "$whose is very high."
         "predicted_high" -> "$whose may rise above $range in the next 30 minutes."
-        "sensor_disconnected" -> "There are no new readings from the sensor."
+        "sensor_disconnected" -> if (DEXCOM in fromApi) "Dexcom stopped giving the readings to Voltik. Open Devices and connect your account again." else "There are no new readings from the sensor."
         "sensor_expiring" -> "The sensor is about to expire. Keep a new one at hand."
         else -> "Open Voltik to see what happened."
     }
 }
+
+/** An alert about the account says its name. The others are about a sensor near the phone. */
+private const val DEXCOM = "Dexcom"
 
 private fun alertAction(type: String): String? = when (type) {
     "critical_low", "predicted_low" -> "Check with a finger-prick and follow the plan for lows agreed with your doctor."
@@ -188,6 +191,7 @@ internal fun DeviceDto.toDevice() = Device(
     sensorExpiresAt = sensorExpiresAt?.let(Instant::parse),
     startedAt = firstReadingAt?.let(Instant::parse),
     serial = serialOrMac,
+    fromDexcom = connectedAccount == "dexcom",
 )
 
 internal fun Alert.toAlertItem() = AlertItem(

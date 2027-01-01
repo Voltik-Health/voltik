@@ -25,7 +25,13 @@ fun currentSensor(devices: List<Device>): Device? {
 }
 
 /** What we can say about the glucose sensor. */
-internal enum class SensorState { None, Unknown, Connected, WarmingUp, NoData, Lost, Ended }
+internal enum class SensorState {
+    None, Unknown, Connected, WarmingUp, NoData, Lost, Ended,
+    /** A Dexcom account: it works, and its values are always about 3 hours old. */
+    Delayed,
+    /** A Dexcom account that no longer lets Voltik in: the person has to sign in there again. */
+    SignIn,
+}
 
 internal data class SensorInfo(
     val state: SensorState,
@@ -56,6 +62,7 @@ internal fun sensorInfo(devices: List<Device>?, latest: GlucoseReading?, now: In
         if (recent(fromSensor)) return SensorInfo(SensorState.Connected, fromSensor)
         return SensorInfo(if (devices == null) SensorState.Unknown else SensorState.None)
     }
+    if (d.fromDexcom) return SensorInfo(if (d.status == DeviceStatus.Disconnected) SensorState.SignIn else SensorState.Delayed, fromSensor)
     val ends = d.sensorExpiresAt
     val state = when {
         d.status == DeviceStatus.Expired || d.status == DeviceStatus.Replaced -> SensorState.Ended
@@ -86,6 +93,8 @@ internal fun sensorWord(state: SensorState): String = when (state) {
     SensorState.NoData -> s(R.string.home_sensor_waiting)
     SensorState.Lost -> s(R.string.home_sensor_lost)
     SensorState.Ended -> s(R.string.home_sensor_ended)
+    SensorState.Delayed -> s(R.string.dexcom_state_on)
+    SensorState.SignIn -> s(R.string.dexcom_state_off)
     SensorState.None -> s(R.string.home_sensor_none_title)
     SensorState.Unknown -> ""
 }

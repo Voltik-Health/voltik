@@ -140,6 +140,16 @@ class HomeTest : HomeShots() {
         shows("Terminou"); shows("O sensor chegou ao fim")
         shot("home_sensor_ended")
     }
+    @Test fun `a Dexcom account that works never looks like a lost sensor`() {
+        home(Result.success(reading(118, 185)), { Result.success(listOf(sensor(DeviceStatus.Active, ago(5)).copy(fromDexcom = true))) })
+        shows("Conta ligada"); shows("Sem valores de agora"); shows("veja a app da Dexcom"); shows("Valor antigo")
+        hides("Sem ligação"); hides("deixou de responder"); hides("Aproxime o telemóvel"); hides("Tentar de novo")
+        shot("home_sensor_dexcom")
+    }
+    @Test fun `a Dexcom account that no longer answers says what to do`() {
+        home(Result.success(reading(118, 600)), { Result.success(listOf(sensor(DeviceStatus.Disconnected, ago(600)).copy(fromDexcom = true))) })
+        shows("Conta desligada"); shows("Volte a ligar a conta Dexcom"); hides("Aproxime o telemóvel")
+    }
     @Test fun `no sensor`() {
         home(Result.success(reading(104, 6, Trend.Unknown, ReadingSource.Fingerstick)), { Result.success(emptyList()) }, { Result.success(null) })
         shows("Ainda sem sensor"); shows("Picada no dedo, há 6 min"); hides("Ritmo cardíaco"); hides("Sem ligação")

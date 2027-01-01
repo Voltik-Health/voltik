@@ -4,6 +4,7 @@ import android.app.Application
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.voltikhealth.app.data.api.AppError
 import com.voltikhealth.app.data.session.SessionMode
+import com.voltikhealth.app.domain.DexcomAnswer
 import com.voltikhealth.app.domain.DiabetesType
 import com.voltikhealth.app.domain.InviteKind
 import com.voltikhealth.app.domain.JoinedPatient
@@ -16,6 +17,7 @@ import com.voltikhealth.app.push.Pushed
 import com.voltikhealth.app.ui.root.AgendaRoute
 import com.voltikhealth.app.ui.root.AlertsRoute
 import com.voltikhealth.app.ui.root.CaregiverAlertsRoute
+import com.voltikhealth.app.ui.root.DevicesRoute
 import com.voltikhealth.app.ui.root.DoctorRoute
 import com.voltikhealth.app.ui.root.FollowedPersonRoute
 import com.voltikhealth.app.ui.root.JoinRoute
@@ -480,6 +482,31 @@ class RootViewModelTest : PhoneTest() {
         assertEquals(MessagesRoute, ready.open)
         root.openAlert(OpenAlert(CareNotice.PRO + CareNotice.VISIT + "v1"))
         assertEquals(AgendaRoute, state<RootState.Ready>().open)
+    }
+
+    @Test fun `back from Dexcom, the account is connected in the devices of the patient`() {
+        signedInBefore("caregiver", "patient", saved = Role.Caregiver)
+        answers["GET /v1/me"] = 503 to ""
+        launch()
+        assertEquals(AppError.Server, state<RootState.LoadFailed>().error)
+        root.openDexcom(DexcomAnswer("c", "s")) // waits for the account
+        assertTrue(root.state.value is RootState.LoadFailed)
+        profiles("caregiver", "patient")
+        root.retry()
+        val ready = state<RootState.Ready>()
+        assertEquals(Role.Patient, ready.role)
+        assertEquals(DevicesRoute, ready.open)
+        assertEquals(DexcomAnswer("c", "s"), ready.requests.dexcom)
+        assertEquals("next time it opens as before", Role.Caregiver, prefs.role)
+    }
+
+    @Test fun `who is not a patient has no Dexcom account to connect`() {
+        signedInBefore("caregiver")
+        launch()
+        val before = state<RootState.Ready>()
+        root.openDexcom(DexcomAnswer("c", "s"))
+        assertSame(before, root.state.value)
+        assertNull(before.requests.dexcom)
     }
 
     @Test fun `a message never opens the alerts of a caregiver`() {

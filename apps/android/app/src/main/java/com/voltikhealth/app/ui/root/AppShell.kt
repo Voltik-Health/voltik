@@ -281,6 +281,8 @@ class ShellRequests {
     /** The conversation with Iris lives as long as the session, as in the prototype. */
     val iris = androidx.compose.runtime.mutableStateListOf<com.voltikhealth.app.domain.ChatMessage>()
     var irisTyping by mutableStateOf(false)
+    /** What the Dexcom page brought back, until "Dispositivos" connects the account with it. */
+    var dexcom by mutableStateOf<com.voltikhealth.app.domain.DexcomAnswer?>(null)
 }
 
 val LocalEnv = staticCompositionLocalOf<AppEnv> { error("AppEnv missing") }

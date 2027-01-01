@@ -12,6 +12,7 @@ import com.voltikhealth.app.data.session.SessionMode
 import com.voltikhealth.app.devices.HealthSyncWorker
 import com.voltikhealth.app.devices.MeterUploadWorker
 import com.voltikhealth.app.devices.SyncOutcome
+import com.voltikhealth.app.domain.DexcomAnswer
 import com.voltikhealth.app.domain.JoinedPatient
 import com.voltikhealth.app.domain.NewPatient
 import com.voltikhealth.app.domain.Patient
@@ -120,6 +121,8 @@ class RootViewModel(private val container: AppContainer) : ViewModel(), RootActi
     private var signup: SignupChoice? = null
     /** A tapped notification, until there is an account to open it in. */
     private var tapped: OpenAlert? = null
+    /** The answer of Dexcom, until the account is loaded: Android may have closed the app meanwhile. */
+    private var dexcom: DexcomAnswer? = null
     private val push = PushRegistrar(container)
     private val startedAt = System.currentTimeMillis()
 
@@ -188,7 +191,7 @@ class RootViewModel(private val container: AppContainer) : ViewModel(), RootActi
         if (ready != null) keep(ready, role = ready.role.takeIf { next is RootState.Ready })
         if (ready?.patient != null && mode == SessionMode.Api) attachDevices(user)
         holdSplash()
-        _state.value = opening(next)
+        _state.value = withDexcom(opening(next))
         if (ready != null) startWork(ready)
     }
 
@@ -452,6 +455,22 @@ class RootViewModel(private val container: AppContainer) : ViewModel(), RootActi
             // Only expired: it opens once they sign in again.
             if (asked.exceptionOrNull() !is AppError.SignedOut) _state.value = opening(_state.value)
         }
+    }
+
+    /** The browser came back from the Dexcom sign-in. */
+    fun openDexcom(answer: DexcomAnswer) {
+        dexcom = answer
+        _state.value = withDexcom(_state.value)
+    }
+
+    /** [state] in "Dispositivos", which connects the account. It is the patient's own, whatever profile was open. */
+    private fun withDexcom(state: RootState): RootState {
+        val answer = dexcom ?: return state
+        val ready = state.ready() ?: return state
+        dexcom = null
+        if (Role.Patient !in ready.roles) return state
+        ready.requests.dexcom = answer
+        return ready.copy(role = Role.Patient, open = DevicesRoute)
     }
 
     /** Whether the account behind the state is known: an alert can open, or not be for it. */
