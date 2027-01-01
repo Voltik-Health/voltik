@@ -82,7 +82,7 @@ Changes to the care team are recorded too:
 - **The lists of patients have no pages.** The clinician's list puts the most time below range first (UC138), so the 14 days of every patient are read anyway. Each query of a list stops after 15 seconds (503), so a slow one does not keep a connection of the pool. The clinicians' lists that run at the same time take at most half of the pool (`DATABASE_MAX_CONNS`); the others wait up to 15 seconds for their turn, so many of them never leave the readings, the alerts or `/v1/health` without a connection.
 - **A 404 does not say why.** The apps cannot tell "no access" from "no such patient". That is the point, but the error message must stay generic.
 - **Left for other tickets:**
-  - the conversation created when an invite is accepted (DVT-89);
+  - the conversation between the patient and the clinician (DVT-89, [ADR 0013](0013-telemedicine.md));
   - approving or rejecting a clinician's request (UC062);
   - demo clinicians and companies (DVT-86).
 - **Added with the app (DVT-88):** the caregiver's dashboard has the current forecast (UC067), for `alerts_and_values` and `full_access`, under the same rule as the patient's own: nothing older than 15 minutes.

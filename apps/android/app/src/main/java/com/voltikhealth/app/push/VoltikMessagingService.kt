@@ -49,8 +49,9 @@ internal fun pushedAlert(data: Map<String, String>, prefs: UserPrefs, title: Str
 /**
  * Receives Firebase Cloud Messaging pushes. The API sends data messages with: type
  * ("alert", "alert_closed" or "care_team_changed"), alert_id, patient_id, alert_type,
- * title, body, severity. Data messages always reach this method, also with the app
- * closed, so the app decides how loud to be.
+ * title, body, severity. Messages and appointments have their own types, with ids only
+ * ([CareNotice]). Data messages always reach this method, also with the app closed, so
+ * the app decides how loud to be.
  */
 class VoltikMessagingService : FirebaseMessagingService() {
     override fun onMessageReceived(message: RemoteMessage) {
@@ -71,18 +72,23 @@ class VoltikMessagingService : FirebaseMessagingService() {
                 return container.onPushed(Pushed.Alerts)
             }
         }
-        container.onPushed(Pushed.Alerts)
+        container.onPushed(Pushed.Alerts) // the screen that is open loads again
         // The API writes in Portuguese; with the app in English the notification is in English too.
         val chosen = AppCompatDelegate.getApplicationLocales().takeIf { !it.isEmpty }?.get(0) ?: resources.configuration.locales[0]
         AppLanguage.english = chosen?.language == "en"
         val prefs = runBlocking { withTimeoutOrNull(1_000) { container.session.prefs.first() } } ?: UserPrefs()
+        val hour = LocalTime.now(container.clock).hour
+        val quiet = prefs.quietNights && (hour >= 23 || hour < 7)
+        CareNotice.of(data)?.let {
+            if (OpenConversation.shows(it)) return // onPushed already asked for the new messages
+            return Notifications.showAlert(this, it.id, it.title, it.body, critical = false, hideOnLockScreen = prefs.hideOnLockScreen, quiet = quiet)
+        }
         val title = data["title"] ?: message.notification?.title ?: return
         // Turned off by the person ("Avisos"): the alert is still in the app.
         val alert = pushedAlert(data, prefs, title, data["body"] ?: message.notification?.body ?: "") ?: return
-        val hour = LocalTime.now(container.clock).hour
         Notifications.showAlert(
             this, data["alert_id"] ?: message.messageId ?: title, prefs.units.glucose.inText(alert.title), prefs.units.glucose.inText(alert.body), critical = alert.loud,
-            hideOnLockScreen = prefs.hideOnLockScreen, quiet = prefs.quietNights && (hour >= 23 || hour < 7), personId = alert.personId,
+            hideOnLockScreen = prefs.hideOnLockScreen, quiet = quiet, personId = alert.personId,
         )
     }
 

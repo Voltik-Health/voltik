@@ -357,6 +357,7 @@ data class ClinicalReportDto(
     @SerialName("hyper_episodes") val hyperEpisodes: Int = 0,
     @SerialName("iris_summary") val irisSummary: String? = null,
     @SerialName("work_impact_analysis") val workImpact: String? = null,
+    @SerialName("created_at") val createdAt: String? = null,
 )
 
 @Serializable

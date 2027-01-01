@@ -221,19 +221,28 @@ data class AlertItem(val whenLabel: String?, val title: String, val detail: Stri
 
 // ---------- doctor ----------
 
-data class Professional(val name: String, val specialty: String) {
+/** [id] is empty in the example data. */
+data class Professional(val name: String, val specialty: String, val id: String = "") {
     val initials: String get() = initialsOf(name)
 }
 
-data class Appointment(val id: String, val professional: Professional, val at: Instant, val reason: String? = null) {
+/** [notes] are what the doctor wrote after it; [missed] when the person did not come. */
+data class Appointment(
+    val id: String, val professional: Professional, val at: Instant, val reason: String? = null,
+    val notes: String? = null, val missed: Boolean = false,
+) {
     /** The video room opens 10 minutes before and stays open for an hour. */
     val opensAt: Instant get() = at.minus(Duration.ofMinutes(ROOM_MINUTES))
-    fun canJoin(now: Instant): Boolean = !now.isBefore(opensAt) && now.isBefore(at.plus(Duration.ofHours(1)))
+    fun canJoin(now: Instant): Boolean = !now.isBefore(opensAt) && now.isBefore(at.plus(OPEN_AFTER))
 
-    companion object { const val ROOM_MINUTES = 10L }
+    companion object {
+        const val ROOM_MINUTES = 10L
+        val OPEN_AFTER: Duration = Duration.ofHours(1)
+    }
 }
 
-data class ChatMessage(val fromMe: Boolean, val text: String, val attachment: String? = null, val at: Instant? = null, val read: Boolean = false, val urgent: Boolean = false, val link: ChatLink? = null, /** The answer of Iris it belongs to, when the person can rate it. */ val irisId: String? = null, val rating: IrisRating? = null)
+/** [id] and [reportId] come from the server; the example data finds the report by its title. */
+data class ChatMessage(val fromMe: Boolean, val text: String, val attachment: String? = null, val at: Instant? = null, val read: Boolean = false, val urgent: Boolean = false, val link: ChatLink? = null, /** The answer of Iris it belongs to, when the person can rate it. */ val irisId: String? = null, val rating: IrisRating? = null, val id: String? = null, val reportId: String? = null)
 
 /** What the person thought of an answer of Iris; [code] as in the API. */
 enum class IrisRating(val code: String) { Helpful("helpful"), NotHelpful("not_helpful"), Incorrect("incorrect") }
@@ -241,7 +250,8 @@ enum class IrisRating(val code: String) { Helpful("helpful"), NotHelpful("not_he
 /** Where an answer of Iris can take the person ("Ver a semana"). */
 enum class ChatLink { Week, Visits, Alerts, Diary }
 
-data class Thread(val id: String, val with: String, val initials: String, val subtitle: String, val messages: List<ChatMessage>, val phone: String? = null)
+/** [ended]: the doctor no longer follows the person, who can still read what was written. */
+data class Thread(val id: String, val with: String, val initials: String, val subtitle: String, val messages: List<ChatMessage>, val phone: String? = null, val unread: Int = 0, val ended: Boolean = false)
 
 // ---------- profile ----------
 

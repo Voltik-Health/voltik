@@ -6,6 +6,7 @@ import com.voltikhealth.app.data.api.ApiClient
 import com.voltikhealth.app.data.api.AppError
 import com.voltikhealth.app.data.api.VoltikApi
 import com.voltikhealth.app.data.repo.RemoteAccountRepository
+import com.voltikhealth.app.data.repo.RemoteCareRepository
 import com.voltikhealth.app.data.repo.RemoteCaregiverRepository
 import com.voltikhealth.app.data.repo.RemoteCircleRepository
 import com.voltikhealth.app.data.repo.RemoteProfessionalRepository
@@ -406,7 +407,7 @@ class CareRepositoriesTest {
 
     @Test fun `a report made by the professional stays with the patient`() = runTest {
         val report = """{"id":"r3","period_type":"custom","start_date":"2026-10-02","end_date":"2026-10-15","generated_by_role":"professional","coverage_percent":97.1,"low_coverage":false,"time_in_range_percent":71.8,"time_below_range_percent":3.4,"time_below_54_percent":0.7,"time_above_range_percent":24.8,"time_above_250_percent":5.5,"mean_glucose_mg_dl":153,"coefficient_of_variation_percent":32.2,"gmi_percent":6.97,"hypo_episodes":3,"hyper_episodes":11,"iris_summary":null,"work_impact_analysis":null}"""
-        val reports = RemoteReportRepository(api)
+        val reports = RemoteReportRepository(api, RemoteCareRepository(api, FIXED_CLOCK))
         answer(201, report)
         val r = reports.createFor("p1", LocalDate.of(2026, 10, 2), LocalDate.of(2026, 10, 15)).getOrThrow()
         assertEquals("""POST /v1/patients/p1/reports {"period_type":"custom","start_date":"2026-10-02","end_date":"2026-10-15"}""", asked())

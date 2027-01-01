@@ -25,5 +25,4 @@ of them up to this minute, whatever the day the portal is opened.
 `demo.test.ts` checks the rules that matter (what each permission level sees, codes that work once,
 the numbers of a report against its readings, an hour that is booked only once). The types of the
 answers and the paths come from the contract, so an endpoint that no longer matches it does not
-compile. Messages and consultations are the exception until the server part of DVT-89 is merged:
-their types are those of the pages (`features/telemedicine/api.ts`).
+compile.

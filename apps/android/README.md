@@ -82,8 +82,9 @@ Signed in, the app uses the API (`api/openapi.yaml`):
 
 - **Patient:** account and patient profile, readings, stats, alerts and acknowledgement,
   devices, meals and food search, insulin, activities, reports and their PDF, the 30-minute
-  forecast, who sees their data (invite, change, take away), emergency contacts, and the plan
-  and company code. Iris (DVT-84, `RemoteIris.kt`): the chat, its ratings, the tip on Início
+  forecast, who sees their data (invite, change, take away), emergency contacts, the plan
+  and company code, and the messages and teleconsultations of the **Médico** tab (DVT-89,
+  `RemoteTelemedicine.kt`). Iris (DVT-84, `RemoteIris.kt`): the chat, its ratings, the tip on Início
   and the plain summary of a report. It asks for the `external_ai_processing` consent the first
   time; the shield at the top of its screen takes it back.
 - **Caregiver:** the people they follow, the page of each one as far as the level allows
@@ -92,14 +93,13 @@ Signed in, the app uses the API (`api/openapi.yaml`):
   record: the last 24 hours, the days they choose (14 by default), diary, alerts and reports.
 
 What the API does not have yet shows **Disponível em breve** instead of made-up data:
-teleconsultations, messages and the professional's agenda.
+the professional's agenda and messages, which they have on the web portal.
 
 The screens do not call the API themselves. Each one asks a repository
 (`data/repo/Repositories.kt`), and `RemoteRepositories.kt` decides where the data comes
 from. Where an endpoint does not exist yet, the remote repository answers "not found"
 (`notYet()`) and the screen shows **Disponível em breve**. When the endpoint arrives
-(DVT-89 teleconsultations and messages), only that repository function
-changes: the screens and the example data stay as they are. About someone else, a 404 means
+only that repository function changes: the screens and the example data stay as they are. About someone else, a 404 means
 there is no access (any more): their data leaves the screen.
 
 ## Profiles
@@ -138,6 +138,22 @@ there is no access (any more): their data leaves the screen.
   writes down the export. The person's own can also be made on the phone.
 - **Emergency contacts** typed before they were kept in the account stay on the phone until the
   person sends them, because the API texts each new contact.
+
+### Messages and teleconsultations
+
+- An open conversation asks for new messages every 10 seconds. Tapping the notification of a
+  message opens the conversation; the notification has no name and no text. With that
+  conversation on screen there is no notification: the message shows at once.
+- **Entrar na consulta** works from 10 minutes before and opens the Jitsi link of the API in
+  the browser. The example data keeps its own call screen.
+- A report made in **Histórico** lives on the phone. Sending it to the doctor makes the same
+  report on the server first (`POST /v1/me/reports`), so the doctor can open it. Sent again,
+  the one already there is used, unless it was made before its last day ended.
+- Rescheduling books the new hour and then cancels the old one: the API has no single step for it.
+  If the old one could not be cancelled, the app says that both are booked.
+- The reason of the appointment is only asked for in the example data: the API does not keep it.
+- Health professionals use the web portal for this: here *Consultas* and *Mensagens* say so, and
+  the notifications open them.
 
 ## Google sign-in
 

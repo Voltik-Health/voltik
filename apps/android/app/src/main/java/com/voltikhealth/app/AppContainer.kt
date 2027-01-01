@@ -133,6 +133,8 @@ class AppContainer(
     private suspend fun signedInToApi(): Boolean =
         session.session.first()?.let { it.mode == SessionMode.Api && it.isValid(clock.instant()) } == true
 
+    private val remoteCare = RemoteCareRepository(api, clock)
+
     private val remote = Repositories(
         account = remoteAccount,
         glucose = RemoteGlucoseRepository(api, clock),
@@ -140,8 +142,8 @@ class AppContainer(
         devices = RemoteDeviceRepository(api, healthSync, meterSync, scope) { HealthSyncWorker.update(appContext, it) },
         meters = RemoteMeterRepository(meterSource, meterSync, scope, clock) { Log.w("MeterSync", it) },
         diary = RemoteDiaryRepository(api, clock),
-        reports = RemoteReportRepository(api),
-        care = RemoteCareRepository,
+        reports = RemoteReportRepository(api, remoteCare),
+        care = remoteCare,
         iris = RemoteIrisRepository(api),
         circle = RemoteCircleRepository(api, remoteAccount, clock),
         caregiver = RemoteCaregiverRepository(api, clock),

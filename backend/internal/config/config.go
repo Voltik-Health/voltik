@@ -6,6 +6,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"net/url"
 	"os"
 	"strconv"
 	"strings"
@@ -13,6 +14,9 @@ import (
 
 // Shortest JWT_SECRET accepted: HS256 needs at least 256 bits.
 const minJWTSecretLength = 32
+
+// shortcut: a public Jitsi server that asks for no account, only for the demo with fictitious data; real patients need one of ours in the EU (ADR 0013).
+const defaultVideoBaseURL = "https://meet.ffmuc.net"
 
 // Connections of each API instance. PostgreSQL accepts 100 in all by default,
 // shared by the instances (two during a blue/green deploy) and the people
@@ -53,6 +57,9 @@ type Config struct {
 	TwilioFrom             string
 	SimulatorEnabled       bool   // CGM simulator for the demo sensors; never in production
 	MLServiceURL           string // prediction service (ml/app); empty: no forecasts, the app shows none
+
+	// Messages and teleconsultations (DVT-89).
+	VideoBaseURL string // Jitsi server of the video consultations
 }
 
 // Load reads the environment and reports every missing or invalid variable at once.
@@ -75,6 +82,7 @@ func Load() (Config, error) {
 	publicURL := strings.TrimSpace(os.Getenv("PUBLIC_URL"))
 	c.PublicURL = strings.TrimRight(getOr("PUBLIC_URL", "http://localhost:"+c.Port), "/")
 	c.MLServiceURL = strings.TrimRight(strings.TrimSpace(os.Getenv("ML_SERVICE_URL")), "/")
+	c.VideoBaseURL = strings.TrimRight(strings.TrimSpace(getOr("VIDEO_BASE_URL", defaultVideoBaseURL)), "/")
 	c.GeminiAPIKey = strings.TrimSpace(os.Getenv("GEMINI_API_KEY"))
 	c.GeminiModel = strings.TrimSpace(os.Getenv("GEMINI_MODEL"))
 	c.OpenFoodFactsUserAgent = getOr("OPENFOODFACTS_USER_AGENT", "Voltik/1.0 (voltik.startup@gmail.com)")
@@ -130,6 +138,9 @@ func Load() (Config, error) {
 	}
 	if c.MLServiceURL != "" && !strings.HasPrefix(c.MLServiceURL, "http://") && !strings.HasPrefix(c.MLServiceURL, "https://") {
 		errs = append(errs, fmt.Errorf("ML_SERVICE_URL must start with http:// or https://, not %q", c.MLServiceURL))
+	}
+	if u, err := url.Parse(c.VideoBaseURL); err != nil || u.Scheme != "https" || u.Host == "" || u.RawQuery != "" || u.Fragment != "" {
+		errs = append(errs, fmt.Errorf("VIDEO_BASE_URL must be the https:// address of a Jitsi server, not %q", c.VideoBaseURL))
 	}
 	if c.Environment == "production" {
 		if len(c.FirebaseCredentials) == 0 {

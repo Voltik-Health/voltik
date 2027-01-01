@@ -133,7 +133,7 @@ func (v *oidcVerifier) verify(ctx context.Context, raw string) (domain.Identity,
 	return domain.Identity{Provider: v.provider, Subject: tok.Subject, FullName: strings.TrimSpace(c.Name)}, c, nil
 }
 
-// GoogleVerifier checks Google ID tokens (Credential Manager, Google Identity Services).
+// GoogleVerifier checks Google ID tokens (Credential Manager on Android, Google's sign-in page on the web).
 type GoogleVerifier struct{ *oidcVerifier }
 
 func NewGoogleVerifier(ctx context.Context, cfg OIDCConfig) *GoogleVerifier {

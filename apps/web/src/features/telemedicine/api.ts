@@ -1,42 +1,18 @@
-// Messages and teleconsultations (DVT-89), as in api/openapi.yaml. This module
-// has no session of its own: the portal (DVT-83) gives it `request`, its fetch
+// Messages and teleconsultations (DVT-89). The types come from api/openapi.yaml. This
+// module has no session of its own: the portal (DVT-83) gives it `request`, its fetch
 // with the session token.
-export type TelemedicineRequest = (path: string, init?: RequestInit) => Promise<Response>;
-export type Role = 'patient' | 'professional';
+import type { components } from '../../api/schema';
 
-export type AttachedReport = { id: string; start_date: string; end_date: string };
-export type Message = {
-  id: string;
-  sender_role: Role;
-  body: string;
-  attachment_type: string;
-  /** Null without an attachment, and when the report was deleted. */
-  attached_report: AttachedReport | null;
-  sent_at: string;
-  read_at: string | null;
-};
-type People = {
-  my_role: Role;
-  patient_id: string;
-  patient_full_name: string;
-  professional_id: string;
-  professional_full_name: string;
-  professional_specialty_label: string;
-};
-export type Conversation = People & { id: string; active: boolean; unread_count: number; last_message: Message | null };
-export type ConsultationStatus = 'scheduled' | 'in_progress' | 'completed' | 'cancelled' | 'no_show';
-export type Consultation = People & {
-  id: string;
-  scheduled_at: string;
-  duration_minutes: number;
-  status: ConsultationStatus;
-  join_opens_at: string;
-  join_closes_at: string;
-  /** Only while the video room is open. */
-  join_url: string | null;
-  clinical_notes: string | null;
-};
-export type ConsultationChange = { status?: 'in_progress' | 'completed' | 'no_show'; clinical_notes?: string | null };
+type Schemas = components['schemas'];
+
+export type TelemedicineRequest = (path: string, init?: RequestInit) => Promise<Response>;
+export type Message = Schemas['Message'];
+export type AttachedReport = Schemas['AttachedReport'];
+export type Role = Schemas['ParticipantRole'];
+export type Conversation = Schemas['Conversation'];
+export type Consultation = Schemas['Teleconsultation'];
+export type ConsultationStatus = Consultation['status'];
+export type ConsultationChange = Schemas['TeleconsultationUpdate'];
 
 /** An answer of the API that is not a success; `code` is the one of the contract. */
 export class TelemedicineError extends Error {
@@ -60,7 +36,7 @@ async function send<T>(request: TelemedicineRequest, method: string, path: strin
 }
 
 /** The other person of a conversation or a consultation. */
-export function otherName(x: People): string {
+export function otherName(x: Conversation | Consultation): string {
   return x.my_role === 'patient' ? x.professional_full_name : x.patient_full_name;
 }
 

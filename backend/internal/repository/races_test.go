@@ -195,3 +195,33 @@ func TestInviteLimitAtTheSameTime(t *testing.T) {
 		t.Fatalf("the 11th invite: err = %v", err)
 	}
 }
+
+// A follow-up that is ending lets nothing in (DVT-89).
+func TestNothingEntersAFollowUpThatIsEnding(t *testing.T) {
+	pool := dbtest.API(t)
+	s := repository.New(pool)
+	patient, clinician := createAccount(t, s, "google", "manuel", nil), createAccount(t, s, "microsoft", "rita", nil)
+	p, professional := createPatient(t, s, patient.ID), uuid.MustParse(clinicianProfile(t, clinician))
+	const followUp = "a2000000-0000-4000-8000-000000000001"
+	id := uuid.MustParse(followUp)
+	end := func(tx pgx.Tx) error {
+		_, err := tx.Exec(ctx, `UPDATE patient_professional_assignments SET status = 'completed', end_date = start_date WHERE id = $1`, id)
+		return err
+	}
+	for name, call := range map[string]func() error{
+		"message from the clinician": func() error { _, _, err := s.SendMessage(ctx, clinician.ID, id, "Olá", nil); return err },
+		"booking": func() error {
+			_, err := s.BookTeleconsultation(ctx, patient.ID, p.ID, professional, time.Now().Add(48*time.Hour), "token")
+			return err
+		},
+	} {
+		dbtest.Exec(t, `INSERT INTO patient_professional_assignments (id, patient_id, professional_id) VALUES ($1, $2, $3)
+			ON CONFLICT (id) DO UPDATE SET status = 'active', end_date = NULL`, id, p.ID, professional)
+		if err := second(t, pool, end, call); !errors.Is(err, domain.ErrNotFound) {
+			t.Errorf("%s: %v, want ErrNotFound", name, err)
+		}
+	}
+	if n := dbtest.Count(t, `SELECT (SELECT count(*) FROM chat_messages) + (SELECT count(*) FROM teleconsultations)`); n != 0 {
+		t.Fatalf("%d rows got in", n)
+	}
+}

@@ -33,7 +33,7 @@ export interface paths {
         /**
          * Sign in with Google
          * @description The client gets an ID token from Google (Credential Manager on Android,
-         *     Google Identity Services on the web) and exchanges it here for a Voltik
+         *     Google's own sign-in page on the web) and exchanges it here for a Voltik
          *     session token.
          *
          *     Rules shared by the four sign-in endpoints:
@@ -2208,6 +2208,186 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/me/conversations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The caller's conversations
+         * @description One item per active follow-up of the caller, as the patient or as the
+         *     clinician (`my_role`), even before the first message. Patients also see
+         *     the conversations of follow-ups that ended (`active: false`). The most
+         *     recent message comes first.
+         */
+        get: operations["listConversations"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/conversations/{conversation_id}/messages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read a conversation
+         * @description The messages from the oldest to the newest, at most 200 at a time. Send
+         *     the id of the last message you have as `after` to get the ones that
+         *     follow, while `has_more` is true and again to look for new messages.
+         *     Reading does not mark the messages as read.
+         */
+        get: operations["listMessages"];
+        put?: never;
+        /**
+         * Send a message
+         * @description The patient or the clinician of an active follow-up sends a message, with
+         *     one of the patient's reports attached if they want. The other side gets a
+         *     `chat_message` push. A report that is not of the patient of the
+         *     conversation answers 400 `validation_failed`. Each side can send 20
+         *     messages in a minute to a conversation (429 `rate_limited`, with
+         *     `Retry-After`).
+         */
+        post: operations["sendMessage"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/conversations/{conversation_id}/read": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Mark a conversation as read
+         * @description Sets `read_at` on every message of the other side that had none.
+         */
+        post: operations["markConversationRead"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/me/teleconsultations/slots": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The free slots of a clinician on a day
+         * @description For the patient of an active follow-up with the clinician. Leaves out the
+         *     slots that have started and those where the clinician or the patient
+         *     already has a consultation. Empty at weekends and more than 4 weeks (28
+         *     days) from today.
+         */
+        get: operations["listTeleconsultationSlots"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/me/teleconsultations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The caller's teleconsultations
+         * @description The consultations of the caller, as the patient or as the clinician
+         *     (`my_role`), by time. Send `from` for the next ones, `to` for the past
+         *     ones, or both for a day or a week. Clinicians only see the consultations
+         *     of their active follow-ups, and the audit log records
+         *     `teleconsultation_view` for each patient returned.
+         */
+        get: operations["listTeleconsultations"];
+        put?: never;
+        /**
+         * Book a teleconsultation
+         * @description The patient of an active follow-up takes one of the free slots. The
+         *     clinician gets a `teleconsultation_changed` push. A clinician who does not
+         *     follow the patient answers 404 `not_found`. A patient can have 3
+         *     consultations to come, with all their clinicians: the next one answers 409
+         *     `consultation_limit_reached`.
+         */
+        post: operations["bookTeleconsultation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/teleconsultations/{teleconsultation_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Change the state or the notes of a consultation
+         * @description Only for the clinician of the consultation, while the follow-up is active.
+         *
+         *     - `status`: from `scheduled` to `in_progress`, `completed` or `no_show`,
+         *       and from `in_progress` to `completed` or `no_show`. Not before the room
+         *       opens, and `no_show` not before the consultation starts.
+         *     - `clinical_notes`: replaces the notes, or clears them with `null`. The
+         *       patient sees them. The audit log records `clinical_notes_change`.
+         *
+         *     A cancelled consultation does not change.
+         */
+        patch: operations["updateTeleconsultation"];
+        trace?: never;
+    };
+    "/v1/teleconsultations/{teleconsultation_id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cancel a consultation
+         * @description The patient or the clinician cancels a consultation that has not started.
+         *     The slot becomes free, and the other side gets a
+         *     `teleconsultation_changed` push.
+         */
+        post: operations["cancelTeleconsultation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/files/{file_id}": {
         parameters: {
             query?: never;
@@ -3550,6 +3730,140 @@ export interface components {
             /** Format: date-time */
             expires_at: string;
         };
+        /**
+         * @description The side of a follow-up.
+         * @enum {string}
+         */
+        ParticipantRole: "patient" | "professional";
+        /** @description A report sent with a message. Its PDF is in `GET /v1/reports/{report_id}/pdf`. */
+        AttachedReport: {
+            /** Format: uuid */
+            id: string;
+            /** Format: date */
+            start_date: string;
+            /** Format: date */
+            end_date: string;
+        };
+        Message: {
+            /** Format: uuid */
+            id: string;
+            sender_role: components["schemas"]["ParticipantRole"];
+            body: string;
+            /** @enum {string} */
+            attachment_type: "none" | "clinical_report_pdf";
+            /** @description `null` without an attachment, or when the patient deleted the report. */
+            attached_report: components["schemas"]["AttachedReport"] | null;
+            /** Format: date-time */
+            sent_at: string;
+            /**
+             * Format: date-time
+             * @description When the other side read it.
+             */
+            read_at: string | null;
+        };
+        MessagePage: {
+            items: components["schemas"]["Message"][];
+            has_more: boolean;
+            /**
+             * Format: date-time
+             * @description The other side has read every message the caller sent up to this instant, the ones of earlier pages included.
+             */
+            read_up_to: string | null;
+        };
+        MessageCreate: {
+            body: string;
+            /**
+             * Format: uuid
+             * @description A report of the patient of the conversation.
+             */
+            attached_report_id?: string | null;
+        };
+        Conversation: {
+            /**
+             * Format: uuid
+             * @description The id of the follow-up.
+             */
+            id: string;
+            my_role: components["schemas"]["ParticipantRole"];
+            /** Format: uuid */
+            patient_id: string;
+            patient_full_name: string;
+            /** Format: uuid */
+            professional_id: string;
+            professional_full_name: string;
+            professional_specialty_label: string;
+            /** @description `false` when the follow-up ended: no new messages. */
+            active: boolean;
+            /** @description Messages of the other side that the caller has not read. */
+            unread_count: number;
+            last_message: components["schemas"]["Message"] | null;
+        };
+        ConversationList: {
+            items: components["schemas"]["Conversation"][];
+        };
+        /** @enum {string} */
+        TeleconsultationStatus: "scheduled" | "in_progress" | "completed" | "cancelled" | "no_show";
+        Teleconsultation: {
+            /** Format: uuid */
+            id: string;
+            /**
+             * Format: uuid
+             * @description The follow-up, which is also the id of the conversation.
+             */
+            assignment_id: string;
+            my_role: components["schemas"]["ParticipantRole"];
+            /** Format: uuid */
+            patient_id: string;
+            patient_full_name: string;
+            /** Format: uuid */
+            professional_id: string;
+            professional_full_name: string;
+            professional_specialty_label: string;
+            /** Format: date-time */
+            scheduled_at: string;
+            duration_minutes: number;
+            /** @enum {string} */
+            consultation_type: "video" | "async_review";
+            status: components["schemas"]["TeleconsultationStatus"];
+            /**
+             * Format: date-time
+             * @description 10 minutes before the start.
+             */
+            join_opens_at: string;
+            /**
+             * Format: date-time
+             * @description One hour after the start.
+             */
+            join_closes_at: string;
+            /**
+             * Format: uri
+             * @description The video room. `null` before `join_opens_at`, after `join_closes_at` when the consultation is not `scheduled` or `in_progress`, and when the follow-up has ended. Ask for the consultation again when the room opens.
+             */
+            join_url: string | null;
+            /** @description Written by the clinician. The patient sees them. */
+            clinical_notes: string | null;
+        };
+        TeleconsultationList: {
+            items: components["schemas"]["Teleconsultation"][];
+        };
+        TeleconsultationSlotList: {
+            items: string[];
+            duration_minutes: number;
+        };
+        TeleconsultationCreate: {
+            /** Format: uuid */
+            professional_id: string;
+            /**
+             * Format: date-time
+             * @description The start of a free slot, at most 4 weeks (28 days) from today.
+             */
+            scheduled_at: string;
+        };
+        TeleconsultationUpdate: {
+            /** @enum {string} */
+            status?: "in_progress" | "completed" | "no_show";
+            clinical_notes?: string | null;
+        };
         /** @description The fields Voltik reads from a Twilio status callback. */
         SmsStatusCallback: {
             MessageSid: string;
@@ -4306,6 +4620,9 @@ export interface components {
         AssignmentId: string;
         /** @description A patient the caller follows (`patient_id` in the lists of followed patients). */
         PatientId: string;
+        /** @description A conversation (`Conversation.id`), which is the id of its follow-up. */
+        ConversationId: string;
+        TeleconsultationId: string;
         ContactId: string;
         /** @description Start of the range, inclusive (RFC 3339). Left out, the default range ends at `to`. */
         OptionalFrom: string;
@@ -10733,6 +11050,476 @@ export interface operations {
                 };
             };
             429: components["responses"]["RateLimited"];
+        };
+    };
+    listConversations: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The conversations. Empty when the caller has no follow-up. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "items": [
+                     *         {
+                     *           "id": "a2000000-0000-4000-8000-000000000001",
+                     *           "my_role": "patient",
+                     *           "patient_id": "30000000-0000-4000-8000-000000000001",
+                     *           "patient_full_name": "Manuel Sousa",
+                     *           "professional_id": "50000000-0000-4000-8000-000000000001",
+                     *           "professional_full_name": "Rita Carvalho",
+                     *           "professional_specialty_label": "Endocrinologia",
+                     *           "active": true,
+                     *           "unread_count": 0,
+                     *           "last_message": {
+                     *             "id": "6b000000-0000-4000-8000-000000000001",
+                     *             "sender_role": "patient",
+                     *             "body": "Bom dia, doutora. Segue o relatório das últimas duas semanas.",
+                     *             "attachment_type": "clinical_report_pdf",
+                     *             "attached_report": {
+                     *               "id": "68000000-0000-4000-8000-000000000001",
+                     *               "start_date": "2026-10-02",
+                     *               "end_date": "2026-10-15"
+                     *             },
+                     *             "sent_at": "2026-10-16T09:30:00Z",
+                     *             "read_at": null
+                     *           }
+                     *         }
+                     *       ]
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ConversationList"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+        };
+    };
+    listMessages: {
+        parameters: {
+            query?: {
+                /** @description Only messages after this one, which must be of the same conversation. */
+                after?: string;
+            };
+            header?: never;
+            path: {
+                /** @description A conversation (`Conversation.id`), which is the id of its follow-up. */
+                conversation_id: components["parameters"]["ConversationId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The messages. Empty when there are none, or none after `after`. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "items": [
+                     *         {
+                     *           "id": "6b000000-0000-4000-8000-000000000001",
+                     *           "sender_role": "patient",
+                     *           "body": "Bom dia, doutora. Segue o relatório das últimas duas semanas.",
+                     *           "attachment_type": "clinical_report_pdf",
+                     *           "attached_report": {
+                     *             "id": "68000000-0000-4000-8000-000000000001",
+                     *             "start_date": "2026-10-02",
+                     *             "end_date": "2026-10-15"
+                     *           },
+                     *           "sent_at": "2026-10-16T09:30:00Z",
+                     *           "read_at": null
+                     *         }
+                     *       ],
+                     *       "has_more": false,
+                     *       "read_up_to": null
+                     *     }
+                     */
+                    "application/json": components["schemas"]["MessagePage"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    sendMessage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A conversation (`Conversation.id`), which is the id of its follow-up. */
+                conversation_id: components["parameters"]["ConversationId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "body": "Bom dia, doutora. Segue o relatório das últimas duas semanas.",
+                 *       "attached_report_id": "68000000-0000-4000-8000-000000000001"
+                 *     }
+                 */
+                "application/json": components["schemas"]["MessageCreate"];
+            };
+        };
+        responses: {
+            /** @description The message. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "id": "6b000000-0000-4000-8000-000000000001",
+                     *       "sender_role": "patient",
+                     *       "body": "Bom dia, doutora. Segue o relatório das últimas duas semanas.",
+                     *       "attachment_type": "clinical_report_pdf",
+                     *       "attached_report": {
+                     *         "id": "68000000-0000-4000-8000-000000000001",
+                     *         "start_date": "2026-10-02",
+                     *         "end_date": "2026-10-15"
+                     *       },
+                     *       "sent_at": "2026-10-16T09:30:00Z",
+                     *       "read_at": null
+                     *     }
+                     */
+                    "application/json": components["schemas"]["Message"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            404: components["responses"]["NotFound"];
+            /** @description The follow-up has ended (only the patient gets this answer). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "code": "invalid_state",
+                     *       "message": "This follow-up has ended.",
+                     *       "details": []
+                     *     }
+                     */
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            429: components["responses"]["RateLimited"];
+        };
+    };
+    markConversationRead: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A conversation (`Conversation.id`), which is the id of its follow-up. */
+                conversation_id: components["parameters"]["ConversationId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Marked as read. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    listTeleconsultationSlots: {
+        parameters: {
+            query: {
+                /**
+                 * @description A clinician who follows the patient (`ClinicianAssignment.professional_id`).
+                 * @example 50000000-0000-4000-8000-000000000001
+                 */
+                professional_id: string;
+                /**
+                 * @description A day in Portugal.
+                 * @example 2026-10-19
+                 */
+                date: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The starts of the free slots, in order. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "items": [
+                     *         "2026-10-19T09:30:00Z",
+                     *         "2026-10-19T10:00:00Z"
+                     *       ],
+                     *       "duration_minutes": 30
+                     *     }
+                     */
+                    "application/json": components["schemas"]["TeleconsultationSlotList"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            404: components["responses"]["NotFoundOrNoProfile"];
+        };
+    };
+    listTeleconsultations: {
+        parameters: {
+            query?: {
+                /** @description Only consultations that start at or after this instant. */
+                from?: string;
+                /** @description Only consultations that start before this instant. */
+                to?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The consultations, the earliest first. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "items": [
+                     *         {
+                     *           "id": "6c000000-0000-4000-8000-000000000001",
+                     *           "assignment_id": "a2000000-0000-4000-8000-000000000001",
+                     *           "my_role": "patient",
+                     *           "patient_id": "30000000-0000-4000-8000-000000000001",
+                     *           "patient_full_name": "Manuel Sousa",
+                     *           "professional_id": "50000000-0000-4000-8000-000000000001",
+                     *           "professional_full_name": "Rita Carvalho",
+                     *           "professional_specialty_label": "Endocrinologia",
+                     *           "scheduled_at": "2026-10-19T09:30:00Z",
+                     *           "duration_minutes": 30,
+                     *           "consultation_type": "video",
+                     *           "status": "scheduled",
+                     *           "join_opens_at": "2026-10-19T09:20:00Z",
+                     *           "join_closes_at": "2026-10-19T10:30:00Z",
+                     *           "join_url": null,
+                     *           "clinical_notes": null
+                     *         }
+                     *       ]
+                     *     }
+                     */
+                    "application/json": components["schemas"]["TeleconsultationList"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+        };
+    };
+    bookTeleconsultation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "professional_id": "50000000-0000-4000-8000-000000000001",
+                 *       "scheduled_at": "2026-10-19T09:30:00Z"
+                 *     }
+                 */
+                "application/json": components["schemas"]["TeleconsultationCreate"];
+            };
+        };
+        responses: {
+            /** @description The consultation. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "id": "6c000000-0000-4000-8000-000000000001",
+                     *       "assignment_id": "a2000000-0000-4000-8000-000000000001",
+                     *       "my_role": "patient",
+                     *       "patient_id": "30000000-0000-4000-8000-000000000001",
+                     *       "patient_full_name": "Manuel Sousa",
+                     *       "professional_id": "50000000-0000-4000-8000-000000000001",
+                     *       "professional_full_name": "Rita Carvalho",
+                     *       "professional_specialty_label": "Endocrinologia",
+                     *       "scheduled_at": "2026-10-19T09:30:00Z",
+                     *       "duration_minutes": 30,
+                     *       "consultation_type": "video",
+                     *       "status": "scheduled",
+                     *       "join_opens_at": "2026-10-19T09:20:00Z",
+                     *       "join_closes_at": "2026-10-19T10:30:00Z",
+                     *       "join_url": null,
+                     *       "clinical_notes": null
+                     *     }
+                     */
+                    "application/json": components["schemas"]["Teleconsultation"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            404: components["responses"]["NotFoundOrNoProfile"];
+            /**
+             * @description `slot_taken`: someone took the slot first, or the patient has another
+             *     consultation then. `consultation_limit_reached`: the patient already has
+             *     3 consultations to come.
+             */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "code": "slot_taken",
+                     *       "message": "This slot is no longer free.",
+                     *       "details": []
+                     *     }
+                     */
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    updateTeleconsultation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                teleconsultation_id: components["parameters"]["TeleconsultationId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "status": "completed",
+                 *       "clinical_notes": "Menos subidas ao fim da tarde. Rever dentro de 3 meses."
+                 *     }
+                 */
+                "application/json": components["schemas"]["TeleconsultationUpdate"];
+            };
+        };
+        responses: {
+            /** @description The consultation after the change. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "id": "6c000000-0000-4000-8000-000000000001",
+                     *       "assignment_id": "a2000000-0000-4000-8000-000000000001",
+                     *       "my_role": "professional",
+                     *       "patient_id": "30000000-0000-4000-8000-000000000001",
+                     *       "patient_full_name": "Manuel Sousa",
+                     *       "professional_id": "50000000-0000-4000-8000-000000000001",
+                     *       "professional_full_name": "Rita Carvalho",
+                     *       "professional_specialty_label": "Endocrinologia",
+                     *       "scheduled_at": "2026-10-19T09:30:00Z",
+                     *       "duration_minutes": 30,
+                     *       "consultation_type": "video",
+                     *       "status": "completed",
+                     *       "join_opens_at": "2026-10-19T09:20:00Z",
+                     *       "join_closes_at": "2026-10-19T10:30:00Z",
+                     *       "join_url": null,
+                     *       "clinical_notes": "Menos subidas ao fim da tarde. Rever dentro de 3 meses."
+                     *     }
+                     */
+                    "application/json": components["schemas"]["Teleconsultation"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            404: components["responses"]["NotFound"];
+            /** @description The state of the consultation does not allow the change. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "code": "invalid_state",
+                     *       "message": "A cancelled consultation cannot be changed.",
+                     *       "details": []
+                     *     }
+                     */
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    cancelTeleconsultation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                teleconsultation_id: components["parameters"]["TeleconsultationId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Cancelled. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            404: components["responses"]["NotFound"];
+            /** @description The consultation has started, ended or was already cancelled. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "code": "invalid_state",
+                     *       "message": "Only a scheduled consultation that has not started can be cancelled.",
+                     *       "details": []
+                     *     }
+                     */
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
         };
     };
     downloadFile: {

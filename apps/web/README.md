@@ -126,9 +126,8 @@ service in Python and the sensor simulator.
 root of the repository, with random passwords for that computer.
 
 There are no demo people here, only real accounts. Iris does not answer without a Gemini key
-(`GEMINI_API_KEY` in `.env`), and nothing is sent by SMS. *Médico*, *Consultas* and *Mensagens* say that
-they could not be updated until the server part of DVT-89 is merged. The account of a health professional
-is made by hand, as in production ([database/README.md](../../database/README.md#a-health-professionals-account)).
+(`GEMINI_API_KEY` in `.env`), and nothing is sent by SMS. The account of a health
+professional is made by hand, as in production ([database/README.md](../../database/README.md#a-health-professionals-account)).
 
 | What happens | What to do |
 |---|---|

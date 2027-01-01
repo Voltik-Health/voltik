@@ -14,6 +14,7 @@ import (
 	"github.com/voltik/voltik/backend/internal/domain"
 	"github.com/voltik/voltik/backend/internal/iris"
 	"github.com/voltik/voltik/backend/internal/service"
+	"github.com/voltik/voltik/backend/internal/telemedicine"
 )
 
 type HealthChecker interface {
@@ -77,6 +78,9 @@ type Deps struct {
 
 	// The Iris assistant (DVT-84)
 	Iris *iris.Service
+
+	// Messages and teleconsultations (DVT-89)
+	Telemedicine *telemedicine.Service
 }
 
 // Server implements api.StrictServerInterface.
@@ -103,6 +107,8 @@ type Server struct {
 
 	care *service.Care
 	iris *iris.Service
+
+	telemedicine *telemedicine.Service
 }
 
 var _ api.StrictServerInterface = (*Server)(nil)
@@ -134,6 +140,8 @@ func NewRouter(d Deps) http.Handler {
 
 		care: d.Care,
 		iris: d.Iris,
+
+		telemedicine: d.Telemedicine,
 	}
 	badRequestHandler := func(w http.ResponseWriter, r *http.Request, err error) {
 		s.writeError(w, r, &badRequest{message: "The request is not valid: " + err.Error()})

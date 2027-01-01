@@ -25,7 +25,7 @@ const message = (id: string, sender_role: Role, body: string, more: Partial<Mess
   id, sender_role, body, attachment_type: 'none', attached_report: null, sent_at: `2026-10-19T09:0${id.slice(1)}:00Z`, read_at: null, ...more,
 });
 const visit = (id: string, my_role: Role, scheduled_at: string, more: Partial<Consultation> = {}): Consultation => ({
-  ...people(my_role), id, scheduled_at, duration_minutes: 30, status: 'scheduled', join_url: null, clinical_notes: null,
+  ...people(my_role), id, assignment_id: 'a1', consultation_type: 'video', scheduled_at, duration_minutes: 30, status: 'scheduled', join_url: null, clinical_notes: null,
   join_opens_at: new Date(Date.parse(scheduled_at) - 600_000).toISOString(), join_closes_at: new Date(Date.parse(scheduled_at) + 3_600_000).toISOString(), ...more,
 });
 
@@ -306,6 +306,24 @@ describe('PatientDoctor', () => {
     expect(api.calls).toContain('POST /v1/teleconsultations/v1/cancel');
   });
 
+  it('offers the next 4 weeks, and says when there are 3 booked already', async () => {
+    const user = setup();
+    const { api, request } = fakeApi('patient');
+    renderDoctor(request);
+    await user.click(await screen.findByRole('button', { name: 'Marcar consulta' }));
+    for (const day of ['26 de outubro', '2 de novembro', '9 de novembro', '16 de novembro']) {
+      await user.click(button('Semana seguinte'));
+      expect(button(`segunda-feira, ${day}`)).toHaveAttribute('aria-pressed', 'true');
+    }
+    expect(button('Semana seguinte')).toBeDisabled();
+    expect(button('terça-feira, 17 de novembro')).toBeDisabled();
+
+    api.fail = [409, 'consultation_limit_reached'];
+    await user.click(await screen.findByRole('button', { name: '09:00' }));
+    await user.click(button('Confirmar consulta'));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Já tem 3 consultas marcadas');
+  });
+
   it('only shows the link while the room is open, and the past ones with the notes', async () => {
     const { api, request } = fakeApi('patient');
     api.visits = [
@@ -322,10 +340,10 @@ describe('PatientDoctor', () => {
     expect(within(past).getByText(/Rever em 3 meses/)).toBeInTheDocument();
     expect(within(past).getByText(/Não compareceu/)).toBeInTheDocument();
 
-    api.visits[3]!.join_url = 'https://meet.jit.si/voltik-abc';
+    api.visits[3]!.join_url = 'https://meet.ffmuc.net/voltik-abc';
     await tick(30_000);
     const link = screen.getByRole('link', { name: 'Entrar na consulta' });
-    expect(link).toHaveAttribute('href', 'https://meet.jit.si/voltik-abc');
+    expect(link).toHaveAttribute('href', 'https://meet.ffmuc.net/voltik-abc');
     expect(link).toHaveAttribute('rel', 'noopener noreferrer');
     expect(screen.queryByRole('button', { name: 'Desmarcar' })).toBeNull();
   });
@@ -395,7 +413,7 @@ describe('ClinicianAgenda', () => {
   it('shows the day, joins the call, writes the notes and closes the consultation', async () => {
     const user = setup();
     const { api, request } = fakeApi('professional');
-    api.visits = [visit('v1', 'professional', '2026-10-19T09:20:00Z', { join_url: 'https://meet.jit.si/voltik-abc' }), visit('v2', 'professional', '2026-10-19T13:00:00Z')];
+    api.visits = [visit('v1', 'professional', '2026-10-19T09:20:00Z', { join_url: 'https://meet.ffmuc.net/voltik-abc' }), visit('v2', 'professional', '2026-10-19T13:00:00Z')];
     const { container } = render(<ClinicianAgenda request={request} />);
     // The one that is on is open beside the list.
     let card = await screen.findByRole('article', { name: 'Manuel Sousa' });

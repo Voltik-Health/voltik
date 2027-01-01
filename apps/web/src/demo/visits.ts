@@ -7,6 +7,9 @@ import { fernando, hugo, joana, manuel, maria, sofia, type Person } from './peop
 import { idOf, pick } from './random';
 
 export const VISIT_MINUTES = 30;
+/** How far ahead a patient can book, and how many consultations to come they can have. */
+export const BOOKING_DAYS = 28;
+export const MAX_UPCOMING = 3;
 /** The video room opens 10 minutes before and closes one hour after the start. */
 export const roomOf = (at: string) => ({ opens: Date.parse(at) - 10 * MINUTE, closes: Date.parse(at) + HOUR });
 

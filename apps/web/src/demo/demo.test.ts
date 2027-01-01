@@ -158,6 +158,20 @@ test('the consultation that Manuel books is in the agenda of Ana, and its hour i
   expect(await slots(day)).toContain(at);
 });
 
+test('a patient books in the next 4 weeks, and has at most 3 consultations to come', async () => {
+  const patient = await as('manuel');
+  const { professional_id } = (await patient.get<List<Conversation>>('/v1/me/conversations')).items[0]!;
+  const slots = async (day: string) => (await patient.get<List<string>>(`/v1/me/teleconsultations/slots?professional_id=${professional_id}&date=${day}`)).items;
+  const weekday = (from: number) => [0, 1, 2].map((n) => addDays(dayOf(Date.now()), from + n)).find((d) => ![0, 6].includes(new Date(d).getUTCDay()))!;
+  expect(await slots(weekday(29))).toEqual([]);
+
+  const ahead = async () => (await patient.get<List<Consultation>>(`/v1/me/teleconsultations?from=${new Date().toISOString()}`)).items.filter((c) => c.status === 'scheduled').length;
+  const free = await slots(weekday(10));
+  const book = (at?: string) => patient.send<Consultation>('POST', '/v1/me/teleconsultations', { professional_id, scheduled_at: at });
+  while ((await ahead()) < 3) await book(free.shift());
+  expect(await failure(book(free.shift()))).toEqual([409, 'consultation_limit_reached']);
+});
+
 test('the link of the video is only there while the room is open', async () => {
   const { get } = await as('manuel');
   const next = () => get<List<Consultation>>('/v1/me/teleconsultations').then(({ items }) => items.at(-1)!);

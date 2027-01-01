@@ -20,6 +20,7 @@ Clean Architecture: each layer only calls the one below it.
 | `internal/sms/` | Escalation texts: log only, or Twilio, and its delivery receipts. |
 | `internal/simulator/` | CGM simulator of the demo sensors in staging, with the traces of `tools/cgm-traces` ([ADR 0009](../docs/adr/0009-cgm-data-sources.md)). |
 | `internal/prediction/` | 30-minute glucose forecast (DVT-81): after each new sensor reading, asks the ML service (`ml/`) and saves the result; raises `predicted_low` when a drop below the range is likely. See [docs/prediction.md](../docs/prediction.md). |
+| `internal/telemedicine/` | Messages between patients and clinicians, and video consultations on Jitsi ([ADR 0013](../docs/adr/0013-telemedicine.md)). The public Jitsi server is for the demo only, with fictitious data. |
 | `internal/gemini/` | Gemini client (official Go SDK): meal photos, report summaries and Iris. |
 | `internal/iris/` | The Iris assistant (DVT-84): anonymous context, clinical rules, chat and tip of the day ([ADR 0012](../docs/adr/0012-iris-assistant.md)). |
 | `internal/openfoodfacts/` | Packaged products by barcode. |
@@ -69,6 +70,7 @@ Without the provider variables, every sign-in answers 503 `provider_unavailable`
 | `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_FROM` | with `twilio` | Twilio account and sender (number or alphanumeric id). Users choose the numbers, so limit the countries in the account (*Messaging → Settings → Geo permissions*) |
 | `SIMULATOR_ENABLED` | | `true` feeds the demo sensors (staging only; refused in production) |
 | `ML_SERVICE_URL` | | Address of the forecast service, e.g. `http://voltik-ml-staging:5000` (must start with `http://` or `https://`). Empty: no forecasts; `GET /v1/me/predictions/latest` answers 204 and the app hides the card |
+| `VIDEO_BASE_URL` | | Jitsi server of the video consultations (must start with `https://`). Default: `https://meet.ffmuc.net`, a public one that asks for no account, for the demo only; `https://kmeet.infomaniak.com` is the one in reserve |
 
 The values for staging and production live in each server's `.env` (voltik-infra), never in Git.
 
@@ -152,7 +154,7 @@ go generate ./...      # runs oapi-codegen v2.8.2 with internal/api/oapi-codegen
 
 - **Who is calling.** The session token only carries the user id. On every request the middleware reads the account and works out its roles from the data, so a deleted or suspended account stops working at once.
 - **Patient data** is always the caller's own: `/v1/me/...` endpoints never take a patient id.
-- **Followed patients.** Caregivers and clinicians read a patient's data under `/v1/patients/{patient_id}/...`. The access check and the audit row are written in one transaction (`Store.OpenPatient`). A patient the caller cannot see answers 404, the same as one that does not exist. What a caregiver sees depends on the level: `alerts_only` gets the alerts without glucose values, `alerts_and_values` adds the values, and `full_access` adds the diary, the reports and the emergency contacts. `GET /v1/caregiving/alerts` lists the alerts of every patient a caregiver follows. Clinicians see the clinical record of the patients they follow ([ADR 0011](../docs/adr/0011-care-team-access-and-audit.md)).
+- **Followed patients.** Caregivers and clinicians read a patient's data under `/v1/patients/{patient_id}/...`. The access check and the audit row are written in one transaction (`Store.OpenPatient`). Messages and teleconsultations follow the same rule under their own paths ([ADR 0013](../docs/adr/0013-telemedicine.md)). A patient the caller cannot see answers 404, the same as one that does not exist. What a caregiver sees depends on the level: `alerts_only` gets the alerts without glucose values, `alerts_and_values` adds the values, and `full_access` adds the diary, the reports and the emergency contacts. `GET /v1/caregiving/alerts` lists the alerts of every patient a caregiver follows. Clinicians see the clinical record of the patients they follow ([ADR 0011](../docs/adr/0011-care-team-access-and-audit.md)).
 - **Errors** always have the shape `{code, message, details}`. `handler/errors.go` maps each domain error to its code.
 - **Logs** are one JSON line per request (method, path, status, duration, request id). Bodies, tokens, emails and user ids are never logged.
 - **Audit log.** Consent changes, deletion requests, every read of a followed patient's data, the alerts a caregiver acknowledges or closes and the changes to the care team (a new level, a caregiver who leaves or is revoked, a follow-up that ends) write a row to `data_access_audit_log` in the same transaction. Repeated reads by the same person are one row in 5 minutes. The caller's IP is the `X-Real-IP` header set by Nginx, trusted only when the request comes from a private address.

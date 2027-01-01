@@ -9,19 +9,24 @@ import com.voltikhealth.app.domain.InviteKind
 import com.voltikhealth.app.domain.JoinedPatient
 import com.voltikhealth.app.domain.NewPatient
 import com.voltikhealth.app.domain.Role
+import com.voltikhealth.app.push.CareNotice
 import com.voltikhealth.app.push.Notifications
 import com.voltikhealth.app.push.OpenAlert
 import com.voltikhealth.app.push.Pushed
+import com.voltikhealth.app.ui.root.AgendaRoute
 import com.voltikhealth.app.ui.root.AlertsRoute
 import com.voltikhealth.app.ui.root.CaregiverAlertsRoute
+import com.voltikhealth.app.ui.root.DoctorRoute
 import com.voltikhealth.app.ui.root.FollowedPersonRoute
 import com.voltikhealth.app.ui.root.JoinRoute
+import com.voltikhealth.app.ui.root.MessagesRoute
 import com.voltikhealth.app.ui.root.Notice
 import com.voltikhealth.app.ui.root.PatientFileRoute
 import com.voltikhealth.app.ui.root.RecheckRoute
 import com.voltikhealth.app.ui.root.RootState
 import com.voltikhealth.app.ui.root.SignupChoice
 import com.voltikhealth.app.ui.root.SubscriptionRoute
+import com.voltikhealth.app.ui.root.ThreadRoute
 import java.time.LocalDate
 import kotlinx.coroutines.flow.first
 import org.junit.Assert.assertEquals
@@ -451,6 +456,39 @@ class RootViewModelTest : PhoneTest() {
         root.openAlert(OpenAlert(Notifications.RECHECK_ID))
         assertEquals(RecheckRoute, state<RootState.Ready>().open)
         assertEquals("next time it opens as before", Role.Caregiver, prefs.role)
+    }
+
+    @Test fun `a message opens its conversation, and an appointment opens the doctor`() {
+        signedInBefore("caregiver", "patient", saved = Role.Caregiver)
+        launch()
+        state<RootState.Ready>()
+        root.openAlert(OpenAlert(CareNotice.CHAT + "c1"))
+        val ready = state<RootState.Ready>()
+        assertEquals(Role.Patient, ready.role)
+        assertEquals(ThreadRoute("c1"), ready.open)
+        root.openAlert(OpenAlert(CareNotice.VISIT + "v1"))
+        assertEquals(DoctorRoute, state<RootState.Ready>().open)
+    }
+
+    @Test fun `the message of a patient opens the tab of the professional, also when they are a patient too`() {
+        signedInBefore("health_professional", "patient", saved = Role.Patient)
+        launch()
+        state<RootState.Ready>()
+        root.openAlert(OpenAlert(CareNotice.PRO + CareNotice.CHAT + "c1"))
+        val ready = state<RootState.Ready>()
+        assertEquals(Role.Professional, ready.role)
+        assertEquals(MessagesRoute, ready.open)
+        root.openAlert(OpenAlert(CareNotice.PRO + CareNotice.VISIT + "v1"))
+        assertEquals(AgendaRoute, state<RootState.Ready>().open)
+    }
+
+    @Test fun `a message never opens the alerts of a caregiver`() {
+        signedInBefore("caregiver")
+        launch()
+        val before = state<RootState.Ready>()
+        root.openAlert(OpenAlert(CareNotice.CHAT + "c1"))
+        settle()
+        assertEquals(before, root.state.value)
     }
 
     @Test fun `an alert about someone they follow opens that person`() {

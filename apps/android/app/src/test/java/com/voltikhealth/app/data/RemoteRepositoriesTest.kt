@@ -16,6 +16,7 @@ import com.voltikhealth.app.data.repo.RemoteDeviceRepository
 import com.voltikhealth.app.data.repo.RemoteDiaryRepository
 import com.voltikhealth.app.data.repo.RemoteGlucoseRepository
 import com.voltikhealth.app.data.repo.RemoteIrisRepository
+import com.voltikhealth.app.data.repo.RemoteProfessionalRepository
 import com.voltikhealth.app.data.repo.RemoteReportRepository
 import com.voltikhealth.app.data.repo.needsConsent
 import com.voltikhealth.app.data.session.SessionStore
@@ -241,7 +242,7 @@ class RemoteRepositoriesTest {
     }
 
     @Test fun `what the API does not have yet says so`() = runTest {
-        assertEquals(AppError.NotFound, RemoteCareRepository.threads().exceptionOrNull())
+        assertEquals(AppError.NotFound, RemoteProfessionalRepository(api, FIXED_CLOCK).threads().exceptionOrNull())
     }
 
     @Test fun `Iris asks for the consent first and takes it back`() = runTest {
@@ -292,7 +293,7 @@ class RemoteRepositoriesTest {
     @Test fun `a report without the summary of Iris can ask for it`() = runTest {
         fun report(summary: String) = """{"id":"r1","period_type":"week","start_date":"2026-11-16","end_date":"2026-11-22","time_in_range_percent":72.0,
             "time_below_range_percent":4.0,"time_above_range_percent":24.0,"mean_glucose_mg_dl":150,"iris_summary":$summary}"""
-        val reports = RemoteReportRepository(api)
+        val reports = RemoteReportRepository(api, RemoteCareRepository(api, FIXED_CLOCK))
         server.enqueue(json(200, report("null"))); server.enqueue(json(200, report("\"Correu bem.\"")))
         assertTrue(reports.report("r1").getOrThrow().irisMissing)
         val explained = reports.explain("r1").getOrThrow()

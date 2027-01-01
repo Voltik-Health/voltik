@@ -22,7 +22,7 @@ type LegalCopy = {
 const mail = <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>;
 
 const pt: LegalCopy = {
-  provisional: 'Versão provisória, atualizada a 29 de dezembro de 2026. A versão final é publicada antes do lançamento.',
+  provisional: 'Versão provisória, atualizada a 1 de janeiro de 2027. A versão final é publicada antes do lançamento.',
   nav: 'Informação legal',
   docs: {
     termos: {
@@ -121,7 +121,8 @@ const pt: LegalCopy = {
               da glicemia;
             </li>
             <li>
-              <strong>Jitsi Meet</strong> (meet.jit.si): as teleconsultas por vídeo;
+              <strong>Jitsi Meet</strong>, no servidor público da Freifunk München, na Alemanha (meet.ffmuc.net): as
+              teleconsultas por vídeo;
             </li>
             <li>
               <strong>Google, Microsoft, Apple e Facebook</strong>: o início de sessão, com a conta que escolher;
@@ -237,7 +238,7 @@ const pt: LegalCopy = {
 
 const en: LegalCopy = {
   provisional:
-    'Provisional version, updated on 29 December 2026. The final version is published before launch. If the English and Portuguese versions differ, the Portuguese one prevails.',
+    'Provisional version, updated on 1 January 2027. The final version is published before launch. If the English and Portuguese versions differ, the Portuguese one prevails.',
   nav: 'Legal information',
   docs: {
     termos: {
@@ -337,7 +338,8 @@ const en: LegalCopy = {
               value;
             </li>
             <li>
-              <strong>Jitsi Meet</strong> (meet.jit.si): video consultations;
+              <strong>Jitsi Meet</strong>, on the public server of Freifunk München, in Germany (meet.ffmuc.net): video
+              consultations;
             </li>
             <li>
               <strong>Google, Microsoft, Apple and Facebook</strong>: sign-in, with the account you choose;

@@ -33,6 +33,7 @@ import (
 	"github.com/voltik/voltik/backend/internal/service"
 	"github.com/voltik/voltik/backend/internal/simulator"
 	"github.com/voltik/voltik/backend/internal/sms"
+	"github.com/voltik/voltik/backend/internal/telemedicine"
 )
 
 // version is set at build time: -ldflags "-X main.version=<commit>"
@@ -142,6 +143,8 @@ func main() {
 
 		Care: care,
 		Iris: iris.NewService(store, ai, log),
+
+		Telemedicine: telemedicine.NewService(store, outbox, tasks, cfg.VideoBaseURL),
 	})
 
 	// The background work stops with ctx. On shutdown the API waits for it

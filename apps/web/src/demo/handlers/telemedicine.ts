@@ -1,9 +1,9 @@
 // Messages and video consultations between a patient and Ana, with the rules of DVT-89.
 import type { Consultation, ConsultationChange, Conversation, Message } from '../../features/telemedicine/api';
 import type { Me } from '../../api/types';
-import { dayOf, instantOf, MINUTE } from '../../lib/dates';
+import { addDays, dayOf, instantOf, MINUTE } from '../../lib/dates';
 import { nameOf, patientIdOf, personOf, type Db } from '../db';
-import { roomOf, visitsOf, VISIT_MINUTES, type Visit } from '../visits';
+import { BOOKING_DAYS, MAX_UPCOMING, roomOf, visitsOf, VISIT_MINUTES, type Visit } from '../visits';
 import { created, endpoint, invalid, nothing, refuse } from './endpoint';
 import { reportsOf } from './reports';
 
@@ -35,19 +35,19 @@ const chatOf = (db: Db, id: string): Message[] =>
 
 const unreadIn = (chat: Message[], { people }: FollowUp) => chat.filter((m) => m.sender_role !== people.my_role && !m.read_at);
 
-const consultation = ({ people }: FollowUp, v: Visit, now: number): Consultation => {
+const consultation = ({ id, active, people }: FollowUp, v: Visit, now: number): Consultation => {
   const { opens, closes } = roomOf(v.scheduled_at);
-  const open = (v.status === 'scheduled' || v.status === 'in_progress') && now >= opens && now < closes;
+  const open = active && (v.status === 'scheduled' || v.status === 'in_progress') && now >= opens && now < closes;
   return {
-    ...people, id: v.id, scheduled_at: v.scheduled_at, duration_minutes: VISIT_MINUTES, status: v.status, clinical_notes: v.clinical_notes,
-    join_opens_at: new Date(opens).toISOString(), join_closes_at: new Date(closes).toISOString(), join_url: open ? `https://meet.jit.si/voltik-demo-${v.id}` : null,
+    ...people, id: v.id, assignment_id: id, consultation_type: 'video', scheduled_at: v.scheduled_at, duration_minutes: VISIT_MINUTES, status: v.status, clinical_notes: v.clinical_notes,
+    join_opens_at: new Date(opens).toISOString(), join_closes_at: new Date(closes).toISOString(), join_url: open ? `https://meet.ffmuc.net/voltik-demo-${v.id}` : null,
   };
 };
 
 /** The hours of a day in which nobody has a consultation yet: Ana sees everyone, so any of them takes the hour. */
 function freeSlots(db: Db, day: string, now: number): string[] {
   const weekday = new Date(`${day}T12:00:00Z`).getUTCDay();
-  if (weekday === 0 || weekday === 6) return [];
+  if (weekday === 0 || weekday === 6 || day > addDays(dayOf(now), BOOKING_DAYS)) return [];
   const taken = visitsOf(db, now).filter((v) => v.status === 'scheduled' || v.status === 'in_progress').map((v) => v.scheduled_at);
   return Array.from({ length: 16 }, (_, i) => `${String(9 + Math.floor(i / 2)).padStart(2, '0')}:${i % 2 ? '30' : '00'}`)
     .map((clock) => instantOf(day, clock).toISOString())
@@ -126,6 +126,8 @@ export const telemedicineHandlers = [
     const followUp = followedBy(db, me, body.professional_id);
     const at = new Date(body.scheduled_at).toISOString();
     if (!freeSlots(db, dayOf(at), now).includes(at)) throw refuse(409, 'slot_taken');
+    const ahead = visitsOf(db, now).filter((v) => v.status === 'scheduled' && Date.parse(v.scheduled_at) > now && db.assignments.some((a) => a.id === v.assignment_id && a.patient_id === followUp.people.patient_id));
+    if (ahead.length >= MAX_UPCOMING) throw refuse(409, 'consultation_limit_reached');
     const visit: Visit = { id: crypto.randomUUID(), assignment_id: followUp.id, scheduled_at: at, status: 'scheduled', clinical_notes: null };
     db.visits[visit.id] = visit;
     return created(consultation(followUp, visit, now));

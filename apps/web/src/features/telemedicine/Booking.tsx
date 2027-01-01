@@ -8,6 +8,7 @@ import { Avatar, DayFace, Empty, LoadState, PageHead } from './shared';
 import { useLoad } from './useLoad';
 
 const MINUTES = 30; // every slot of the API
+const DAYS_AHEAD = 28; // the API has no free times after them
 
 const pt = {
   title: 'Marcar consulta',
@@ -26,6 +27,7 @@ const pt = {
   zone: 'À hora de Portugal continental.',
   confirm: 'Confirmar consulta',
   taken: 'Essa hora já não está livre. Escolha outra.',
+  limit: 'Já tem 3 consultas marcadas. Desmarque uma para marcar outra.',
   failed: 'Não foi possível marcar. Tente outra vez.',
 };
 
@@ -46,10 +48,14 @@ const en: typeof pt = {
   zone: 'At the time of mainland Portugal.',
   confirm: 'Confirm consultation',
   taken: 'That time is no longer free. Choose another one.',
+  limit: 'You already have 3 consultations booked. Cancel one to book another.',
   failed: 'It could not be booked. Try again.',
 };
 
 const copy = { pt, en };
+
+/** What the person reads for each error of the API; for the others, `failed`. */
+const ERRORS: Record<string, 'taken' | 'limit'> = { slot_taken: 'taken', consultation_limit_reached: 'limit' };
 
 /** The first day that can still have free times: consultations are on weekdays, and the last one starts at 16:30. */
 function firstDay(now: Date): string {
@@ -68,10 +74,11 @@ export function Booking({ request, doctors, initial, onBack, onBooked }: Props) 
   const locale = useLocale();
   const [chosen, setChosen] = useState(initial);
   const [first] = useState(() => firstDay(new Date()));
+  const [last] = useState(() => addDays(dayOf(new Date()), DAYS_AHEAD));
   const [day, setDay] = useState(first);
   const [slot, setSlot] = useState<string>();
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<'taken' | 'failed'>();
+  const [error, setError] = useState<'taken' | 'limit' | 'failed'>();
   const doctor = doctors.find((d) => d.professional_id === chosen) ?? doctors[0]!;
   const professional = doctor.professional_id;
   const slots = useLoad(useCallback(() => listSlots(request, professional, day), [request, professional, day]), 60_000);
@@ -79,7 +86,7 @@ export function Booking({ request, doctors, initial, onBack, onBooked }: Props) 
   const isMorning = (s: string) => minuteOf(s) < 12 * 60;
 
   function pickDay(next: string) {
-    setDay(next < first ? first : next);
+    setDay(next < first ? first : next > last ? last : next);
     setSlot(undefined);
     setError(undefined);
   }
@@ -90,7 +97,7 @@ export function Booking({ request, doctors, initial, onBack, onBooked }: Props) 
     try {
       onBooked((await book(request, professional, slot)).scheduled_at);
     } catch (e) {
-      setError(e instanceof TelemedicineError && e.code === 'slot_taken' ? 'taken' : 'failed');
+      setError((e instanceof TelemedicineError && ERRORS[e.code]) || 'failed');
       setBusy(false);
       setSlot(undefined);
       slots.reload();
@@ -132,7 +139,7 @@ export function Booking({ request, doctors, initial, onBack, onBooked }: Props) 
               <button type="button" className="tele__round" aria-label={t.before} disabled={monday <= mondayOf(first)} onClick={() => pickDay(addDays(monday, -7))}>
                 <ChevronLeftIcon />
               </button>
-              <button type="button" className="tele__round" aria-label={t.after} onClick={() => pickDay(addDays(monday, 7))}>
+              <button type="button" className="tele__round" aria-label={t.after} disabled={addDays(monday, 7) > last} onClick={() => pickDay(addDays(monday, 7))}>
                 <ChevronRightIcon />
               </button>
             </div>
@@ -140,7 +147,7 @@ export function Booking({ request, doctors, initial, onBack, onBooked }: Props) 
               {[0, 1, 2, 3, 4].map((i) => {
                 const d = addDays(monday, i);
                 return (
-                  <button key={d} type="button" aria-pressed={d === day} disabled={d < first} onClick={() => pickDay(d)}>
+                  <button key={d} type="button" aria-pressed={d === day} disabled={d < first || d > last} onClick={() => pickDay(d)}>
                     <DayFace day={d} month />
                   </button>
                 );

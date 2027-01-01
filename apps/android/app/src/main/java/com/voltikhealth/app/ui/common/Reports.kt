@@ -29,6 +29,7 @@ import com.voltikhealth.app.data.repo.needsConsent
 import com.voltikhealth.app.data.repo.wholeDays
 import com.voltikhealth.app.devices.share
 import com.voltikhealth.app.domain.GlucoseStats
+import com.voltikhealth.app.domain.OWN_REPORT
 import com.voltikhealth.app.domain.Period
 import com.voltikhealth.app.domain.PeriodStats
 import com.voltikhealth.app.domain.Professional
@@ -96,9 +97,9 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /** The id of a report the person made: only its dates, so the numbers are always worked out from the readings. */
-fun ownReportId(from: Long, to: Long) = "own:$from:$to"
+fun ownReportId(from: Long, to: Long) = "$OWN$from:$to"
 
-private const val OWN = "own:"
+private const val OWN = OWN_REPORT
 
 /** The report sent with a message, found by its title; null when it is not one of this person's. */
 suspend fun sentReport(env: AppEnv, title: String): String? {
@@ -108,7 +109,7 @@ suspend fun sentReport(env: AppEnv, title: String): String? {
 }
 
 /** [patient]: whose report it is, when it is not the person's own. */
-private suspend fun loadReport(env: AppEnv, id: String, patient: String?): Result<Report> {
+internal suspend fun loadReport(env: AppEnv, id: String, patient: String? = null): Result<Report> {
     if (patient != null) return env.repos.reports.reportOf(patient, id)
     if (!id.startsWith(OWN)) return env.repos.reports.report(id)
     val (from, to) = id.removePrefix(OWN).split(':').map { LocalDate.ofEpochDay(it.toLong()) }
@@ -276,9 +277,10 @@ fun ReportScreen(id: String, technical: Boolean, patient: String? = null) {
     val about = if (patient == null) null else rememberLoad(patient) {
         if (pro) env.repos.professional.patients().map { l -> l.firstOrNull { it.id == patient }?.name } else env.repos.caregiver.followed().map { l -> l.firstOrNull { it.id == patient }?.fullName }
     }.value
-    // Messages to a patient exist only in the example (DVT-89).
+    // In the app, messages to a patient exist only in the example; the real ones are on the web portal.
     val sends = env.isDemo && pro && patient != null
     val soon = s(R.string.soon_short)
+    val notSent = s(R.string.report_not_sent)
     val units = LocalUnits.current.glucose
     val r = load.value
     val who = if (patient == null) env.ready.user.fullName else about.orEmpty()
@@ -316,7 +318,7 @@ fun ReportScreen(id: String, technical: Boolean, patient: String? = null) {
             VButton(s(R.string.send), {
                 asking = false
                 env.scope.launch {
-                    env.repos.professional.threadFor(patient).mapCatching { t -> env.repos.care.send(t, sentText, r.title).getOrThrow(); t }
+                    env.repos.professional.threadFor(patient).mapCatching { t -> env.repos.care.send(t, sentText, r).getOrThrow(); t }
                         .onSuccess { env.changed(); env.go(ThreadRoute(it)) }.onFailure { toaster.show(soon) }
                 }
             }, full = true, icon = VoltikIcons.Send)
@@ -379,7 +381,7 @@ fun ReportScreen(id: String, technical: Boolean, patient: String? = null) {
                     env.repos.reports.share(r, to).onSuccess { thread ->
                         env.changed()
                         env.go(ThreadRoute(thread))
-                    }.onFailure { toaster.show(soon) }
+                    }.onFailure { toaster.show(notSent) }
                 }
             }, full = true)
             VButton(s(R.string.not_now), { asking = false }, variant = BtnVariant.Soft, full = true)

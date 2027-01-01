@@ -49,6 +49,7 @@ import com.voltikhealth.app.ui.auth.therapyLabel
 import com.voltikhealth.app.ui.caregiver.TICK_MS
 import com.voltikhealth.app.ui.common.AlertRows
 import com.voltikhealth.app.ui.common.FiveRanges
+import com.voltikhealth.app.ui.common.OnWebPortal
 import com.voltikhealth.app.ui.common.ReportsOf
 import com.voltikhealth.app.ui.common.ToSee
 import com.voltikhealth.app.ui.common.TypicalDayCard
@@ -299,7 +300,7 @@ fun PatientFileScreen(id: String) {
             Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 NotUpdated(listOfNotNull(who.since, day.since, alerts.since).minOrNull(), now, offline = !env.online)
                 whyFirst(patient, now)?.let { Note(VoltikIcons.Warn, it, risk = patient.isLow(now)) }
-                // Video calls and messages come with the teleconsultations (DVT-89).
+                // For the professional, video calls and messages are on the web portal; here only in the example.
                 if (env.isDemo) ButtonRow {
                     VButton(s(R.string.pro_call), { env.call(patient.name, me) }, small = true, icon = VoltikIcons.Video)
                     VButton(s(R.string.pro_message), { env.writeTo(patient) }, variant = BtnVariant.Soft, small = true, icon = VoltikIcons.Msg)
@@ -414,6 +415,7 @@ private fun PatientDiary(id: String) {
 @Composable
 fun AgendaScreen() {
     val env = LocalEnv.current
+    if (!env.isDemo) return OnWebPortal(s(R.string.tab_agenda), s(R.string.portal_visits), VoltikIcons.Cal)
     val days = remember(env.today) { listOf(env.today) + generateSequence(env.today.plusDays(1)) { it.plusDays(1) }.filter { it.dayOfWeek.value <= 5 }.take(9) }
     var day by rememberSaveable { mutableIntStateOf(0) }
     val date = days[day.coerceIn(days.indices)]
@@ -421,12 +423,12 @@ fun AgendaScreen() {
     val now by produceState(LocalTime.now(env.clock)) { while (true) { delay(30_000); value = LocalTime.now(env.clock) } }
     Column(Modifier.fillMaxSize()) {
         TopBar(s(R.string.tab_agenda), load.value?.let { if (it.size == 1) s(R.string.agenda_one) else s(R.string.agenda_many, it.size) }) {
-            if (env.isDemo) VButton(s(R.string.pro_availability_title), { env.go(AvailabilityRoute) }, variant = BtnVariant.Soft, small = true, icon = VoltikIcons.Cal)
+            VButton(s(R.string.pro_availability_title), { env.go(AvailabilityRoute) }, variant = BtnVariant.Soft, small = true, icon = VoltikIcons.Cal)
         }
         ScrollBody {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 if (load.state !is Load.Failed) DayPages(days, day) { day = it }
-                Loaded(load, soon = s(R.string.agenda_soon)) { entries ->
+                Loaded(load) { entries ->
                     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         if (entries.isEmpty()) VCard { EmptyState(s(R.string.pro_no_visits), s(R.string.pro_no_visits_sub), icon = VoltikIcons.Cal) }
                         val next = entries.firstOrNull { !it.done }
