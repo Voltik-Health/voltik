@@ -73,6 +73,7 @@ import com.voltikhealth.app.ui.kit.LocalToaster
 import com.voltikhealth.app.ui.kit.Muted
 import com.voltikhealth.app.ui.kit.NotUpdated
 import com.voltikhealth.app.ui.kit.OnOpen
+import com.voltikhealth.app.ui.kit.Note
 import com.voltikhealth.app.ui.kit.Page
 import com.voltikhealth.app.ui.kit.RefreshEvery
 import com.voltikhealth.app.ui.kit.ScrollBody
@@ -211,6 +212,7 @@ fun PersonWarningsScreen(id: String) {
     val low = "$id:low"
     Page(s(R.string.warnings_title), { env.back() }, subtitle = p?.shortName) {
         NotificationsOffNote(Modifier.padding(bottom = 14.dp))
+        if (p?.fromDexcom == true) Note(VoltikIcons.Info, s(R.string.person_dexcom, p.shortName), Modifier.padding(bottom = 14.dp))
         VList {
             row { Li(s(R.string.warn_critical_family), if (can) s(R.string.always_rings) else s(R.string.warn_critical_off), lead = { LeadIcon(VoltikIcons.Warn) }) { if (can) Tag(s(R.string.always)) } }
             row { Toggle(VoltikIcons.ArrowDR, s(R.string.warn_falling), null, low !in env.prefs.followedOff) { on -> env.updatePrefs { it.copy(followedOff = if (on) it.followedOff - low else it.followedOff + low) } } }

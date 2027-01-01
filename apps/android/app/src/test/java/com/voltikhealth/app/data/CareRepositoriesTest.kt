@@ -229,7 +229,7 @@ class CareRepositoriesTest {
     // ---------- caregiver ----------
 
     private fun followed(id: String, name: String, value: String = """{"value_mg_dl":64,"trend":"falling","measured_at":"2026-10-16T11:55:00Z","range_status":"low"}""") =
-        """{"link_id":"l-$id","patient_id":"$id","full_name":"$name","permission_level":"alerts_and_values","linked_at":"2026-10-16T10:02:00Z","latest_glucose":$value,
+        """{"link_id":"l-$id","patient_id":"$id","full_name":"$name","permission_level":"alerts_and_values","linked_at":"2026-10-16T10:02:00Z","connected_account":"dexcom","latest_glucose":$value,
             "recent_series":[{"bucket_start":"2026-10-16T11:45:00Z","mean_mg_dl":67,"min_mg_dl":64,"max_mg_dl":70,"readings_count":3}],"pending_alerts":2,"pending_critical_alerts":1}"""
 
     @Test fun `followed people go by their first name, unless two share it`() = runTest {
@@ -242,6 +242,7 @@ class CareRepositoriesTest {
         assertEquals(Trend.Falling, p.latest.trend)
         assertEquals("in the middle of its 15 minutes", Instant.parse("2026-10-16T11:52:30Z"), p.series.single().at)
         assertEquals(2 to 1, p.pending to p.pendingCritical)
+        assertTrue(p.fromDexcom)
         assertNull("the API gives no number to call", p.phone)
         assertNull(people[2].latest)
     }

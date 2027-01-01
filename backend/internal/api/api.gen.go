@@ -1879,7 +1879,11 @@ type FileLink struct {
 
 // FollowedPatient defines model for FollowedPatient.
 type FollowedPatient struct {
-	FullName string `json:"full_name"`
+	// ConnectedAccount `dexcom` when the sensor in use is a Dexcom account: its readings
+	// arrive about 3 hours late and raise no alert. With every permission,
+	// so nobody waits for an alert that does not come.
+	ConnectedAccount nullable.Nullable[string] `json:"connected_account"`
+	FullName         string                    `json:"full_name"`
 
 	// LatestGlucose The patient's latest reading, however old. `null` with `alerts_only` or without readings.
 	LatestGlucose nullable.Nullable[GlucoseSnapshot] `json:"latest_glucose"`

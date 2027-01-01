@@ -55,6 +55,7 @@ function followedPatient(db: Db, link: Link, now: number): FollowedPatient {
   return {
     link_id: link.id, patient_id: p.id, full_name: nameOf(db, p), permission_level: link.permission_level, linked_at: link.linked_at!,
     latest_glucose: sees ? snapshot(db, p, now) : null, recent_series: sees ? seriesOf(readingsOf(db, p, now - 3 * HOUR, now + 1, now), now - 3 * HOUR, '15m').items : null,
+    connected_account: db.devices.find((d) => d.patient_id === p.id && d.connected_account)?.connected_account ?? null,
     pending_alerts: waiting.length, pending_critical_alerts: waiting.filter((a) => a.severity === 'critical').length,
   };
 }

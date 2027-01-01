@@ -470,6 +470,27 @@ func TestDexcomSavesTheNewTokensAgain(t *testing.T) {
 	}
 }
 
+// Who follows the patient knows it too, also without permission for the values.
+func TestDexcomSeenByTheFamily(t *testing.T) {
+	api := newFullAPI(t)
+	rosa := signUpPatient(t, api, "rosa", "1955-07-19")
+	ines, inesID := signIn(t, api, "ines")
+	dbtest.Exec(t, `INSERT INTO caregiver_links (patient_id, caregiver_user_id, permission_level, status, linked_at)
+		VALUES ($1, $2, 'alerts_only', 'active', now())`, patientID(rosa), inesID)
+	account := func() any { return only(t, ines.must(200, "GET", "/v1/caregiving/patients", ""))["connected_account"] }
+	if account() != nil {
+		t.Fatal("no account yet")
+	}
+	d := connectDexcom(rosa, api.dexcomServer, "")
+	if account() != "dexcom" {
+		t.Fatal("the family must know")
+	}
+	rosa.must(204, "DELETE", "/v1/me/devices/"+id(d), "")
+	if account() != nil {
+		t.Fatal("the account ended")
+	}
+}
+
 // What the phone sends from Health Connect may be what Dexcom already gave.
 func TestDexcomAndHealthConnect(t *testing.T) {
 	api := newFullAPI(t)

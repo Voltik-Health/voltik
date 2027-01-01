@@ -85,11 +85,13 @@ func (s *Store) ListFollowedPatients(ctx context.Context, userID uuid.UUID, q do
 	err := s.readList(ctx, func(tx pgx.Tx) error {
 		rows, err := tx.Query(ctx, `
 			SELECT link_id, patient_id, full_name, permission_level, linked_at, target_min, target_max, critical_low, critical_high,
-			       value_mg_dl, trend, measured_at, pending, pending_critical
+			       value_mg_dl, trend, measured_at, connected_account, pending, pending_critical
 			  FROM (SELECT cl.id AS link_id, p.id AS patient_id, u.full_name, cl.permission_level, cl.linked_at,
 			               p.target_min_mg_dl AS target_min, p.target_max_mg_dl AS target_max,
 			               p.critical_low_mg_dl AS critical_low, p.critical_high_mg_dl AS critical_high,
-			               g.value_mg_dl, g.trend, g.measured_at, n.pending, n.pending_critical
+			               g.value_mg_dl, g.trend, g.measured_at, n.pending, n.pending_critical,
+			               (SELECT c.provider FROM external_data_connections c
+			                 WHERE c.patient_id = p.id AND c.deleted_at IS NULL) AS connected_account
 			          FROM caregiver_links cl
 			          JOIN patients p ON p.id = cl.patient_id AND p.deleted_at IS NULL
 			          JOIN users u ON u.id = p.user_id AND u.deleted_at IS NULL
@@ -111,7 +113,7 @@ func (s *Store) ListFollowedPatients(ctx context.Context, userID uuid.UUID, q do
 			var at *time.Time
 			err := row.Scan(&p.LinkID, &p.PatientID, &p.FullName, &p.PermissionLevel, &p.LinkedAt,
 				&t.TargetMin, &t.TargetMax, &t.CriticalLow, &t.CriticalHigh, &value, &trend, &at,
-				&p.PendingAlerts, &p.PendingCriticalAlerts)
+				&p.ConnectedAccount, &p.PendingAlerts, &p.PendingCriticalAlerts)
 			p.LatestGlucose = snapshot(value, trend, at, t)
 			return p, err
 		})

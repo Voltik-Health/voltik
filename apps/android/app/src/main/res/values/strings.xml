@@ -1165,6 +1165,7 @@
     <string name="dexcom_removed">Conta Dexcom desligada</string>
     <string name="dexcom_remove_there">A Voltik apaga o acesso que tinha. Para retirar também a autorização do lado da Dexcom, faça-o no site da Dexcom.</string>
     <string name="dexcom_no_alerts">Com a conta Dexcom, a Voltik não avisa dos valores do sensor: chegam cerca de 3 horas depois. Só avisa das picadas que registar. Use os alarmes da app da Dexcom.</string>
+    <string name="person_dexcom">Os valores de %1$s vêm da Dexcom, cerca de 3 horas depois. A Voltik não avisa dos valores baixos ou altos do sensor, só das picadas. Combinem quem recebe os alarmes da app da Dexcom.</string>
     <string name="dexcom_off_meanwhile">Até lá, veja a app da Dexcom ou meça com uma picada.</string>
     <string name="dexcom_differs_body">O valor do sensor que vê na Voltik tem cerca de 3 horas. Não serve para saber como está agora.</string>
     <string name="dexcom_differs_do">Se não se sente bem, meça já com uma picada.</string>

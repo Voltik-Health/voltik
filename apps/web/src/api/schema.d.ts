@@ -4182,6 +4182,12 @@ export interface components {
             latest_glucose: components["schemas"]["GlucoseSnapshot"] | null;
             /** @description The last 3 hours in 15-minute buckets, for a small chart. `null` with `alerts_only`. */
             recent_series: components["schemas"]["GlucoseSeriesPoint"][] | null;
+            /**
+             * @description `dexcom` when the sensor in use is a Dexcom account: its readings
+             *     arrive about 3 hours late and raise no alert. With every permission,
+             *     so nobody waits for an alert that does not come.
+             */
+            connected_account: string | null;
             pending_alerts: number;
             pending_critical_alerts: number;
         };
@@ -10348,6 +10354,7 @@ export interface operations {
                      *               "readings_count": 3
                      *             }
                      *           ],
+                     *           "connected_account": null,
                      *           "pending_alerts": 0,
                      *           "pending_critical_alerts": 0
                      *         }

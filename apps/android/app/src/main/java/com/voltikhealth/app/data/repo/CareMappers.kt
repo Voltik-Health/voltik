@@ -97,6 +97,7 @@ internal fun List<FollowedPatientDto>.toFollowed(): List<FollowedPerson> {
             series = it.recentSeries.orEmpty().toPoints(EVERY_15_MINUTES),
             pending = it.pendingAlerts,
             pendingCritical = it.pendingCriticalAlerts,
+            fromDexcom = it.connectedAccount == "dexcom",
         )
     }
 }

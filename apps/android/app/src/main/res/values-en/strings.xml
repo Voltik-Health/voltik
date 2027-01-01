@@ -1151,6 +1151,7 @@
     <string name="dexcom_removed">Dexcom account disconnected</string>
     <string name="dexcom_remove_there">Voltik deletes the access it had. To also remove the permission on Dexcom’s side, do it on the Dexcom website.</string>
     <string name="dexcom_no_alerts">With a Dexcom account, Voltik does not alert you about sensor readings: they arrive about 3 hours late. It only alerts you about finger-pricks you log. Use the alarms of the Dexcom app.</string>
+    <string name="person_dexcom">The readings of %1$s come from Dexcom, about 3 hours late. Voltik does not alert you about low or high sensor readings, only about finger-pricks. Agree who gets the alarms of the Dexcom app.</string>
     <string name="dexcom_off_meanwhile">Until then, check the Dexcom app or use a finger-prick.</string>
     <string name="dexcom_differs_body">The sensor reading you see in Voltik is about 3 hours old. It does not tell you how you are now.</string>
     <string name="dexcom_differs_do">If you feel unwell, use a finger-prick now.</string>

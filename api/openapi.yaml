@@ -5269,6 +5269,7 @@ paths:
                         min_mg_dl: 64
                         max_mg_dl: 70
                         readings_count: 3
+                    connected_account: null
                     pending_alerts: 0
                     pending_critical_alerts: 0
         '400':
@@ -10068,7 +10069,7 @@ components:
           type: integer
     FollowedPatient:
       type: object
-      required: [link_id, patient_id, full_name, permission_level, linked_at, latest_glucose, recent_series, pending_alerts, pending_critical_alerts]
+      required: [link_id, patient_id, full_name, permission_level, linked_at, latest_glucose, recent_series, connected_account, pending_alerts, pending_critical_alerts]
       properties:
         link_id:
           type: string
@@ -10094,6 +10095,12 @@ components:
           description: The last 3 hours in 15-minute buckets, for a small chart. `null` with `alerts_only`.
           items:
             $ref: '#/components/schemas/GlucoseSeriesPoint'
+        connected_account:
+          type: [string, 'null']
+          description: |
+            `dexcom` when the sensor in use is a Dexcom account: its readings
+            arrive about 3 hours late and raise no alert. With every permission,
+            so nobody waits for an alert that does not come.
         pending_alerts:
           type: integer
           minimum: 0

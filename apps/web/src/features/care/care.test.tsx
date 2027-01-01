@@ -2,7 +2,7 @@ import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { expect, test } from 'vitest';
 
-import { change } from '../../demo/db';
+import { change, newDevice } from '../../demo/db';
 import { ACCOUNTS, joaquim, manuel, maria, teresa } from '../../demo/people';
 import { axeViolations } from '../../test/axe';
 import { openAs, settled, startDemoApi } from '../../test/portal';
@@ -60,6 +60,12 @@ test('shows the diary, the contacts and the reports to who may see everything', 
   expect(await screen.findByRole('heading', { level: 1, name: 'Relatório de glicemia' })).toBeInTheDocument();
   expect(screen.getByRole('heading', { name: 'Manuel Sousa' })).toBeInTheDocument();
   expect(screen.queryByText('Data de nascimento')).not.toBeInTheDocument(); // the API does not give it to a caregiver
+});
+
+test('says that no alert comes from a Dexcom account', async () => {
+  change((db) => db.devices.push(newDevice(joaquim.id, 'cgm_sensor', 'Dexcom', { connected_account: 'dexcom' })));
+  await openAs('ines', page(joaquim.id));
+  expect(await screen.findByRole('heading', { name: 'A Voltik não avisa dos valores do sensor' })).toBeInTheDocument();
 });
 
 test('warns that a value may drop, and says what to do', async () => {

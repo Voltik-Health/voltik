@@ -7,7 +7,7 @@ const now = Date.parse('2027-01-10T10:00:00Z');
 const person = (full_name: string, more: Partial<FollowedPatient> = {}, minutes = 3): FollowedPatient => ({
   link_id: full_name, patient_id: full_name, full_name, permission_level: 'full_access', linked_at: '2026-10-01T10:00:00Z',
   latest_glucose: { value_mg_dl: 110, trend: 'stable', measured_at: new Date(now - minutes * 60_000).toISOString(), range_status: 'in_range' },
-  recent_series: [], pending_alerts: 0, pending_critical_alerts: 0, ...more,
+  recent_series: [], connected_account: null, pending_alerts: 0, pending_critical_alerts: 0, ...more,
 });
 
 const fine = person('Bruno');
