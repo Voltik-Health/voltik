@@ -36,7 +36,9 @@ class DexcomReturnTest {
 
     @Test fun `the browser opens it, and it goes to the app that was already open`() {
         val app = RuntimeEnvironment.getApplication()
-        val back = intent("voltik-mock://dexcom?code=c&state=s").addCategory(Intent.CATEGORY_BROWSABLE)
+        // Each version has its own address, the one that its API opens: two installed versions never mix.
+        val scheme = when (BuildConfig.FLAVOR) { "mock" -> "voltik-mock"; "staging" -> "voltik-staging"; else -> "voltik" }
+        val back = intent("$scheme://dexcom?code=c&state=s").addCategory(Intent.CATEGORY_BROWSABLE)
         assertEquals(listOf(DexcomReturnActivity::class.java.name), app.packageManager.queryIntentActivities(back, 0).map { it.activityInfo.name })
         val activity = Robolectric.buildActivity(DexcomReturnActivity::class.java, back).create().get()
         assertTrue(activity.isFinishing)
